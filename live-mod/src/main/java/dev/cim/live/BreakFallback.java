@@ -1,8 +1,10 @@
 package dev.cim.live;
 
 /**
- * The pure decision of a layer break's fallback drop, kept free of Minecraft types so the
- * selftest runs without the game on the classpath.
+ * LAST RESORT, not the loot path. The pure decision of a layer break's fallback drop, kept free of
+ * Minecraft types so the selftest runs without the game on the classpath. It fires only when the
+ * block's loot table is missing from the layer's registries and the break spilled nothing; a loaded
+ * table is always the truth. A fired fallback means a registry gap, which LootMiss reports loudly.
  */
 final class BreakFallback {
 
