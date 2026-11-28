@@ -19,13 +19,23 @@ fn main() {
     let t = Instant::now();
     let idx = cim_classgraph::build(&jars);
     let cold = t.elapsed();
-    println!("jars={} classes={} cold_build_ms={:.1}", jars.len(), idx.len(), cold.as_secs_f64() * 1e3);
+    println!(
+        "jars={} classes={} cold_build_ms={:.1}",
+        jars.len(),
+        idx.len(),
+        cold.as_secs_f64() * 1e3
+    );
     let t = Instant::now();
     let _ = cim_classgraph::load_or_build(&jars, &cache);
     let first = t.elapsed();
     let t = Instant::now();
     let idx2 = cim_classgraph::load_or_build(&jars, &cache);
     let warm = t.elapsed();
-    println!("load_or_build first_ms={:.1} cached_ms={:.1} cached_classes={}", first.as_secs_f64() * 1e3, warm.as_secs_f64() * 1e3, idx2.len());
+    println!(
+        "load_or_build first_ms={:.1} cached_ms={:.1} cached_classes={}",
+        first.as_secs_f64() * 1e3,
+        warm.as_secs_f64() * 1e3,
+        idx2.len()
+    );
     let _ = std::fs::remove_dir_all(&cache);
 }

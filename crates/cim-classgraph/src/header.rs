@@ -114,20 +114,34 @@ pub fn parse_header(bytes: &[u8]) -> Result<Header, HeaderError> {
         iface_idx.push(c.u16()?);
     }
     let resolve = |idx: u16| -> Result<String, HeaderError> {
-        let class_entry = pool.get(idx as usize).copied().ok_or(HeaderError::NotAClass(idx))?;
+        let class_entry = pool
+            .get(idx as usize)
+            .copied()
+            .ok_or(HeaderError::NotAClass(idx))?;
         let Entry::Class(name_idx) = class_entry else {
             return Err(HeaderError::NotAClass(idx));
         };
         match pool.get(name_idx as usize).copied() {
-            Some(Entry::Utf8(start, len)) => Ok(String::from_utf8_lossy(&bytes[start..start + len]).into_owned()),
+            Some(Entry::Utf8(start, len)) => {
+                Ok(String::from_utf8_lossy(&bytes[start..start + len]).into_owned())
+            }
             _ => Err(HeaderError::NotAClass(name_idx)),
         }
     };
     let name = resolve(this_idx)?;
-    let super_name = if super_idx == 0 { None } else { Some(resolve(super_idx)?) };
+    let super_name = if super_idx == 0 {
+        None
+    } else {
+        Some(resolve(super_idx)?)
+    };
     let mut interfaces = Vec::with_capacity(iface_idx.len());
     for idx in iface_idx {
         interfaces.push(resolve(idx)?);
     }
-    Ok(Header { name, super_name, interfaces, access })
+    Ok(Header {
+        name,
+        super_name,
+        interfaces,
+        access,
+    })
 }

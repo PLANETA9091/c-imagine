@@ -75,7 +75,9 @@ impl Index {
     }
 
     pub fn source_of(&self, name: &str) -> Option<&str> {
-        self.classes.get(name).map(|c| self.sources[c.source as usize].as_str())
+        self.classes
+            .get(name)
+            .map(|c| self.sources[c.source as usize].as_str())
     }
 
     pub fn sources(&self) -> &[String] {
@@ -192,7 +194,12 @@ impl Index {
     }
 }
 
-fn reaches<'a>(idx: &'a Index, class: &'a str, target: &str, memo: &mut HashMap<&'a str, bool>) -> bool {
+fn reaches<'a>(
+    idx: &'a Index,
+    class: &'a str,
+    target: &str,
+    memo: &mut HashMap<&'a str, bool>,
+) -> bool {
     if let Some(v) = memo.get(class) {
         return *v;
     }
@@ -253,16 +260,26 @@ fn scan_archive_file<R: Read + std::io::Seek>(
             continue;
         }
         let name = file.name().to_string();
-        if name.ends_with(".class") && !name.starts_with("META-INF/") && name != "module-info.class" {
-            let Some(h) = read_class_header(&mut file) else { continue };
+        if name.ends_with(".class") && !name.starts_with("META-INF/") && name != "module-info.class"
+        {
+            let Some(h) = read_class_header(&mut file) else {
+                continue;
+            };
             // Multi-release copies under META-INF/versions are not indexed.
-            let rn = |n: &str| -> String { map.map_or_else(|| n.to_string(), |m| m.rename(n).to_string()) };
+            let rn = |n: &str| -> String {
+                map.map_or_else(|| n.to_string(), |m| m.rename(n).to_string())
+            };
             let name = rn(&h.name);
             let super_name = h.super_name.as_deref().map(rn);
             let interfaces = h.interfaces.iter().map(|i| rn(i)).collect();
             out.entries.push((
                 name,
-                ClassInfo { super_name, interfaces, access: h.access, source: src },
+                ClassInfo {
+                    super_name,
+                    interfaces,
+                    access: h.access,
+                    source: src,
+                },
             ));
         } else if name.ends_with(".jar") && depth < MAX_NESTING {
             let mut buf = Vec::new();
@@ -280,7 +297,10 @@ fn scan_archive_file<R: Read + std::io::Seek>(
 }
 
 fn scan_jar_file(path: &Path, map: Option<&Mapping>) -> JarResult {
-    let mut out = JarResult { entries: Vec::new(), labels: Vec::new() };
+    let mut out = JarResult {
+        entries: Vec::new(),
+        labels: Vec::new(),
+    };
     let label = path.to_string_lossy().into_owned();
     if let Ok(file) = fs::File::open(path) {
         let _ = scan_archive_file(std::io::BufReader::new(file), &label, 0, &mut out, map);
@@ -308,7 +328,10 @@ pub fn build_mapped(jars: &[PathBuf], mappings: &[(PathBuf, PathBuf)]) -> Index 
                 .map(|text| Mapping::parse(&text))
         })
         .collect();
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(jars.len().max(1));
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(jars.len().max(1));
     let mut results: Vec<Option<JarResult>> = (0..jars.len()).map(|_| None).collect();
     if threads <= 1 || jars.len() <= 1 {
         for (i, j) in jars.iter().enumerate() {
@@ -334,7 +357,11 @@ pub fn build_mapped(jars: &[PathBuf], mappings: &[(PathBuf, PathBuf)]) -> Index 
     for slot in results.into_iter() {
         let Some(res) = slot else { continue };
         // Remap per-jar source ids into the index-global source table.
-        let base: Vec<u32> = res.labels.iter().map(|l| index.intern_source(l.clone())).collect();
+        let base: Vec<u32> = res
+            .labels
+            .iter()
+            .map(|l| index.intern_source(l.clone()))
+            .collect();
         for (name, mut info) in res.entries {
             info.source = base[info.source as usize];
             index.insert(name, info);
@@ -403,7 +430,11 @@ pub fn load_or_build(jars: &[PathBuf], cache_dir: &Path) -> Index {
     load_or_build_mapped(jars, &[], cache_dir)
 }
 
-pub fn load_or_build_mapped(jars: &[PathBuf], mappings: &[(PathBuf, PathBuf)], cache_dir: &Path) -> Index {
+pub fn load_or_build_mapped(
+    jars: &[PathBuf],
+    mappings: &[(PathBuf, PathBuf)],
+    cache_dir: &Path,
+) -> Index {
     let key = cache_key_mapped(jars, mappings);
     let file = cache_dir.join(format!("classgraph-{key}.json"));
     if let Some(idx) = read_cache(&file, &key) {
@@ -424,7 +455,10 @@ fn read_cache(file: &Path, key: &str) -> Option<Index> {
     for (name, info) in cf.classes {
         classes.entry(name).or_insert(info);
     }
-    Some(Index { classes, sources: cf.sources })
+    Some(Index {
+        classes,
+        sources: cf.sources,
+    })
 }
 
 fn write_cache(file: &Path, key: &str, idx: &Index) -> Result<(), IndexError> {
@@ -434,7 +468,11 @@ fn write_cache(file: &Path, key: &str, idx: &Index) -> Result<(), IndexError> {
     let cf = CacheFile {
         key: key.to_string(),
         sources: idx.sources.clone(),
-        classes: idx.classes.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        classes: idx
+            .classes
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
     };
     let tmp = file.with_extension(format!("json.tmp{}", std::process::id()));
     fs::write(&tmp, serde_json::to_vec(&cf)?)?;

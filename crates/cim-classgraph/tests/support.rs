@@ -17,7 +17,9 @@ impl Default for Pool {
 
 impl Pool {
     pub fn new() -> Self {
-        Pool { entries: Vec::new() }
+        Pool {
+            entries: Vec::new(),
+        }
     }
     fn push(&mut self, bytes: Vec<u8>, slots: usize) -> u16 {
         self.entries.push(bytes);
@@ -26,7 +28,10 @@ impl Pool {
     }
     fn count_slots(&self) -> usize {
         // Long/Double entries are recorded with a trailing marker, see `long`.
-        self.entries.iter().map(|e| if e.first() == Some(&0xFE) { 2 } else { 1 }).sum()
+        self.entries
+            .iter()
+            .map(|e| if e.first() == Some(&0xFE) { 2 } else { 1 })
+            .sum()
     }
     pub fn utf8(&mut self, s: &str) -> u16 {
         let mut b = vec![1u8];
@@ -65,7 +70,13 @@ impl Pool {
 
 /// Assemble a class file: header, constant pool, the given flags, this/super/interfaces,
 /// then empty field/method/attribute tables (so the parser must stop at the header).
-pub fn class_file(name: &str, super_name: Option<&str>, ifaces: &[&str], access: u16, with_long: bool) -> Vec<u8> {
+pub fn class_file(
+    name: &str,
+    super_name: Option<&str>,
+    ifaces: &[&str],
+    access: u16,
+    with_long: bool,
+) -> Vec<u8> {
     let mut pool = Pool::new();
     if with_long {
         pool.long(); // occupies two slots before the names, exercising slot accounting

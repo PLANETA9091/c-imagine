@@ -4,7 +4,13 @@ use support::class_file;
 
 #[test]
 fn parses_names_super_and_interfaces() {
-    let b = class_file("a/b/Foo", Some("a/b/Base"), &["x/Iface", "y/Other"], 0x0021, false);
+    let b = class_file(
+        "a/b/Foo",
+        Some("a/b/Base"),
+        &["x/Iface", "y/Other"],
+        0x0021,
+        false,
+    );
     let h = parse_header(&b).unwrap();
     assert_eq!(h.name, "a/b/Foo");
     assert_eq!(h.super_name.as_deref(), Some("a/b/Base"));
@@ -48,7 +54,9 @@ fn rejects_unknown_constant_tag() {
 
 #[test]
 fn large_constant_pool_parses_fully() {
-    let long: Vec<String> = (0..40).map(|i| format!("p/{}{}", "x".repeat(200), i)).collect();
+    let long: Vec<String> = (0..40)
+        .map(|i| format!("p/{}{}", "x".repeat(200), i))
+        .collect();
     let refs: Vec<&str> = long.iter().map(String::as_str).collect();
     let b = class_file("Big/Class", Some("Big/Super"), &refs, 0x21, false);
     assert!(b.len() > 8192);

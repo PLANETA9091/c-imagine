@@ -20,8 +20,12 @@ impl Mapping {
             if line.starts_with(' ') || line.starts_with('\t') || line.starts_with('#') {
                 continue;
             }
-            let Some((named, rest)) = line.split_once(" -> ") else { continue };
-            let Some(obf) = rest.strip_suffix(':') else { continue };
+            let Some((named, rest)) = line.split_once(" -> ") else {
+                continue;
+            };
+            let Some(obf) = rest.strip_suffix(':') else {
+                continue;
+            };
             let named = named.trim().replace('.', "/");
             let obf = obf.trim().replace('.', "/");
             if !named.is_empty() && !obf.is_empty() {
@@ -41,7 +45,10 @@ impl Mapping {
 
     /// Named internal name for an obfuscated one, or the input when unmapped.
     pub fn rename<'a>(&'a self, internal: &'a str) -> &'a str {
-        self.obf_to_named.get(internal).map(String::as_str).unwrap_or(internal)
+        self.obf_to_named
+            .get(internal)
+            .map(String::as_str)
+            .unwrap_or(internal)
     }
 }
 
@@ -60,7 +67,10 @@ mod tests {
         let m = Mapping::parse(text);
         assert_eq!(m.len(), 2);
         assert_eq!(m.rename("dsx"), "net/minecraft/client/gui/screens/Screen");
-        assert_eq!(m.rename("dsx$a"), "net/minecraft/client/gui/screens/Screen$Inner");
+        assert_eq!(
+            m.rename("dsx$a"),
+            "net/minecraft/client/gui/screens/Screen$Inner"
+        );
         assert_eq!(m.rename("zzz/Other"), "zzz/Other");
     }
 }

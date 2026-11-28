@@ -22,23 +22,33 @@ fn current() -> Option<Arc<Index>> {
 }
 
 fn read_strings(env: &mut JNIEnv, arr: &JObjectArray) -> Result<Vec<String>, String> {
-    let n = env.get_array_length(arr).map_err(|e| format!("array length: {e}"))?;
+    let n = env
+        .get_array_length(arr)
+        .map_err(|e| format!("array length: {e}"))?;
     let mut out = Vec::with_capacity(n as usize);
     for i in 0..n {
-        let obj = env.get_object_array_element(arr, i).map_err(|e| format!("element {i}: {e}"))?;
+        let obj = env
+            .get_object_array_element(arr, i)
+            .map_err(|e| format!("element {i}: {e}"))?;
         if obj.is_null() {
             out.push(String::new());
             continue;
         }
         let js = JString::from(obj);
-        let s: String = env.get_string(&js).map_err(|e| format!("get_string: {e}"))?.into();
+        let s: String = env
+            .get_string(&js)
+            .map_err(|e| format!("get_string: {e}"))?
+            .into();
         out.push(s);
     }
     Ok(out)
 }
 
 fn jstr(env: &mut JNIEnv, s: JString) -> Result<String, String> {
-    Ok(env.get_string(&s).map_err(|e| format!("get_string: {e}"))?.into())
+    Ok(env
+        .get_string(&s)
+        .map_err(|e| format!("get_string: {e}"))?
+        .into())
 }
 
 /// `static native int build0(String[] jars, String cacheDir, String[] mappings);`
@@ -57,7 +67,10 @@ pub unsafe extern "system" fn Java_dev_cim_bootstrap_NativeClassGraph_build0<'lo
     mappings: JObjectArray<'local>,
 ) -> jint {
     let run = (|| -> Result<usize, String> {
-        let paths: Vec<PathBuf> = read_strings(&mut env, &jars)?.into_iter().map(PathBuf::from).collect();
+        let paths: Vec<PathBuf> = read_strings(&mut env, &jars)?
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
         let pairs: Vec<(PathBuf, PathBuf)> = read_strings(&mut env, &mappings)?
             .into_iter()
             .filter_map(|entry| {
@@ -100,13 +113,19 @@ pub unsafe extern "system" fn Java_dev_cim_bootstrap_NativeClassGraph_classify0<
     classes: JObjectArray<'local>,
     roots: JObjectArray<'local>,
 ) -> jintArray {
-    let Some(idx) = current() else { return std::ptr::null_mut() };
+    let Some(idx) = current() else {
+        return std::ptr::null_mut();
+    };
     let run = (|| -> Result<Vec<i32>, String> {
         let cls = read_strings(&mut env, &classes)?;
         let rts = read_strings(&mut env, &roots)?;
         let cls_ref: Vec<&str> = cls.iter().map(String::as_str).collect();
         let rts_ref: Vec<&str> = rts.iter().map(String::as_str).collect();
-        Ok(idx.classify(&cls_ref, &rts_ref).into_iter().map(|m| m as i32).collect())
+        Ok(idx
+            .classify(&cls_ref, &rts_ref)
+            .into_iter()
+            .map(|m| m as i32)
+            .collect())
     })();
     match run {
         Ok(mask) => {
@@ -138,7 +157,9 @@ pub unsafe extern "system" fn Java_dev_cim_bootstrap_NativeClassGraph_isSubclass
     target: JString<'local>,
 ) -> jboolean {
     let Some(idx) = current() else { return 0 };
-    let (Ok(c), Ok(t)) = (jstr(&mut env, cls), jstr(&mut env, target)) else { return 0 };
+    let (Ok(c), Ok(t)) = (jstr(&mut env, cls), jstr(&mut env, target)) else {
+        return 0;
+    };
     idx.is_subclass(&c, &t) as jboolean
 }
 
@@ -152,14 +173,20 @@ pub unsafe extern "system" fn Java_dev_cim_bootstrap_NativeClassGraph_ancestors0
     _class: JClass<'local>,
     cls: JString<'local>,
 ) -> jobjectArray {
-    let Ok(c) = jstr(&mut env, cls) else { return std::ptr::null_mut() };
+    let Ok(c) = jstr(&mut env, cls) else {
+        return std::ptr::null_mut();
+    };
     let list = current().map(|i| i.ancestors(&c)).unwrap_or_default();
-    let Ok(string_class) = env.find_class("java/lang/String") else { return std::ptr::null_mut() };
+    let Ok(string_class) = env.find_class("java/lang/String") else {
+        return std::ptr::null_mut();
+    };
     let Ok(arr) = env.new_object_array(list.len() as i32, string_class, JObject::null()) else {
         return std::ptr::null_mut();
     };
     for (i, s) in list.iter().enumerate() {
-        let Ok(js) = env.new_string(s) else { return std::ptr::null_mut() };
+        let Ok(js) = env.new_string(s) else {
+            return std::ptr::null_mut();
+        };
         if env.set_object_array_element(&arr, i as i32, js).is_err() {
             return std::ptr::null_mut();
         }
