@@ -272,7 +272,11 @@ public final class LiveProtocol {
                                 FacadeServerLevel.spill(new net.minecraft.world.item.ItemStack(st.getBlock().asItem()));
                             }
                             BreakLoot.log(probe, spilled, fallback);
+                        } else {
+                            BreakLoot.logSkipped(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString(), true, false);
                         }
+                    } else {
+                        BreakLoot.logSkipped(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString(), false, canHarvest);
                     }
                     level.store().updateNeighbourShapes();
                     java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> breakWrites =

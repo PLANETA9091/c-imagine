@@ -60,6 +60,14 @@ final class BreakLoot {
         return BreakFallback.fallback(tableFound, modded, spilled);
     }
 
+    /**
+     * A break the layer did not finish as a harvest: the block was not removed, or the player cannot
+     * harvest it (no correct tool). Logged so a break that yields nothing says why (the casing case).
+     */
+    static void logSkipped(String key, boolean removed, boolean canHarvest) {
+        LOG.info("[cimlive] break skipped key={} removed={} canHarvest={}", key, removed, canHarvest);
+    }
+
     static void log(Probe probe, int spilled, boolean fallback) {
         LOG.info("[cimlive] break loot key={} table={} yield={} spilled={} fallback={}", probe.key(),
                 probe.tableFound() ? "found" : "missing", probe.yield(), spilled, fallback);

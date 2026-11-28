@@ -2069,7 +2069,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> bridge.resyncHeld(breaker, broken.state()));
         log.info("[cim-screen] " + event.getPlayer().getName() + " broke " + modded + ": " + broken.spilled().size()
-                + " stack(s) dropped");
+                + " stack(s) dropped, layer removed=" + broken.removed());
     }
 
     /**
