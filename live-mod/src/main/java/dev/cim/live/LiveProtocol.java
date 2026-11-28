@@ -262,7 +262,16 @@ public final class LiveProtocol {
                         st.getBlock().destroy(level, pos, st);
                         tool.mineBlock(level, st, pos, player);
                         if (canHarvest) {
+                            BreakLoot.Probe probe = BreakLoot.probe(level, player, pos, st, be, used);
                             st.getBlock().playerDestroy(level, player, pos, st, be, used);
+                            int spilled = FacadeServerLevel.spilledCount();
+                            boolean fallback = BreakLoot.fallback(probe.tableFound(),
+                                    BreakFallback.modded(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace()),
+                                    spilled);
+                            if (fallback) {
+                                FacadeServerLevel.spill(new net.minecraft.world.item.ItemStack(st.getBlock().asItem()));
+                            }
+                            BreakLoot.log(probe, spilled, fallback);
                         }
                     }
                     level.store().updateNeighbourShapes();
