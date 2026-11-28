@@ -1158,7 +1158,8 @@ class OursStack(Stack):
 
     # ---- server truth via /cim inspect (CIM-INSPECT JSON line in the newest boot log)
     def _newest_log(self):
-        logs = glob.glob(os.path.join(self.srv_dir, "boot-*.log"))
+        # boot-*.log: the local OURS dir. latest.log: the Easton OURS dir (crussty), mirrored locally.
+        logs = glob.glob(os.path.join(self.srv_dir, "boot-*.log")) + glob.glob(os.path.join(self.srv_dir, "latest.log"))
         return max(logs, key=os.path.getmtime) if logs else None
 
     def inspect(self, *args, wait=8.0):
@@ -1175,7 +1176,8 @@ class OursStack(Stack):
             return None
         log = self._newest_log()
         if not log:
-            return None
+            # r7: a silent None here read as 0 drops and block_after null (break-drop finding). Fail loudly.
+            raise RuntimeError("OURS inspect is blind: no boot-*.log/latest.log in %s (PARITY_OURS_LOG_DIR)" % self.srv_dir)
         start = os.path.getsize(log)
         self.ctl("command", "cim inspect " + " ".join(str(a) for a in args))
         decoder = json.JSONDecoder()
