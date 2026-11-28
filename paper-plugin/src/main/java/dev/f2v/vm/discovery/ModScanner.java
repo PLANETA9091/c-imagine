@@ -277,8 +277,145 @@ public final class ModScanner {
         }
         archives.addAll(VanillaArchives.resolve());
         if (archives.isEmpty()) return scan(jarPath, null);
-        try (CrossJarClassPath classPath = CrossJarClassPath.index(archives)) {
-            return scan(jarPath, classPath);
+        NativeClassIndex.ensure(archives, Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize());
+        Path cacheDir = scanCacheDir();
+        // The profile depends on the jar bytes (size:mtime), on the sibling/vanilla classpath it
+        // was resolved against, and on the analyzer build (class identity). A hit skips bytecode
+        // analysis and the cross-jar index entirely; the index is only built on a miss.
+        String key = cacheDir == null ? null
+                : CrossJarClassPath.fingerprintOf(archives) + "-" + buildIdentity();
+        if (cacheDir != null) {
+            Profile hit = cached(jarPath, cacheDir, key);
+            if (hit != null) return hit;
+        }
+        // One cross-jar index per archive set for the whole boot: every mod in a directory shares
+        // the same sibling list, so the index (and its bounded ClassNode cache) is built once.
+        Profile fresh = scan(jarPath, sharedClassPath(archives));
+        if (cacheDir != null) {
+            try {
+                store(jarPath, cacheDir, fresh, key);
+            } catch (RuntimeException failure) {
+                F2VLog.warn("[vm] discovery cache store skipped for " + jarPath.getFileName() + ": " + failure);
+            }
+        }
+        return fresh;
+    }
+
+    /** Worker count for jar scans: -Df2v.scanThreads, else available cores minus one (min 1). */
+    static int scanThreads() {
+        Integer configured = Integer.getInteger("f2v.scanThreads");
+        if (configured != null && configured > 0) return configured;
+        return Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+    }
+
+    /**
+     * Scans several jars in parallel on their own pool (scanThreads). Results keep input order;
+     * the first failure is rethrown, like a serial loop of scan(jar).
+     */
+    public static List<Profile> scanAll(List<Path> jars) throws IOException {
+        List<Profile> out = scanEach(jars, true);
+        return out;
+    }
+
+    /**
+     * Parallel variant that tolerates failures: a jar whose scan throws yields null in its slot,
+     * the same as a per-jar catch-and-continue loop. Results keep input order.
+     */
+    public static List<Profile> scanEach(List<Path> jars) {
+        try {
+            return scanEach(jars, false);
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static List<Profile> scanEach(List<Path> jars, boolean strict) throws IOException {
+        if (jars == null || jars.isEmpty()) return new ArrayList<>();
+        int threads = Math.min(scanThreads(), jars.size());
+        if (threads <= 1) {
+            List<Profile> serial = new ArrayList<>(jars.size());
+            for (Path jar : jars) {
+                try {
+                    serial.add(scan(jar));
+                } catch (IOException | RuntimeException failure) {
+                    if (strict) {
+                        if (failure instanceof IOException io) throw io;
+                        throw (RuntimeException) failure;
+                    }
+                    serial.add(null);
+                }
+            }
+            return serial;
+        }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, runnable -> {
+            Thread thread = new Thread(runnable, "f2v-jar-scan");
+            thread.setDaemon(true);
+            thread.setContextClassLoader(ModScanner.class.getClassLoader());
+            return thread;
+        });
+        try {
+            List<java.util.concurrent.Future<Profile>> futures = new ArrayList<>(jars.size());
+            for (Path jar : jars) {
+                java.util.concurrent.Callable<Profile> task = () -> scan(jar);
+                futures.add(pool.submit(task));
+            }
+            List<Profile> out = new ArrayList<>(jars.size());
+            for (java.util.concurrent.Future<Profile> future : futures) {
+                try {
+                    out.add(future.get());
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    Throwable cause = failure.getCause();
+                    if (strict) {
+                        if (cause instanceof IOException io) throw io;
+                        if (cause instanceof RuntimeException rt) throw rt;
+                        throw new IOException(cause);
+                    }
+                    out.add(null);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("jar scan interrupted", interrupted);
+                }
+            }
+            return out;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Profile cache directory; -Df2v.scanCache=off disables it, default is ./cache/modscan. */
+    static Path scanCacheDir() {
+        String configured = System.getProperty("f2v.scanCache");
+        if ("off".equals(configured)) return null;
+        if (configured != null && !configured.isBlank()) return Path.of(configured);
+        return Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize()
+                .resolve("cache").resolve("modscan");
+    }
+
+    private static String buildIdentity() {
+        try {
+            var resource = ModScanner.class.getResource("ModScanner.class");
+            if (resource != null && "file".equals(resource.getProtocol())) {
+                Path classFile = Path.of(resource.toURI());
+                return CACHE_SCHEMA + "b" + Long.toHexString(Files.size(classFile)) + "-"
+                        + Long.toHexString(Files.getLastModifiedTime(classFile).toMillis());
+            }
+        } catch (IOException | java.net.URISyntaxException | RuntimeException ignored) {
+        }
+        return Integer.toString(CACHE_SCHEMA);
+    }
+
+    private static final Object SHARED_LOCK = new Object();
+    private static CrossJarClassPath sharedClassPath;
+    private static String sharedFingerprint;
+
+    private static CrossJarClassPath sharedClassPath(List<Path> archives) throws IOException {
+        String fingerprint = CrossJarClassPath.fingerprintOf(archives);
+        synchronized (SHARED_LOCK) {
+            if (sharedClassPath == null || !fingerprint.equals(sharedFingerprint)) {
+                sharedClassPath = CrossJarClassPath.index(archives);
+                sharedFingerprint = fingerprint;
+            }
+            return sharedClassPath;
         }
     }
 
@@ -1243,20 +1380,22 @@ public final class ModScanner {
     private static boolean isSubclassName(String type, String root, Map<String, ClassNode> nodes) {
         if (type == null || root == null) return false;
         if (root.equals(type)) return true;
+        List<String> nativeAncestors = NativeClassIndex.ancestors(type);
+        if (nativeAncestors != null) {
+            return nativeAncestors.contains(root) || hasBlockEntityCtor(type, nodes);
+        }
         String current = type;
         Set<String> seen = new HashSet<>();
         while (current != null && seen.add(current)) {
             ClassNode candidate = nodes == null ? null : nodes.get(current);
-            if (candidate == null) {
-                String builtin = VanillaArchives.clientSuperclass(current);
-                if (builtin == null) break;
-                if (root.equals(builtin)) return true;
-                current = builtin;
-                continue;
-            }
+            if (candidate == null) break;
             if (root.equals(candidate.superName)) return true;
             current = candidate.superName;
         }
+        return hasBlockEntityCtor(type, nodes);
+    }
+
+    private static boolean hasBlockEntityCtor(String type, Map<String, ClassNode> nodes) {
         ClassNode candidate = nodes == null ? null : nodes.get(type);
         if (candidate != null && candidate.methods != null) {
             for (MethodNode method : candidate.methods) {
@@ -1328,8 +1467,26 @@ public final class ModScanner {
             "net/minecraft/world/inventory/AnvilMenu",
             "net/minecraft/world/inventory/CrafterMenu");
 
+    /** Same answer as the Java walk, computed from the native ancestor list: the index's chain
+     *  plus the vanilla shortcut roots (VANILLA_MENU_ROOTS / VANILLA_ENTITY_ROOTS). */
+    private static boolean nativeHasAncestor(List<String> ancestors, String cls, String target) {
+        if (cls.equals(target)) return false;
+        if (ancestors.contains(target)) return true;
+        if (target.equals("net/minecraft/world/inventory/AbstractContainerMenu")) {
+            for (String a : ancestors) if (VANILLA_MENU_ROOTS.contains(a)) return true;
+        }
+        if (target.equals("net/minecraft/world/entity/Entity")) {
+            for (String a : ancestors) {
+                if (VANILLA_ENTITY_ROOTS.contains(a) && a.startsWith("net/minecraft/world/entity/")) return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isSubclass(ClassNode node, String target, Map<String, ClassNode> nodes) {
         if (node == null || target == null) return false;
+        List<String> nativeAncestors = NativeClassIndex.ancestors(node.name);
+        if (nativeAncestors != null) return nativeHasAncestor(nativeAncestors, node.name, target);
         Set<String> seen = new HashSet<>();
         java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
         if (node.superName != null) pending.addLast(node.superName);
@@ -1345,11 +1502,7 @@ public final class ModScanner {
             if (VANILLA_ENTITY_ROOTS.contains(cur) && cur.startsWith("net/minecraft/world/entity/")
                     && target.equals("net/minecraft/world/entity/Entity")) return true;
             ClassNode parent = nodes.get(cur);
-            if (parent == null) {
-                String builtin = VanillaArchives.clientSuperclass(cur);
-                if (builtin != null) pending.addLast(builtin);
-                continue;
-            }
+            if (parent == null) continue;
             if (parent.superName != null) pending.addLast(parent.superName);
             if (parent.interfaces != null) {
                 for (String iface : parent.interfaces) if (iface != null) pending.addLast(iface);
@@ -1770,7 +1923,7 @@ public final class ModScanner {
     // --- cache + validation ---------------------------------------------------
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Gson CACHE_GSON = new Gson();
+    private static final Gson CACHE_GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
     /** Returns a cached profile for the jar or null. Fingerprint = size:mtime. */
     public static Profile cached(Path jarPath, Path cacheDir) {
