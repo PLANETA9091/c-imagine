@@ -17,7 +17,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
  * What a break in the layer drops, by the block's loot table. A block whose table the layer does
  * not have (a mod's data the layer's registries miss) drops its own item when it is modded, as
  * Paper's carrier used to show it; the probe logs the key, whether the table is loaded and what it
- * yields, so a missing table shows in the layer's log.
+ * yields, so a missing table shows in the layer's log. A miss also warns once per key (LootMiss).
  */
 final class BreakLoot {
 
@@ -49,6 +49,9 @@ final class BreakLoot {
             } catch (RuntimeException e) {
                 LOG.warn("[cimlive] break loot {} could not roll: {}", key.location(), e.toString());
             }
+        }
+        if (!found && LootMiss.firstMiss(key.location().toString())) {
+            LOG.warn(LootMiss.message(key.location().toString()));
         }
         return new Probe(key.location().toString(), found, yield);
     }

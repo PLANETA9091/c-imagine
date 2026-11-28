@@ -439,6 +439,8 @@ public final class LayerServerHost {
                     .newInstance(Thread.currentThread(), access, packs, stem, settings,
                             fixer, services, progressFactory);
 
+            logModPacks(packs);
+
             // initServer: key pair, bind(0), handleServerAboutToStart, loadLevel,
             // handleServerStarting — the native order, native code
             boolean ok = (Boolean) serverCls.getMethod("initServer").invoke(server);
@@ -464,6 +466,25 @@ public final class LayerServerHost {
             System.out.println(LOG + " start FAILED: " + t);
             STOPPING.set(true);
             throw t instanceof Exception e ? e : new RuntimeException(t);
+        }
+    }
+
+    /**
+     * Diagnostic only: the real server's configurePackRepository selects every mod data pack
+     * (DataPackConfig.addModPacks of getModDataPacks, plus the required mod_data parent whose hidden
+     * children carry the non-displayed mods), so no selection is forced here. This logs what the
+     * layer's repository actually selected, so a missing mod table is traceable to its pack.
+     */
+    @SuppressWarnings("unchecked")
+    private static void logModPacks(Object packs) {
+        try {
+            java.util.Collection<String> selected = (java.util.Collection<String>)
+                    packs.getClass().getMethod("getSelectedIds").invoke(packs);
+            long modPacks = selected.stream().filter(id -> id.startsWith("mod/")).count();
+            System.out.println(LOG + " data packs selected=" + selected.size() + " mod/=" + modPacks
+                    + " mod_data=" + selected.contains("mod_data"));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            System.out.println(LOG + " data packs: could not read selection: " + e);
         }
     }
 
