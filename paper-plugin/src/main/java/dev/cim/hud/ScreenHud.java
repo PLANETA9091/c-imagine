@@ -2582,6 +2582,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
                                String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
         LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId, sneaking, hit, this::carried);
+        // One line per mod use, so a click that does nothing is visible in the log.
+        org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
+        String heldId = held.getType().isAir() ? "air" : held.getType().getKey().toString();
+        boolean acted = result.blockActed() || !result.placements().isEmpty();
+        log.info("[cim-screen] " + player.getName() + " use-on " + heldId + " at " + clicked.getX() + ","
+                + clicked.getY() + "," + clicked.getZ() + " face " + face.name().toLowerCase(java.util.Locale.ROOT)
+                + " -> " + result.placements().size() + " placements, acted=" + acted
+                + ", open=" + result.state().open());
         if (result.state().error() != null) {
             log.warning("[cim-screen] live use-on failed: " + result.state().error());
             return false;
