@@ -1,2 +1,3 @@
 - 2026-11-28 fix/mod-drops: mod block items carried as note_block (block stand-in) and creative breaks spawned drops; carrier now paper+item_model, creative gets no drops, no vanilla carrier drop on fallback paths.
 - 2026-11-28 int/parity-candidate8 (4691e3a0): merges perf/scan-speed, feat/rust-classgraph (already contained), fix/kb-book, fix/mod-drops, fix/firlog-drops, fix/place-consume2, fix/layer-lootpacks + cherry-pick cb968b5b (use-on log; candidate7 never pushed). Local build-cand8.sh BUILD-OK; NOT deployed to any stand.
+- 2026-11-28 int/parity-candidate8: fixed rust fmt CI failure (cargo fmt, formatting only, commit a6d902c1); CI run 46180257307 all 5 jobs green; horizon-play cand8 jars unchanged (no Java rebuild).
