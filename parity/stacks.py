@@ -1329,7 +1329,8 @@ class OursStack(Stack):
             r = self.ctl("break", *self._p(pos), "--timeout", timeout, timeout=timeout + 120)
         self._settle(10)  # same sampling point as TRUTH: 10 ticks after the break
         drops, n = self._drops_near(pos)
-        self.ctl("wait", 20, timeout=120)  # pickup window; the player stands 2 blocks away, so nothing is taken
+        if n:  # the pickup window only matters when an item entity exists to be picked up
+            self.ctl("wait", 20, timeout=120)  # pickup window; the player stands 2 blocks away, so nothing is taken
         after = self._counts()
         bid = self._server_block_id(pos)
         if bid is None:

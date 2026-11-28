@@ -33,6 +33,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes  # noqa: E402
@@ -139,10 +140,21 @@ def diff_pair(d, truth, ours):
     return info["verdict"], detail, str(first["i"]), reason
 
 
+def run_stacks(path, sid, d, stacks, shots_dir, lane=None, lanes_file=None):
+    """-> {stack: (output path or None, infra reason)}. The stacks are independent stands, so they run at
+    the same time (one thread per run.py) unless PARITY_SERIAL=1. The result files are the same either way."""
+    if os.environ.get("PARITY_SERIAL") == "1" or len(stacks) < 2:
+        return {st: run_stack(path, sid, d, st, shots_dir, lane, lanes_file) for st in stacks}
+    with ThreadPoolExecutor(max_workers=len(stacks)) as ex:
+        futs = {st: ex.submit(run_stack, path, sid, d, st, shots_dir, lane, lanes_file) for st in stacks}
+        return {st: futs[st].result() for st in stacks}
+
+
 def scenario_row(path, sid, d, stacks, shots_dir, lane=None, lanes_file=None):
     outs = {}
-    for st in stacks:
-        out, why = run_stack(path, sid, d, st, shots_dir, lane, lanes_file)
+    ran = run_stacks(path, sid, d, stacks, shots_dir, lane, lanes_file)
+    for st in stacks:  # first failing stack in the given order decides the reason, as the serial loop did
+        out, why = ran[st]
         if why:
             return {"scenario": sid, "verdict": "ERROR", "first_diff_step": "", "reason": why, "detail": ""}
         outs[st] = out

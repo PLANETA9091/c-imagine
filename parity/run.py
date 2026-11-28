@@ -345,10 +345,12 @@ def main(argv=None):
         out["setup"].append(rec)
 
     if not args.no_reset and sc.get("reset", True):
-        try:
-            stack.wait_ready(60)
-        except Exception as e:
-            out["setup"].append({"cmd": "wait-ready", "ok": False, "error": str(e)})
+        # heal() already waited for the world when it ended 'playing': skip the duplicate wait-ready
+        if not (healed["ok"] and "wait-ready" in healed["actions"]):
+            try:
+                stack.wait_ready(60)
+            except Exception as e:
+                out["setup"].append({"cmd": "wait-ready", "ok": False, "error": str(e)})
         for text in offset_reset(RESET, origin):
             cmd(sub(text, player))
         try:
