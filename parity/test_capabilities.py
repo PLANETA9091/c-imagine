@@ -82,7 +82,9 @@ class HoldTests(unittest.TestCase):
         self.assertEqual(log.calls[-1], ("key", "key.sneak", "release"))
 
     def test_ours_interact_uses_native_sneak_flag(self):
-        st, log = ours_stack({"interact": {}, "screen": {"screen": "playing"}})
+        # the HUD menu probe is '/cim inspect screen': stub it to "no menu open" (no server log in the fixture)
+        st, log = ours_stack({"interact": {}, "screen": {"screen": "playing"}},
+                             inspect=lambda *a, **kw: None)
         st._settle = lambda ticks=6: None
         st._server_block_id = lambda pos: "create:shaft"
         st.interact([308, 121, 310], "up", holds=("sneak",))
