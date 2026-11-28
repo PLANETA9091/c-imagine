@@ -1183,7 +1183,7 @@ class OursStack(Stack):
         decoder = json.JSONDecoder()
         deadline = time.time() + wait
         while time.time() < deadline:
-            time.sleep(0.25)
+            time.sleep(0.05)  # r8: was 0.25; the reply lands in the log within one server tick
             with open(log, "rb") as f:
                 f.seek(start)
                 tail = f.read().decode("utf-8", "replace")
