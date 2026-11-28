@@ -1217,8 +1217,12 @@ final class LiveBridge {
                 meta.setMaxStackSize(1);
             }
             if (modded) {
-                Integer enchantable = LayerStackData.enchantableOf(json);
-                meta.setEnchantable(enchantable == null ? 0 : enchantable);
+                // Paper (26.3) rejects enchantable <= 0 with IllegalArgumentException, which aborted
+                // applyInventory: a value of 0 or no value means no component at all.
+                int enchantable = LayerStackData.enchantableComponentOf(json);
+                if (enchantable > 0) {
+                    meta.setEnchantable(enchantable);
+                }
             }
             for (java.util.Map.Entry<String, Integer> e : enchants.entrySet()) {
                 org.bukkit.enchantments.Enchantment enchantment = org.bukkit.enchantments.Enchantment.getByKey(

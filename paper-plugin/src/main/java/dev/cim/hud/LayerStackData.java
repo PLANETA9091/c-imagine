@@ -57,6 +57,15 @@ public final class LayerStackData {
         return obj.has(ENCHANTABLE) ? obj.get(ENCHANTABLE).getAsInt() : null;
     }
 
+    /**
+     * The enchantment value to set on a Paper item meta: the prototype's {@code enchantable} when it is
+     * above 0, otherwise 0 meaning "no component". Paper rejects {@code setEnchantable(0)}.
+     */
+    public static int enchantableComponentOf(String json) {
+        Integer value = enchantableOf(json);
+        return value == null || value <= 0 ? 0 : value;
+    }
+
     /** The enchantments the stack carries: id to level, from {@code minecraft:enchantments.levels}. */
     public static Map<String, Integer> enchantmentsOf(String json) {
         Map<String, Integer> out = new LinkedHashMap<>();
@@ -147,6 +156,13 @@ public final class LayerStackData {
         bad += check(enchantmentsOf(pick).isEmpty(), "no enchantments component: empty map");
         bad += check(enchantableOf(enchanted) == 15, "enchantable beside enchantments");
         bad += check(damageOf("{\"id\":\"a:b\",\"count\":1,\"components\":{}}") == 0, "an empty components object: damage 0");
+        bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1,\"enchantable\":0}") == 0,
+                "enchantable 0 is no component (toPaper must not call setEnchantable(0))");
+        bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1,\"enchantable\":-3}") == 0,
+                "negative enchantable is no component");
+        bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1}") == 0, "absent enchantable is no component");
+        bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1,\"enchantable\":9}") == 9,
+                "positive enchantable is set");
         System.out.println(bad == 0 ? "LayerStackData selftest: ALL PASS" : "LayerStackData selftest: " + bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
     }
