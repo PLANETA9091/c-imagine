@@ -1,0 +1,1 @@
+- 2026-11-28 fix/mod-drops: mod block items carried as note_block (block stand-in) and creative breaks spawned drops; carrier now paper+item_model, creative gets no drops, no vanilla carrier drop on fallback paths.

@@ -747,12 +747,29 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return bridge == null ? null : bridge.fresh(moddedId);
     }
 
+    /**
+     * The vanilla host of a modded ITEM. A block carrier (note block, mushroom, barrier) is a block's stand-in
+     * in the world, not an item: a mod block's item used to carry as a note block, so breaking it dropped
+     * minecraft:note_block. Such a host carries the item as paper, with the item_model naming the mod id.
+     */
+    static Material itemCarrierHost(Material host) {
+        return isCarrierType(host) ? Material.PAPER : host;
+    }
+
+    /**
+     * Whether breaking a mod block spawns its drops for this game mode: a creative player breaks it for nothing
+     * (vanilla's rule for every block).
+     */
+    static boolean breakDrops(org.bukkit.GameMode mode) {
+        return mode != org.bukkit.GameMode.CREATIVE;
+    }
+
     /** The real stack that shows as a modded item, or air when there is none. */
     ItemStack carrier(String moddedId) {
         if (moddedId != null && plugin instanceof dev.cim.paper.CimPlugin cim) {
             Material host = Material.matchMaterial(cim.commandItems().getOrDefault(moddedId, "minecraft:air"));
             if (host != null && !host.isAir()) {
-                return allocatedCarrier(moddedId, host);
+                return allocatedCarrier(moddedId, itemCarrierHost(host));
             }
         }
         F2vPack.VisualItem row = moddedId == null ? null : carrierRows.get(moddedId);
@@ -763,6 +780,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (host == null) {
             return new ItemStack(Material.AIR);
         }
+        host = itemCarrierHost(host);
         ItemStack stack = new ItemStack(host);
         org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
         org.bukkit.inventory.meta.components.CustomModelDataComponent cmd = meta.getCustomModelDataComponent();
@@ -2011,9 +2029,15 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             event.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text("Mods are still starting"));
             return;
         }
+        // The carrier's own vanilla drop (a note block) never spawns: the mod block's drop is the item below.
+        event.setDropItems(false);
         if (bridge == null) {
             if (display) {
                 DisplayCarriers.remove(block);
+            }
+            // No layer to run the mod's loot table: the mod item itself, as the door break does.
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), carrier(modded));
             }
             return;
         }
@@ -2030,10 +2054,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             logTicking();
         }
         applyNeighbourStates(bridge, broken, block.getWorld());
-        event.setDropItems(false);
         org.bukkit.Location at = block.getLocation().add(0.5, 0.5, 0.5);
+        // The layer's loot table decided what spilled (tool, silk touch, harvest); a creative break gives nothing.
         for (ItemStack stack : broken.spilled()) {
-            block.getWorld().dropItemNaturally(at, stack);
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(at, stack);
+            }
         }
         bridge.applyInventory(event.getPlayer(), broken.state());
         Player breaker = event.getPlayer();
@@ -3299,6 +3325,16 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 "a mushroom carrier never steps as a note block");
         bad += check(isCarrierType(Material.MUSHROOM_STEM) && !isCarrierType(Material.STONE),
                 "the mushroom hosts are carrier types, stone is not");
+        // A mod block's item never carries as its block stand-in: breaking create:andesite_casing dropped note_block.
+        bad += check(itemCarrierHost(Material.NOTE_BLOCK) == Material.PAPER
+                && itemCarrierHost(Material.BROWN_MUSHROOM_BLOCK) == Material.PAPER
+                && itemCarrierHost(Material.BARRIER) == Material.PAPER
+                && itemCarrierHost(Material.PAPER) == Material.PAPER
+                && itemCarrierHost(Material.IRON_PICKAXE) == Material.IRON_PICKAXE,
+                "a block carrier carries a mod item as paper; a vanilla item host stays");
+        // Breaking a mod block: a creative player gets nothing; survival and adventure get the layer's loot.
+        bad += check(!breakDrops(org.bukkit.GameMode.CREATIVE) && breakDrops(org.bukkit.GameMode.SURVIVAL)
+                && breakDrops(org.bukkit.GameMode.ADVENTURE), "a creative break spawns no drops");
         GuiCaptures.Capture c = GuiCaptures.parse(List.of(
                 "cell\tx\ty\tz\tmenu\tnote",
                 "cell\t1\t2\t3\tcreate:filter\topened-by:item:create:filter\tcom.simibubi.FilterMenu",
