@@ -480,6 +480,14 @@ public final class LiveProtocol {
                         }
                         writes = store.endPlacement();
                     }
+                    {
+                        var heldNow = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
+                        var afterNow = level.getBlockState(pos);
+                        org.slf4j.LoggerFactory.getLogger("cimlive").info("[cimlive] use-on item={} block={} sneak={} changed={} blockAfter={} writes={}",
+                                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(heldNow.getItem()),
+                                head[7], sneak, !writes.isEmpty(),
+                                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(afterNow.getBlock()), writes.size());
+                    }
                     StringBuilder out = new StringBuilder(state(player, player.opened()));
                     for (var write : writes.entrySet()) {
                         var p = write.getKey();
