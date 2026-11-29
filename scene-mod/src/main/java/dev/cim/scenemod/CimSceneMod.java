@@ -3181,7 +3181,7 @@ public final class CimSceneMod {
      * nothing on BOTH legs identically is the honest floor — the join
      * compares like with like.
      */
-    private static final int OPTION_FILL_CANDIDATES_LENGTH = 15;
+    private static final int OPTION_FILL_CANDIDATES_LENGTH = 16;
 
     /** Fresh tag per use (tags are shared-mutable; the probe owns its copy). */
     private static Tag fillCandidate(int i) {
@@ -3212,6 +3212,26 @@ public final class CimSceneMod {
             // same candidate ladder (and the ours leg never runs the ladder
             // at all — the replay resolves through visual-particles.tsv).
             case 13 -> new net.minecraft.nbt.ListTag();
+            // 14-e304 THE VEC3 RUNG (appended, 0-14 unchanged): the measured
+            // refusal "Not a number; Input is not a list of 3 elements" (the
+            // ae2 lightning_arc_fx manifest row on run 46256909675, the
+            // ladder trace AFTER the e281 list rungs landed) = the codec
+            // accepts a list but demands exactly 3 numeric elements (a Vec3
+            // — a delta/offset option). Candidate 15 = a three-element
+            // ListTag of FloatTag(0.0) — the zero vector renders nothing on
+            // BOTH legs identically (the honest floor). Appending keeps
+            // every existing resolution byte-identical (only the previously
+            // -exhausted "list of 3" refusals change); the determinism law
+            // holds: both legs run the same codec over the same candidate
+            // ladder (the ours leg never runs the ladder — the replay
+            // resolves through visual-particles.tsv).
+            case 15 -> {
+                net.minecraft.nbt.ListTag vec = new net.minecraft.nbt.ListTag();
+                vec.add(net.minecraft.nbt.FloatTag.valueOf(0.0f));
+                vec.add(net.minecraft.nbt.FloatTag.valueOf(0.0f));
+                vec.add(net.minecraft.nbt.FloatTag.valueOf(0.0f));
+                yield vec;
+            }
             default -> {
                 net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
                 list.add(StringTag.valueOf("north"));
