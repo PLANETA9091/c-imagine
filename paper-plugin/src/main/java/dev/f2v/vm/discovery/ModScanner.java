@@ -1960,20 +1960,19 @@ public final class ModScanner {
         Path f = Files.isRegularFile(compressed) ? compressed : legacy;
         if (!Files.isRegularFile(f)) return null;
         try {
-            JsonObject object;
+            // Stream straight into Profile: no JsonObject tree of the whole cache is built first.
+            // A cache written by store() always carries "schema" (Profile's default is CACHE_SCHEMA).
+            Profile profile;
             if (f.equals(compressed)) {
                 try (var input = new GZIPInputStream(Files.newInputStream(f));
                      var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
-                    object = CACHE_GSON.fromJson(reader, JsonObject.class);
+                    profile = CACHE_GSON.fromJson(reader, Profile.class);
                 }
             } else {
                 try (var reader = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
-                    object = CACHE_GSON.fromJson(reader, JsonObject.class);
+                    profile = CACHE_GSON.fromJson(reader, Profile.class);
                 }
             }
-            if (object == null || !object.has("schema")
-                    || object.get("schema").getAsInt() < CACHE_SCHEMA) return null;
-            Profile profile = CACHE_GSON.fromJson(object, Profile.class);
             if (profile == null || profile.schema < CACHE_SCHEMA) return null;
             if (f.equals(legacy)) store(jarPath, cacheDir, profile, classPathFingerprint);
             return profile;
