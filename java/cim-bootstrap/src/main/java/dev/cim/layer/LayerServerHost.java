@@ -447,6 +447,12 @@ public final class LayerServerHost {
             if (!ok) {
                 throw new IllegalStateException("DedicatedServer.initServer returned false");
             }
+            // Config sanity on the layer's single ConfigTracker (shadow): SERVER configs
+            // were loaded natively by initServer; LayerConfigs loads them only if not.
+            Class<?> levelResource = Class.forName(NS + "world.level.storage.LevelResource");
+            Path worldRoot = (Path) serverCls.getMethod("getWorldPath", levelResource)
+                    .invoke(server, staticField(levelResource, "ROOT"));
+            LayerConfigs.ensureServerConfigs(serverCls.getClassLoader(), worldRoot.resolve("serverconfig"));
             // ServerStartedEvent through the native hook (runServer's next line)
             Class.forName(LIFECYCLE_HOOKS)
                     .getMethod("handleServerStarted", minecraftServerCls)
@@ -583,6 +589,7 @@ public final class LayerServerHost {
             Class.forName(LIFECYCLE_HOOKS)
                     .getMethod("handleServerStopped", minecraftServerCls)
                     .invoke(null, server);
+            LayerConfigs.unloadServerConfigs();
             System.out.println(LOG + " stopped (ticks=" + TICKS.get() + ")");
         } catch (Throwable t) {
             System.out.println(LOG + " stop FAILED: " + t);
