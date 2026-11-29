@@ -23,4 +23,12 @@ final class BreakFallback {
     static boolean fallback(boolean tableFound, boolean modded, int spilled) {
         return !tableFound && modded && spilled == 0;
     }
+
+    /**
+     * The stacks ONE break spilled: the spill list's size after the break minus its size before it. The list keeps
+     * entries from earlier that were never taken, so its raw size would suppress this break's fallback.
+     */
+    static int spilledBy(int before, int after) {
+        return Math.max(0, after - before);
+    }
 }

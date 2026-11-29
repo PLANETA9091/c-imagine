@@ -1,5 +1,6 @@
 package dev.cim.live;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +28,27 @@ final class BreakLootSelfTest {
     @Test
     void spilledDropsSuppressTheFallback() {
         assertFalse(BreakFallback.fallback(false, true, 1), "a break that spilled its drop needs no fallback");
+    }
+
+    @Test
+    void aLeftoverSpillFromEarlierDoesNotSuppressThisBreaksFallback() {
+        // the spill list held one untaken stack before the break; the break spilled nothing of its own
+        int spilled = BreakFallback.spilledBy(1, 1);
+        assertEquals(0, spilled);
+        assertTrue(BreakFallback.fallback(false, BreakFallback.modded("biomesoplenty"), spilled));
+    }
+
+    @Test
+    void thisBreaksOwnSpillCountsAgainstTheFallback() {
+        int spilled = BreakFallback.spilledBy(1, 2);
+        assertEquals(1, spilled);
+        assertFalse(BreakFallback.fallback(false, BreakFallback.modded("biomesoplenty"), spilled));
+    }
+
+    @Test
+    void anIntentionallyEmptyLoadedTableIsNotMissing() {
+        // a table that loaded and yields no stacks is the truth: no fallback item for a loaded table
+        assertFalse(BreakFallback.fallback(true, BreakFallback.modded("create"), 0));
     }
 
     @Test
