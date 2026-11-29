@@ -42,6 +42,10 @@ final class LayerConfigs {
      * @param serverConfig  {@code <world>/serverconfig}, as the native hook derives it
      */
     static void ensureServerConfigs(ClassLoader loader, Path serverConfig) {
+        // Unconditional boot line: every boot must say whether the SERVER configs were
+        // checked, so a missing probe in server.log can never be silent again.
+        System.out.println(LOG + " configs: boot check begin (before first tick) serverconfig="
+                + serverConfig);
         try {
             Class<?> tracker = Class.forName(TRACKER, true, loader);
             Class<?> type = Class.forName(TYPE, true, loader);
@@ -53,6 +57,7 @@ final class LayerConfigs {
             int[] server = probe(tracker, inst, type);
             if (server[0] > 0 && server[1] == 0) {
                 if (!LOADED_BY_LAYER.compareAndSet(false, true)) {
+                    System.out.println(LOG + " configs: skipped: already loaded by layer");
                     return;
                 }
                 Path configDir = configDir(loader);
@@ -61,11 +66,13 @@ final class LayerConfigs {
                 int[] after = probe(tracker, inst, type);
                 System.out.println(LOG + " configs loaded type=SERVER tracker=shadow count=" + after[1]);
             } else {
-                System.out.println(LOG + " configs native-load-present type=SERVER tracker=shadow"
-                        + " tracked=" + server[0] + " loaded=" + server[1]);
+                String reason = server[0] == 0 ? "no tracked SERVER configs"
+                        : "native SERVER load present";
+                System.out.println(LOG + " configs: skipped: " + reason
+                        + " type=SERVER tracker=shadow tracked=" + server[0] + " loaded=" + server[1]);
             }
         } catch (Throwable t) {
-            System.out.println(LOG + " configs probe FAILED: " + t);
+            System.out.println(LOG + " configs: FAILED (layer continues without layer-side load): " + t);
             t.printStackTrace(System.out);
         }
     }
