@@ -1288,15 +1288,28 @@ class OursStack(Stack):
             return "main:%d" % (index - 9)
         return None
 
+    @staticmethod
+    def _stand_in_ok(client_item, count, vanilla_stacks):
+        """Identity guard for a remap: the client slot must show a vanilla stand-in (a carrier such as paper),
+        and that exact (id, count) must not be a real vanilla stack the server holds elsewhere. Without this a
+        count-only match writes a modded id into a slot that really holds a different vanilla item."""
+        if not client_item or not str(client_item).startswith("minecraft:"):
+            return False
+        return (client_item, count) not in vanilla_stacks
+
     def _apply_server_ids(self, scr):
         """Replace carrier ids (paper, note_block...) in player slots with the server's modded id.
-        Only when the counts agree, so a slot the server and client disagree on stays as the client shows it."""
+        Slot identity is the abstract slot name (hotbar:H, main:M), mapped to this stack's index. Applied only
+        when the counts agree and the client slot is a stand-in (see _stand_in_ok)."""
         self._apply_container_ids(scr)
         srv = self._server_inv()
         if not srv:
             return scr
         kind = ours_kind(scr)
+        if kind not in _OURS_SLOTS:
+            kind = "inventory"  # playing: hotbar/main use the same ours numbering as the inventory screen
         by_index = {s.get("slot", s.get("index")): s for s in scr.get("slots") or []}
+        vanilla = {(s["id"], s["count"]) for s in srv if s["id"] and not MODDED_NS_RE.match(s["id"])}
         for s in srv:
             if not s["id"] or not MODDED_NS_RE.match(s["id"]):
                 continue
@@ -1308,28 +1321,49 @@ class OursStack(Stack):
             except ValueError:
                 continue
             entry = by_index.get(sidx)
-            if entry is not None and int(entry.get("count") or 0) == s["count"]:
+            if entry is None or int(entry.get("count") or 0) != s["count"]:
+                continue
+            if self._stand_in_ok(entry.get("item"), s["count"], vanilla):
                 entry["item"] = s["id"]
         return scr
 
     def _apply_container_ids(self, scr):
-        """Modded ids for a vanilla-container menu (furnace, schematic table): /cim inspect screen lists the
-        container's top slots by menu index. Applied only when the counts agree, as for player slots."""
+        """Modded ids for a menu/container (furnace, crafting grid, toolbox, chest). /cim inspect screen lists the
+        server menu's slots by vanilla menu index (truth numbering). Each one is mapped to its abstract name
+        (grid:N, input, container:N ...) and then to this stack's own index for the screen kind, so the client's
+        numbering (ours: grid 100+n, furnace 300+) is not assumed to equal the server's."""
         insp = self.inspect("screen", self.player)
         if not insp or not insp.get("open") or not insp.get("slots"):
             return scr
-        srv = {}
+        kind = ours_kind(scr)
+        if kind not in _TRUTH_SLOTS or kind not in _OURS_SLOTS:
+            return scr
+        by_index = {s.get("slot", s.get("index")): s for s in scr.get("slots") or []}
+        vanilla = set()
+        for s in insp["slots"]:
+            nid = norm_id(s.get("item"))
+            if nid and not MODDED_NS_RE.match(nid):
+                vanilla.add((nid, int(s.get("count") or 0)))
         for s in insp["slots"]:
             try:
-                srv[int(s.get("index"))] = s
+                midx = int(s.get("index"))
             except (TypeError, ValueError):
                 continue
-        for entry in scr.get("slots") or []:
-            s = srv.get(entry.get("slot", entry.get("index")))
-            if s is None:
-                continue
             nid = norm_id(s.get("item"))
-            if nid and MODDED_NS_RE.match(nid) and int(entry.get("count") or 0) == int(s.get("count") or 0):
+            if not nid or not MODDED_NS_RE.match(nid):
+                continue
+            name = slot_name("truth", kind, midx)
+            if name is None or name.startswith("raw:"):
+                continue
+            try:
+                sidx = slot_index("ours", kind, name)
+            except ValueError:
+                continue
+            entry = by_index.get(sidx)
+            if entry is None:
+                continue
+            cnt = int(s.get("count") or 0)
+            if int(entry.get("count") or 0) == cnt and self._stand_in_ok(entry.get("item"), cnt, vanilla):
                 entry["item"] = nid
         return scr
 
