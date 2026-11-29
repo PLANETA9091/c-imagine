@@ -93,7 +93,10 @@ public final class CarrierComponents {
         if (proto.has(EQUIP_SLOT) && proto.get(EQUIP_SLOT).isJsonPrimitive()) {
             JsonObject eq = new JsonObject();
             eq.addProperty("slot", proto.get(EQUIP_SLOT).getAsString());
-            if (proto.has(EQUIP_SOUND) && proto.get(EQUIP_SOUND).isJsonPrimitive()) {
+            // Only vanilla sound events resolve on the Paper registry: a mod sound (create:...) makes the
+            // whole equippable codec fail ("Failed to get element ... minecraft:sound_event"), so drop it.
+            if (proto.has(EQUIP_SOUND) && proto.get(EQUIP_SOUND).isJsonPrimitive()
+                    && vanilla(proto.get(EQUIP_SOUND).getAsString())) {
                 eq.addProperty(EQUIP_SOUND, proto.get(EQUIP_SOUND).getAsString());
             }
             eq.addProperty("dispensable", true);
@@ -320,6 +323,12 @@ public final class CarrierComponents {
                 && "minecraft:armor_toughness".equals(attrs.get(1).getAsJsonObject().get("type").getAsString()),
                 "attributes: generic.X to X, mod attribute skipped");
         bad += check(ar.get(MAX_STACK_SIZE).getAsInt() == 1, "max_stack_size carried");
+
+        String modSound = "{\"id\":\"create:copper_helmet\",\"count\":1,\"prototype\":{\"equip_slot\":\"head\","
+                + "\"equip_sound\":\"create:copper_armor_equip\"}}";
+        JsonObject ms = map(modSound).getAsJsonObject("minecraft:equippable");
+        bad += check(ms != null && "head".equals(ms.get("slot").getAsString()) && !ms.has(EQUIP_SOUND),
+                "equippable: mod sound dropped, slot kept (registry-missing sound refused the whole codec)");
 
         String elytra = "{\"id\":\"x:wings\",\"count\":1,\"prototype\":{\"equip_slot\":\"chest\",\"glider\":true}}";
         JsonObject el = map(elytra);
