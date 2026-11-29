@@ -60,11 +60,7 @@ final class CrossJarClassPath implements AutoCloseable {
     /** One archive session per worker thread: a Session is not thread-safe, and a single shared
      * session serialized every parallel scan on one lock. All sessions are closed by close(). */
     private final List<JarAccess.Session> openSessions = Collections.synchronizedList(new ArrayList<>());
-    private final ThreadLocal<JarAccess.Session> session = ThreadLocal.withInitial(() -> {
-        JarAccess.Session created = JarAccess.session();
-        openSessions.add(created);
-        return created;
-    });
+    private final ThreadLocal<JarAccess.Session> session = new ThreadLocal<>();
     private final String fingerprint;
 
     private CrossJarClassPath(Map<String, Location> locations, String fingerprint) {
@@ -172,7 +168,7 @@ final class CrossJarClassPath implements AutoCloseable {
         if (location == null) return null;
         try {
             byte[] bytes;
-            bytes = session.get().read(location.archive(), location.entry());
+            bytes = threadSession().read(location.archive(), location.entry());
             if (bytes == null || bytes.length == 0) {
                 failed.add(className);
                 return null;
@@ -309,6 +305,26 @@ final class CrossJarClassPath implements AutoCloseable {
         } catch (NoSuchAlgorithmException impossible) {
             return "classpath";
         }
+    }
+
+    /** The calling thread's session, created on first use and registered for close(). */
+    private JarAccess.Session threadSession() {
+        JarAccess.Session current = session.get();
+        if (current == null) {
+            current = JarAccess.session();
+            openSessions.add(current);
+            session.set(current);
+        }
+        return current;
+    }
+
+    /** Closes and forgets the calling thread's session; a later read on this thread opens a new one. */
+    void releaseThreadSession() {
+        JarAccess.Session current = session.get();
+        if (current == null) return;
+        session.remove();
+        openSessions.remove(current);
+        current.close();
     }
 
     @Override
