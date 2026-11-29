@@ -993,6 +993,58 @@ final class LiveBridge {
         return parse(call("close\t" + player.getUniqueId()));
     }
 
+    /**
+     * The layer's inventory back on Paper, but only the slots the layer changed since {@code before} (Paper's
+     * storage at the click). A slot the layer left as it was keeps Paper's value, so an in-tick vanilla pickup
+     * is not overwritten. A changed slot Paper holds a paper-only stack in is not overwritten either; the layer's
+     * stack there is handed to the player.
+     */
+    void applyInventoryChanged(Player player, State state, ItemStack[] before) {
+        int heldSlot = heldSlots.getOrDefault(player.getUniqueId(), 0);
+        var inventory = player.getInventory();
+        ItemStack[] current = inventory.getStorageContents();
+        List<ItemStack> displaced = new ArrayList<>();
+        for (int i = 0; i < state.inventory().length && i < current.length; i++) {
+            int to = i == 0 ? heldSlot : i == heldSlot ? 0 : i;
+            if (to >= current.length) {
+                continue;
+            }
+            ItemStack after = toPaper(state.inventory()[i]);
+            if (sameStack(before == null || to >= before.length ? null : before[to], after)) {
+                continue;
+            }
+            if (isPaperOnly(current[to])) {
+                if (after != null) {
+                    displaced.add(after);
+                }
+                continue;
+            }
+            current[to] = after;
+        }
+        inventory.setStorageContents(current);
+        for (ItemStack stack : displaced) {
+            inventory.addItem(stack).values().forEach(leftover ->
+                    player.getWorld().dropItem(player.getLocation(), leftover));
+        }
+        for (String json : state.dropped()) {
+            ItemStack stack = toPaper(json);
+            if (stack != null) {
+                player.getWorld().dropItem(player.getLocation(), stack);
+            }
+        }
+    }
+
+    /** Equal stacks, with air and null the same. */
+    private static boolean sameStack(ItemStack a, ItemStack b) {
+        if (a != null && a.getType().isAir()) {
+            a = null;
+        }
+        if (b != null && b.getType().isAir()) {
+            b = null;
+        }
+        return java.util.Objects.equals(a, b);
+    }
+
     /** The layer's inventory back on Paper, slot for slot (the held swap undone). */
     void applyInventory(Player player, State state) {
         int heldSlot = heldSlots.getOrDefault(player.getUniqueId(), 0);

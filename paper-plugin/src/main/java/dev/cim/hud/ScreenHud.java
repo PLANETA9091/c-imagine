@@ -448,6 +448,40 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         neighbourEvent(event.getBlock());
     }
 
+    /**
+     * A piston extending moves blocks without a block event per cell: each moved block leaves its cell (air) and
+     * lands one cell along the piston's direction, and the piston head appears in front of the piston. Each
+     * changed cell is a neighbour change for the layer's tracked blocks next to it (the moved carriers
+     * themselves are cancelled by onDisplayPush, so only plain neighbours land here).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonPushNeighbour(org.bukkit.event.block.BlockPistonExtendEvent event) {
+        pistonNeighbours(event.getBlock(), event.getDirection(), event.getBlocks(), true);
+    }
+
+    /** A piston retracting: the pulled blocks move back toward the piston and its head goes. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonPullNeighbour(org.bukkit.event.block.BlockPistonRetractEvent event) {
+        pistonNeighbours(event.getBlock(), event.getDirection(), event.getBlocks(), false);
+    }
+
+    private void pistonNeighbours(Block piston, org.bukkit.block.BlockFace dir, List<Block> moved, boolean extend) {
+        LiveBridge bridge = this.live;
+        if (bridge == null) {
+            return;
+        }
+        org.bukkit.block.BlockFace landing = extend ? dir : dir.getOppositeFace();
+        pistonCell(bridge, piston.getRelative(dir), extend ? "minecraft:piston_head" : "minecraft:air");
+        for (Block b : moved) {
+            pistonCell(bridge, b, "minecraft:air");
+            pistonCell(bridge, b.getRelative(landing), b.getType().getKey().toString());
+        }
+    }
+
+    private static void pistonCell(LiveBridge bridge, Block cell, String id) {
+        bridge.neighbourChanged(cell.getWorld().getName(), cell.getX(), cell.getY(), cell.getZ(), id);
+    }
+
     private void neighbourEvent(org.bukkit.block.Block block) {
         LiveBridge bridge = this.live;
         if (bridge == null) {
@@ -1361,6 +1395,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             applyLive(player, s, state);
             return;
         }
+        if (s.live && live != null) {
+            // A live menu is the layer's: its cursor and inventory are the layer's, and every reply
+            // overwrites Paper's copy with them. A swap made here on Paper would leave the layer's
+            // copy of the stack in place, so the next reply restores it beside the cursor's (a duplicate).
+            log.info("[cim-screen] " + player.getName() + " " + button + " click slot=" + index
+                    + " has no layer slot: no change (the layer owns the live menu)");
+            return;
+        }
         // Left swaps whole stacks, as a vanilla slot does. Nothing here is the mod's menu.
         ItemStack carried = s.cursor;
         if (s.capture.slots().get(index).player()) {
@@ -2035,7 +2077,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (display) {
                 DisplayCarriers.remove(block);
             }
-            // No layer to run the mod's loot table: the mod item itself, as the door break does.
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=none: the mod item drops itself");
+            // No layer to run the mod's loot table (no loot data exists on Paper): the carrier stands for the block's
+            // drop, as the door break does. A guess, kept deliberately: dropping nothing would silently eat the block.
             if (breakDrops(event.getPlayer().getGameMode())) {
                 block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), carrier(modded));
             }
@@ -2043,12 +2087,15 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         ItemStack heldBefore = event.getPlayer().getInventory().getItemInMainHand().clone();
         LiveBridge.Broken broken = bridge.breakBlock(event.getPlayer(), block, modded, this::carried);
+        if (broken.state().error() != null) {
+            // The layer still holds the block: Paper keeps it too (no drop, no display removal), so the two agree.
+            event.setCancelled(true);
+            log.warning("[cim-screen] live break failed, block kept: " + broken.state().error());
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=error spilled=0");
+            return;
+        }
         if (display) {
             DisplayCarriers.remove(block);
-        }
-        if (broken.state().error() != null) {
-            log.warning("[cim-screen] live break failed: " + broken.state().error());
-            return;
         }
         if (bridge.release(block, null, "break")) {
             logTicking();
@@ -2070,6 +2117,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> bridge.resyncHeld(breaker, broken.state()));
         log.info("[cim-screen] " + event.getPlayer().getName() + " broke " + modded + ": " + broken.spilled().size()
                 + " stack(s) dropped, layer removed=" + broken.removed());
+        // one line per break, whatever the carrier: the live run reads the drop decision from here
+        log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " display=" + display
+                + " removed=" + broken.removed() + " spilled=" + broken.spilled().size()
+                + " mode=" + event.getPlayer().getGameMode());
     }
 
     /**
@@ -2386,6 +2437,29 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
     }
 
+    /**
+     * Whether a click on a vanilla block the layer left alone is a stand-in placement Paper would make. Decision
+     * table (the layer answered IDLE or failed for a vanilla target with a modded item in hand):
+     *
+     * <pre>
+     * held item               target                         sneaking  result
+     * ----------------------  -----------------------------  --------  ------------------------------------------
+     * modded BlockItem        non-interactive (stone, dirt)  any       cancel: the stand-in must not be placed
+     * modded BlockItem        interactive (chest, door...)   no        vanilla: the block takes the click, no place
+     * modded BlockItem        interactive                    yes       cancel: sneaking places, as vanilla does
+     * modded non-block item   any                            any       vanilla: wrench on a chest opens it
+     * </pre>
+     *
+     * When the layer ACTED the use is cancelled regardless (see the caller). A mod BLOCK target is handled by the
+     * caller too: its carrier is cancelled on IDLE as well, because the carrier's own vanilla use does nothing useful.
+     */
+    static boolean standsIn(ItemStack held, Block target, boolean sneaking) {
+        if (held == null || held.getType().isAir() || !held.getType().isBlock()) {
+            return false;
+        }
+        return sneaking || !target.getType().isInteractable();
+    }
+
     /** Opens the screen the walk saw this block or item open, or passes the click to it. */
     private void handleUse(PlayerInteractEvent event) {
         Player player = event.getPlayer();
@@ -2465,7 +2539,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     cancelVanillaUse(event);
                     return;
                 }
-                layerOwned = used != Use.NO_LAYER;
+                // IDLE (or a layer error): vanilla keeps its click unless the held item would be placed as a stand-in.
+                layerOwned = used == Use.IDLE && standsIn(item, block, player.isSneaking());
             }
         }
         if (opener == null && item != null && !item.getType().isAir()) {
@@ -2616,6 +2691,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
 
     private Use layerUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
                          String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+        // Paper's storage as the layer saw it at the click: the diff base for the layer's changes.
+        ItemStack[] before = player.getInventory().getStorageContents();
         LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId, sneaking, hit, this::carried);
         // One line per mod use, so a click that does nothing is visible in the log.
         org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
@@ -2643,7 +2720,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             for (LiveBridge.Placement half : result.placements()) {
                 bridge.keepPlacedState(clicked.getWorld().getBlockAt(half.x(), half.y(), half.z()), half.state());
             }
-            applyLayerInventoryLater(player, bridge, result.state());
+            applyLayerInventoryLater(player, bridge, result.state(), before);
             log.info("[cim-screen] " + player.getName() + " placed both halves of " + result.placements().getFirst().id());
             return Use.ACTED;
         }
@@ -2660,7 +2737,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             // What the layer's use consumed or put down is the truth: the inventory follows it, after this event.
             // A use that placed nothing and was not the block's own (hand crank on a plain block, bone meal on a
             // sapling) still spends the held item in the layer; without this resync Paper kept the stack (hand-triage 32/38).
-            applyLayerInventoryLater(player, bridge, result.state());
+            applyLayerInventoryLater(player, bridge, result.state(), before);
         }
         // A click the clicked mod block's own code took (a depot's item, a strip) is this click's
         // use: the vanilla use of the same click is not run on top of it.
@@ -2675,12 +2752,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
      * client gets a container resync so its view of the stack is the server's (a survival client predicts the
      * placement and the decrement; a cancelled use sends no slot update of its own).
      */
-    private void applyLayerInventoryLater(Player player, LiveBridge bridge, LiveBridge.State state) {
+    private void applyLayerInventoryLater(Player player, LiveBridge bridge, LiveBridge.State state,
+                                          ItemStack[] before) {
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) {
                 return;
             }
-            bridge.applyInventory(player, state);
+            // Only the slots the layer changed are written: a vanilla pickup made this tick is not overwritten.
+            bridge.applyInventoryChanged(player, state, before);
             player.updateInventory();
         });
     }

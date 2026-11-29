@@ -125,32 +125,83 @@ public final class BlockLooks {
      * row for the block or no key matches the state (the caller keeps the default display then).
      */
     public static Look resolve(Map<String, List<Look>> table, String blockId, String stateText, int x, int y, int z) {
+        Match m = match(table, blockId, stateText);
+        if (m == null) {
+            return null;
+        }
+        List<Look> chosen = m.chosen();
+        Look picked = chosen.size() == 1 ? chosen.get(0) : chosen.get(pick(seed(x, y, z), chosen));
+        return m.overlap() ? picked.withOverlap(true) : picked;
+    }
+
+    /** The key a block state matches: its alternatives in table order, and whether more than one key matched. */
+    record Match(List<Look> chosen, boolean overlap) {
+    }
+
+    /** Bound of the per-(block, state) cache: far above the distinct states a pack's looked-up blocks take. */
+    private static final int STATE_CACHE_MAX = 4096;
+
+    /** The cache of one table: rows grouped by variant key per block, and the match per (block, state). */
+    private static final class Cache {
+        final Map<String, List<List<Look>>> groups = new HashMap<>();
+        final Map<String, Match> states = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Match> eldest) {
+                return size() > STATE_CACHE_MAX;
+            }
+        };
+    }
+
+    /** The cache of the table last used; a new table instance (a pack reload) starts a fresh cache. */
+    private static Map<String, List<Look>> cachedFor;
+    private static Cache cache = new Cache();
+
+    /** Drops every cached group and match: called when the pack's look table is replaced. */
+    public static synchronized void invalidateCache() {
+        cachedFor = null;
+        cache = new Cache();
+    }
+
+    /** The variant key match of {@code stateText} for {@code blockId}, or null when the block has no rows. */
+    private static synchronized Match match(Map<String, List<Look>> table, String blockId, String stateText) {
+        if (table != cachedFor) {
+            cachedFor = table;
+            cache = new Cache();
+        }
         List<Look> rows = table.get(blockId);
         if (rows == null || rows.isEmpty()) {
             return null;
         }
-        Map<String, String> state = stateProps(stateText);
-        // group the rows by variant key, in table order (LinkedHashMap keeps the first-seen order)
-        Map<String, List<Look>> byKey = new LinkedHashMap<>();
-        for (Look row : rows) {
-            byKey.computeIfAbsent(row.variantKey(), k -> new ArrayList<>()).add(row);
+        String key = blockId + '\u0000' + stateText;
+        Match hit = cache.states.get(key);
+        if (hit != null) {
+            return hit.chosen() == null ? null : hit;
         }
+        List<List<Look>> groups = cache.groups.computeIfAbsent(blockId, k -> groupByKey(rows));
+        Map<String, String> state = stateProps(stateText);
         List<Look> chosen = null;
         boolean overlap = false;
-        for (Map.Entry<String, List<Look>> k : byKey.entrySet()) {
-            if (matches(variantProps(k.getKey()), state)) {
+        for (List<Look> group : groups) {
+            if (matches(variantProps(group.get(0).variantKey()), state)) {
                 if (chosen == null) {
-                    chosen = k.getValue();
+                    chosen = group;
                 } else {
                     overlap = true; // vanilla throws here; the first key stands
                 }
             }
         }
-        if (chosen == null) {
-            return null;
+        Match out = new Match(chosen, overlap); // chosen null: no key matches (cached too)
+        cache.states.put(key, out);
+        return chosen == null ? null : out;
+    }
+
+    /** The rows of each variant key, in table order (a LinkedHashMap keeps the first-seen key order). */
+    static List<List<Look>> groupByKey(List<Look> rows) {
+        Map<String, List<Look>> byKey = new LinkedHashMap<>();
+        for (Look row : rows) {
+            byKey.computeIfAbsent(row.variantKey(), k -> new ArrayList<>()).add(row);
         }
-        Look picked = chosen.size() == 1 ? chosen.get(0) : chosen.get(pick(seed(x, y, z), chosen));
-        return overlap ? picked.withOverlap(true) : picked;
+        return new ArrayList<>(byKey.values());
     }
 
     /** {@code Mth.getSeed(int, int, int)} (javap: the 3129871 / 116129781 mix, then v*(v*42317861+11) >> 16). */
@@ -348,6 +399,22 @@ public final class BlockLooks {
         for (String f : failures) {
             System.err.println("FAIL " + f);
         }
+        // the match cache: the same (block, state) answers the same on repeat, a reloaded table is not served the old one
+        Map<String, List<Look>> cached = new HashMap<>();
+        cached.put("fake:door", List.of(row("facing=north", 1, "m/n", 0, 0), row("facing=east", 1, "m/e", 0, 90)));
+        Look c1 = resolve(cached, "fake:door", "fake:door[facing=east]", 1, 2, 3);
+        expect(failures, "cache: first call resolves east", c1 != null && c1.itemModel().equals("m/e"));
+        expect(failures, "cache: repeat call equal", c1 != null && c1.equals(resolve(cached, "fake:door", "fake:door[facing=east]", 1, 2, 3)));
+        expect(failures, "cache: cached miss stays null", resolve(cached, "fake:door", "fake:door[facing=up]", 0, 0, 0) == null
+                && resolve(cached, "fake:door", "fake:door[facing=up]", 0, 0, 0) == null);
+        Map<String, List<Look>> reloadedLooks = new HashMap<>();
+        reloadedLooks.put("fake:door", List.of(row("facing=east", 1, "m/e2", 0, 0)));
+        expect(failures, "cache: reloaded table answers from its own rows", resolve(reloadedLooks, "fake:door",
+                "fake:door[facing=east]", 1, 2, 3).itemModel().equals("m/e2"));
+        invalidateCache();
+        expect(failures, "cache: invalidate keeps answers", resolve(cached, "fake:door", "fake:door[facing=east]", 1, 2, 3)
+                .itemModel().equals("m/e"));
+
         System.out.println(failures.isEmpty() ? "BlockLooks selftest ALL OK" : "BlockLooks selftest FAILED: " + failures.size());
         return failures.isEmpty();
     }

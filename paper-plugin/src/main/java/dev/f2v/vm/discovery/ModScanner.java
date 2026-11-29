@@ -277,7 +277,10 @@ public final class ModScanner {
         }
         archives.addAll(VanillaArchives.resolve());
         if (archives.isEmpty()) return scan(jarPath, null);
-        NativeClassIndex.ensure(archives, Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize());
+        if (!NativeClassIndex.ensure(archives, Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize())) {
+            // ancestors() answers null until a build succeeds, so the Java walk below takes over.
+            F2VLog.warn("[vm] native class index unavailable for this archive set; Java hierarchy walk in use");
+        }
         Path cacheDir = scanCacheDir();
         // The profile depends on the jar bytes (size:mtime), on the sibling/vanilla classpath it
         // was resolved against, and on the analyzer build (class identity). A hit skips bytecode
@@ -356,7 +359,13 @@ public final class ModScanner {
         try {
             List<java.util.concurrent.Future<Profile>> futures = new ArrayList<>(jars.size());
             for (Path jar : jars) {
-                java.util.concurrent.Callable<Profile> task = () -> scan(jar);
+                java.util.concurrent.Callable<Profile> task = () -> {
+                    try {
+                        return scan(jar);
+                    } finally {
+                        releaseThreadSessions();
+                    }
+                };
                 futures.add(pool.submit(task));
             }
             List<Profile> out = new ArrayList<>(jars.size());
@@ -404,6 +413,17 @@ public final class ModScanner {
         return Integer.toString(CACHE_SCHEMA);
     }
 
+    /**
+     * Closes the calling thread's archive session on the shared cross-jar index. Called when a
+     * scan worker finishes a task, so pooled threads do not hold open archive handles until
+     * the whole index is closed.
+     */
+    static void releaseThreadSessions() {
+        synchronized (SHARED_LOCK) {
+            if (sharedClassPath != null) sharedClassPath.releaseThreadSession();
+        }
+    }
+
     private static final Object SHARED_LOCK = new Object();
     private static CrossJarClassPath sharedClassPath;
     private static String sharedFingerprint;
@@ -412,8 +432,10 @@ public final class ModScanner {
         String fingerprint = CrossJarClassPath.fingerprintOf(archives);
         synchronized (SHARED_LOCK) {
             if (sharedClassPath == null || !fingerprint.equals(sharedFingerprint)) {
+                CrossJarClassPath replaced = sharedClassPath;
                 sharedClassPath = CrossJarClassPath.index(archives);
                 sharedFingerprint = fingerprint;
+                if (replaced != null) replaced.close();
             }
             return sharedClassPath;
         }

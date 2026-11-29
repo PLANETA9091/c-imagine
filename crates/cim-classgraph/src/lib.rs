@@ -296,6 +296,16 @@ fn scan_archive_file<R: Read + std::io::Seek>(
     Ok(())
 }
 
+/// [`scan_jar_file`] with a panic contained: a jar that panics while parsing yields an empty
+/// result instead of unwinding into the caller (a JNI entry, a scoped worker).
+fn scan_jar_guarded(path: &Path, map: Option<&Mapping>) -> JarResult {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan_jar_file(path, map)))
+        .unwrap_or_else(|_| JarResult {
+            entries: Vec::new(),
+            labels: Vec::new(),
+        })
+}
+
 fn scan_jar_file(path: &Path, map: Option<&Mapping>) -> JarResult {
     let mut out = JarResult {
         entries: Vec::new(),
@@ -335,7 +345,7 @@ pub fn build_mapped(jars: &[PathBuf], mappings: &[(PathBuf, PathBuf)]) -> Index 
     let mut results: Vec<Option<JarResult>> = (0..jars.len()).map(|_| None).collect();
     if threads <= 1 || jars.len() <= 1 {
         for (i, j) in jars.iter().enumerate() {
-            results[i] = Some(scan_jar_file(j, maps[i].as_ref()));
+            results[i] = Some(scan_jar_guarded(j, maps[i].as_ref()));
         }
     } else {
         let next = std::sync::atomic::AtomicUsize::new(0);
@@ -347,8 +357,9 @@ pub fn build_mapped(jars: &[PathBuf], mappings: &[(PathBuf, PathBuf)]) -> Index 
                     if i >= jars.len() {
                         break;
                     }
-                    let r = scan_jar_file(&jars[i], maps[i].as_ref());
-                    slots.lock().unwrap()[i] = Some(r);
+                    let r = scan_jar_guarded(&jars[i], maps[i].as_ref());
+                    // A poisoned lock still guards a valid slot table: keep writing into it.
+                    slots.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(r);
                 });
             }
         });
@@ -478,4 +489,31 @@ fn write_cache(file: &Path, key: &str, idx: &Index) -> Result<(), IndexError> {
     fs::write(&tmp, serde_json::to_vec(&cf)?)?;
     fs::rename(&tmp, file)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guarded_scan_of_missing_or_garbage_jar_is_empty() {
+        let missing = scan_jar_guarded(Path::new("/nonexistent/cim-classgraph.jar"), None);
+        assert!(missing.entries.is_empty());
+        assert!(missing.labels.is_empty());
+    }
+
+    #[test]
+    fn poisoned_slots_lock_is_recovered() {
+        let mut results: Vec<Option<u32>> = vec![None; 2];
+        {
+            let slots = std::sync::Mutex::new(&mut results);
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _g = slots.lock().unwrap();
+                panic!("poison");
+            }));
+            assert!(slots.is_poisoned());
+            slots.lock().unwrap_or_else(|e| e.into_inner())[1] = Some(9);
+        }
+        assert_eq!(results[1], Some(9));
+    }
 }
