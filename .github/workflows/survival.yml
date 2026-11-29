@@ -155,6 +155,23 @@ jobs:
           CIM_SURVIVAL_PHASE: resume
         run: |
           set +e
+          # 14-e299 boot-2 preflight (the e295 secondary wound, hardened at
+          # its own moment): boot 1's `crussty stop` + pkill must leave the
+          # runner CLEAN — a surviving server process or a held 25565 makes
+          # `crussty run` refuse with "server already running" and boot 2
+          # dies 240 s later as the vague "never finished starting". Fail
+          # HERE, loudly, naming the holder (the artifacts ride `always()`).
+          for i in $(seq 1 30); do pgrep -f onload.pidFile >/dev/null || break; sleep 2; done
+          if pgrep -f onload.pidFile >/dev/null; then
+            echo "::error::boot-2 preflight: a server process survived boot 1's stop+pkill — crussty run would refuse 'server already running':"
+            pgrep -af onload.pidFile | cut -c1-200 || true
+            exit 1
+          fi
+          if ss -ltn 2>/dev/null | grep -q ':25565 '; then
+            echo "::error::boot-2 preflight: port 25565 still LISTENs after boot 1's stop:"
+            ss -ltnp 2>/dev/null | grep ':25565 ' | cut -c1-200 || true
+            exit 1
+          fi
           (
             for i in $(seq 1 120); do grep -q "Done (" srv/boot.log 2>/dev/null && break; sleep 2; done
             ./target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
@@ -170,6 +187,11 @@ jobs:
             kill -0 "$SRV" 2>/dev/null || break
             sleep 2
           done
+          # 14-e299: the refusal must be named at ITS moment, not by the
+          # assertion step 240 s downstream (report-only: the stop + the log
+          # move + the assertions still run, the forensics stay complete)
+          grep -q "server already running" boot.log && \
+            { echo "::error::crussty REFUSED boot 2 ('server already running') — state survived the preflight + boot 1's stop:"; tail -5 boot.log | cut -c1-200; }
           timeout 90 crussty stop || true
           for i in $(seq 1 60); do pgrep -f onload.pidFile >/dev/null || break; sleep 2; done
           pgrep -f onload.pidFile >/dev/null && pkill -9 -f onload.pidFile
