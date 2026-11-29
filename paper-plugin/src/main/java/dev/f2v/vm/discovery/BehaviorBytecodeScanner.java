@@ -371,6 +371,9 @@ public final class BehaviorBytecodeScanner {
             surface.methods.add(behavior);
         }
         propagateLocalEffects(byMethod);
+        // localTargets only drives propagateLocalEffects. It is not serialized into the scan cache,
+        // so drop it here: cold and warm profiles must expose identical state.
+        for (MethodBehavior method : byMethod.values()) method.localTargets.clear();
         for (MethodBehavior method : surface.methods) {
             surface.effects.addAll(method.effects);
             for (String subject : method.subjects) addBounded(surface.subjects, subject, MAX_RESOURCES);

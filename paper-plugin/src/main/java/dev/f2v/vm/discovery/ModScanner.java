@@ -63,7 +63,9 @@ public final class ModScanner {
     // Bump whenever a newly discovered surface changes runtime behaviour. Keeping the schema
     // coupled to the scanner contract prevents an otherwise-valid jar fingerprint from reviving
     // an older profile that predates Ponder/placeable/UI/spatial metadata.
-    private static final int CACHE_SCHEMA = 91;
+    // 92: the cache round trip is exact (string-keyed maps keep their order; analysis-only
+    // MethodBehavior.localTargets is cleared after analysis so cold and warm profiles match).
+    private static final int CACHE_SCHEMA = 92;
 
     private ModScanner() {}
 
@@ -1945,7 +1947,14 @@ public final class ModScanner {
     // --- cache + validation ---------------------------------------------------
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Gson CACHE_GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+    /** Gson reads an untyped/interface Map<String, X> field as a sorted LinkedTreeMap, which
+     *  reorders every cached map against the cold scan. Maps are rebuilt as LinkedHashMap so the
+     *  serialized iteration order (the cold order, for HashMap and LinkedHashMap alike) is kept. */
+    private static final Gson CACHE_GSON = new GsonBuilder()
+            .serializeSpecialFloatingPointValues()
+            .registerTypeAdapter(Map.class, (com.google.gson.InstanceCreator<Map<Object, Object>>)
+                    type -> new LinkedHashMap<>())
+            .create();
 
     /** Returns a cached profile for the jar or null. Fingerprint = size:mtime. */
     public static Profile cached(Path jarPath, Path cacheDir) {
