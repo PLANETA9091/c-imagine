@@ -542,7 +542,12 @@ jobs:
           # walk's — and doMobSpawning false must ride with it (the truth pins
           # it at camera-pins; a spawn during a settle would walk into the
           # cells on ONE leg only). Ticks stay fast: BE settling is tick-count
-          # driven, the same 10-tick windows at 1000 t/s.
+          # driven, the same 10-tick windows at 1000 t/s. Task E: BE-bearing
+          # pages take one extra settle read (the scene's BE-pose round,
+          # "reason=be-pose" in boot.log) -- the wait_done marker contract
+          # absorbs it unchanged (10 ms per page at 1000 t/s; the truth shards
+          # pay ~0.5 s per BE page at 20 t/s); the frozen pose pins CONVERGED,
+          # the pose the quad dump's fresh capture BE reconstructs.
           WALK_OK=""
           for ATTEMPT in 1 2 3; do
             echo "=== block walk attempt $ATTEMPT (fresh dump client) ==="
@@ -788,14 +793,21 @@ jobs:
                   out = f'srv-wall/c-imagine/scenes/gallery-inv-{ns}-p{pi // chunk}.tsv'
                   with open(out, 'w', encoding='utf-8') as f:
                       f.write('slot\titem\n')
-                      for i, item in enumerate(ordered[pi:pi + chunk]):
-                          # 14-eb the relabeled vanilla semantics (the #302
-                          # law): 0..8 = hotbar.N, 9..35 = the vanilla main
-                          # slots inventory.(i-9) — the raw-Bukkit
-                          # inventory.9..35 names overflowed the plugin's
-                          # Bukkit range (9 dropped slots, placed=27 of 36)
-                          # AND the truth's vanilla `item replace` rejects
-                          # inventory.27+ (the main slots are 0..26)
+                      # 14-e275 THE TURN-OVER LAW: the manifest names ALL 36
+                      # slots every page — slice-rows-only left the unlisted
+                      # slots carrying the PREVIOUS page's items on BOTH legs
+                      # (the e272 stale-inventory receipt: ae2-p10 ≡ bop-p10
+                      # at 32/36 slots). minecraft:air rows name the empty
+                      # slots explicitly; the truth's rcon `item replace ...
+                      # with minecraft:air` empties the slot, ours' carrier
+                      # fill clears it — the inventory turns over fully on
+                      # every page, symmetrically.
+                      # 14-eb the relabeled vanilla semantics (the #302
+                      # law): 0..8 = hotbar.N, 9..35 = the vanilla main
+                      # slots inventory.(i-9) — the raw-Bukkit names
+                      # overflowed both legs' slot semantics (#302).
+                      for i in range(36):
+                          item = ordered[pi + i] if pi + i < len(ordered) else 'minecraft:air'
                           slot = f'hotbar.{i}' if i < 9 else f'inventory.{i - 9}'
                           f.write(f'{slot}\t{item}\n')
                   n += 1
@@ -1157,10 +1169,25 @@ jobs:
           test -f seed-pack/f2v/visual-sounds.tsv
           test -f seed-pack/f2v/visual-particles.tsv
           FCPL="$(cat paper-plugin/target/selftest-cp.txt)"
+          # 14-e256: the 1.21.1 client-extra jar rides the assets list AFTER
+          # the 26.3 client — first-match-wins keeps the 26.3 art where both
+          # carry the sprite and fills the gaps for the sprites 26.3 RENAMED
+          # (the measured chain class: block/chain.png exists only in the
+          # 1.21.1 client; 273 candle-holder item composites aborted the
+          # whole-shard bake without it)
+          EXTRA121="$(find nfc -name 'client-*-extra.jar' | head -1)"
+          test -n "$EXTRA121" || { echo "the 1.21.1 client-extra jar is missing from nfc — the vanilla-rename class would re-abort"; ls nfc; exit 1; }
+          echo "assets jars: visual-client/client.jar + $EXTRA121"
+          # 14-e267: the bisect probe REVERTED — the twenty-fourth flight's
+          # item-only probe measured CLEAN (zero bake aborts, all pages red as
+          # the honest probe shape) and the census named the mixing class: 72
+          # gallery wrappers with dangling #ref chains (the blocks-atlas
+          # missing sprite stamped into the items-bound cuboid). The
+          # slot-closure bind in GalleryPack closes the class on the FULL def.
           JAVA_HOME=${{ steps.jdk25.outputs.path }} PATH=${{ steps.jdk25.outputs.path }}/bin:$PATH \
             java -cp "paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
             --build srv-wall/mods seed-pack/f2v \
-            --assets visual-client/client.jar 2>&1 | tee pack-build.log
+            --assets "visual-client/client.jar:$EXTRA121" 2>&1 | tee pack-build.log
           # 14-e78 THE WORLD PAYLOAD: the walk's world = the environment the
           # truth's shots rendered (the wooden room + the wall's real blocks)
           # — the ours' fresh-gen world rendered the gray void (the e77
@@ -2077,6 +2104,8 @@ jobs:
                 rcon "cimscene lightpoke 0 0" > poke-receipt.log 2>&1
                                 tail -1 poke-receipt.log   # 14-e15 the receipt rides the job log; the FILE route is the coproc-safe one (a pipeline subshell kills the coproc fd — the 14-e15 walk-killer, three runs x 16 shards each)
                 bash scripts/visual/shot.sh "truth-shots/gal-e$SERIES-$NS$p.png"
+                sleep 2   # 14-aj the self-consistency pair (the minecraft mob-page pattern): a modded mob that moves against ITSELF is idle-pose phase, never a channel defect — the second shot feeds the ANIMATED demotion on the mobs gate
+                bash scripts/visual/shot.sh "truth-shots/gal-e$SERIES-$NS$p-self.png"
                 echo "shot $NS $SERIES page $p"
               done
               [ "$EX" = "1" ] || { echo "$NS $SERIES walk hit the MAXP cap without exhausted"; exit 1; }
@@ -2222,6 +2251,31 @@ jobs:
                 || echo "$NS biome page $p shot failed (diagnostic tolerated)"
             done
             [ "$EX" = "1" ] || { echo "$NS biome walk hit the MAXP cap without exhausted"; exit 1; }
+          done
+          # DIMENSION walk (per ladder ns, to exhaustion — DIAGNOSTIC
+          # class, 14-e283): ONE dimension type per page, the per-dimension
+          # camera rig — the scene builds the 3x3 vantage platform INSIDE
+          # the target level and teleports the viewer in; the shot = the
+          # dimension's own render from 8 blocks out. The viewer comes
+          # back to the wall rig after the shot (the next class' walk
+          # needs the wall framing). The ours leg has no dimension
+          # projection channel — DIAG-INCOMPLETE reports loudly, never
+          # reds (the flip = the x2 stability law's precondition).
+          for NS in $LADDER_NS; do
+            EX=0
+            for p in $(seq $SI $K $MAXP); do
+              base_of "gallery-dimension-$NS-p$p"
+              rcon "cimscene gallery dimension $NS $p"
+              RC=0; wait_done "gallery-dimension-$NS-p$p" "$V0D" "$V0E" || RC=$?
+              [ "$RC" = "2" ] && { echo "$NS dimension page $p no done marker"; tail -10 srv-wall/boot.log; exit 1; }
+              if [ "$RC" = "1" ]; then EX=1; break; fi
+              grep "gallery-dimension done ns=$NS page=$p " srv-wall/boot.log | tail -1 || true
+              sleep 3   # the dimension switch + chunk sync (fixed window)
+              bash scripts/visual/shot.sh "truth-shots/gal-dim-$NS$p.png" \
+                || echo "$NS dimension page $p shot failed (diagnostic tolerated)"
+              rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+            done
+            [ "$EX" = "1" ] || { echo "$NS dimension walk hit the MAXP cap without exhausted"; exit 1; }
           done
           # INVENTORY walk (per ladder ns, to exhaustion — DIAGNOSTIC class,
           # round 2): the scene writes ONLY the manifest (slot -> ns:id, 36
@@ -3329,6 +3383,8 @@ jobs:
                                 tail -1 poke-receipt.log   # 14-e15 the receipt rides the job log; the FILE route is the coproc-safe one (a pipeline subshell kills the coproc fd — the 14-e15 walk-killer, three runs x 16 shards each)
                 bash scripts/visual/shot.sh "ours-shots/ours-gal-e$SERIES-$NS$p.png"
                 test -s "ours-shots/ours-gal-e$SERIES-$NS$p.png" || { echo "$NS $SERIES page $p shot missing"; exit 1; }
+                sleep 2   # 14-aj the self-consistency pair (the truth-leg mirror): the ANIMATED class needs BOTH legs' second shots
+                bash scripts/visual/shot.sh "ours-shots/ours-gal-e$SERIES-$NS$p-self.png"
                 echo "shot $NS $SERIES page $p"
               done
               [ "$EX" = "1" ] || { echo "ours $NS $SERIES replay hit the MAXP cap"; exit 1; }
@@ -3925,7 +3981,7 @@ jobs:
                 --pitch 2 --gate 240000
             done
           done
-          echo "=== MOD-NAMESPACE entity pages (per ladder ns): mobs = the gate, dyn/large = diagnostic ==="
+          echo "=== MOD-NAMESPACE entity pages (per ladder ns): mobs = the gate, dyn/large = diagnostic (the join files still ride the join- contract so the class census sees them) ==="
           for NS in $LADDER_NS; do
             for SERIES in mobs dyn large; do
               TAG=$([ "$SERIES" = mobs ] && echo entity || echo entity$SERIES)
@@ -3936,14 +3992,32 @@ jobs:
                 O="ours-shots/ours-gal-e$SERIES-$NS$p.png"
                 if [ -f "$T" ] && [ -f "$O" ]; then
                   if [ "$SERIES" = mobs ]; then
-                    pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" \
+                    # 14-aj the self-consistency pair (the minecraft mob-page pattern): the modded mob rows demote to ANIMATED on their own second shot instead of red-gating an idle-pose phase — the run-623 supplementaries reds rode shift-saturated ±6px pose offsets (ae 604-839k over the 240k gate, self_ae absent on this lane)
+                    SELF_T=""; SELF_O=""
+                    [ -f "truth-shots/gal-e$SERIES-$NS$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-e$SERIES-$NS$p-self.png"
+                    [ -f "ours-shots/ours-gal-e$SERIES-$NS$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-e$SERIES-$NS$p-self.png"
+                    pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
                       --manifest "$M" --out "gallery-report/join-e-$NS-$p.json" \
                       --diff-dir "gallery-report/diff-e-$NS-$p" \
                       --pitch 2 --gate 240000
                   else
+                    # 14-e272 THE ENTITY CENSUS VISIBILITY: the modded dyn/
+                    # large joins were named diag-e-<ns>-<series>-p<p>.json,
+                    # which flip-report.py's join-*.json glob never read —
+                    # every modded non-Mob subject (create's nine, DT's two,
+                    # supplementaries' fourteen of sixteen...) is exercised
+                    # by its own series' walk and compared here, but the
+                    # class summary read NO-DATA (the mobs join only ever
+                    # holds Mob-kind rows + wrong-series skip rows). The
+                    # output rides the 14-bf minecraft precedent's name
+                    # (join-e-<series>-<ns>-p<p>.json — flip-report's ns_of
+                    # parses the series segment, ns = the real namespace)
+                    # so the exercised cells land in the census. The join
+                    # STAYS diagnostic (pjoin 0, no --gate-dyn): the flip
+                    # law owns any promotion, never the rename.
                     pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
-                      --manifest "$M" --out "gallery-report/diag-e-$NS-$SERIES-$p.json" \
-                      --diff-dir "gallery-report/diff-e-$NS-$SERIES-$p" \
+                      --manifest "$M" --out "gallery-report/join-e-$SERIES-$NS-$p.json" \
+                      --diff-dir "gallery-report/diff-e-$SERIES-$NS-$p" \
                       --pitch 2 --gate 240000
                   fi
                 elif [ "$SERIES" = mobs ]; then
@@ -4080,7 +4154,7 @@ jobs:
               fi
             done
           done
-          echo "=== INVENTORY pages: full-frame + per-slot GUI join (DIAGNOSTIC — geometry/gates FIRST-RUN-UNMEASURED, see inv-diff.py) ==="
+          echo "=== INVENTORY pages: full-frame + per-slot GUI join (DIAGNOSTIC — the run-623 calibration: slot gate = the measured slot-ae p10 91752 (clears the 73296 empty-slot floor x1.25), frame gate = 1.5x the measured max 26.89; the class STAYS diagnostic — 0/72 rows flip green, the deltas are real content + the empty-slot floor) ==="
           for NS in $LADDER_NS; do
             for M in $(find truth-meta -name "gallery-inv-$NS-p*.tsv" | sort -V); do
               B=$(basename "$M" .tsv); p=${B##*-p}
@@ -4089,6 +4163,8 @@ jobs:
               if [ -f "$T" ] && [ -f "$O" ]; then
                 pjoin 0 python3 scripts/cimscene/inv-diff.py --truth "$T" --ours "$O" \
                   --ns "$NS" --page "$p" \
+                  --slot-gate 91752 --frame-gate 40 \
+                  --calibrate \
                   --out "gallery-report/diag-inv-$NS-p$p.json"
               else
                 echo "$NS inv page $p shots missing (tolerated: diagnostic)"
@@ -4616,6 +4692,64 @@ jobs:
         with:
           name: wall-truth-meta-${{ matrix.shard }}
           path: truth-meta
+      # THE SM MESH-REPLAY JOIN (report-only first flight, the e289 receipt's
+      # named instrument): the route-1 lane renders the pack DIRECTLY — the
+      # e281 killer fact measured the same mesh at ae=46 on this lane vs
+      # 84,144 through the tile lane — the per-page joins land in
+      # gallery-report-sm/ so the verdict can census the tile-vs-mesh delta
+      # per family (the promotion evidence the flip law needs). Never gates;
+      # pjoin 0 = the shard gate stays blind to this lane.
+      - name: sm mesh-replay joins (diagnostic)
+        run: |
+          set -uo pipefail
+          mkdir -p gallery-report-sm /tmp/pj-sm
+          PJ_DIR=/tmp/pj-sm; PJ_SEQ=0; PJ_RUN=0; PJ_MAX=4
+          pjoin() { # the ours lane's pool worker, diagnostic-only here
+            local gated="$1"; shift
+            PJ_SEQ=$((PJ_SEQ+1))
+            local id; id=$(printf '%05d' "$PJ_SEQ")
+            while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
+            echo "$gated" > "$PJ_DIR/$id.gated"
+            ( if env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "$@" > "$PJ_DIR/$id.log" 2>&1; then echo 0; else echo $?; fi > "$PJ_DIR/$id.rc" ) &
+            PJ_RUN=$((PJ_RUN+1))
+          }
+          pjoin_wait() {
+            wait || true
+            PJ_RUN=0
+            grep -v '^0$' "$PJ_DIR"/*.rc 2>/dev/null | head -5 || true
+          }
+          echo "=== SM mesh-replay joins (diagnostic, never gates) ==="
+          for M in $(find truth-meta/srv-wall/c-imagine/scenes -name "gallery-*-p*.tsv" 2>/dev/null | grep -vE "biome|blockiso|-item-|-entity-|-particle-|-sound-|-inv-|-gui-|variant-|dimension|entitydyn|entitylarge|fluid" | sort -V); do
+            B=$(basename "$M" .tsv); NS=${B#gallery-}; p=${NS##*-p}; NS=${NS%-p*}
+            T="truth-shots/gal-p-$NS$p.png"
+            O="ours-shots/ours-gal-p-$NS$p.png"
+            if [ -f "$T" ] && [ -f "$O" ]; then
+              ANIM=""
+              [ -f "srv-wall/c-imagine/f2v/visual-gallery-animation.tsv" ] && \
+                ANIM="--gate-dyn --anim-floor 1000 --animated-states srv-wall/c-imagine/f2v/visual-gallery-animation.tsv"
+              pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
+                --manifest "$M" $ANIM \
+                --out "gallery-report-sm/join-sm-$NS-p$p.json" \
+                --pitch 2
+            else
+              echo "sm join $NS p$p shots missing (diagnostic tolerated)"
+            fi
+          done
+          pjoin_wait
+          echo "sm joins written: $(ls gallery-report-sm/join-sm-*.json 2>/dev/null | wc -l)"
+          # the first-flight diagnostic (measured #651: 5 rc=1 joins wrote 0
+          # files and the stderr rode /tmp/pj-sm/*.log unprinted — the runner
+          # cleaned it; the failing joins' own logs must reach the receipt)
+          for L in /tmp/pj-sm/*.log; do
+            if [ -f "$L" ] && [ -s "$L" ]; then
+              RC_FILE="${L%.log}.rc"
+              if [ -f "$RC_FILE" ] && ! grep -q '^0$' "$RC_FILE"; then
+                echo "--- FAILED $L (rc=$(cat "$RC_FILE")) ---"
+                tail -5 "$L"
+              fi
+            fi
+          done
+          echo "manifests considered: $(find truth-meta/srv-wall/c-imagine/scenes -name 'gallery-*-p*.tsv' 2>/dev/null | wc -l)"; echo "block shots present: $(ls ours-shots/ours-gal-p-*.png 2>/dev/null | wc -l) truth shots present: $(ls truth-shots/gal-p-*.png 2>/dev/null | wc -l)"
       # [the CLIENT RUNTIME = THE TRUTH-CLIENT PIVOT (measured 44919207515:
       # the 26.3 client cannot complete a NeoForge 1.21.1 login — the
       # protocol gap is structural): the nfc + truth-client runtime trio =
@@ -4658,6 +4792,94 @@ jobs:
   # RED unless ALL shards reported green AND every class walked to
   # exhaustion. A missing shard report is RED — a hole in the wall is not a
   # green verdict.
+  sm-census:
+    name: sm mesh-replay census (report-only, the tile-vs-mesh promotion evidence)
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [wall-ours, wall-ours-sm]
+    steps:
+      - uses: actions/checkout@v4
+      - name: download the sm lane's meta (the join-sm files)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wall-ours-sm-meta-*
+          path: sm-meta
+      - name: download the tile lane's reports (the comparison side)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: gallery-report-*
+          path: reports
+      - name: the per-family tile-vs-mesh census
+        if: always()
+        run: |
+          pip install -q numpy pillow
+          mkdir -p sm-census
+          python3 - <<'PY'
+          import glob, json, collections
+          # THE TILE-VS-MESH CENSUS (the e289 named instrument): per family,
+          # the tile lane's red-row census vs the sm mesh-replay lane's —
+          # the e281 killer fact (the same mesh ae=46 on the mesh lane vs
+          # 84,144 on the tile lane) turned into a standing measurement.
+          # The families where the mesh lane collapses while the tile lane
+          # burns = the promotion evidence the flip law needs. Report-only:
+          # this job never gates, its rc = 0 always.
+          fam = collections.defaultdict(lambda: {"tile_red": 0, "mesh_red": 0,
+                                                 "tile_ae_sum": 0, "mesh_ae_sum": 0})
+          tile_pages = mesh_pages = 0
+          for f in glob.glob('reports/*/join-*.json'):
+              base = f.rsplit('/', 1)[-1]
+              if not base.startswith('join-') or base.startswith('join-sm-'):
+                  continue
+              try:
+                  r = json.load(open(f))
+              except Exception:
+                  continue
+              tile_pages += 1
+              for row in r.get('rows', []):
+                  if row.get('verdict') == 'RED':
+                      k = str(row.get('state', '?')).split('[')[0]
+                      fam[k]["tile_red"] += 1
+                      fam[k]["tile_ae_sum"] += int(row.get('ae') or 0)
+          for f in glob.glob('sm-meta/*/gallery-report-sm/join-sm-*.json'):
+              try:
+                  r = json.load(open(f))
+              except Exception:
+                  continue
+              mesh_pages += 1
+              for row in r.get('rows', []):
+                  if row.get('verdict') == 'RED':
+                      k = str(row.get('state', '?')).split('[')[0]
+                      fam[k]["mesh_red"] += 1
+                      fam[k]["mesh_ae_sum"] += int(row.get('ae') or 0)
+          rows = sorted(fam.items(), key=lambda kv: -(kv[1]["tile_red"] + kv[1]["mesh_red"]))
+          out = {
+              "schema": "sm-census-v1",
+              "status": "REPORT-ONLY — the promotion evidence, never gates",
+              "tile_pages": tile_pages, "mesh_pages": mesh_pages,
+              "families": [
+                  {"family": k, **v, "mesh_share": round(
+                      v["mesh_red"] / max(1, v["tile_red"] + v["mesh_red"]), 3)}
+                  for k, v in rows[:120]
+              ],
+          }
+          json.dump(out, open('sm-census/sm-census.json', 'w'), indent=1)
+          print(f"{'family':46s} {'tile_red':>8s} {'mesh_red':>8s} {'mesh_share':>10s}")
+          for k, v in rows[:30]:
+              print(f"{k:46s} {v['tile_red']:8d} {v['mesh_red']:8d} "
+                    f"{v['mesh_red']/max(1,v['tile_red']+v['mesh_red']):10.3f}")
+          t_tile = sum(v["tile_red"] for v in fam.values())
+          t_mesh = sum(v["mesh_red"] for v in fam.values())
+          print(f"TOTAL tile_red={t_tile} mesh_red={t_mesh}")
+          PY
+      - name: upload the sm census
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-census
+          path: sm-census/
+          if-no-files-found: warn
+
   wall-verdict:
     name: gallery verdict (coverage gate + shard gates)
     if: ${{ always() }}
@@ -4701,6 +4923,22 @@ jobs:
           # merge the fresh truth manifests (ANY shard's copy of the index /
           # reconciliation file is byte-identical — registry-derived)
           find truth-meta -name 'gallery-*.tsv' -exec cp {} scenes/ \;
+          # THE REGISTRY CENSUS (report-only first flight, the 14-e31
+          # flip-law precedent): registered (the scene-mod census, 7
+          # registries) vs exercised (the merged page manifests). Never
+          # gates; the receipt rides the verdict artifact + the summary.
+          ENTRIES=$(find truth-meta -name 'scene-manifest-entries.tsv' | head -1)
+          python3 scripts/cimscene/registry-census.py --scenes scenes --entries "$ENTRIES" \
+            --json gallery-verdict/registry-census.json | tee gallery-verdict/registry-census.txt
+          # THE CAPTURE-INTEGRITY receipt (report-only): the R/B-swap
+          # detector's liveness fixture — the gate-flip precondition
+          # (detected 3/3) can never start from a dead detector. Never gates.
+          # The verdict job's python carries no numpy (measured #648: the
+          # fixture rode ModuleNotFoundError and the json went missing).
+          pip install -q numpy pillow
+          python3 scripts/cimscene/capture-fingerprint.py --fixture-only \
+            --out gallery-verdict/capture-integrity.json \
+            || echo "capture-integrity: the fixture rode non-zero (see the json)"
           # merge the boot logs (each shard's exhaustion markers live in its
           # own log; the terminal-marker check must see the union)
           find truth-meta -name 'boot.log' -type f | sort | xargs cat > merged-boot.log
@@ -4779,7 +5017,7 @@ jobs:
               g = json.load(open(f))
               summary["shards"][g["shard"]] = {"gate": g["gate"],
                                                "join_pages": g["join_pages"],
-                                               "reds": g["reds"][:50]}
+                                               "reds": g["reds"][:200]}
           for f in sorted(glob.glob('reports/*/join-*.json')):
               try:
                   r = json.load(open(f))
@@ -4796,8 +5034,22 @@ jobs:
                   fam_total[fam] += 1
           summary["join_census"] = {
               "total_red_rows": total_red_rows,
-              "by_block": dict(fam_total.most_common(60)),
+              "by_block": dict(fam_total.most_common()),
           }
+          # THE REGISTRY CENSUS rides the summary (report-only): the
+          # registered-vs-exercised gap per registry per namespace.
+          try:
+              summary["registry_census"] = json.load(
+                  open('gallery-verdict/registry-census.json'))
+          except Exception as exc:
+              summary["registry_census"] = {"error": str(exc)}
+          # THE CAPTURE INTEGRITY rides the summary (report-only): the swap
+          # detector's liveness fixture state.
+          try:
+              summary["capture_integrity"] = json.load(
+                  open('gallery-verdict/capture-integrity.json'))
+          except Exception as exc:
+              summary["capture_integrity"] = {"error": str(exc)}
           json.dump(summary, open('gallery-verdict/verdict-summary.json', 'w'), indent=1)
           PY
           exit $GATE

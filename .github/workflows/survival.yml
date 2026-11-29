@@ -74,16 +74,18 @@ jobs:
         run: |
           npm i -g crussty
           crussty init --platform paper --version 26.3 --dir srv 2>&1 | tee init.log
-          TAG=$(grep -oE 'releases/download/v[0-9.]+' init.log | head -1 | sed 's#releases/download/##')
-          [ -n "$TAG" ] || { echo "no CRUSSTY release tag in the init log"; exit 1; }
-          if [ ! -s srv/launcher/launcher.jar ]; then
-            mkdir -p srv/launcher
-            gh release download "$TAG" -R PLANETA9091/CRUSSTY -p launcher.jar -D srv/launcher --clobber
-          fi
-          if [ ! -s srv/libcrussty_runtime.so ]; then
-            gh release download "$TAG" -R PLANETA9091/CRUSSTY -p libcrussty_runtime.so -D srv --clobber
-          fi
-          ls -la srv/launcher/launcher.jar srv/libcrussty_runtime.so
+          # 14-e295: the CLI silently falls back to the hardcoded v2.2.5 (published
+          # 2026-08-10) when the GitHub API is rate-limited — its own line in the
+          # init log names it ("could not reach GitHub API; using v2.2.5", measured
+          # run 46184374868). That launcher's JVMTI rewriter mis-patches
+          # ServerHandshakePacketListenerImpl.handleIntention (misaligned tableswitch)
+          # → VerifyError: Bad instruction at the first bot channel init → cimbot
+          # never joins → the survival phase is skipped whole (zero [cim-survival]
+          # lines in boot 1) and boot 2 refuses with "server already running". The
+          # -s guards here passed a fully-downloaded BROKEN launcher — the exact
+          # hole 14-e22 named. Every other lane (menus/profiling/integration/live)
+          # already rides scripts/ci-crussty-pin.sh; pin survival the same way.
+          bash scripts/ci-crussty-pin.sh srv init.log
       - name: restore NeoForge 1.21.1 layer (cache)
         id: layer-cache
         uses: actions/cache@v4
@@ -128,6 +130,10 @@ jobs:
             echo $? > cimbot-exit-1
           ) &
           cd srv
+          # 14-e256: the release-caller attribution rides EVERY boot — the
+          # flap (1 -> 0 -> 1 inside the 40-tick window) must name its
+          # releaser from the boot log
+          export JAVA_TOOL_OPTIONS="-Dcim.live.release.debug=true"
           crussty run > boot.log 2>&1 &
           SRV=$!
           for i in $(seq 1 150); do
@@ -156,6 +162,7 @@ jobs:
             echo $? > cimbot-exit-2
           ) &
           cd srv
+          export JAVA_TOOL_OPTIONS="-Dcim.live.release.debug=true"
           crussty run > boot.log 2>&1 &
           SRV=$!
           for i in $(seq 1 150); do

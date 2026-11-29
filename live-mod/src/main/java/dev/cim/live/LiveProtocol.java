@@ -1,6 +1,7 @@
 package dev.cim.live;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.RegistryOps;
@@ -57,7 +58,7 @@ public final class LiveProtocol {
             String[] lines = request.split("\n");
             String[] head = lines[0].split("\t");
             if (head[0].equals("tick")) {
-                return tick();
+                return tick(head, lines);
             }
             // Whether the real server is up: interactions need its resources (no player, no uuid).
             if (head[0].equals("ready")) {
@@ -86,11 +87,18 @@ public final class LiveProtocol {
             if (head[0].equals("blockinfo")) {
                 return blockInfo(head);
             }
+            if (head[0].equals("fresh")) {
+                return fresh(head);
+            }
             if (head[0].equals("digspeed")) {
                 return digSpeed(head);
             }
             if (head[0].equals("blockat")) {
                 return blockAt(head);
+            }
+            // inspect-be TAB x TAB y TAB z: "be TAB <json>" for the block entity the facade holds, else "none".
+            if (head[0].equals("inspect-be")) {
+                return inspectBe(head);
             }
             if (head[0].equals("door-outline")) {
                 var lookup = net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup();
@@ -211,6 +219,21 @@ public final class LiveProtocol {
                     net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(
                             Integer.parseInt(head[4]), Integer.parseInt(head[5]), Integer.parseInt(head[6]));
                     FacadeServerLevel level = LiveMenus.level();
+                    // S5: the real neighbourhood Paper sent (nb lines) stands in the facade, so the neighbour
+                    // shape pass below can recompute the connections the broken block leaves (fences, walls, panes).
+                    java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> breakSeeded =
+                            new java.util.LinkedHashMap<>();
+                    for (Neighbour n : Neighbour.parse(lines)) {
+                        net.minecraft.world.level.block.state.BlockState real =
+                                BlockStates.parse(Neighbour.layerState(n.state()));
+                        if (real != null) {
+                            breakSeeded.put(new net.minecraft.core.BlockPos(n.x(), n.y(), n.z()), real);
+                        }
+                    }
+                    for (var seed : breakSeeded.entrySet()) {
+                        level.setBlock(seed.getKey(), seed.getValue(), 3);
+                    }
+                    level.store().beginPlacement();
                     level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
                     net.minecraft.world.level.block.Block breakBlock = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
                             net.minecraft.resources.ResourceLocation.parse(head[3]));
@@ -232,6 +255,9 @@ public final class LiveProtocol {
                     net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
                     net.minecraft.world.item.ItemStack tool = player.getMainHandItem();
                     net.minecraft.world.item.ItemStack used = tool.copy();
+                    org.slf4j.LoggerFactory.getLogger("cimlive").info("[cimlive] break tool held={} count={} correctTool={} requiresTool={} destroySpeed={}",
+                            net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(tool.getItem()), tool.getCount(),
+                            tool.isCorrectToolForDrops(st), st.requiresCorrectToolForDrops(), st.getDestroySpeed(level, pos));
                     boolean canHarvest = st.canHarvestBlock(level, pos, player);
                     st = st.getBlock().playerWillDestroy(level, pos, st, player);
                     boolean removed = st.onDestroyedByPlayer(level, pos, player, canHarvest, level.getFluidState(pos));
@@ -239,23 +265,60 @@ public final class LiveProtocol {
                         st.getBlock().destroy(level, pos, st);
                         tool.mineBlock(level, st, pos, player);
                         if (canHarvest) {
+                            BreakLoot.Probe probe = BreakLoot.probe(level, player, pos, st, be, used);
                             st.getBlock().playerDestroy(level, player, pos, st, be, used);
+                            int spilled = FacadeServerLevel.spilledCount();
+                            boolean fallback = BreakLoot.fallback(probe.tableFound(),
+                                    BreakFallback.modded(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace()),
+                                    spilled);
+                            if (fallback) {
+                                FacadeServerLevel.spill(new net.minecraft.world.item.ItemStack(st.getBlock().asItem()));
+                            }
+                            BreakLoot.log(probe, spilled, fallback);
+                        } else {
+                            BreakLoot.logSkipped(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString(), true, false);
                         }
+                    } else {
+                        BreakLoot.logSkipped(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString(), false, canHarvest);
                     }
+                    level.store().updateNeighbourShapes();
+                    java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> breakWrites =
+                            level.store().endPlacement();
                     StringBuilder out = new StringBuilder(state(player, null));
                     out.append("broken\t").append(removed).append('\n');
                     for (net.minecraft.world.item.ItemStack spilled : FacadeServerLevel.takeSpilled()) {
                         out.append("spill\t").append(encode(spilled)).append('\n');
                     }
+                    // the cells the break changed besides the broken one (its neighbours' new shapes), for Paper
+                    for (var write : breakWrites.entrySet()) {
+                        var p = write.getKey();
+                        var now = level.getBlockState(p);
+                        if (p.equals(pos) || now == write.getValue()) {
+                            continue;
+                        }
+                        out.append("placed\t").append(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(now.getBlock()))
+                                .append('\t').append(p.getX()).append('\t').append(p.getY()).append('\t').append(p.getZ())
+                                .append('\t').append(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(now))
+                                .append('\n');
+                    }
+                    for (var write : breakWrites.entrySet()) {
+                        level.setBlock(write.getKey(), write.getValue(), 3);
+                    }
+                    for (net.minecraft.core.BlockPos seededAt : breakSeeded.keySet()) {
+                        level.setBlock(seededAt, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    }
                     level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
                     yield out.toString();
                 }
                 case "use-on" -> {
-                    // use-on TAB uuid TAB name TAB x TAB y TAB z TAB face TAB clickedBlock TAB sneaking, then
+                    // use-on TAB uuid TAB name TAB x TAB y TAB z TAB face TAB clickedBlock TAB sneaking
+                    // [TAB hitX TAB hitY TAB hitZ TAB feetX TAB feetY TAB feetZ TAB yaw TAB pitch], then
                     // inv lines (the held stack in slot 0): a right click with a mod item on a block
                     // in Paper's world, done by the item's own code as a client's click is. The
-                    // clicked block stands in the facade as itself when it is a mod block, as stone
-                    // otherwise. A block the item placed is reported (id, position, its block
+                    // real neighbourhood (nb lines, see Neighbour) stands in the facade around the
+                    // target cell: the clicked block as itself, as stone only when Paper sent no nb
+                    // line for it (an older Paper). The seeded blocks are cleared after the action
+                    // like the target cell is. A block the item placed is reported (id, position, its block
                     // entity's data) for Paper to put down; a menu it opened is the answer's menu.
                     SessionServerPlayer player = LiveMenus.session(id, head[2]);
                     player.closeContainer();
@@ -272,27 +335,104 @@ public final class LiveProtocol {
                             : net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
                                     net.minecraft.resources.ResourceLocation.parse(head[7])).defaultBlockState();
                     net.minecraft.core.BlockPos into = pos.relative(face);
-                    level.setBlock(pos, stand, 3);
-                    level.setBlock(into, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    // The real neighbourhood of the target, as Paper sent it (see Neighbour); a
+                    // block it sent is seeded as it is, the target cell and the clicked block as
+                    // stone or air only when no line named them.
+                    java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> seeded =
+                            new java.util.LinkedHashMap<>();
+                    for (Neighbour n : Neighbour.parse(lines)) {
+                        net.minecraft.world.level.block.state.BlockState real =
+                                BlockStates.parse(Neighbour.layerState(n.state()));
+                        if (real != null) {
+                            seeded.put(new net.minecraft.core.BlockPos(n.x(), n.y(), n.z()), real);
+                        }
+                    }
+                    for (var seed : seeded.entrySet()) {
+                        level.setBlock(seed.getKey(), seed.getValue(), 3);
+                    }
+                    if (!seeded.containsKey(pos)) {
+                        level.setBlock(pos, stand, 3);
+                    }
+                    if (!seeded.containsKey(into)) {
+                        level.setBlock(into, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    }
                     // Out of the way of what it places, facing the clicked face.
                     net.minecraft.core.BlockPos stand_at = into.relative(face, 2);
                     player.setPos(stand_at.getX() + 0.5, stand_at.getY(), stand_at.getZ() + 0.5);
                     player.setShiftKeyDown(head.length > 8 && head[8].equals("1"));
+                    // The real player's place, look and hit point, when Paper sent them (see UseContext).
+                    UseContext context = UseContext.parse(head);
+                    float savedYaw = player.getYRot();
+                    float savedPitch = player.getXRot();
+                    net.minecraft.world.phys.Vec3 hitAt = net.minecraft.world.phys.Vec3.atCenterOf(pos).relative(face, 0.5);
+                    if (context != null) {
+                        player.setPos(context.feetX(), context.feetY(), context.feetZ());
+                        player.setYRot(context.yaw());
+                        player.setXRot(context.pitch());
+                        player.yRotO = context.yaw();
+                        player.xRotO = context.pitch();
+                        player.yHeadRot = context.yaw();
+                        player.yHeadRotO = context.yaw();
+                        player.yBodyRot = context.yaw();
+                        player.yBodyRotO = context.yaw();
+                        hitAt = new net.minecraft.world.phys.Vec3(context.hitX(), context.hitY(), context.hitZ());
+                    }
+                    // A mod block clicked (its id is named): the block's kept block entity (clickbe, Paper's
+                    // data) is loaded over the seeded one, as a chunk loads it, before its own code runs.
+                    boolean modBlock = !head[7].equals("-");
+                    if (modBlock) {
+                        for (int li = 1; li < lines.length; li++) {
+                            if (lines[li].startsWith("clickbe\t")) {
+                                loadKept(level, pos, lines[li].substring("clickbe\t".length()));
+                            }
+                        }
+                    }
                     BLOCKS.put(id, pos);
                     net.minecraft.world.item.ItemStack stack = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
                     net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(
-                            net.minecraft.world.phys.Vec3.atCenterOf(pos).relative(face, 0.5), face, pos, false);
+                            hitAt, face, pos, false);
                     var store = level.store();
                     store.beginPlacement();
                     java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> writes;
+                    // NeoForge's ServerPlayerGameMode.useItemOn order, for a mod block clicked with ANY
+                    // held stack (empty included): unless sneaking with a stack in hand, the block's
+                    // useItemOn, then its useWithoutItem when that passes; only then the item's own useOn
+                    // and use (an axe's strip is the item's useOn -> block.getToolModifiedState).
+                    boolean sneak = head.length > 8 && head[8].equals("1");
+                    boolean blockActed = false;
                     try {
-                        var result = stack.useOn(new net.minecraft.world.item.context.UseOnContext(
-                                player, net.minecraft.world.InteractionHand.MAIN_HAND, hit));
-                        if (!result.consumesAction() && player.opened() == null) {
-                            stack.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND);
+                        boolean bothEmpty = stack.isEmpty() && player.getOffhandItem().isEmpty();
+                        if (modBlock && (!sneak || bothEmpty)) {
+                            var clickedState = level.getBlockState(pos);
+                            var blockResult = clickedState.useItemOn(stack, level, player,
+                                    net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+                            if (blockResult == net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+                                blockActed = clickedState.useWithoutItem(level, player, hit).consumesAction();
+                            } else {
+                                blockActed = blockResult.consumesAction();
+                            }
                         }
+                        if (!blockActed) {
+                            var result = stack.useOn(new net.minecraft.world.item.context.UseOnContext(
+                                    player, net.minecraft.world.InteractionHand.MAIN_HAND, hit));
+                            if (!result.consumesAction() && player.opened() == null) {
+                                stack.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND);
+                            }
+                        }
+                        // S5: the cells around what the action changed recompute their shapes (fence and wall connections)
+                        store.updateNeighbourShapes();
                     } finally {
                         player.setShiftKeyDown(false);
+                        if (context != null) {
+                            player.setYRot(savedYaw);
+                            player.setXRot(savedPitch);
+                            player.yRotO = savedYaw;
+                            player.xRotO = savedPitch;
+                            player.yHeadRot = savedYaw;
+                            player.yHeadRotO = savedYaw;
+                            player.yBodyRot = savedYaw;
+                            player.yBodyRotO = savedYaw;
+                        }
                         writes = store.endPlacement();
                     }
                     StringBuilder out = new StringBuilder(state(player, player.opened()));
@@ -316,12 +456,26 @@ public final class LiveProtocol {
                             out.append("placedbe\t").append(be.saveWithFullMetadata(level.registryAccess())).append('\n');
                         }
                     }
+                    // The clicked block's own interaction changed its block entity (a depot took the
+                    // item): its data goes back to Paper, which keeps it on the block.
+                    if (blockActed && modBlock && !writes.containsKey(pos)) {
+                        var usedBe = level.getBlockEntity(pos);
+                        if (usedBe != null) {
+                            out.append("usedbe\t").append(usedBe.saveWithFullMetadata(level.registryAccess())).append('\n');
+                        }
+                    }
+                    if (blockActed) {
+                        out.append("blockacted\t1\n");
+                    }
                     if (player.opened() == null) {
                         for (var write : writes.entrySet()) {
                             level.setBlock(write.getKey(), write.getValue(), 3);
                         }
                         level.setBlock(into, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
                         level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                        for (net.minecraft.core.BlockPos seededAt : seeded.keySet()) {
+                            level.setBlock(seededAt, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                        }
                         BLOCKS.remove(id);
                     }
                     yield out.toString();
@@ -565,6 +719,14 @@ public final class LiveProtocol {
                     LiveMenus.end(id);
                     yield out;
                 }
+                case "roll-deliver" -> {
+                    // roll-deliver TAB uuid TAB vx TAB vy TAB vz: the roll's payload, to Combat Roll's handler.
+                    SessionServerPlayer player = LiveMenus.session(id, "cimlive");
+                    // The real ServerPlayer the Paper side put under its key (null when none).
+                    Object real = System.getProperties().get("cim.roll.player." + id);
+                    yield RollDelivery.deliver(player, real, Double.parseDouble(head[2]),
+                            Double.parseDouble(head[3]), Double.parseDouble(head[4]));
+                }
                 default -> "error\tunknown command " + head[0];
             };
         } catch (Throwable t) {
@@ -665,23 +827,31 @@ public final class LiveProtocol {
         }
         TICKING.put(pos, head[4]);
         refreshTickList();
+        refreshTickSections();
         return "adopted\t" + TICKING.size() + "\n";
     }
 
     /**
-     * release TAB x TAB y TAB z: the block leaves the ticking set (its chunk unloaded, or it was
-     * broken). Its data goes back as a "be" line, unless a menu holds it open.
+     * release TAB x TAB y TAB z [TAB gone]: the block leaves the ticking set (its chunk unloaded, or it was
+     * broken). Its data goes back as a "be" line, unless a menu holds it open. "gone": Paper no longer holds
+     * a block there (a fill, an explosion, a piston), so the facade's block at the cell goes too; else it stays
+     * as the facade's (a chunk unload keeps it for the next adopt).
      */
     private static String release(String[] head) {
         net.minecraft.core.BlockPos pos = pos(head, 1);
         FacadeServerLevel level = LiveMenus.level();
+        boolean gone = head.length > 4 && head[4].equals("gone");
         StringBuilder out = new StringBuilder(save(head));
         if (TICKING.remove(pos) != null) {
             refreshTickList();
+            refreshTickSections();
         }
         if (!BLOCKS.containsValue(pos)) {
             // removeBlockEntity only: no onRemove, so nothing a mod drops is spilled into the facade.
             level.removeBlockEntity(pos);
+            if (gone) {
+                level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            }
         }
         return out.append("released\t").append(TICKING.size()).append('\n').toString();
     }
@@ -826,6 +996,16 @@ public final class LiveProtocol {
         return held == null ? "none\n" : "state\t" + BlockStates.format(held) + "\n";
     }
 
+    /**
+     * inspect-be TAB x TAB y TAB z: the layer's real block entity at the position as JSON (its
+     * saveWithFullMetadata, see {@link NbtJson}), "be TAB json", or "none" when it holds none there.
+     */
+    private static String inspectBe(String[] head) {
+        net.minecraft.world.level.block.entity.BlockEntity be = LiveMenus.level().getBlockEntity(pos(head, 1));
+        return be == null ? "none\n"
+                : "be\t" + NbtJson.of(be.saveWithFullMetadata(LiveMenus.level().registryAccess())) + "\n";
+    }
+
     /** The state {@code text} names when its block is {@code block}, else null (the block's default then). */
     private static net.minecraft.world.level.block.state.BlockState placedStateOf(String text,
             net.minecraft.world.level.block.Block block) {
@@ -852,9 +1032,43 @@ public final class LiveProtocol {
         return be == null ? "" : "be\t" + be.saveWithoutMetadata(LiveMenus.level().registryAccess()) + "\n";
     }
 
+    /** The gamerule randomTickSpeed, as Paper last sent it (vanilla default 3). */
+    private static int randomTickSpeed = 3;
+    /** Vanilla's per-cell draws: the seeded LCG of the layer's random ticks (see RandomTickMath). */
+    private static final RandomTickMath RANDOM_CELLS = new RandomTickMath(0);
+    /** The random source a random tick and a scheduled tick draw from (the facade's seeded source). */
+    private static final net.minecraft.util.RandomSource RANDOM = net.minecraft.util.RandomSource.create(0L);
+    /** The section keys (x>>4, y>>4, z>>4 packed) of the placed blocks, rebuilt when the ticking set changes. */
+    private static long[] tickSections = new long[0];
+
+    private static long sectionKey(net.minecraft.core.BlockPos p) {
+        return ((long) (p.getX() >> 4) & 0x3FFFFFFL) | (((long) (p.getZ() >> 4) & 0x3FFFFFFL) << 26)
+                | (((long) (p.getY() >> 4) & 0xFFFL) << 52);
+    }
+
+    private static void refreshTickSections() {
+        java.util.HashSet<Long> keys = new java.util.HashSet<>();
+        for (net.minecraft.core.BlockPos p : TICKING.keySet()) {
+            keys.add(sectionKey(p));
+        }
+        long[] out = new long[keys.size()];
+        int i = 0;
+        for (Long k : keys) {
+            out[i++] = k;
+        }
+        tickSections = out;
+    }
+
+    /**
+     * tick TAB speed|- , then optional "neighbour TAB x TAB y TAB z TAB blockId" lines (Paper's neighbour events).
+     * Order per tick: neighbour updates, block entity ticks, scheduled ticks, random ticks.
+     */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static String tick() {
+    private static String tick(String[] head, String[] lines) {
         ticks++;
+        if (head.length > 1 && !head[1].equals("-")) {
+            randomTickSpeed = Integer.parseInt(head[1]);
+        }
         FacadeServerLevel level = LiveMenus.level();
         int ticked = 0;
         SPILLS.setLength(0);
@@ -862,28 +1076,149 @@ public final class LiveProtocol {
         // Menu-open block entities first, each once however many sessions hold it open; a placed one
         // that a menu also holds ticks once, here.
         int held = 0;
-        for (net.minecraft.core.BlockPos pos : BLOCKS.values()) {
-            if (!earlierHolder(pos, held++)) {
-                if (tickAt(level, pos)) {
-                    ticked++;
+        // S3c: the cells this tick changes are recorded (reused buffer) and reported when they are near a tracked block
+        FacadeLevel store = level.store();
+        store.beginTickRecording();
+        try {
+            for (net.minecraft.core.BlockPos pos : BLOCKS.values()) {
+                if (!earlierHolder(pos, held++)) {
+                    if (tickAt(level, pos)) {
+                        ticked++;
+                    }
+                    drainSpills(spills, pos);
                 }
-                drainSpills(spills, pos);
             }
-        }
-        for (net.minecraft.core.BlockPos pos : tickList) {
-            if (!BLOCKS.containsValue(pos)) {
-                if (tickAt(level, pos)) {
-                    ticked++;
+            for (net.minecraft.core.BlockPos pos : tickList) {
+                if (!BLOCKS.containsValue(pos)) {
+                    if (tickAt(level, pos)) {
+                        ticked++;
+                    }
+                    drainSpills(spills, pos);
                 }
-                drainSpills(spills, pos);
             }
+            for (int i = 1; i < lines.length; i++) {
+                if (lines[i].startsWith("neighbour\t")) {
+                    neighbour(level, lines[i].split("\t", 5));
+                }
+            }
+            scheduledTicks(level);
+            randomTicks(level);
+        } finally {
+            store.endTickRecording();
         }
+        appendTickChanges(spills, store);
         for (SessionServerPlayer p : LiveMenus.openSessions()) {
             if (p.opened() != null) {
                 p.opened().broadcastChanges();
             }
         }
         return "ticked\t" + ticked + spills;
+    }
+
+    /**
+     * A Paper neighbour event: the cell at x y z changed to blockId, so each tracked block next to it gets its
+     * neighborChanged (vanilla's neighbour update, the source being the changed cell).
+     */
+    private static void neighbour(FacadeServerLevel level, String[] p) {
+        net.minecraft.core.BlockPos at = pos(p, 1);
+        net.minecraft.world.level.block.Block source = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                net.minecraft.resources.ResourceLocation.parse(p[4]));
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            net.minecraft.core.BlockPos n = at.relative(d);
+            if (TICKING.containsKey(n)) {
+                net.minecraft.world.level.block.state.BlockState state = level.getBlockState(n);
+                try {
+                    state.handleNeighborChanged(level, n, source, at, false);
+                } catch (Throwable t) {
+                    // A machine that cannot take the update keeps its state.
+                }
+            }
+        }
+    }
+
+    /** Due scheduled block ticks (the facade's LevelTicks, game time = the layer's tick count). */
+    private static void scheduledTicks(FacadeServerLevel level) {
+        level.getBlockTicks().tick(ticks, 1000, (net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) -> {
+            net.minecraft.world.level.block.state.BlockState state = level.getBlockState(pos);
+            if (state.is(block)) {
+                try {
+                    state.tick(level, pos, RANDOM);
+                } catch (Throwable t) {
+                    // A block that cannot tick here drops its tick.
+                }
+            }
+        });
+    }
+
+    /**
+     * vanilla tickChunk for the sections holding placed blocks: randomTickSpeed cells drawn per section per tick
+     * (RandomTickMath); a drawn cell that is a placed block and randomly ticks gets randomTick. Neighbour context
+     * is what Paper last sent (not refreshed per tick: a known gap). Allocates only per drawn tracked cell.
+     */
+    private static void randomTicks(FacadeServerLevel level) {
+        if (randomTickSpeed <= 0 || tickSections.length == 0) {
+            return;
+        }
+        int[] cells = RANDOM_CELLS_BUF;
+        for (long key : tickSections) {
+            int x0 = (int) ((key & 0x3FFFFFFL) << 38 >> 38) << 4;
+            int z0 = (int) (((key >> 26) & 0x3FFFFFFL) << 38 >> 38) << 4;
+            int y0 = (int) (((key >> 52) & 0xFFFL) << 52 >> 52) << 4;
+            int n = RANDOM_CELLS.drawSection(randomTickSpeed, cells);
+            for (int k = 0; k < n; k++) {
+                int c = cells[k];
+                net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x0 + (c & 15), y0 + (c >> 8), z0 + ((c >> 4) & 15));
+                if (TICKING.containsKey(pos)) {
+                    net.minecraft.world.level.block.state.BlockState state = level.getBlockState(pos);
+                    if (state.isRandomlyTicking()) {
+                        try {
+                            state.randomTick(level, pos, RANDOM);
+                        } catch (Throwable t) {
+                            // A block that cannot random-tick here skips this draw.
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static final int[] RANDOM_CELLS_BUF = new int[16];
+
+    /**
+     * S3c: the cells a tick changed that lie within one block of a tracked (ticking or menu-held) block, as
+     * "placed" lines (the layout the break and use-on replies use): the block id, position and state text the
+     * cell now holds. Paper applies them like a use's placements. A tick that changes nothing near them appends nothing.
+     */
+    private static void appendTickChanges(StringBuilder out, FacadeLevel store) {
+        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> writes = store.tickWrites();
+        if (writes.isEmpty()) {
+            return;
+        }
+        for (var write : writes.entrySet()) {
+            net.minecraft.core.BlockPos p = write.getKey();
+            var now = store.getBlockState(p);
+            if (now == write.getValue() || !nearTracked(p)) {
+                continue;
+            }
+            out.append("\nplaced\t").append(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(now.getBlock()))
+                    .append('\t').append(p.getX()).append('\t').append(p.getY()).append('\t').append(p.getZ())
+                    .append('\t').append(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(now));
+        }
+    }
+
+    /** True when {@code p} is a tracked block's cell or one of its 26 neighbours (the cells Paper is told about). */
+    private static boolean nearTracked(net.minecraft.core.BlockPos p) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    net.minecraft.core.BlockPos q = p.offset(dx, dy, dz);
+                    if (TICKING.containsKey(q) || BLOCKS.containsValue(q)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** What the tick spilled, reused across ticks: the common tick allocates no buffer. */
@@ -1014,7 +1349,98 @@ public final class LiveProtocol {
             return "-";
         }
         RegistryOps<JsonElement> ops = LiveMenus.level().registryAccess().createSerializationContext(JsonOps.INSTANCE);
-        return ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack).getOrThrow().toString();
+        return withPrototype(ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack).getOrThrow(), stack, ops).toString();
+    }
+
+    /**
+     * A mod item's prototype the codec leaves out (its components hold only what differs from them).
+     * Top-level {@code max_damage} when it is damageable, {@code enchantable} when its enchantment value is
+     * above 0, and one {@code prototype} object with the 1.21.1 values the carrier needs as 26.3 components
+     * (LayerStackData, CarrierComponents on Paper): the food, tool, attribute modifier, fire resistance,
+     * rarity and max stack components, encoded with their own codecs, plus the equipment slot and sound
+     * (Equipable), the glider flag (ElytraItem) and the use animation of a food item. Vanilla items are not
+     * touched.
+     */
+    static JsonElement withPrototype(JsonElement json, ItemStack stack, RegistryOps<JsonElement> ops) {
+        if (!json.isJsonObject() || stack.isEmpty()) {
+            return json;
+        }
+        if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals("minecraft")) {
+            return json;
+        }
+        JsonObject obj = json.getAsJsonObject();
+        if (stack.isDamageableItem()) {
+            obj.addProperty("max_damage", stack.getMaxDamage());
+        }
+        int enchantable = stack.getItem().getEnchantmentValue();
+        if (enchantable > 0) {
+            obj.addProperty("enchantable", enchantable);
+        }
+        JsonObject proto = prototype(stack, ops);
+        if (proto.size() > 0) {
+            obj.add("prototype", proto);
+        }
+        return obj;
+    }
+
+    /** The prototype object of a mod item (see withPrototype); empty for an item with none of these. */
+    static JsonObject prototype(ItemStack stack, RegistryOps<JsonElement> ops) {
+        JsonObject proto = new JsonObject();
+        net.minecraft.world.item.Item item = stack.getItem();
+        net.minecraft.core.component.DataComponentMap components = item.components();
+        for (net.minecraft.core.component.DataComponentType<?> type : PROTOTYPE_COMPONENTS) {
+            Object value = components.get(type);
+            if (value == null) {
+                continue;
+            }
+            try {
+                proto.add(net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type).toString(),
+                        encodeComponent(type, value, ops));
+            } catch (RuntimeException e) {
+                // A component whose codec cannot encode it is left out; the rest still reach Paper.
+            }
+        }
+        if (item instanceof net.minecraft.world.item.Equipable equipable) {
+            proto.addProperty("equip_slot", equipable.getEquipmentSlot().getName());
+            net.minecraft.resources.ResourceLocation sound = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                    .getKey(equipable.getEquipSound().value());
+            if (sound != null) {
+                proto.addProperty("equip_sound", sound.toString());
+            }
+        }
+        if (item instanceof net.minecraft.world.item.ElytraItem) {
+            proto.addProperty("glider", true);
+        }
+        if (components.has(net.minecraft.core.component.DataComponents.FOOD)) {
+            proto.addProperty("use_animation", item.getUseAnimation(stack).name().toLowerCase(java.util.Locale.ROOT));
+        }
+        return proto;
+    }
+
+    /** The 1.21.1 components a carrier takes from its prototype (CarrierComponents maps them to 26.3). */
+    private static final java.util.List<net.minecraft.core.component.DataComponentType<?>> PROTOTYPE_COMPONENTS = java.util.List.of(
+            net.minecraft.core.component.DataComponents.FOOD,
+            net.minecraft.core.component.DataComponents.TOOL,
+            net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS,
+            net.minecraft.core.component.DataComponents.FIRE_RESISTANT,
+            net.minecraft.core.component.DataComponents.RARITY,
+            net.minecraft.core.component.DataComponents.MAX_STACK_SIZE);
+
+    @SuppressWarnings("unchecked")
+    private static <T> JsonElement encodeComponent(net.minecraft.core.component.DataComponentType<?> type, Object value,
+            RegistryOps<JsonElement> ops) {
+        net.minecraft.core.component.DataComponentType<T> typed = (net.minecraft.core.component.DataComponentType<T>) type;
+        return typed.codecOrThrow().encodeStart(ops, (T) value).getOrThrow();
+    }
+
+    /** fresh TAB itemId: "fresh TAB stack" for the item at count 1 with its prototype data, or "fresh TAB -". */
+    private static String fresh(String[] head) {
+        net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                net.minecraft.resources.ResourceLocation.parse(head[1]));
+        if (item == null || item == net.minecraft.world.item.Items.AIR) {
+            return "fresh\t-\n";
+        }
+        return "fresh\t" + encode(new ItemStack(item)) + "\n";
     }
 
     static ItemStack decode(String json) {

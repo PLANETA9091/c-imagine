@@ -68,6 +68,20 @@ final class Backfill implements Listener {
     private static final java.util.concurrent.atomic.AtomicLong ANSWERS = new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong POLLS = new java.util.concurrent.atomic.AtomicLong();
     private final List<Job> jobs = new ArrayList<>();
+    /** Chunks whose async load is in flight (the callback has not landed yet), with the
+     *  enqueue wall-clock — a future that never completes (the measured 15-stuck-pending
+     *  class, run 45673102010) gets re-queued by the sweep, never stranded. Main thread
+     *  only, same as every other field in this class. */
+    private final java.util.HashMap<ModWorldgen.Pending, Long> loading = new java.util.HashMap<>();
+    /** Timeout attempts per chunk: the second one escalates the re-issued load to the
+     *  URGENT lane (the measured 12-starved-chunk class — the same chunks timed out and
+     *  re-queued forever at the default priority while 157 siblings completed). */
+    private final java.util.HashMap<ModWorldgen.Pending, Integer> loadAttempts = new java.util.HashMap<>();
+    /** The bounded give-up ledger: chunks the loader could not route around (the wedge
+     *  class), named in the boot log — the honest coverage gap, never a silent drop. */
+    private final java.util.HashSet<ModWorldgen.Pending> GAVE_UP = new java.util.HashSet<>();
+    /** An async load older than this counts as lost: re-queued with a named warning. */
+    private static final long LOAD_TIMEOUT_MS = 30_000L;
     private boolean scanned;
     private int finishedSinceLog;
 
@@ -80,9 +94,31 @@ final class Backfill implements Listener {
         this.file = new File(plugin.getDataFolder(), FILE);
     }
 
+    private static volatile Backfill instance;
+
+    /** TRUE when nothing is in flight anywhere: the pending set drained and no async load,
+     *  snapshot or layer answer is still out. The harness's awaitBackfill waits for this. */
+    static boolean quiescent() {
+        Backfill b = instance;
+        return b != null && b.queue.isEmpty() && b.jobs.isEmpty() && b.loading.isEmpty()
+                && ModWorldgen.PENDING.isEmpty();
+    }
+
+    /** Main thread: re-queue one pending chunk (a lost load or a busy-race drop) — the chunk
+     *  keeps its pending place and cycles through the queue again instead of stranding. */
+    private void requeue(ModWorldgen.Pending at, String why) {
+        if (ModWorldgen.PENDING.contains(at) && !queued.contains(at)) {
+            queued.add(at);
+            queue.add(at);
+            ModWorldgen.log().warning(ModWorldgen.LOG_PREFIX + "worldgen: re-queued " + at.world()
+                    + " " + at.x() + "," + at.z() + " (" + why + ")");
+        }
+    }
+
     /** Loads the pending file, listens for chunk loads and runs the tick on the main thread. */
     static void start(Plugin plugin) {
         Backfill backfill = new Backfill(plugin);
+        instance = backfill;
         backfill.load();
         plugin.getServer().getPluginManager().registerEvents(backfill, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, backfill::tick, 40L, 1L);
@@ -199,22 +235,94 @@ final class Backfill implements Listener {
         while (started < PER_TICK && jobs.size() < IN_FLIGHT && !queue.isEmpty()) {
             ModWorldgen.Pending at = queue.poll();
             queued.remove(at);
-            if (!ModWorldgen.PENDING.contains(at) || busy(at)) {
+            if (!ModWorldgen.PENDING.contains(at) || busy(at) || loading.containsKey(at)) {
                 continue;
             }
             World world = Bukkit.getWorld(at.world());
             if (world == null) {
                 continue;
             }
-            // LOAD it: a boot-time spawn chunk stays pending until someone
-            // triggers its load, and nobody will — the backfill is the loader.
-            Chunk chunk = world.getChunkAt(at.x(), at.z());
-            if (flagged(chunk) && !forced.contains(at)) {
-                complete(at, false);
-                continue;
-            }
-            start(at, world, chunk);
+            // 14-e253 THE ASYNC LOAD: the old main-thread getChunkAt wedged
+            // the server thread on a mid-generation chunk (survival run
+            // 45427818790: syncLoad parked forever on chunk (-1,4) at
+            // initialize_light with generationTask=null, priority BLOCKING —
+            // the watchdog thread-dumped for 10+ s, the survival harness
+            // never ran, the whole smoke failed). Paper's async loader
+            // schedules the generation through the chunk system and hands
+            // the chunk back later; the start continues in the callback.
+            // 14-e259 THE RETRY NET + THE URGENT ESCALATION: a future that FAILS
+            // or never lands must not strand the chunk (the measured 15-stuck-pending
+            // class) — the exceptionally arm re-queues it, the sweep re-queues the
+            // silent ones, and a chunk that timed out TWICE re-issues its load on
+            // the urgent lane (the 12-starved-chunk class: the same chunks cycled
+            // the default-priority queue forever while 157 siblings completed).
+            boolean urgent = loadAttempts.getOrDefault(at, 0) >= 2;
+            loading.put(at, System.currentTimeMillis());
+            java.util.concurrent.CompletableFuture<Chunk> load = urgent
+                    ? world.getChunkAtAsyncUrgently(at.x(), at.z())
+                    : world.getChunkAtAsync(at.x(), at.z());
+            load.thenAccept(chunk -> {
+                try {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        loading.remove(at);
+                        loadAttempts.remove(at);
+                        loadReady(at, world, chunk);
+                    });
+                } catch (RuntimeException e) {
+                    // the scheduler rejects a task once the plugin disabled
+                    // (IllegalPluginAccessException): the backfill is gone,
+                    // the ticket goes with it
+                    loading.remove(at);
+                }
+            }).exceptionally(ex -> {
+                try {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        loading.remove(at);
+                        requeue(at, "async load failed: " + ex.getClass().getSimpleName());
+                    });
+                } catch (RuntimeException e) {
+                    loading.remove(at);
+                }
+                return null;
+            });
             started++;
+        }
+        // 14-e259 THE SWEEP: a load older than LOAD_TIMEOUT_MS counts as lost —
+        // re-queue it so the pending set can drain (the quiesce waits on it); the
+        // second timeout of the same chunk escalates its next issue to urgent.
+        // 14-e261 THE BOUNDED GIVE-UP: a chunk that resisted THREE attempts (two
+        // of them on the urgent lane — the measured world -5,3/-5,4 class, run
+        // 45677159970: the urgent load hung exactly like the default one) is a
+        // chunk-system wedge the loader cannot route around. The drain wins over
+        // the infinite wait: the chunk leaves the pending set with a LOUD named
+        // warning, the coverage gap is honest (N chunks undecorated, named in
+        // the boot log), and the quiesce fires so the harness measures what it
+        // is for. The wg_done flag stays UNWRITTEN — the chunk keeps its
+        // not-decorated truth. THREE attempts = 3 x 30 s, INSIDE the harness's
+        // 120 s awaitBackfill window (the measured twentieth run: the fourth
+        // attempt's timeout landed 2 s AFTER the await gave up — the bound must
+        // fire inside the wait, never after it).
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<ModWorldgen.Pending, Long> e : new ArrayList<>(loading.entrySet())) {
+            if (now - e.getValue() > LOAD_TIMEOUT_MS) {
+                loading.remove(e.getKey());
+                int attempts = loadAttempts.merge(e.getKey(), 1, Integer::sum);
+                if (attempts >= 3) {
+                    loadAttempts.remove(e.getKey());
+                    if (ModWorldgen.PENDING.remove(e.getKey())) {
+                        ModWorldgen.PENDING_DIRTY.set(true);
+                        GAVE_UP.add(e.getKey());
+                        ModWorldgen.log().warning(ModWorldgen.LOG_PREFIX + "worldgen: GAVE UP on "
+                                + e.getKey().world() + " " + e.getKey().x() + "," + e.getKey().z()
+                                + " after " + attempts + " load attempts (two urgent) — the chunk stays "
+                                + "undecorated, the coverage gap is named; gave-up total "
+                                + GAVE_UP.size());
+                    }
+                    continue;
+                }
+                requeue(e.getKey(), "async load timed out after " + LOAD_TIMEOUT_MS + " ms"
+                        + (attempts >= 2 ? " — escalating to the urgent lane" : ""));
+            }
         }
         persist();
         if (queue.isEmpty() && jobs.isEmpty() && finishedSinceLog > 0) {
@@ -222,6 +330,21 @@ final class Backfill implements Listener {
                     + " chunk(s), " + ModWorldgen.PENDING.size() + " pending");
             finishedSinceLog = 0;
         }
+    }
+
+    /** Main thread, once the async load lands: the old in-loop start branch. */
+    private void loadReady(ModWorldgen.Pending at, World world, Chunk chunk) {
+        if (!ModWorldgen.PENDING.contains(at) || busy(at)) {
+            // 14-e259: a busy-race drop used to strand the chunk (its queue slot was
+            // already polled) — re-queue so the pending set can drain.
+            requeue(at, "load landed while a job holds the chunk");
+            return;
+        }
+        if (flagged(chunk) && !forced.contains(at)) {
+            complete(at, false);
+            return;
+        }
+        start(at, world, chunk);
     }
 
     private boolean busy(ModWorldgen.Pending at) {
@@ -321,11 +444,21 @@ final class Backfill implements Listener {
         }
     }
 
-    /** Drop the pin a job put on its chunk (idempotent). */
+    /** Drop the pin a job put on its chunk (idempotent).
+     *  14-e253: the ticket is released ONLY on a loaded chunk — the old
+     *  getChunkAt here sync-loaded an unloaded chunk on the main thread to
+     *  remove a ticket from it (the same wedge class the step loop hit). */
     private void release(World world, ModWorldgen.Pending at) {
         try {
             World w = world != null ? world : Bukkit.getWorld(at.world());
-            if (w != null) {
+            if (w != null && w.isChunkLoaded(at.x(), at.z())) {
+                // 14-e253: a chunk with a tracked ticking carrier keeps its ticket — the ticket
+                // drop let Paper's chunk GC unload the chunk under the carrier mid-smoke (the
+                // tracker released and re-adopted on the reload: the ticking flap). The ticket
+                // rides until the carrier breaks (the tracker releases it then).
+                if (ModWorldgen.tickingIn(w.getName(), at.x(), at.z())) {
+                    return;
+                }
                 w.getChunkAt(at.x(), at.z()).removePluginChunkTicket(plugin);
             }
         } catch (RuntimeException ignored) {

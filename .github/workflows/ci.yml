@@ -44,6 +44,9 @@ jobs:
           python3 scripts/cimscene/test-mesh-diff.py
           python3 scripts/cimscene/test-wait-scene-marker.py
           python3 scripts/cimscene/test-parity-channels.py
+          python3 scripts/cimscene/test-capture-fingerprint.py
+          python3 scripts/cimscene/test-registry-census.py
+          python3 scripts/cimscene/test-inv-diff.py
       - name: client download recovery
         run: |
           python3 scripts/visual/test-fetch-client.py
@@ -150,6 +153,7 @@ jobs:
           PY
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.F2vPack --selftest
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.PackOffer --selftest
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.BlockLooks --selftest
       - name: menu verdict test
         run: |
           python3 -m pip install -q pillow
@@ -161,6 +165,7 @@ jobs:
           for t in KeyCensus KeyboardState KeyboardLayout CameraLock BreakSpeed HudPack ScreenPack ScreenHud; do
             java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "dev.cim.hud.$t" --selftest
           done
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.keys.CombatRollRules --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: cim-paper-plugin

@@ -89,7 +89,6 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             hosts.put(row.moddedId(), row.hostItem());
         }
         Map<String, String> items = new java.util.TreeMap<>();
-        var displays = new java.util.HashSet<String>();
         String prefix = "assets/c-imagine/items/";
         try (var zip = new java.util.zip.ZipFile(pack.toFile())) {
             var doors = zip.getEntry("c-imagine/door-projections.tsv");
@@ -110,14 +109,24 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     continue;
                 }
                 String model = "c-imagine:" + path.substring(prefix.length(), path.length() - 5);
-                String display = dev.cim.f2v.F2vPack.moddedIdOfDisplayItemModel(model);
-                if (display != null) {
-                    displays.add(display);
-                }
                 String id = dev.cim.f2v.F2vPack.moddedIdOfItemModel(model);
                 if (id != null) {
                     items.put(id, hosts.getOrDefault(id, "minecraft:paper"));
                 }
+            }
+        }
+        // 14-e253 THE DISPLAY SET IS THE ROWS' TRUTH: the pack also carries
+        // _display/ item defs for NON-SOLID note-carrier blocks (the
+        // renderType branch of the block channel — create:depot's cutout
+        // model), and the old zip-side parse flipped every such block to
+        // barrier placement while its resolved row said a note slot: the
+        // survival smoke placed "carrier key null state barrier" against the
+        // ledger's xylophone:15 (run 45484928686). The display family is
+        // what visual-blocks.resolved.tsv says, nothing else.
+        var displays = new java.util.HashSet<String>();
+        for (dev.cim.f2v.F2vPack.VisualBlock row : f2v.blocks()) {
+            if (row.isDisplay()) {
+                displays.add(row.moddedBlockId());
             }
         }
         commandItems = java.util.Collections.unmodifiableMap(items);
@@ -142,8 +151,17 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         // the modded biome ids and the client gets them through the normal
         // configuration sync.
         dev.cim.paper.BiomeRegistry.install(getServer().getWorldContainer().toPath().toAbsolutePath(), log());
+        // Modded enchantments as REAL entries of the server enchantment registry
+        // (definitions from the Rust module, crates/cim-enchant).
+        dev.cim.paper.EnchantRegistry.install(getServer().getWorldContainer().toPath().toAbsolutePath(), log());
+        // Modded damage types (crates/cim-damage): death messages and mod-caused damage.
+        dev.cim.paper.DamageTypeRegistry.install(getServer().getWorldContainer().toPath().toAbsolutePath(), log());
+        // One-time fetch of the vanilla 1.21.1 client jar for the server-side screen scanner (off-thread).
+        dev.f2v.vm.discovery.VanillaClientJar.startAsync(Path.of(System.getProperty("user.dir", ".")));
         f2vInit();
         getServer().getPluginManager().registerEvents(new NativeModCommands(this), this);
+        // Modded enchantments only on the modded items they belong to (see EnchantGate).
+        getServer().getPluginManager().registerEvents(new EnchantGate(), this);
         f2vAutoOfferInit();
         // Slice 1 of mod world generation: new overworld chunks get the mods' biome-modifier features.
         dev.cim.worldgen.ModWorldgen.start(this, f2v == null ? List.of() : f2v.blocks());
@@ -875,6 +893,9 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             }
             // Worldgen probe (survival.yml, boot 1): a far square of chunks is generated now, after the
             // layer's listing, and the carriers of the named mod block below y=70 are counted.
+            // 14-e253: the probe loads its chunks ASYNC (the old callSync shape sync-loaded far
+            // chunks on the main thread — the wedge class the survival smoke died of); the probe
+            // logs its [cim-worldgen] lines itself once the square is loaded.
             String worldgenProbe = System.getenv("CIM_WORLDGEN_PROBE");
             if (worldgenProbe != null && !worldgenProbe.isBlank()) {
                 dev.cim.worldgen.ModWorldgen.awaitReady(120_000L);
@@ -883,9 +904,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 dev.cim.worldgen.ModWorldgen.awaitBackfill(120_000L);
                 String carrierId = worldgenProbe.trim();
                 World overworld = getServer().getWorlds().get(0);
-                for (String line : callSync(() -> dev.cim.worldgen.ModWorldgen.probe(overworld, carrierId, 100, 100, 3, 70))) {
-                    log().info("[cim-worldgen] " + line);
-                }
+                dev.cim.worldgen.ModWorldgen.probe(overworld, carrierId, 100, 100, 3, 70);
             }
             // Survival smoke (survival.yml): a carrier placed by the mod item's own use, saved and
             // restarted, adopted again and broken. The first boot places it; the second one (phase
@@ -1332,6 +1351,11 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     + " (not in the manifest or the allocated set)");
             return;
         }
+        // The layer's own data for the item (its max damage, enchantability) when it answers.
+        ItemStack fresh = dev.cim.hud.HudBootstrap.freshStack(moddedId);
+        if (fresh != null && !fresh.getType().isAir()) {
+            template = fresh;
+        }
         int max = Math.max(1, template.getMaxStackSize());
         java.util.List<ItemStack> stacks = new java.util.ArrayList<>();
         for (int remaining = count; remaining > 0; remaining -= max) {
@@ -1354,6 +1378,8 @@ public final class CimPlugin extends JavaPlugin implements Listener {
     /** The Gson the inspect lines are written with (Paper ships Gson, as the JSON readers above use it). */
     private static final com.google.gson.Gson INSPECT_GSON = new com.google.gson.GsonBuilder().disableHtmlEscaping().create();
     /** The layer's stack JSON carries its own id ({@code {"id":"create:x",...}}). */
+    /** The most cells one {@code inspect blocks} box may name. */
+    static final int INSPECT_BLOCKS_CAP = 4096;
     private static final java.util.regex.Pattern INSPECT_LIVE_ID =
             java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
 
@@ -1362,7 +1388,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
      * and the server log. Runs on the server thread (command dispatch).
      */
     private void inspect(CommandSender sender, String[] args) {
-        String usage = LOG_PREFIX + "inspect: /cim inspect block <x> <y> <z> | inv <player> | entities <x> <y> <z> <r>";
+        String usage = LOG_PREFIX + "inspect: /cim inspect block <x> <y> <z> | blocks <x1> <y1> <z1> <x2> <y2> <z2> | be <x> <y> <z> | inv <player> | entities <x> <y> <z> <r> | screen <player>";
         try {
             switch (args[1].toLowerCase(Locale.ROOT)) {
                 case "block" -> {
@@ -1373,12 +1399,36 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     inspectBlock(sender, inspectWorld(sender), Integer.parseInt(args[2]),
                             Integer.parseInt(args[3]), Integer.parseInt(args[4]));
                 }
+                case "blocks" -> {
+                    if (args.length != 8) {
+                        sender.sendMessage(usage);
+                        return;
+                    }
+                    inspectBlocks(sender, inspectWorld(sender), Integer.parseInt(args[2]), Integer.parseInt(args[3]),
+                            Integer.parseInt(args[4]), Integer.parseInt(args[5]), Integer.parseInt(args[6]),
+                            Integer.parseInt(args[7]));
+                }
+                case "be" -> {
+                    if (args.length != 5) {
+                        sender.sendMessage(usage);
+                        return;
+                    }
+                    inspectBlockEntity(sender, Integer.parseInt(args[2]), Integer.parseInt(args[3]),
+                            Integer.parseInt(args[4]));
+                }
                 case "inv" -> {
                     if (args.length != 3) {
                         sender.sendMessage(usage);
                         return;
                     }
                     inspectInventory(sender, args[2]);
+                }
+                case "screen" -> {
+                    if (args.length != 3) {
+                        sender.sendMessage(usage);
+                        return;
+                    }
+                    inspectScreen(sender, args[2]);
                 }
                 case "entities" -> {
                     if (args.length != 6) {
@@ -1405,10 +1455,16 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         return sender instanceof Player p ? p.getWorld() : Bukkit.getWorlds().get(0);
     }
 
-    /** Sends one {@code CIM-INSPECT} line to the sender and logs it at INFO. */
+    /**
+     * Logs one {@code CIM-INSPECT} line at INFO. A player sender gets it in chat only when
+     * {@code -Dcim.inspect.echo=true} is set (the harness reads the server log and the JSON
+     * covers the screenshots); a console sender always gets it.
+     */
     private void emitInspect(CommandSender sender, com.google.gson.JsonObject obj) {
         String line = "CIM-INSPECT " + INSPECT_GSON.toJson(obj);
-        sender.sendMessage(line);
+        if (!(sender instanceof Player) || Boolean.getBoolean("cim.inspect.echo")) {
+            sender.sendMessage(line);
+        }
         log().info(line);
     }
 
@@ -1422,8 +1478,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             return null;
         }
         org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
-        String json = meta.getPersistentDataContainer().get(new org.bukkit.NamespacedKey(this, "live_stack"),
-                org.bukkit.persistence.PersistentDataType.STRING);
+        String json = liveStackOf(stack);
         if (json != null) {
             java.util.regex.Matcher m = INSPECT_LIVE_ID.matcher(json);
             if (m.find()) {
@@ -1462,6 +1517,19 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             }
         }
         return null;
+    }
+
+    /**
+     * The layer's own stack JSON a Paper stack carries in its PDC ({@code live_stack}; LiveBridge keeps it for
+     * a stand-in or a stack with components), or null when the stack has none (a bare stack: no damage, no
+     * components, its id alone rebuilds it).
+     */
+    private String liveStackOf(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta().getPersistentDataContainer().get(new org.bukkit.NamespacedKey(this, "live_stack"),
+                org.bukkit.persistence.PersistentDataType.STRING);
     }
 
     /** The modded block a note or mushroom carrier state stands for (its carrier key), or null. */
@@ -1506,6 +1574,86 @@ public final class CimPlugin extends JavaPlugin implements Listener {
     }
 
     /**
+     * The modded id a block stands for when it is a carrier (a display barrier's chunk key, else a note or
+     * mushroom state's carrier key), or null for anything else.
+     */
+    private String moddedBlockIdAt(Block block) {
+        String modded = null;
+        if (block.getType() == Material.BARRIER) {
+            modded = dev.cim.hud.HudBootstrap.displayIdAt(block);
+        }
+        if (modded == null) {
+            modded = moddedBlockOfState(block.getBlockData().getAsString());
+        }
+        return modded;
+    }
+
+    /**
+     * {@code /cim inspect blocks x1 y1 z1 x2 y2 z2}: the count of each block id in the box (inclusive corners,
+     * any order), capped at {@link #INSPECT_BLOCKS_CAP} cells. Each cell names itself as {@code inspect block}
+     * does (a carrier as its modded id, anything else as its vanilla id); air is omitted.
+     */
+    private void inspectBlocks(CommandSender sender, World world, int x1, int y1, int z1, int x2, int y2, int z2) {
+        int minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+        int minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+        int minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+        long cells = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        if (cells > INSPECT_BLOCKS_CAP) {
+            sender.sendMessage(LOG_PREFIX + "inspect: blocks box has " + cells + " cells; the cap is "
+                    + INSPECT_BLOCKS_CAP);
+            return;
+        }
+        java.util.TreeMap<String, Integer> counts = new java.util.TreeMap<>();
+        // Non-carrier cells with the same block data share one carrier lookup (the lookup scans the pack rows).
+        java.util.HashMap<String, String> vanillaByData = new java.util.HashMap<>();
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    if (block.getType().isAir()) {
+                        continue;
+                    }
+                    String id;
+                    if (block.getType() == Material.BARRIER) {
+                        id = moddedBlockIdAt(block);
+                        if (id == null) {
+                            id = block.getType().getKey().toString();
+                        }
+                    } else {
+                        String data = block.getBlockData().getAsString();
+                        id = vanillaByData.get(data);
+                        if (id == null) {
+                            id = moddedBlockOfState(data);
+                            if (id == null) {
+                                id = block.getType().getKey().toString();
+                            }
+                            vanillaByData.put(data, id);
+                        }
+                    }
+                    counts.merge(id, 1, Integer::sum);
+                }
+            }
+        }
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("kind", "blocks");
+        o.add("from", vec3i(minX, minY, minZ));
+        o.add("to", vec3i(maxX, maxY, maxZ));
+        o.addProperty("cells", cells);
+        com.google.gson.JsonObject byId = new com.google.gson.JsonObject();
+        counts.forEach(byId::addProperty);
+        o.add("counts", byId);
+        emitInspect(sender, o);
+    }
+
+    private static com.google.gson.JsonArray vec3i(int x, int y, int z) {
+        com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+        a.add(x);
+        a.add(y);
+        a.add(z);
+        return a;
+    }
+
+    /**
      * {@code inspect block}: the block at a position. The layer has no "state at x y z" request (its
      * blockinfo takes an id; save/open-block answer block entities only), so the answer comes from
      * the carriers: a display barrier's chunk key, then the note or mushroom state's carrier key. The
@@ -1521,13 +1669,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         pos.add(y);
         pos.add(z);
         o.add("pos", pos);
-        String modded = null;
-        if (block.getType() == Material.BARRIER) {
-            modded = dev.cim.hud.HudBootstrap.displayIdAt(block);
-        }
-        if (modded == null) {
-            modded = moddedBlockOfState(block.getBlockData().getAsString());
-        }
+        String modded = moddedBlockIdAt(block);
         if (modded != null) {
             // The real state, when Paper kept it (a placed block) or the layer holds it (a ticking one).
             String placed = dev.cim.hud.HudBootstrap.placedStateAt(this, block);
@@ -1549,6 +1691,29 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         emitInspect(sender, o);
     }
 
+    /**
+     * {@code /cim inspect be x y z}: the layer's real block entity there, as its saveWithFullMetadata JSON
+     * under {@code nbt} ({@code id} is the BE type id; both null when the layer holds none).
+     */
+    private void inspectBlockEntity(CommandSender sender, int x, int y, int z) {
+        World world = inspectWorld(sender);
+        Block block = world.getBlockAt(x, y, z);
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("kind", "be");
+        com.google.gson.JsonArray pos = new com.google.gson.JsonArray();
+        pos.add(x);
+        pos.add(y);
+        pos.add(z);
+        o.add("pos", pos);
+        String json = dev.cim.hud.HudBootstrap.layerBlockEntityAt(block);
+        com.google.gson.JsonElement nbt = json == null ? null : com.google.gson.JsonParser.parseString(json);
+        String type = nbt != null && nbt.isJsonObject() && nbt.getAsJsonObject().has("id")
+                ? nbt.getAsJsonObject().get("id").getAsString() : null;
+        o.addProperty("id", type);
+        o.add("nbt", nbt == null ? com.google.gson.JsonNull.INSTANCE : nbt);
+        emitInspect(sender, o);
+    }
+
     /** The block id of a state text ({@code ns:id[k=v]} gives {@code ns:id}). */
     private static String stateIdOf(String state) {
         int open = state.indexOf('[');
@@ -1564,6 +1729,33 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         o.addProperty("count", empty ? 0 : stack.getAmount());
         o.addProperty("modded", modded != null);
         return o;
+    }
+
+    /** An entity transformation as its translation, left/right rotation quaternions (x,y,z,w) and scale. */
+    private static com.google.gson.JsonObject transformationJson(org.bukkit.util.Transformation t) {
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.add("translation", vec3(t.getTranslation().x, t.getTranslation().y, t.getTranslation().z));
+        o.add("left_rotation", quat(t.getLeftRotation()));
+        o.add("scale", vec3(t.getScale().x, t.getScale().y, t.getScale().z));
+        o.add("right_rotation", quat(t.getRightRotation()));
+        return o;
+    }
+
+    private static com.google.gson.JsonArray vec3(float x, float y, float z) {
+        com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+        a.add(x);
+        a.add(y);
+        a.add(z);
+        return a;
+    }
+
+    private static com.google.gson.JsonArray quat(org.joml.Quaternionf q) {
+        com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+        a.add(q.x);
+        a.add(q.y);
+        a.add(q.z);
+        a.add(q.w);
+        return a;
     }
 
     /** {@code inspect inv <player>}: every slot — hotbar, main, armor, offhand, cursor — as one line. */
@@ -1595,11 +1787,134 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         emitInspect(sender, o);
     }
 
+    /**
+     * {@code inspect screen <player>}: the menu that is OPEN on the server (a mod menu the HUD draws counts
+     * too), by registry id and class, with its scene name and the slots as the menu holds them.
+     */
+    private void inspectScreen(CommandSender sender, String playerName) {
+        Player p = Bukkit.getPlayerExact(playerName);
+        if (p == null) {
+            sender.sendMessage(LOG_PREFIX + "inspect: unknown player (not online): " + playerName);
+            return;
+        }
+        dev.cim.hud.ScreenHud.InspectScreen v = dev.cim.hud.HudBootstrap.inspectScreenForHarness(p,
+                this::moddedIdOfStack);
+        // A vanilla-container-backed menu (schematic table, furnace) has no HUD session: its top slots are
+        // the container's own, mapped back to modded ids the same way as inspect inv.
+        org.bukkit.inventory.InventoryView view = p.getOpenInventory();
+        org.bukkit.inventory.Inventory top = view == null ? null : view.getTopInventory();
+        // The player's own 2x2 crafting view is CRAFTING with 5 slots; a furnace (3 slots) or a bigger
+        // grid is a container.
+        boolean container = top != null && (top.getSize() > 5
+                || top.getType() != org.bukkit.event.inventory.InventoryType.CRAFTING)
+                && (!v.open() || v.slots().isEmpty());
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("kind", "screen");
+        o.addProperty("player", p.getName());
+        o.addProperty("open", v.open() || container);
+        String menuType = v.menuType();
+        if (container && menuType == null) {
+            menuType = top.getType().name().toLowerCase(java.util.Locale.ROOT);
+        }
+        o.add("menu_type", menuType == null ? com.google.gson.JsonNull.INSTANCE
+                : new com.google.gson.JsonPrimitive(menuType));
+        // The simple class name (ToolboxMenu), as the spec and the runner's notes use it.
+        String cls = v.menuClass() == null ? null
+                : v.menuClass().substring(Math.max(v.menuClass().lastIndexOf('.'), v.menuClass().lastIndexOf('$')) + 1);
+        o.add("menu_class", cls == null ? com.google.gson.JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(cls));
+        o.addProperty("screen", container && !v.open() ? "container" : v.screen());
+        String title = v.title();
+        if (container && title == null && view != null) {
+            title = view.getTitle();
+        }
+        o.add("title", title == null ? com.google.gson.JsonNull.INSTANCE
+                : new com.google.gson.JsonPrimitive(title));
+        com.google.gson.JsonArray slots = new com.google.gson.JsonArray();
+        if (container) {
+            for (int i = 0; i < top.getSize(); i++) {
+                ItemStack stack = top.getItem(i);
+                if (stack == null || stack.getType().isAir()) {
+                    continue;
+                }
+                String item = moddedIdOfStack(stack);
+                if (item == null) {
+                    item = stack.getType().getKey().toString();
+                }
+                com.google.gson.JsonObject so = new com.google.gson.JsonObject();
+                so.addProperty("index", i);
+                so.addProperty("item", item);
+                so.addProperty("count", stack.getAmount());
+                slots.add(so);
+            }
+        } else {
+            for (dev.cim.hud.ScreenHud.InspectSlot s : v.slots()) {
+                com.google.gson.JsonObject so = new com.google.gson.JsonObject();
+                so.addProperty("index", s.index());
+                so.addProperty("item", s.item());
+                so.addProperty("count", s.count());
+                slots.add(so);
+            }
+        }
+        o.add("slots", slots);
+        emitInspect(sender, o);
+    }
+
     private com.google.gson.JsonObject inspectSlot(String group, int index, ItemStack stack) {
         com.google.gson.JsonObject o = stackJson(stack);
         o.addProperty("slot", group);
         o.addProperty("index", index);
+        putDurability(o, stack);
         return o;
+    }
+
+    /**
+     * The durability fields of one slot: {@code damage}, {@code max_damage} (null when the item has none) and
+     * {@code damage_source}. A modded stack with the layer's JSON in its PDC answers from the layer
+     * ({@code "layer"}: the {@code minecraft:damage} component, 0 when absent; {@code minecraft:max_damage} when
+     * the layer's patch names one, else null, since the layer's JSON omits the item prototype's max). A modded
+     * stack without that JSON, and any other stack, answers from the Paper item: {@code "carrier"} for a
+     * modded id, {@code "paper"} for a vanilla one. Empty slots carry damage 0, max_damage null, source null.
+     */
+    private void putDurability(com.google.gson.JsonObject o, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            o.addProperty("damage", 0);
+            o.add("max_damage", com.google.gson.JsonNull.INSTANCE);
+            o.add("damage_source", com.google.gson.JsonNull.INSTANCE);
+            return;
+        }
+        String live = moddedIdOfStack(stack) != null ? liveStackOf(stack) : null;
+        com.google.gson.JsonObject layer = null;
+        if (live != null) {
+            try {
+                com.google.gson.JsonElement parsed = com.google.gson.JsonParser.parseString(live);
+                layer = parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+            } catch (RuntimeException badJson) {
+                layer = null;
+            }
+        }
+        if (layer != null) {
+            com.google.gson.JsonObject comps = layer.has("components") && layer.get("components").isJsonObject()
+                    ? layer.getAsJsonObject("components") : new com.google.gson.JsonObject();
+            int damage = comps.has("minecraft:damage") ? comps.get("minecraft:damage").getAsInt() : 0;
+            o.addProperty("damage", damage);
+            if (comps.has("minecraft:max_damage")) {
+                o.addProperty("max_damage", comps.get("minecraft:max_damage").getAsInt());
+            } else {
+                o.add("max_damage", com.google.gson.JsonNull.INSTANCE);
+            }
+            o.addProperty("damage_source", "layer");
+            return;
+        }
+        org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
+        int damage = meta instanceof org.bukkit.inventory.meta.Damageable d ? d.getDamage() : 0;
+        int max = stack.getType().getMaxDurability();
+        o.addProperty("damage", damage);
+        if (max > 0) {
+            o.addProperty("max_damage", max);
+        } else {
+            o.add("max_damage", com.google.gson.JsonNull.INSTANCE);
+        }
+        o.addProperty("damage_source", moddedIdOfStack(stack) != null ? "carrier" : "paper");
     }
 
     /**
@@ -1635,6 +1950,12 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     o.addProperty("modded", true);
                 }
                 o.add("item", stackJson(d.getItemStack()));
+                ItemStack shown = d.getItemStack();
+                String model = shown != null && shown.hasItemMeta() && shown.getItemMeta().hasItemModel()
+                        ? shown.getItemMeta().getItemModel().toString() : null;
+                o.addProperty("item_model", model);
+                o.addProperty("display_transform", d.getItemDisplayTransform().name());
+                o.add("transformation", transformationJson(d.getTransformation()));
             } else if (e instanceof org.bukkit.entity.Item item) {
                 o.add("item", stackJson(item.getItemStack()));
             }
@@ -1917,6 +2238,72 @@ public final class CimPlugin extends JavaPlugin implements Listener {
      * only (the spawn pos = the front-air light rig — untouched).
      */
     static final float GALLERY_DZ = -1.04f;
+
+    /**
+     * 14-e278 THE ENTITY-PHASE SNAP (measured by
+     * scripts/ephase/aggregate_phase.py on the 30th-flight 46 red cells;
+     * numbers live in ci-logs/r626/phase/aggregate.json): the residual red
+     * diff's edge stepping is the per-cell SUB-PIXEL RASTER PHASE of the
+     * item_display entities. The measured ours-minus-truth phase is a
+     * closed-form LINEAR law of the cell's world coordinate (no per-cell
+     * table):
+     *
+     *   Delta(w) = PHASE_SLOPE * (w - REF) + PHASE_D0      [screen px]
+     *
+     * PHASE_SLOPE = -F * (1/(DIST-EPS) - 1/DIST): ours' content plane renders
+     * EPS blocks IN FRONT of the truth's face plane - CLOSER to the camera
+     * (z_o = 9 - EPS = 8.993; the 14-e91j GALLERY_DZ fit residual), so the
+     * phase drifts linearly across the wall (+0.05 px at col 0 -> -0.44 px at
+     * col 10; the measured +1 edge population falls 40.3% -> 10.3% across the
+     * columns, chi2 z=143.5). PHASE_D0 = the residual axis constant.
+     * Split-half validated: held-out per-edge agreement 48.1-50.9% vs 41.9%
+     * for the no-phase null (aggregate.json Q2).
+     *
+     * SIGN LAW (the 14-t projection sx = W/2 - F*(x-0.5)/8.5): dsx/dx_world =
+     * -CELL_PX, so nulling a measured Delta px needs a translation of
+     * +Delta*DIST/F world units on that axis (positive world x moves the
+     * content LEFT on screen). Delta > 0 = ours' edge RIGHT of truth (vx) /
+     * BELOW truth (hy). The helpers below return that world-unit delta,
+     * landing ours' projected origin exactly on the truth's fractional grid
+     * (the V1 variant: predicted kill 28.2% of the shifted vx edge mass /
+     * 40.7% of the shifted hy mass; the literal integer-grid snap only kills
+     * 4.0%/20.7% and is NOT what this rides - aggregate.json Q3). The
+     * in-cell residual after the origin null is <= 0.047 px (the plane's
+     * texel drift), 20x below the 1 px flip quantum.
+     */
+    static final int GALLERY_FRAME_W = 1280;
+    static final int GALLERY_FRAME_H = 720;
+    static final double GALLERY_VFOV_DEG = 70.0;
+    /** the locked rig camera: feet (0.5, -60, 0.5), eyes -58.38
+     *  (camera-lock-26-3.md; CimSceneMod gallery doc ~505). */
+    static final double GALLERY_CAM_X = 0.5;
+    static final double GALLERY_EYE_Y = -58.38;
+    static final double GALLERY_DIST = 8.5;  // face plane z=9.0 - cam z=0.5
+    /** fitted content-plane offset in front of the truth face plane
+     *  (blocks; z_o = WALL_Z - EPS = 8.993, i.e. 7 mm toward the camera). */
+    static final double GALLERY_PHASE_EPS = 0.007;
+    /** fitted axis constants (screen px, ours-minus-truth). */
+    static final double GALLERY_PHASE_D0_X_PX = -0.22;
+    static final double GALLERY_PHASE_D0_Y_PX = -0.32;
+
+    static final double GALLERY_F_PX = (GALLERY_FRAME_H / 2.0)
+            / Math.tan(Math.toRadians(GALLERY_VFOV_DEG / 2.0)); // 514.1333
+    static final double GALLERY_WUPPX = GALLERY_DIST / GALLERY_F_PX; // 0.0165327
+    /** -0.0499 px per world block: the fitted column-linear phase slope. */
+    static final double GALLERY_PHASE_SLOPE = -GALLERY_F_PX
+            * (1.0 / (GALLERY_DIST - GALLERY_PHASE_EPS) - 1.0 / GALLERY_DIST);
+
+    /** World-unit x translation that nulls the sub-pixel phase at cell x. */
+    private static double galleryPhaseDx(double cellWorldX) {
+        return (GALLERY_PHASE_SLOPE * (cellWorldX - GALLERY_CAM_X)
+                + GALLERY_PHASE_D0_X_PX) * GALLERY_WUPPX;
+    }
+
+    /** World-unit y translation that nulls the sub-pixel phase at cell y. */
+    private static double galleryPhaseDy(double cellWorldY) {
+        return (GALLERY_PHASE_SLOPE * (cellWorldY - GALLERY_EYE_Y)
+                + GALLERY_PHASE_D0_Y_PX) * GALLERY_WUPPX;
+    }
 
     /**
      * 14-du THE LIGHT-SPILL LAW: the truth's light-emitting rows light the
@@ -2551,8 +2938,13 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     perCellKeys.add(key);
                     continue;
                 }
-                double dx = c.x() - ax;
-                double dy = c.y() - ay;
+                // 14-e278 THE ENTITY-PHASE SNAP: the child offset rides the
+                // per-cell sub-pixel correction. The page display's own
+                // translation stays the anchor's - the law is per-CELL, so
+                // correcting the shared translation would mis-phase every
+                // non-anchor column (aggregate.json Q3 V1).
+                double dx = c.x() - ax + galleryPhaseDx(c.x());
+                double dy = c.y() - ay + galleryPhaseDy(c.y());
                 // 14-e67: the multi-mesh extras ride their own translated
                 // children at the SAME cell offset (their wrappers = the
                 // cell frame too)
@@ -3032,7 +3424,12 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 org.bukkit.Location at = new org.bukkit.Location(world(worldName()),
                         x, y, z - rigShift);
                 org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(
-                        new org.joml.Vector3f(GALLERY_TX + 0.5f, GALLERY_TY + 0.5f,
+                        // 14-e278 THE ENTITY-PHASE SNAP: +Delta*WUPPX per axis
+                        // nulls the fitted sub-pixel phase (the V1 truth-grid
+                        // snap; the FB/X companion displays reuse this tr)
+                        new org.joml.Vector3f(
+                                (float) (GALLERY_TX + 0.5f + galleryPhaseDx(x)),
+                                (float) (GALLERY_TY + 0.5f + galleryPhaseDy(y)),
                                 GALLERY_TZ + rigShift + 0.5f + GALLERY_DZ),
                         // MEASURED (run 9 vs the truth leg): vanilla blockstate
                         // x=90 is R_x(-90) — joml rotationXYZ applies +angles,
@@ -4724,8 +5121,10 @@ public final class CimPlugin extends JavaPlugin implements Listener {
      * no pack row count as nochannel (the slot stays empty, the join names
      * it). The E/ESC key presses and the shot live in the CI walk.
      *
-     * <p>Returns {@code [placed, nochannel, cells]}; the RCON marker is
-     * {@code gallerypage-inv <ns> p<page> -> placed=N nochannel=K cells=M}.
+     * <p>Returns {@code [placed, nochannel, cells, cleared]}; the RCON marker
+     * is {@code gallerypage-inv <ns> p<page> -> placed=N nochannel=K cells=M
+     * cleared=C} — cleared counts the manifest's air rows (the 14-e275
+     * turn-over law) plus the nochannel slots, every one set to empty
      */
     private int[] galleryPageInv(String ns, int page) {
         Path mf = Path.of(System.getProperty("user.dir"), "c-imagine", "scenes",
@@ -4777,12 +5176,12 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             }
         });
         int[] counts = callSync(() -> {
-            int placed = 0, nochannel = 0;
+            int placed = 0, nochannel = 0, cleared = 0;
             org.bukkit.entity.Player viewer =
                     org.bukkit.Bukkit.getPlayerExact("cimviewer");
             if (viewer == null) {
                 log().warning(LOG_PREFIX + "f2v gallery-inv: no cimviewer online — fill skipped");
-                return new int[]{0, slots.size(), slots.size()};
+                return new int[]{0, slots.size(), slots.size(), 0};
             }
             for (String[] row : slots) {
                 // slot|item  (slot = hotbar.0..8 | inventory.9..35)
@@ -4791,13 +5190,6 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 }
                 String slotName = row[0];
                 String itemId = row[1];
-                Float cmd = cmdByItem.get(itemId);
-                if (cmd == null) {
-                    nochannel++;
-                    log().warning(LOG_PREFIX + "f2v gallery-inv: no pack CMD for "
-                            + itemId + " — slot " + slotName + " left empty (nochannel)");
-                    continue;
-                }
                 int bukkitSlot;
                 if (slotName.startsWith("hotbar.")) {
                     bukkitSlot = Integer.parseInt(slotName.substring("hotbar.".length()));
@@ -4816,6 +5208,24 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 if (bukkitSlot < 0 || bukkitSlot > 35) {
                     continue;
                 }
+                Float cmd = cmdByItem.get(itemId);
+                // 14-e275 THE TURN-OVER LAW: an air row names an empty slot
+                // explicitly (the manifest carries ALL 36 slots every page —
+                // the walk's stale-inventory receipt, ae2-p10 ≡ bop-p10 at
+                // 32/36 slots) — clear it, never leave the previous page's
+                // carrier sitting there. Same for nochannel: a slot whose
+                // item cannot resolve shows NOTHING (what ours can honestly
+                // render), not the stale wrong item.
+                if (itemId.equals("minecraft:air") || cmd == null) {
+                    viewer.getInventory().setItem(bukkitSlot, null);
+                    cleared++;
+                    if (cmd == null) {
+                        nochannel++;
+                        log().warning(LOG_PREFIX + "f2v gallery-inv: no pack CMD for "
+                                + itemId + " — slot " + slotName + " cleared (nochannel)");
+                    }
+                    continue;
+                }
                 ItemStack stack = new ItemStack(Material.matchMaterial("paper"));
                 final float fcmd = cmd;
                 stack.editMeta(meta -> {
@@ -4827,9 +5237,9 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 placed++;
             }
             viewer.updateInventory();
-            return new int[]{placed, nochannel, slots.size()};
+            return new int[]{placed, nochannel, slots.size(), cleared};
         });
-        return counts == null ? new int[]{0, 0, -1} : counts;
+        return counts == null ? new int[]{0, 0, -1, 0} : counts;
     }
 
     /**
@@ -5691,7 +6101,8 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 sender.sendMessage(LOG_PREFIX + "gallerypage-inv " + args[1]
                         + " p" + page + " -> placed=" + counts[0]
                         + " nochannel=" + counts[1]
-                        + " cells=" + (counts[2] < 0 ? "missing" : counts[2]));
+                        + " cells=" + (counts[2] < 0 ? "missing" : counts[2])
+                        + " cleared=" + counts[3]);
             } catch (NumberFormatException nfe) {
                 sender.sendMessage(LOG_PREFIX + "gallerypage-inv: bad page number: " + args[2]);
             }
@@ -5735,7 +6146,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         sender.sendMessage(LOG_PREFIX + "bridge: " + (worldReady ? "open" : "closed (world not ready)"));
         sender.sendMessage(LOG_PREFIX + "postfx: /cim postfx <player> <id[,id2]|clear>");
         sender.sendMessage(LOG_PREFIX + "give: /cim give <player> <moddedItemId> [count]");
-        sender.sendMessage(LOG_PREFIX + "inspect: /cim inspect block <x> <y> <z> | inv <player> | entities <x> <y> <z> <r>");
+        sender.sendMessage(LOG_PREFIX + "inspect: /cim inspect block <x> <y> <z> | blocks <x1> <y1> <z1> <x2> <y2> <z2> | inv <player> | entities <x> <y> <z> <r>");
         sender.sendMessage(LOG_PREFIX + "blocks: /cim placeblock <player> [moddedId]");
         sender.sendMessage(LOG_PREFIX + "entities: /cim display <player> [moddedItemId]");
         sender.sendMessage(LOG_PREFIX + "gallery: /cim gallerypage <ns> <page> "

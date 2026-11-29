@@ -5,7 +5,9 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +33,11 @@ import java.util.Map;
  * no mod id, screen name, framebuffer capture or client class loading is required.</p>
  */
 public final class GuiSpriteBytecodeScanner {
+    /** The player's own inventory type; a menu that builds a Slot over it lays out player slots. */
+    private static final String PLAYER_INVENTORY_DESC = "Lnet/minecraft/world/entity/player/Inventory;";
+    private static final String SLOT = "net/minecraft/world/inventory/Slot";
+    private static final String ABSTRACT_MENU = "net/minecraft/world/inventory/AbstractContainerMenu";
+
 
     public static final class Sprite {
         public String owner;
@@ -82,12 +90,20 @@ public final class GuiSpriteBytecodeScanner {
         public boolean conditional;
         public boolean predicateAnalyzed;
         public RendererBytecodeScanner.BooleanPredicate visiblePredicate;
+        /** A 3D block or item model drawn through GuiGameElement (not a sprite): x/y are leftPos/topPos
+         * relative when resolved (else -1), {@code scale} is its size in pixels (0: unknown). */
+        public boolean guiElement;
+        /** The registry id the element draws, or null when the screen draws its own dynamic subject. */
+        public String elementItem;
+        public int scale;
     }
 
     public static final class Result {
         public final List<Sprite> sprites = new ArrayList<>();
         public final List<ScreenBackground> backgrounds = new ArrayList<>();
         public final List<ScreenLayer> layers = new ArrayList<>();
+        /** Background origin {dx, dy} per screen class: layers and widgets are leftPos-relative, the scene is not. */
+        public final Map<String, int[]> backgroundOrigins = new LinkedHashMap<>();
     }
 
     private GuiSpriteBytecodeScanner() {}
@@ -110,9 +126,13 @@ public final class GuiSpriteBytecodeScanner {
                 result.layers, result.backgrounds);
         inheritScreenComposition(nodes, result.layers, result.backgrounds);
         collectRegistryItemLayers(nodes, namespace, result.layers);
+        collectGuiElementLayers(nodes, namespace, withStaticAliases(nodes, sprites), result.layers);
         result.sprites.addAll(sprites.values());
         inferRenderedBackgrounds(result, sprites);
         inferLowLevelBlitBackgrounds(nodes, result, sprites);
+        // After background inference: a helper's panel must not become a screen's background.
+        collectCalledHelperLayers(nodes, withStaticAliases(nodes, sprites), result.layers);
+        applyBackgroundOrigins(nodes, result);
         return result;
     }
 
@@ -1859,6 +1879,378 @@ public final class GuiSpriteBytecodeScanner {
         }
     }
 
+    private static final String PARTIAL_MODEL = "Ldev/engine_room/flywheel/lib/model/baked/PartialModel;";
+    /** Model sources a 3D GUI element factory takes (Minecraft's own types, any library). */
+    private static final java.util.Set<String> ELEMENT_SUBJECT_TYPES = java.util.Set.of(
+            "Lnet/minecraft/world/item/ItemStack;", "Lnet/minecraft/world/level/ItemLike;",
+            "Lnet/minecraft/world/level/block/state/BlockState;",
+            "Lnet/minecraft/world/level/block/entity/BlockEntity;",
+            "Lnet/minecraft/world/level/material/Fluid;", PARTIAL_MODEL);
+
+    /** Shape of a 3D GUI element factory read from the call site alone (the builder's own class need
+     * not be readable): a static call returning the builder type that the render call is made on,
+     * whose arguments are all object types and include a model source (ItemStack, ItemLike,
+     * BlockState, BlockEntity, Fluid or a PartialModel). Any library's {@code of(subject)} matches. */
+    private static boolean isGuiElementFactory(MethodInsnNode call, String builder) {
+        if (call.getOpcode() != Opcodes.INVOKESTATIC || !builder.equals(Type.getReturnType(call.desc).getInternalName())
+                || Type.getReturnType(call.desc).getSort() != Type.OBJECT) return false;
+        boolean subject = false;
+        for (Type arg : Type.getArgumentTypes(call.desc)) {
+            if (arg.getSort() != Type.OBJECT) return false;
+            subject |= ELEMENT_SUBJECT_TYPES.contains(arg.getDescriptor());
+        }
+        return subject;
+    }
+
+    /** GuiGameElement-style builders draw a 3D block or item model: {@code of(subject)} then
+     * {@code at(x,y,z)} or a pose translate, {@code scale}, and {@code render(g)}. Found by shape
+     * (see isGuiElementFactory), so other libraries' equivalents are read too. The subject is a
+     * registry entry the bytecode names (constant id), or the screen's own field (dynamic: the
+     * opener resolves it at open time). A helper's x/y are seeded from its callers' arguments, so
+     * a toolbox drawn by renderToolbox(g, leftPos + imageWidth + 50, ...) resolves. Partial models
+     * (lids, drawers) are not items and are skipped. */
+    private static void collectGuiElementLayers(Map<String, ClassNode> nodes, String namespace,
+                                                Map<String, Sprite> sprites, List<ScreenLayer> output) {
+        if (nodes == null || output == null) return;
+        Map<String, BehaviorBytecodeScanner.RegistryRef> registry = new LinkedHashMap<>(
+                BehaviorBytecodeScanner.discoverRegistryFields(nodes, namespace));
+        discoverFluentRegistryFields(nodes, namespace, registry);
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        Map<String, Sprite> known = new HashMap<>(textureConstantSprites(nodes));
+        known.putAll(sprites);
+        sprites = withStaticAliases(nodes, known);
+        Map<String, List<ClassNode>> children = new HashMap<>();
+        for (ClassNode child : nodes.values()) {
+            if (child != null && child.superName != null) children.computeIfAbsent(child.superName, k -> new ArrayList<>()).add(child);
+        }
+        for (ClassNode node : nodes.values()) {
+            if (node == null || node.methods == null || !declaresGuiGraphicsMethod(node)) continue;
+            // The declaring class, then every subclass that inherits its render code: an abstract screen's
+            // element sits at the concrete screen's own background (AbstractFilterScreen, AbstractStationScreen).
+            List<ClassNode> targets = new ArrayList<>();
+            targets.add(node);
+            java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>(List.of(node.name));
+            java.util.HashSet<String> visited = new java.util.HashSet<>(List.of(node.name));
+            while (!pending.isEmpty()) {
+                for (ClassNode sub : children.getOrDefault(pending.poll(), List.of())) {
+                    if (visited.add(sub.name)) {
+                        targets.add(sub);
+                        pending.add(sub.name);
+                    }
+                }
+            }
+            for (ClassNode target : targets) {
+                Map<String, Sprite> context = instanceSpriteFields(nodes, target, sprites);
+                int[] window = windowSizeIn(target, nodes, context);
+                Map<String, Map<Integer, Sym>> seeds = helperSeeds(node, context, window);
+                for (MethodNode method : node.methods) {
+                    if (method == null || method.instructions == null || method.desc == null
+                            || !method.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;")) continue;
+                    // A subclass that overrides the method draws its own layers when it is scanned itself.
+                    if (target != node && declaresMethod(target, method.name, method.desc)) continue;
+                    Map<Integer, Sym> own = seeds.getOrDefault(method.name + method.desc, Map.of());
+                    for (AbstractInsnNode insn : method.instructions) {
+                        if (!(insn instanceof MethodInsnNode render) || !"render".equals(render.name)
+                                || !"(Lnet/minecraft/client/gui/GuiGraphics;)V".equals(render.desc)) continue;
+                        MethodInsnNode of = guiElementSubjectCall(render);
+                        if (of == null || of.desc.contains(PARTIAL_MODEL)) continue;
+                        String item = null;
+                        FieldInsnNode registryField = registryFieldBefore(of, registry, 24);
+                        if (registryField != null) {
+                            BehaviorBytecodeScanner.RegistryRef ref = registry.get(
+                                    registryField.owner + '.' + registryField.name);
+                            if (ref != null && ref.id != null) item = ref.id;
+                        }
+                        int[] at = guiElementPosition(method, of, render, context, window, own);
+                        // A subclass's copy is kept only where its own background proves the position.
+                        if (target != node && at == null) continue;
+                        int scale = guiElementScale(of, render);
+                        var predicate = ClientSurfaceScanner.screenDrawPredicate(node, method, render, nodes);
+                        if (predicate != null && predicate.op == RendererBytecodeScanner.BooleanOp.CONSTANT
+                                && !predicate.constant) continue;
+                        String key = target.name + '|' + item + '@' + (at == null ? "?" : at[0] + "," + at[1]);
+                        if (!seen.add(key)) continue;
+                        ScreenLayer layer = new ScreenLayer();
+                        layer.screenClass = target.name;
+                        layer.guiElement = true;
+                        layer.elementItem = item;
+                        layer.x = at == null ? -1 : at[0];
+                        layer.y = at == null ? -1 : at[1];
+                        layer.width = scale > 0 ? scale : 16;
+                        layer.height = layer.width;
+                        layer.scale = scale;
+                        layer.predicateAnalyzed = true;
+                        layer.visiblePredicate = predicate;
+                        layer.conditional = predicate == null
+                                || predicate.op != RendererBytecodeScanner.BooleanOp.CONSTANT || !predicate.constant;
+                        output.add(layer);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Key prefix of a receiver's own sprite-valued instance fields in a sprite map (see instanceSpriteFields). */
+    static final String THIS_FIELD = "#this.";
+
+    /**
+     * The sprite map seen from one concrete screen class: {@code this.F = AllGuiTextures.X} in the class's
+     * own constructor or init (or an ancestor's, the most derived first) makes {@code this.F} a sprite, so
+     * {@code this.background.getWidth()} resolves per screen even when the code that reads it sits in an
+     * abstract base such as AbstractFilterScreen.
+     */
+    static Map<String, Sprite> instanceSpriteFields(Map<String, ClassNode> nodes, ClassNode target,
+                                                    Map<String, Sprite> sprites) {
+        Map<String, Sprite> out = new HashMap<>(sprites);
+        List<ClassNode> chain = new ArrayList<>();
+        for (ClassNode current = target; current != null && chain.size() < 32;
+             current = current.superName == null ? null : nodes.get(current.superName)) {
+            chain.add(current);
+        }
+        // Sprite arguments the subclass constructor passed up (AbstractFilterScreen stores its ctor's sprite).
+        Map<Integer, Sym> passed = Map.of();
+        for (int i = 0; i < chain.size(); i++) {
+            ClassNode owner = chain.get(i);
+            for (MethodNode method : owner.methods == null ? List.<MethodNode>of() : owner.methods) {
+                if (method == null || method.instructions == null
+                        || !("<init>".equals(method.name) || "init".equals(method.name))) continue;
+                boolean constructor = "<init>".equals(method.name);
+                for (AbstractInsnNode insn : method.instructions) {
+                    if (!(insn instanceof FieldInsnNode field) || field.getOpcode() != Opcodes.PUTFIELD) continue;
+                    AbstractInsnNode previous = insn.getPrevious();
+                    while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
+                    Sprite sprite = null;
+                    if (previous instanceof FieldInsnNode source && source.getOpcode() == Opcodes.GETSTATIC) {
+                        sprite = sprites.get(source.owner + '.' + source.name);
+                    } else if (constructor && previous instanceof VarInsnNode var && var.getOpcode() == Opcodes.ALOAD
+                            && passed.get(var.var) != null && passed.get(var.var).kind() == Sym.SPRITE) {
+                        sprite = sprites.get(passed.get(var.var).sprite());
+                    }
+                    if (sprite != null) out.putIfAbsent(THIS_FIELD + field.name, sprite);
+                }
+            }
+            passed = i + 1 < chain.size() ? argumentsPassedToSuper(chain.get(i), chain.get(i + 1).name, sprites) : Map.of();
+        }
+        return out;
+    }
+
+    /** The straight-line argument values a constructor passes to superName's constructor, by JVM slot. */
+    private static Map<Integer, Sym> argumentsPassedToSuper(ClassNode child, String superName, Map<String, Sprite> sprites) {
+        for (MethodNode ctor : child.methods == null ? List.<MethodNode>of() : child.methods) {
+            if (ctor == null || ctor.instructions == null || !"<init>".equals(ctor.name)) continue;
+            for (AbstractInsnNode insn : ctor.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESPECIAL
+                        || !"<init>".equals(call.name) || !superName.equals(call.owner)) continue;
+                List<Sym> stack = straightLineStack(ctor, call, sprites, null, null, Map.of(), true);
+                Type[] args = Type.getArgumentTypes(call.desc);
+                if (stack == null || stack.size() < args.length + 1) return Map.of();
+                Map<Integer, Sym> out = new HashMap<>();
+                int slot = 1;
+                for (int i = 0; i < args.length; i++) {
+                    Sym value = stack.get(args.length - 1 - i);
+                    if (value.kind() == Sym.INT || value.kind() == Sym.SPRITE) out.put(slot, value);
+                    slot += args[i].getSize();
+                }
+                return out;
+            }
+        }
+        return Map.of();
+    }
+
+    /** The screen's window size from its own class or the nearest ancestor that calls setWindowSize. */
+    private static int[] windowSizeIn(ClassNode target, Map<String, ClassNode> nodes, Map<String, Sprite> sprites) {
+        ClassNode current = target;
+        for (int depth = 0; current != null && depth < 32; depth++) {
+            int[] size = windowSizeOf(current, sprites);
+            if (size != null) return size;
+            current = current.superName == null ? null : nodes.get(current.superName);
+        }
+        return null;
+    }
+
+    private static boolean declaresMethod(ClassNode node, String name, String desc) {
+        if (node.methods == null) return false;
+        for (MethodNode method : node.methods) {
+            if (method != null && name.equals(method.name) && desc.equals(method.desc)) return true;
+        }
+        return false;
+    }
+
+    /** Texture-atlas constants built in a class's static init as {@code new T(name, ordinal, file,
+     * ..., u, v, w, h)} (AllGuiTextures): their size is the last two ints of that constructor, so a
+     * {@code BG_TOP.getWidth()} the layer's position depends on resolves. Keyed owner.field. */
+    private static Map<String, Sprite> textureConstantSprites(Map<String, ClassNode> nodes) {
+        Map<String, Sprite> out = new HashMap<>();
+        for (ClassNode node : nodes.values()) {
+            if (node == null || node.methods == null) continue;
+            for (MethodNode clinit : node.methods) {
+                if (clinit == null || !"<clinit>".equals(clinit.name) || clinit.instructions == null) continue;
+                for (AbstractInsnNode insn : clinit.instructions) {
+                    if (!(insn instanceof MethodInsnNode init) || !"<init>".equals(init.name)
+                            || !init.owner.equals(node.name) || !init.desc.startsWith("(Ljava/lang/String;ILjava/lang/String;")) continue;
+                    Type[] args = Type.getArgumentTypes(init.desc);
+                    int ints = 0;
+                    for (Type t : args) if (t.getSort() == Type.INT) ints++;
+                    if (ints < 4) continue;
+                    List<Sym> stack = straightLineStack(clinit, init, Map.of(), null, null, Map.of(), true);
+                    if (stack == null || stack.size() < args.length + 1) continue;
+                    // stack top = last argument: the constructor's last four ints are u, v, w, h.
+                    Sym height = stack.get(0), width = stack.get(1);
+                    if (height.kind() != Sym.INT || width.kind() != Sym.INT) continue;
+                    FieldInsnNode store = null;
+                    for (AbstractInsnNode after = init.getNext(); after != null; after = after.getNext()) {
+                        if (after instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTSTATIC) {
+                            store = field;
+                            break;
+                        }
+                    }
+                    if (store == null || !store.owner.equals(node.name)) continue;
+                    Sprite sprite = new Sprite();
+                    sprite.owner = node.name;
+                    sprite.field = store.name;
+                    sprite.width = width.k();
+                    sprite.height = height.k();
+                    out.putIfAbsent(node.name + '.' + store.name, sprite);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The nearest element factory (see isGuiElementFactory) before a render call in its own chain, or null. */
+    private static MethodInsnNode guiElementSubjectCall(MethodInsnNode render) {
+        for (AbstractInsnNode cursor = render.getPrevious(); cursor != null; cursor = cursor.getPrevious()) {
+            if (cursor instanceof MethodInsnNode call && isGuiElementFactory(call, render.owner)) {
+                return call;
+            }
+            if (cursor instanceof MethodInsnNode call && "render".equals(call.name)) return null;
+        }
+        return null;
+    }
+
+    /** The element's {leftPos-relative x, y}: its builder at(x,y,z) when the chain has one, else the
+     * first pose translate before its subject. Null when either coordinate is not leftPos/topPos
+     * plus a constant. */
+    private static int[] guiElementPosition(MethodNode method, MethodInsnNode of, MethodInsnNode render,
+                                            Map<String, Sprite> sprites, int[] window, Map<Integer, Sym> seeds) {
+        MethodInsnNode at = null;
+        for (AbstractInsnNode cursor = of.getNext(); cursor != null && cursor != render; cursor = cursor.getNext()) {
+            if (cursor instanceof MethodInsnNode call && "at".equals(call.name) && call.desc.startsWith("(FFF)")) {
+                at = call;
+                break;
+            }
+        }
+        AbstractInsnNode anchor = at;
+        if (anchor == null) {
+            // The nearest pose translate before the subject (a method may translate many times).
+            for (AbstractInsnNode cursor = of.getPrevious(); cursor != null; cursor = cursor.getPrevious()) {
+                if (cursor instanceof MethodInsnNode call && "render".equals(call.name)) break;
+                if (cursor instanceof MethodInsnNode call && "translate".equals(call.name)
+                        && call.desc.startsWith("(FFF)")) {
+                    anchor = call;
+                    break;
+                }
+            }
+        }
+        if (anchor == null) return null;
+        List<Sym> stack = straightLineStack(method, anchor, sprites, window == null ? null : window[0],
+                window == null ? null : window[1], seeds, true);
+        if (stack == null || stack.size() < 3) return null;
+        Sym x = stack.get(2), y = stack.get(1);
+        if (x.kind() != Sym.INT || y.kind() != Sym.INT || x.t() != 0 || x.l() != 1
+                || y.l() != 0 || y.t() != 1) return null;
+        return new int[]{x.k(), y.k()};
+    }
+
+    /** The element's scale constant: the scale(D) of a builder chain or the scale(F) of a pose
+     * stack, nearest to its subject within the chain (after the previous render), or 0. */
+    private static int guiElementScale(MethodInsnNode of, MethodInsnNode render) {
+        int best = 0;
+        int bestDistance = Integer.MAX_VALUE;
+        int distance = 0;
+        for (AbstractInsnNode cursor = of.getPrevious(); cursor != null; cursor = cursor.getPrevious(), distance++) {
+            if (cursor instanceof MethodInsnNode call && "render".equals(call.name)) break;
+            if (cursor instanceof MethodInsnNode call && "scale".equals(call.name)
+                    && (call.desc.startsWith("(D)") || call.desc.startsWith("(F)"))) {
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = scaleOf(call);
+                }
+            }
+        }
+        for (AbstractInsnNode cursor = of.getNext(); cursor != null && cursor != render; cursor = cursor.getNext()) {
+            if (cursor instanceof MethodInsnNode call && "scale".equals(call.name)
+                    && (call.desc.startsWith("(D)") || call.desc.startsWith("(F)"))) {
+                return scaleOf(call);
+            }
+        }
+        return best;
+    }
+
+    private static int scaleOf(MethodInsnNode call) {
+        AbstractInsnNode arg = call.getPrevious();
+        while (arg != null && arg.getOpcode() < 0) arg = arg.getPrevious();
+        if (arg instanceof LdcInsnNode ldc && ldc.cst instanceof Number value) {
+            return (int) Math.round(value.doubleValue());
+        }
+        return 0;
+    }
+
+    /** The screen's image size from its init setWindowSize, or null (as backgroundOriginFor). */
+    private static int[] windowSizeOf(ClassNode node, Map<String, Sprite> sprites) {
+        for (MethodNode method : node.methods) {
+            if (method == null || method.instructions == null
+                    || !("init".equals(method.name) || "<init>".equals(method.name))) continue;
+            for (AbstractInsnNode insn : method.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || !"setWindowSize".equals(call.name)
+                        || !"(II)V".equals(call.desc)) continue;
+                List<Sym> stack = straightLineStack(method, call, sprites, null, null, Map.of(), true);
+                if (stack == null || stack.size() < 2) continue;
+                Sym height = stack.get(0), width = stack.get(1);
+                if (width.kind() == Sym.INT && width.l() == 0 && width.t() == 0
+                        && height.kind() == Sym.INT && height.l() == 0 && height.t() == 0) {
+                    return new int[]{width.k(), height.k()};
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The argument values of each {@code (GuiGraphics, ...)} helper this class calls, from the first caller
+     * whose straight-line arguments are known: every int (x, y, a width) and sprite-valued argument (a
+     * background passed along), at its JVM local slot (receiver 0; wide arguments take two). Keyed by name+desc. */
+    private static Map<String, Map<Integer, Sym>> helperSeeds(ClassNode node, Map<String, Sprite> sprites, int[] window) {
+        Map<String, Map<Integer, Sym>> out = new HashMap<>();
+        for (MethodNode caller : node.methods) {
+            if (caller == null || caller.instructions == null || caller.desc == null
+                    || !caller.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;")) continue;
+            for (AbstractInsnNode insn : caller.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || !node.name.equals(call.owner)
+                        || call.name.startsWith("<") || !call.desc.startsWith("(Lnet/minecraft/client/gui/GuiGraphics;")) {
+                    continue;
+                }
+                Type[] args = Type.getArgumentTypes(call.desc);
+                if (args.length < 2) continue;
+                List<Sym> stack = straightLineStack(caller, call, sprites, window == null ? null : window[0],
+                        window == null ? null : window[1], Map.of(), true);
+                if (stack == null || stack.size() < args.length + 1) continue;
+                Map<Integer, Sym> seeds = new HashMap<>();
+                int slot = 1;
+                for (int i = 0; i < args.length; i++) {
+                    // The stack top is the last argument: argument i sits at index (args - 1 - i).
+                    if (i > 0) {
+                        Sym value = stack.get(args.length - 1 - i);
+                        if (value.kind() == Sym.INT || value.kind() == Sym.SPRITE) seeds.put(slot, value);
+                    }
+                    slot += args[i].getSize();
+                }
+                if (seeds.isEmpty()) continue;
+                out.putIfAbsent(call.name + call.desc, seeds);
+            }
+        }
+        return out;
+    }
+
     /** Direct registry-backed item rendering is part of authored GUI composition too. Recover the
      * exact registry id and screen-relative coordinates from the same bytecode graph rather than
      * substituting a semantic icon. This handles blocks exposed through Registrate/DeferredRegister
@@ -1945,13 +2337,14 @@ public final class GuiSpriteBytecodeScanner {
                 AbstractInsnNode next = nextReal(call);
                 if (!(next instanceof FieldInsnNode store) || store.getOpcode() != Opcodes.PUTSTATIC) continue;
                 String path = null;
-                int remaining = 48;
+                int remaining = 96;
                 for (AbstractInsnNode cursor = call.getPrevious(); cursor != null && remaining-- > 0;
                      cursor = cursor.getPrevious()) {
                     if (cursor.getOpcode() < 0) continue;
                     if (cursor instanceof FieldInsnNode previous && previous.getOpcode() == Opcodes.PUTSTATIC) break;
+                    // "_" and "block" are ModelGen.customItemModel's arguments, not the registry name.
                     if (cursor instanceof LdcInsnNode ldc && ldc.cst instanceof String value
-                            && simpleRegistryPath(value)) path = value;
+                            && simpleRegistryPath(value) && !REGISTRY_PLACEHOLDERS.contains(value)) path = value;
                 }
                 if (path == null) continue;
                 BehaviorBytecodeScanner.RegistryRef ref = new BehaviorBytecodeScanner.RegistryRef();
@@ -1966,6 +2359,8 @@ public final class GuiSpriteBytecodeScanner {
             }
         }
     }
+
+    private static final java.util.Set<String> REGISTRY_PLACEHOLDERS = java.util.Set.of("_", "block");
 
     private static boolean simpleRegistryPath(String value) {
         if (value == null || value.isBlank() || value.length() > 160 || value.indexOf(' ') >= 0) return false;
@@ -2365,6 +2760,495 @@ public final class GuiSpriteBytecodeScanner {
         int opcode = instruction.getOpcode();
         if (opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5) {
             return opcode - Opcodes.ICONST_0;
+        }
+        return null;
+    }
+
+    /** The vanilla player-inventory panel by identity, never by width: Create's PLAYER_INVENTORY sheet
+     * (texture player_inventory) or vanilla's container/inventory texture. */
+    public static boolean isPlayerInventorySprite(Sprite sprite) {
+        if (sprite == null) return false;
+        if ("PLAYER_INVENTORY".equals(sprite.field)) return true;
+        String texture = sprite.texture == null ? "" : sprite.texture.toLowerCase(java.util.Locale.ROOT);
+        return texture.equals("player_inventory") || texture.endsWith("container/inventory")
+                || texture.endsWith("container/inventory.png");
+    }
+
+    /**
+     * Whether a screen's menu lays out the player's own inventory slots, read from the menu's bytecode.
+     * TRUE: a menu constructor (or a same-jar helper it passes the Inventory to) builds a vanilla Slot
+     * over an Inventory, whether or not the construction sits in a loop. FALSE: the menu takes no
+     * Inventory. null (unknown): the menu takes one but the Slot construction is not readable (for
+     * example a vanilla superclass helper), or the menu cannot be found. Nothing here guesses a width.
+     */
+    static Boolean playerSlots(ClassNode screen, Map<String, ClassNode> nodes) {
+        String menu = menuOf(screen, nodes);
+        ClassNode owner = menu == null ? null : nodes.get(menu);
+        if (owner == null || owner.methods == null) return null;
+        int found = 0;
+        java.util.Set<MethodNode> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (MethodNode ctor : owner.methods) {
+            if ("<init>".equals(ctor.name)) found = Math.max(found, inventorySlots(owner, ctor, nodes, visited));
+            if (found == 2) break;
+        }
+        return found == 2 ? Boolean.TRUE : found == 1 ? null : Boolean.FALSE;
+    }
+
+    /** The menu class a screen is bound to: its AbstractContainerScreen generic, else a menu-typed constructor argument. */
+    static String menuOf(ClassNode screen, Map<String, ClassNode> nodes) {
+        if (screen.signature != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Screen<L([^;]+);>").matcher(screen.signature);
+            if (m.find()) return m.group(1);
+        }
+        if (screen.methods != null) for (MethodNode ctor : screen.methods) {
+            if (!"<init>".equals(ctor.name) || ctor.desc == null) continue;
+            for (Type arg : Type.getArgumentTypes(ctor.desc)) {
+                if (arg.getSort() != Type.OBJECT) continue;
+                ClassNode candidate = nodes.get(arg.getInternalName());
+                if (candidate != null && isAncestor(candidate, ABSTRACT_MENU, nodes)) return arg.getInternalName();
+            }
+        }
+        return null;
+    }
+
+    /** 2 when a method reachable from the menu builds a Slot over an Inventory, 1 when an Inventory reaches
+     * a call the scan cannot read (a vanilla superclass helper), 0 otherwise. The walk follows every call
+     * that resolves inside the scanned jars, virtual calls from the menu class (so subclass overrides such as
+     * addSlots count), each method once. */
+    private static int inventorySlots(ClassNode root, MethodNode method, Map<String, ClassNode> nodes,
+            java.util.Set<MethodNode> visited) {
+        if (method.instructions == null || method.desc == null || !visited.add(method)) return 0;
+        java.util.Set<Integer> inventoryLocals = new java.util.HashSet<>();
+        int local = (method.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        for (Type arg : Type.getArgumentTypes(method.desc)) {
+            if (PLAYER_INVENTORY_DESC.equals(arg.getDescriptor())) inventoryLocals.add(local);
+            local += arg.getSize();
+        }
+        int result = 0;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof TypeInsnNode type && insn.getOpcode() == Opcodes.NEW && SLOT.equals(type.desc)) {
+                // The container argument is an expression (player.getInventory()), so any Inventory
+                // producer between the NEW and the Slot constructor's call is the one it receives.
+                AbstractInsnNode end = insn.getNext();
+                while (end != null && !(end instanceof MethodInsnNode init && "<init>".equals(init.name)
+                        && SLOT.equals(init.owner))) end = end.getNext();
+                for (AbstractInsnNode cursor = insn.getNext(); cursor != null && cursor != end; cursor = cursor.getNext()) {
+                    if (isInventory(cursor, inventoryLocals)) return 2;
+                }
+            } else if (insn instanceof MethodInsnNode call && call.desc != null) {
+                MethodNode callee = resolveCall(root, call, nodes);
+                if (callee == null) {
+                    if (call.desc.contains(PLAYER_INVENTORY_DESC) && !nodes.containsKey(call.owner)) result = Math.max(result, 1);
+                    continue;
+                }
+                int r = inventorySlots(root, callee, nodes, visited);
+                if (r == 2) return 2;
+                result = Math.max(result, r);
+            }
+        }
+        return result;
+    }
+
+    /** The jar method a call lands on: virtual calls dispatch from the menu class, static and special calls from their owner. */
+    private static MethodNode resolveCall(ClassNode root, MethodInsnNode call, Map<String, ClassNode> nodes) {
+        if (call.name == null || (call.name.startsWith("<") && !"<init>".equals(call.name))) return null;
+        if (call.getOpcode() == Opcodes.INVOKEVIRTUAL || call.getOpcode() == Opcodes.INVOKEINTERFACE) {
+            for (String cursor = root.name; cursor != null;) {
+                ClassNode cn = nodes.get(cursor);
+                if (cn == null) break;
+                MethodNode m = findMethod(cn, call.name, call.desc);
+                if (m != null && m.instructions != null && m.instructions.size() > 0) return m;
+                cursor = cn.superName;
+            }
+        }
+        for (String cursor = call.owner; cursor != null;) {
+            ClassNode cn = nodes.get(cursor);
+            if (cn == null) break;
+            MethodNode m = findMethod(cn, call.name, call.desc);
+            if (m != null) return m;
+            cursor = cn.superName;
+        }
+        return null;
+    }
+
+    /** The producer of a Slot's container argument is the player's Inventory. */
+    private static boolean isInventory(AbstractInsnNode producer, java.util.Set<Integer> inventoryLocals) {
+        if (producer instanceof VarInsnNode load && load.getOpcode() == Opcodes.ALOAD) {
+            return inventoryLocals.contains(load.var);
+        }
+        if (producer instanceof FieldInsnNode field) return PLAYER_INVENTORY_DESC.equals(field.desc);
+        if (producer instanceof MethodInsnNode call) return call.desc != null && call.desc.endsWith(")" + PLAYER_INVENTORY_DESC);
+        return false;
+    }
+
+    /** A screen method that calls a helper (its own or inherited, same jar) which blits a sprite
+     * with its own parameters as coordinates draws that sprite too, exactly as Java dispatch does.
+     * ToolboxScreen.renderBg calls the inherited renderPlayerInventory(g, x, y), which blits
+     * AllGuiTextures.PLAYER_INVENTORY at its parameters: the caller gets that panel as an unresolved
+     * (-1, -1) layer, the same floating inventory rule the direct draws use. Only 176-wide sprites
+     * qualify when the screen's menu lays out player slots (see playerSlots). Static aliases (PLAYER = PLAYER_INVENTORY)
+     * resolve through the screen's clinit. The call-site predicate is kept on the copy. */
+    private static void collectCalledHelperLayers(Map<String, ClassNode> nodes, Map<String, Sprite> sprites,
+            List<ScreenLayer> layers) {
+        if (nodes == null || nodes.isEmpty() || layers == null || sprites == null) return;
+        for (ClassNode node : nodes.values()) {
+            if (node == null || node.methods == null || !declaresGuiGraphicsMethod(node)) continue;
+            boolean playerSlots = Boolean.TRUE.equals(playerSlots(node, nodes));
+            for (MethodNode method : node.methods) {
+                if (method == null || method.instructions == null || method.desc == null
+                        || !method.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;")) continue;
+                for (AbstractInsnNode instruction : method.instructions) {
+                    if (!(instruction instanceof MethodInsnNode call) || call.name == null
+                            || call.name.startsWith("<") || call.owner == null
+                            || !call.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;")) continue;
+                    MethodNode helper = null;
+                    for (String cursor = call.owner; cursor != null && helper == null;) {
+                        ClassNode owner = nodes.get(cursor);
+                        if (owner == null) break;
+                        helper = findMethod(owner, call.name, call.desc);
+                        cursor = owner.superName;
+                    }
+                    if (helper == null || helper.instructions == null || helper.desc == null
+                            || helper == method) continue;
+                    var callPredicate = ClientSurfaceScanner.screenDrawPredicate(node, method, call, nodes);
+                    if (callPredicate != null && callPredicate.op == RendererBytecodeScanner.BooleanOp.CONSTANT
+                            && !callPredicate.constant) continue;
+                    for (AbstractInsnNode helperInstruction : helper.instructions) {
+                        if (!(helperInstruction instanceof MethodInsnNode draw)
+                                || !"render".equals(draw.name)
+                                || !"(Lnet/minecraft/client/gui/GuiGraphics;II)V".equals(draw.desc)) continue;
+                        List<Sym> stack = straightLineStack(helper, draw, sprites, null, null);
+                        if (stack == null || stack.size() < 4) continue;
+                        Sym receiver = stack.get(3), x = stack.get(1), y = stack.get(0);
+                        if (receiver.kind() != Sym.SPRITE || x.kind() == Sym.INT || y.kind() == Sym.INT) continue;
+                        Sprite sprite = sprites.get(receiver.sprite());
+                        if (sprite == null || !playerSlots || !isPlayerInventorySprite(sprite)) continue;
+                        boolean exists = layers.stream().anyMatch(existing -> existing != null
+                                && node.name.equals(existing.screenClass)
+                                && sprite.owner.equals(existing.spriteOwner)
+                                && sprite.field.equals(existing.spriteField)
+                                && existing.x < 0);
+                        if (exists) continue;
+                        ScreenLayer copy = new ScreenLayer();
+                        copy.screenClass = node.name;
+                        copy.spriteOwner = sprite.owner;
+                        copy.spriteField = sprite.field;
+                        copy.x = -1; copy.y = -1;
+                        copy.width = sprite.width; copy.height = sprite.height;
+                        copy.predicateAnalyzed = true;
+                        copy.visiblePredicate = callPredicate;
+                        copy.conditional = callPredicate == null
+                                || callPredicate.op != RendererBytecodeScanner.BooleanOp.CONSTANT || !callPredicate.constant;
+                        layers.add(copy);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Sprite map plus each class's own static aliases (PLAYER = AllGuiTextures.PLAYER_INVENTORY),
+     * keyed by the alias owner.name as well, so bytecode that reads the alias resolves. */
+    private static Map<String, Sprite> withStaticAliases(Map<String, ClassNode> nodes, Map<String, Sprite> sprites) {
+        Map<String, Sprite> out = new HashMap<>(sprites);
+        for (ClassNode node : nodes.values()) {
+            MethodNode clinit = node == null ? null : findMethod(node, "<clinit>");
+            if (clinit == null || clinit.instructions == null) continue;
+            String last = null;
+            for (AbstractInsnNode insn : clinit.instructions) {
+                if (!(insn instanceof FieldInsnNode field)) continue;
+                String key = field.owner + '.' + field.name;
+                if (field.getOpcode() == Opcodes.GETSTATIC) {
+                    last = out.containsKey(key) ? key : null;
+                } else if (field.getOpcode() == Opcodes.PUTSTATIC && node.name.equals(field.owner)
+                        && last != null) {
+                    out.putIfAbsent(key, out.get(last));
+                    last = null;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Abstract value of the straight-line stack model: an int l*leftPos + t*topPos + k, a static
+     * sprite handle, the receiver, or unknown. */
+    private record Sym(int kind, int l, int t, int k, String sprite) {
+        static final int UNKNOWN = 0, INT = 1, SPRITE = 2, THIS = 3;
+        static final Sym UNK = new Sym(UNKNOWN, 0, 0, 0, null);
+        static Sym integer(int k) { return new Sym(INT, 0, 0, k, null); }
+    }
+
+    /** Evaluates one branch-free method up to {@code stop} and returns its operand stack, top first
+     * (null when the code branches or uses an operation outside this model). */
+    private static List<Sym> straightLineStack(MethodNode method, AbstractInsnNode stop,
+            Map<String, Sprite> sprites, Integer imageWidth, Integer imageHeight) {
+        return straightLineStack(method, stop, sprites, imageWidth, imageHeight, Map.of(), false);
+    }
+
+    /**
+     * The same straight-line evaluation with two extensions for GUI element positions: {@code seeds}
+     * give locals known on entry (a helper's x and y arguments, the leftPos/topPos bases), and
+     * {@code floats} accepts the float operations a pose or builder call uses (fconst, ldc of an
+     * integral float, i2f, fadd, fsub), each as the integer it denotes.
+     */
+    private static List<Sym> straightLineStack(MethodNode method, AbstractInsnNode stop,
+            Map<String, Sprite> sprites, Integer imageWidth, Integer imageHeight,
+            Map<Integer, Sym> seeds, boolean floats) {
+        java.util.ArrayDeque<Sym> stack = new java.util.ArrayDeque<>();
+        Map<Integer, Sym> locals = new HashMap<>(seeds);
+        locals.put(0, new Sym(Sym.THIS, 0, 0, 0, null));
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn == stop) return new ArrayList<>(stack);
+            int op = insn.getOpcode();
+            if (op < 0) continue;
+            if (floats && op >= Opcodes.FCONST_0 && op <= Opcodes.FCONST_2) {
+                stack.push(Sym.integer(op - Opcodes.FCONST_0));
+            } else if (floats && op == Opcodes.IMUL) {
+                // Constant products fold (setWindowSize(h, w * 4) gives the window height); others stay unknown.
+                if (stack.size() < 2) return null;
+                Sym b = stack.pop(), a = stack.pop();
+                boolean constant = a.kind() == Sym.INT && b.kind() == Sym.INT
+                        && a.l() == 0 && a.t() == 0 && b.l() == 0 && b.t() == 0;
+                stack.push(constant ? Sym.integer(a.k() * b.k()) : Sym.UNK);
+            } else if (floats && (op == Opcodes.IDIV || op == Opcodes.IREM
+                    || op == Opcodes.FMUL || op == Opcodes.FDIV || op == Opcodes.FREM
+                    || op == Opcodes.LSUB || op == Opcodes.LADD || op == Opcodes.LMUL || op == Opcodes.LDIV)) {
+                // Arithmetic the layer position does not depend on (its value is unknown here).
+                if (stack.size() < 2) return null;
+                stack.pop();
+                stack.pop();
+                stack.push(Sym.UNK);
+            } else if (floats && (op == Opcodes.INEG || op == Opcodes.FNEG)) {
+                if (stack.isEmpty()) return null;
+                stack.pop();
+                stack.push(Sym.UNK);
+            } else if (floats && (op == Opcodes.LLOAD || op == Opcodes.FLOAD || op == Opcodes.DLOAD)) {
+                stack.push(Sym.UNK);
+            } else if (floats && (op == Opcodes.LSTORE || op == Opcodes.FSTORE || op == Opcodes.DSTORE)) {
+                if (stack.isEmpty()) return null;
+                stack.pop();
+                if (insn instanceof VarInsnNode var) locals.put(var.var, Sym.UNK);
+            } else if (floats && insn instanceof IincInsnNode inc) {
+                Sym value = locals.getOrDefault(inc.var, Sym.UNK);
+                locals.put(inc.var, value.kind() == Sym.INT
+                        ? new Sym(Sym.INT, value.l(), value.t(), value.k() + inc.incr, null) : Sym.UNK);
+            } else if (floats && insn instanceof LdcInsnNode other && !(other.cst instanceof Integer)
+                    && !(other.cst instanceof Float value && value == Math.rint(value)
+                        && Math.abs(value) < 1 << 20)) {
+                // Doubles, longs, strings and fractional floats: values a position never reads.
+                stack.push(Sym.UNK);
+            } else if (floats && insn instanceof JumpInsnNode jump) {
+                // Control flow is read linearly here: a branch's operands are consumed, its arms not followed.
+                int pops = op == Opcodes.GOTO ? 0
+                        : op >= Opcodes.IF_ICMPEQ && op <= Opcodes.IF_ACMPNE ? 2 : 1;
+                if (stack.size() < pops) return null;
+                for (int i = 0; i < pops; i++) stack.pop();
+            } else if (floats && op == Opcodes.CHECKCAST) {
+                if (stack.isEmpty()) return null;
+            } else if (floats && (op == Opcodes.NEW || op == Opcodes.ACONST_NULL)) {
+                stack.push(Sym.UNK);
+            } else if (floats && op == Opcodes.I2F) {
+                if (stack.isEmpty()) return null;
+            } else if (floats && (op == Opcodes.FADD || op == Opcodes.FSUB)) {
+                if (stack.size() < 2) return null;
+                Sym b = stack.pop(), a = stack.pop();
+                if (a.kind() != Sym.INT || b.kind() != Sym.INT) stack.push(Sym.UNK);
+                else if (op == Opcodes.FADD) stack.push(new Sym(Sym.INT, a.l() + b.l(), a.t() + b.t(), a.k() + b.k(), null));
+                else stack.push(new Sym(Sym.INT, a.l() - b.l(), a.t() - b.t(), a.k() - b.k(), null));
+            } else if (op >= Opcodes.ICONST_M1 && op <= Opcodes.ICONST_5) {
+                stack.push(Sym.integer(op - Opcodes.ICONST_0));
+            } else if (insn instanceof IntInsnNode number && (op == Opcodes.BIPUSH || op == Opcodes.SIPUSH)) {
+                stack.push(Sym.integer(number.operand));
+            } else if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof Integer value) {
+                stack.push(Sym.integer(value));
+            } else if (floats && insn instanceof LdcInsnNode ldc && ldc.cst instanceof Float value
+                    && value == Math.rint(value) && Math.abs(value) < 1 << 20) {
+                stack.push(Sym.integer((int) (float) value));
+            } else if (insn instanceof VarInsnNode var && (op == Opcodes.ILOAD || op == Opcodes.ALOAD)) {
+                stack.push(locals.getOrDefault(var.var, Sym.UNK));
+            } else if (insn instanceof VarInsnNode var && (op == Opcodes.ISTORE || op == Opcodes.ASTORE)) {
+                if (stack.isEmpty()) return null;
+                locals.put(var.var, stack.pop());
+            } else if (op == Opcodes.IADD || op == Opcodes.ISUB) {
+                if (stack.size() < 2) return null;
+                Sym b = stack.pop(), a = stack.pop();
+                if (a.kind() != Sym.INT || b.kind() != Sym.INT) stack.push(Sym.UNK);
+                else if (op == Opcodes.IADD) stack.push(new Sym(Sym.INT, a.l() + b.l(), a.t() + b.t(), a.k() + b.k(), null));
+                else stack.push(new Sym(Sym.INT, a.l() - b.l(), a.t() - b.t(), a.k() - b.k(), null));
+            } else if (floats && (op == Opcodes.ANEWARRAY || op == Opcodes.NEWARRAY || op == Opcodes.ARRAYLENGTH
+                    || op == Opcodes.INSTANCEOF)) {
+                // Varargs arrays and type tests: their contents never place a GUI element.
+                if (stack.isEmpty()) return null;
+                stack.pop();
+                stack.push(Sym.UNK);
+            } else if (floats && op == Opcodes.AALOAD) {
+                if (stack.size() < 2) return null;
+                stack.pop();
+                stack.pop();
+                stack.push(Sym.UNK);
+            } else if (floats && op >= Opcodes.IASTORE && op <= Opcodes.SASTORE) {
+                if (stack.size() < 3) return null;
+                stack.pop();
+                stack.pop();
+                stack.pop();
+            } else if (floats && op == Opcodes.PUTSTATIC) {
+                if (stack.isEmpty()) return null;
+                stack.pop();
+            } else if (floats && (op == Opcodes.NEW || op == Opcodes.ACONST_NULL)) {
+                stack.push(Sym.UNK);
+            } else if (op == Opcodes.GETSTATIC && insn instanceof FieldInsnNode field) {
+                Sprite sprite = sprites.get(field.owner + '.' + field.name);
+                stack.push(sprite == null ? Sym.UNK
+                        : new Sym(Sym.SPRITE, 0, 0, 0, sprite.owner + '.' + sprite.field));
+            } else if (op == Opcodes.GETFIELD && insn instanceof FieldInsnNode field) {
+                if (stack.isEmpty()) return null;
+                Sym receiver = stack.pop();
+                Sym value = Sym.UNK;
+                if (receiver.kind() == Sym.THIS) {
+                    // guiLeft/guiTop are the same positions on the GUI path (AbstractSimiScreen); other paths keep leftPos only.
+                    if ("leftPos".equals(field.name) || (floats && "guiLeft".equals(field.name))) value = new Sym(Sym.INT, 1, 0, 0, null);
+                    else if ("topPos".equals(field.name) || (floats && "guiTop".equals(field.name))) value = new Sym(Sym.INT, 0, 1, 0, null);
+                    else if ("imageWidth".equals(field.name) && imageWidth != null) value = Sym.integer(imageWidth);
+                    else if ("imageHeight".equals(field.name) && imageHeight != null) value = Sym.integer(imageHeight);
+                    else if (sprites.get(THIS_FIELD + field.name) != null) {
+                        Sprite sprite = sprites.get(THIS_FIELD + field.name);
+                        value = new Sym(Sym.SPRITE, 0, 0, 0, sprite.owner + '.' + sprite.field);
+                    }
+                }
+                stack.push(value);
+            } else if (op == Opcodes.PUTFIELD) {
+                if (stack.size() < 2) return null;
+                stack.pop();
+                stack.pop();
+            } else if (op == Opcodes.POP) {
+                if (stack.isEmpty()) return null;
+                stack.pop();
+            } else if (op == Opcodes.DUP) {
+                if (stack.isEmpty()) return null;
+                stack.push(stack.peek());
+            } else if (insn instanceof MethodInsnNode call
+                    && (op == Opcodes.INVOKEVIRTUAL || op == Opcodes.INVOKESPECIAL
+                        || op == Opcodes.INVOKESTATIC || op == Opcodes.INVOKEINTERFACE)) {
+                Type[] args = Type.getArgumentTypes(call.desc);
+                if (stack.size() < args.length + (op == Opcodes.INVOKESTATIC ? 0 : 1)) return null;
+                Sym receiver = Sym.UNK;
+                for (int i = 0; i < args.length; i++) stack.pop();
+                if (op != Opcodes.INVOKESTATIC) receiver = stack.pop();
+                if (Type.getReturnType(call.desc).getSort() == Type.VOID) continue;
+                Sym result = Sym.UNK;
+                if (floats && receiver.kind() == Sym.THIS && args.length == 0 && "()I".equals(call.desc)
+                        && "getGuiLeft".equals(call.name)) {
+                    result = new Sym(Sym.INT, 1, 0, 0, null);
+                } else if (floats && receiver.kind() == Sym.THIS && args.length == 0 && "()I".equals(call.desc)
+                        && "getGuiTop".equals(call.name)) {
+                    result = new Sym(Sym.INT, 0, 1, 0, null);
+                }
+                if (receiver.kind() == Sym.SPRITE && args.length == 0 && "()I".equals(call.desc)) {
+                    Sprite sprite = sprites.get(receiver.sprite());
+                    if ("getWidth".equals(call.name) && sprite != null) result = Sym.integer(sprite.width);
+                    if ("getHeight".equals(call.name) && sprite != null) result = Sym.integer(sprite.height);
+                }
+                stack.push(result);
+            } else if (floats && insn instanceof InvokeDynamicInsnNode indy) {
+                Type[] args = Type.getArgumentTypes(indy.desc);
+                if (stack.size() < args.length) return null;
+                for (int i = 0; i < args.length; i++) stack.pop();
+                if (Type.getReturnType(indy.desc).getSort() != Type.VOID) stack.push(Sym.UNK);
+            } else {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** Where a screen's own background is drawn relative to leftPos/topPos, proven from its
+     * straight-line code: the background's render call takes leftPos + k, with imageWidth and
+     * imageHeight from the screen's own setWindowSize. Returns {dx, dy} or null. */
+    private static int[] backgroundOriginFor(ClassNode node, String spriteOwner, String spriteKey,
+            Map<String, Sprite> sprites) {
+        Integer imageWidth = null, imageHeight = null;
+        for (MethodNode method : node.methods) {
+            if (method == null || method.instructions == null
+                    || !("init".equals(method.name) || "<init>".equals(method.name))) continue;
+            for (AbstractInsnNode insn : method.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || !"setWindowSize".equals(call.name)
+                        || !"(II)V".equals(call.desc)) continue;
+                List<Sym> stack = straightLineStack(method, call, sprites, null, null);
+                if (stack == null || stack.size() < 2) continue;
+                Sym height = stack.get(0), width = stack.get(1);
+                if (width.kind() == Sym.INT && width.l() == 0 && width.t() == 0
+                        && height.kind() == Sym.INT && height.l() == 0 && height.t() == 0) {
+                    imageWidth = width.k();
+                    imageHeight = height.k();
+                }
+            }
+        }
+        if (imageWidth == null || imageHeight == null) return null;
+        for (MethodNode method : node.methods) {
+            if (method == null || method.instructions == null || method.desc == null
+                    || !method.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;")) continue;
+            for (AbstractInsnNode insn : method.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || !"render".equals(call.name)
+                        || !spriteOwner.equals(call.owner)
+                        || !"(Lnet/minecraft/client/gui/GuiGraphics;II)V".equals(call.desc)) continue;
+                List<Sym> stack = straightLineStack(method, call, sprites, imageWidth, imageHeight);
+                if (stack == null || stack.size() < 4) break;
+                Sym y = stack.get(0), x = stack.get(1), receiver = stack.get(3);
+                if (receiver.kind() != Sym.SPRITE || !spriteKey.equals(receiver.sprite())) break;
+                if (x.kind() == Sym.INT && x.l() == 1 && x.t() == 0
+                        && y.kind() == Sym.INT && y.l() == 0 && y.t() == 1) {
+                    return new int[]{x.k(), y.k()};
+                }
+                break;
+            }
+        }
+        return null;
+    }
+
+    /** Scene pieces are relative to the background's top left, while bytecode layers are relative
+     * to leftPos/topPos. Each screen's background origin (proven by backgroundOriginFor) is
+     * subtracted from its layers; a layer that inherits its background from an ancestor uses the
+     * ancestor's origin. Unresolved coordinates (-1) stay unresolved. */
+    private static void applyBackgroundOrigins(Map<String, ClassNode> nodes, Result result) {
+        if (nodes == null || result == null || result.backgrounds.isEmpty() || result.layers.isEmpty()) return;
+        Map<String, Sprite> sprites = new HashMap<>();
+        for (Sprite sprite : result.sprites) sprites.put(sprite.owner + '.' + sprite.field, sprite);
+        sprites = withStaticAliases(nodes, sprites);
+        Map<String, int[]> origins = new HashMap<>();
+        for (ScreenBackground background : result.backgrounds) {
+            if (background == null || background.screenClass == null || background.spriteOwner == null
+                    || background.spriteField == null) continue;
+            String screen = normalize(background.screenClass);
+            ClassNode node = nodes.get(screen);
+            if (node == null || origins.containsKey(screen)) continue;
+            int[] origin = backgroundOriginFor(node, background.spriteOwner,
+                    background.spriteOwner + '.' + background.spriteField, sprites);
+            if (origin != null) origins.put(screen, origin);
+        }
+        if (origins.isEmpty()) return;
+        for (ClassNode node : nodes.values()) {
+            if (node == null || node.name == null) continue;
+            int[] origin = inheritedOrigin(normalize(node.name), origins, nodes);
+            if (origin != null && (origin[0] != 0 || origin[1] != 0)) {
+                result.backgroundOrigins.put(normalize(node.name), origin);
+            }
+        }
+        for (ScreenLayer layer : result.layers) {
+            if (layer == null || layer.screenClass == null) continue;
+            int[] origin = result.backgroundOrigins.get(normalize(layer.screenClass));
+            if (origin == null) continue;
+            if (layer.x != -1) layer.x -= origin[0];
+            if (layer.y != -1) layer.y -= origin[1];
+        }
+    }
+
+    private static int[] inheritedOrigin(String screen, Map<String, int[]> origins, Map<String, ClassNode> nodes) {
+        String cursor = screen;
+        for (int depth = 0; cursor != null && depth < 16; depth++) {
+            int[] origin = origins.get(cursor);
+            if (origin != null) return origin;
+            ClassNode node = nodes.get(cursor);
+            if (node == null || declaresGuiGraphicsMethod(node)) return null;
+            cursor = node.superName;
         }
         return null;
     }

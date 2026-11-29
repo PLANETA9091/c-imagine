@@ -39,6 +39,15 @@ public final class HudBootstrap {
         return what.equals("move") ? screens.move(player) : screens.press(player, Integer.parseInt(what));
     }
 
+    /** The open screen of a player for /cim inspect screen (the menu that is open, see ScreenHud). */
+    public static ScreenHud.InspectScreen inspectScreenForHarness(org.bukkit.entity.Player player,
+            java.util.function.Function<org.bukkit.inventory.ItemStack, String> moddedId) {
+        if (screens == null || player == null) {
+            return ScreenHud.InspectScreen.CLOSED;
+        }
+        return screens.inspectScreen(player, moddedId);
+    }
+
     /** The display-family mod block id a barrier stands for (its chunk key), or null. For /cim inspect. */
     public static String displayIdAt(org.bukkit.block.Block block) {
         return DisplayCarriers.idAt(block);
@@ -54,6 +63,11 @@ public final class HudBootstrap {
         return screens == null ? null : screens.layerStateAt(block);
     }
 
+    /** The layer's block entity JSON at a block, or null (no layer, or none there). For /cim inspect be. */
+    public static String layerBlockEntityAt(org.bukkit.block.Block block) {
+        return screens == null ? null : screens.layerBlockEntityAt(block);
+    }
+
     /** True when the id is an allocated mod item (false while the HUD layer is not up). */
     public static boolean hasAllocatedItem(String moddedId) {
         return screens != null && screens.isAllocatedItem(moddedId);
@@ -63,6 +77,10 @@ public final class HudBootstrap {
      * The stack that shows as the modded item {@code moddedId} (its real host and item_model, name and
      * lore), or null while the HUD layer is down. Used by {@code /cim give}.
      */
+    public static org.bukkit.inventory.ItemStack freshStack(String moddedId) {
+        return screens == null ? null : screens.freshCarrier(moddedId);
+    }
+
     public static org.bukkit.inventory.ItemStack carrierStack(String moddedId) {
         return screens == null ? null : screens.carrier(moddedId);
     }
@@ -156,6 +174,7 @@ public final class HudBootstrap {
         camera = new CameraLock(plugin);
         VirtualKeyboard keyboard = new VirtualKeyboard(plugin.getLogger(), keys, camera);
         plugin.getServer().getPluginManager().registerEvents(keyboard, plugin);
+        dev.cim.keys.ModKeyBridge.enable(plugin, Path.of(System.getProperty("user.dir"), "mods"));
         PluginCommand command = plugin.getCommand("keyboard");
         if (command != null) {
             command.setExecutor(keyboard);
@@ -165,6 +184,13 @@ public final class HudBootstrap {
         HudBootstrap.keyboard = keyboard;
         screens = new ScreenHud(plugin.getLogger(), Path.of(System.getProperty("user.dir"), "mods"));
         plugin.getServer().getPluginManager().registerEvents(screens, plugin);
+        // 14-e253: the worldgen backfill keeps a chunk's ticket while a tracked ticking
+        // carrier lives in it (the ticket drop let Paper's chunk GC unload the chunk under
+        // the carrier mid-smoke — the ticking flap the survival smoke caught).
+        dev.cim.worldgen.ModWorldgen.setTickingCheck((world, chunkX, chunkZ) -> {
+            LiveBridge bridge = screens.liveBridge();
+            return bridge != null && bridge.hasTickingIn(world, chunkX, chunkZ);
+        });
         hud.register(screens);
         screens.busyWhen(keyboard::isOpen);
         screens.useCamera(camera, plugin);

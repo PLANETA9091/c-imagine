@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -1258,6 +1259,35 @@ public final class F2vPack {
         return sb.isEmpty() ? moddedId : sb.toString();
     }
 
+    /** Lang-entry suffixes that name a text under an item/block id, never an item itself
+     *  (a {@code <id>.tooltip} or {@code <id>.description} key read as an id). */
+    private static final java.util.Set<String> LANG_SUFFIXES = java.util.Set.of(
+            "tooltip", "tooltips", "description", "desc", "summary", "subtitle", "title",
+            "label", "name", "category", "hint", "tip");
+
+    /** 14-pg: true for a manifest id that is a translation key rather than a registry item id:
+     *  its last dotted segment is a lang suffix ({@code ns:thing.tooltip}), or it has a lang
+     *  root ({@code item.}, {@code block.}, {@code key.}, {@code entity.}) before its path. */
+    static boolean isNonItemRowId(String moddedId) {
+        int colon = moddedId.indexOf(':');
+        if (colon <= 0 || colon == moddedId.length() - 1) {
+            return false;
+        }
+        String path = moddedId.substring(colon + 1);
+        String[] segments = path.split("\\.");
+        for (int i = 1; i < segments.length; i++) {
+            if (LANG_SUFFIXES.contains(segments[i])) {
+                return true; // <id>.tooltip, <id>.tooltip.empty, <id>.description
+            }
+        }
+        for (String root : List.of("item.", "block.", "key.", "entity.")) {
+            if (path.startsWith(root)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The candidates: discovered mod ids that are plain, not vanilla, not ours, and not a manifest row; sorted. */
     static List<String> itemCandidates(Collection<String> discovered, Collection<String> manifestIds) {
         Set<String> manifest = new HashSet<>(manifestIds);
@@ -1418,6 +1448,16 @@ public final class F2vPack {
      */
     static CarrierPlan planCarriers(Collection<String> discovered, List<VisualBlock> manifest,
                                     List<VisualBlock> ledgerRows, boolean mushroom) {
+        return planCarriers(discovered, manifest, ledgerRows, mushroom, Set.of());
+    }
+
+    /**
+     * The planner with the display-only ids (S5): a multipart block shows one display per part, so it
+     * never holds a note slot. A ledger note row of such an id keeps its slot reserved (a placed carrier
+     * of an older world is never reissued) but the effective row is the display family.
+     */
+    static CarrierPlan planCarriers(Collection<String> discovered, List<VisualBlock> manifest,
+                                    List<VisualBlock> ledgerRows, boolean mushroom, Set<String> displayOnly) {
         final int capacity = mushroom ? CARRIER_CAPACITY + MUSHROOM_CAPACITY : CARRIER_CAPACITY;
         Set<String> found = new TreeSet<>(discovered);
         List<String> notes = new ArrayList<>();
@@ -1430,7 +1470,8 @@ public final class F2vPack {
                 notes.add("carrier manifest: display rows are automatic, dropped " + row.moddedBlockId());
                 continue;
             }
-            effective.add(row);
+            effective.add(displayOnly.contains(row.moddedBlockId())
+                    ? new VisualBlock(row.moddedBlockId(), DISPLAY_FAMILY, 0) : row);
             used.add(slotKey(row));
             placed.add(row.moddedBlockId());
             manifestIds.add(row.moddedBlockId());
@@ -1469,7 +1510,7 @@ public final class F2vPack {
             used.add(slotKey(row));
             ledger.add(row);
             if (found.contains(id)) {
-                effective.add(row);
+                effective.add(displayOnly.contains(id) ? new VisualBlock(id, DISPLAY_FAMILY, 0) : row);
                 placed.add(id);
             }
         }
@@ -1485,7 +1526,7 @@ public final class F2vPack {
                 cursor++;
             }
             VisualBlock row;
-            if (cursor >= capacity) {
+            if (displayOnly.contains(id) || cursor >= capacity) {
                 // the slot families are full: the display family takes it, unbounded
                 row = new VisualBlock(id, DISPLAY_FAMILY, 0);
                 displayed++;
@@ -1595,11 +1636,26 @@ public final class F2vPack {
         return Boolean.getBoolean("cim.f2v.mushroomCarriers");
     }
 
+    /** The ids of the jars' multipart blockstates (S5): they take the display family, one display per part. */
+    static Set<String> multipartIds(List<Path> jars, Collection<String> ids) throws IOException {
+        Set<String> out = new TreeSet<>();
+        try (JarCache cache = new JarCache(jars)) {
+            for (String id : ids) {
+                if (KIND_MULTIPART.equals(resolveBlockVisuals(cache, id).kind())) {
+                    out.add(id);
+                }
+            }
+        }
+        return out;
+    }
+
     static CarrierPlan carrierPlan(Path f2vDir, Path modsDir, List<VisualBlock> manifest,
                                    boolean persist) throws IOException {
         Path ledgerFile = f2vDir.resolve(CARRIER_LEDGER);
-        CarrierPlan plan = planCarriers(discoverBlockIds(listJars(modsDir)), manifest,
-                readBlockManifest(ledgerFile), mushroomCarriersEnabled());
+        List<Path> jars = listJars(modsDir);
+        Set<String> discovered = new TreeSet<>(discoverBlockIds(jars));
+        CarrierPlan plan = planCarriers(discovered, manifest, readBlockManifest(ledgerFile),
+                mushroomCarriersEnabled(), multipartIds(jars, discovered));
         if (persist) {
             Files.createDirectories(f2vDir);
             writeIfChanged(ledgerFile, blockRowsText(LEDGER_HEADER, plan.ledger()));
@@ -1691,7 +1747,7 @@ public final class F2vPack {
             if (e != null) {
                 byte[] bytes = zf.getInputStream(e).readAllBytes();
                 entries.putIfAbsent(file, bytes);
-                copyParentGraph(zf, file, bytes, entries, warnings, 0);
+                copyParentGraph(zf, cache.paths(), file, bytes, entries, warnings, 0);
                 return ref;
             }
         }
@@ -1743,6 +1799,383 @@ public final class F2vPack {
             return e.getAsJsonObject().get("model").getAsString();
         }
         return null;
+    }
+
+    /** Blockstate visual kinds (per-state visuals, S1). */
+    static final String KIND_SINGLE = "single";
+    static final String KIND_ROTATION = "rotation";
+    static final String KIND_MULTI = "multi";
+    static final String KIND_MULTIPART = "multipart";
+    static final String KIND_NONE = "none";
+
+    /**
+     * One look entry of a blockstate. For a variants entry {@code variantKey} is the
+     * normalized property key ("" for the single key); for a multipart apply alternative it
+     * is the canonical {@code when} JSON ("" when the part is unconditional). {@code model}
+     * is {@code ns:path}; a bare model id is in the minecraft namespace, as the pack reads it.
+     */
+    record BlockstateLook(String variantKey, String model, int x, int y, boolean uvlock, int weight, int part) {
+    }
+
+    /** The looks of one blockstate; {@code kind} is single, rotation, multi, multipart or none. */
+    record BlockstateVisuals(String kind, List<BlockstateLook> looks) {
+        /** Distinct (model, x, y, uvlock) looks: how many different renders the block can show. */
+        int lookCount() {
+            Set<String> distinct = new HashSet<>();
+            for (BlockstateLook l : looks) {
+                distinct.add(l.model() + "|" + l.x() + "|" + l.y() + "|" + l.uvlock());
+            }
+            return distinct.size();
+        }
+    }
+
+    /**
+     * The looks of a modded block, read from its blockstate JSON in the first jar that
+     * carries it. A block without a blockstate, or one that does not parse, is kind none.
+     */
+    static BlockstateVisuals resolveBlockVisuals(JarCache cache, String moddedId) throws IOException {
+        int colon = moddedId.indexOf(':');
+        if (colon <= 0) {
+            return new BlockstateVisuals(KIND_NONE, List.of());
+        }
+        byte[] bs = cache.read("assets/" + moddedId.substring(0, colon) + "/blockstates/"
+                + moddedId.substring(colon + 1) + ".json");
+        return bs == null ? new BlockstateVisuals(KIND_NONE, List.of())
+                : parseBlockstateVisuals(new String(bs, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Parses a blockstate JSON into its looks and classifies it. A {@code variants} object
+     * wins over {@code multipart}, as in the vanilla loader. Pure: no jars, no server classes.
+     */
+    static BlockstateVisuals parseBlockstateVisuals(String json) {
+        try {
+            JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+            List<BlockstateLook> looks = new ArrayList<>();
+            if (obj.has("variants") && obj.get("variants").isJsonObject()) {
+                // keys normalized (props sorted) and merged, then sorted: deterministic order
+                TreeMap<String, List<JsonElement>> byKey = new TreeMap<>();
+                for (Map.Entry<String, JsonElement> v : obj.getAsJsonObject("variants").entrySet()) {
+                    byKey.computeIfAbsent(normalizeVariantKey(v.getKey()), k -> new ArrayList<>())
+                            .addAll(alternatives(v.getValue()));
+                }
+                for (Map.Entry<String, List<JsonElement>> k : byKey.entrySet()) {
+                    for (JsonElement e : k.getValue()) {
+                        BlockstateLook look = look(k.getKey(), e);
+                        if (look != null) {
+                            looks.add(look);
+                        }
+                    }
+                }
+                return new BlockstateVisuals(variantKind(looks), looks);
+            }
+            if (obj.has("multipart") && obj.get("multipart").isJsonArray()) {
+                int applicable = 0;
+                for (JsonElement p : obj.getAsJsonArray("multipart")) {
+                    if (!p.isJsonObject() || !p.getAsJsonObject().has("apply")) {
+                        continue;
+                    }
+                    JsonObject part = p.getAsJsonObject();
+                    String when = part.has("when") ? canonicalJson(part.get("when")) : "";
+                    int partIndex = applicable++; // the part's index among the parts that apply
+                    for (JsonElement e : alternatives(part.get("apply"))) {
+                        BlockstateLook look = look(when, e, partIndex);
+                        if (look != null) {
+                            looks.add(look);
+                        }
+                    }
+                }
+                return new BlockstateVisuals(looks.isEmpty() ? KIND_NONE : KIND_MULTIPART, looks);
+            }
+            return new BlockstateVisuals(KIND_NONE, List.of());
+        } catch (RuntimeException e) {
+            return new BlockstateVisuals(KIND_NONE, List.of()); // malformed JSON or wrong shape
+        }
+    }
+
+    /** single: one model, one x/y; rotation: one model, several x/y; multi: several models. */
+    private static String variantKind(List<BlockstateLook> looks) {
+        if (looks.isEmpty()) {
+            return KIND_NONE;
+        }
+        Set<String> models = new HashSet<>();
+        Set<String> rotations = new HashSet<>();
+        for (BlockstateLook l : looks) {
+            models.add(l.model());
+            rotations.add(l.x() + "," + l.y());
+        }
+        if (models.size() > 1) {
+            return KIND_MULTI;
+        }
+        return rotations.size() > 1 ? KIND_ROTATION : KIND_SINGLE;
+    }
+
+    /** Property key with its {@code k=v} pairs sorted; "" stays "" (the single key). */
+    static String normalizeVariantKey(String key) {
+        if (key.isEmpty()) {
+            return "";
+        }
+        List<String> props = new ArrayList<>(List.of(key.split(",")));
+        Collections.sort(props);
+        return String.join(",", props);
+    }
+
+    /** A variant value or multipart apply: one object, or an array of weighted alternatives. */
+    private static List<JsonElement> alternatives(JsonElement e) {
+        List<JsonElement> out = new ArrayList<>();
+        if (e == null) {
+            return out;
+        }
+        if (e.isJsonArray()) {
+            e.getAsJsonArray().forEach(out::add);
+        } else {
+            out.add(e);
+        }
+        return out;
+    }
+
+    private static BlockstateLook look(String variantKey, JsonElement e) {
+        return look(variantKey, e, 0);
+    }
+
+    private static BlockstateLook look(String variantKey, JsonElement e, int part) {
+        if (!e.isJsonObject()) {
+            return null;
+        }
+        JsonObject o = e.getAsJsonObject();
+        String model = modelOf(o);
+        if (model == null) {
+            return null;
+        }
+        return new BlockstateLook(variantKey, model.indexOf(':') < 0 ? "minecraft:" + model : model,
+                intField(o, "x", 0), intField(o, "y", 0), boolField(o, "uvlock"), intField(o, "weight", 1), part);
+    }
+
+    private static int intField(JsonObject o, String name, int dflt) {
+        JsonElement v = o.get(name);
+        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber() ? v.getAsInt() : dflt;
+    }
+
+    private static boolean boolField(JsonObject o, String name) {
+        JsonElement v = o.get(name);
+        return v != null && v.isJsonPrimitive() && v.getAsBoolean();
+    }
+
+    /** Deterministic JSON: object keys sorted, arrays in author order, no whitespace. */
+    static String canonicalJson(JsonElement e) {
+        if (e == null || e.isJsonNull()) {
+            return "null";
+        }
+        if (e.isJsonObject()) {
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            for (Map.Entry<String, JsonElement> m : new TreeMap<>(e.getAsJsonObject().asMap()).entrySet()) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                sb.append(jsonString(m.getKey())).append(':').append(canonicalJson(m.getValue()));
+            }
+            return sb.append('}').toString();
+        }
+        if (e.isJsonArray()) {
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (JsonElement x : e.getAsJsonArray()) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                sb.append(canonicalJson(x));
+            }
+            return sb.append(']').toString();
+        }
+        return e.getAsJsonPrimitive().isString() ? jsonString(e.getAsString()) : e.getAsJsonPrimitive().toString();
+    }
+
+    private static String jsonString(String s) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\t' -> sb.append("\\t");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    /** The per-look TSV ({@link #BLOCK_VARIANTS}); one row per look, blocks in id order. */
+    static final String BLOCK_VARIANTS = "visual-block-variants.tsv";
+    static final String BLOCK_VARIANTS_HEADER = "block_id\tkind\tvariant_key\tmodel\tx\ty\tuvlock\n";
+
+    static String blockVariantsText(Map<String, BlockstateVisuals> byBlock) {
+        StringBuilder sb = new StringBuilder(BLOCK_VARIANTS_HEADER);
+        for (Map.Entry<String, BlockstateVisuals> b : new TreeMap<>(byBlock).entrySet()) {
+            for (BlockstateLook l : b.getValue().looks()) {
+                sb.append(b.getKey()).append('\t').append(b.getValue().kind()).append('\t')
+                        .append(l.variantKey()).append('\t').append(l.model()).append('\t')
+                        .append(l.x()).append('\t').append(l.y()).append('\t')
+                        .append(l.uvlock() ? "true" : "false").append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** The per-look runtime table (S2): {@link #BLOCK_LOOKS}; one row per look alternative of a multi-look block. */
+    static final String BLOCK_LOOKS = "visual-block-looks.tsv";
+    static final String BLOCK_LOOKS_HEADER = "block_id\tvariant_key\tweight\titem_model\trot_x\trot_y\n";
+
+    /**
+     * The per-part runtime table (S5): {@link #BLOCK_PARTS}; one row per alternative of each applicable
+     * part of a multipart block, parts in blockstate order. The when column is the canonical JSON ("" when
+     * the part is unconditional); rot is 0/0 for baked looks, as in {@link #BLOCK_LOOKS}.
+     */
+    static final String BLOCK_PARTS = "visual-block-parts.tsv";
+    static final String BLOCK_PARTS_HEADER = "block_id\tpart\twhen\tweight\titem_model\trot_x\trot_y\n";
+
+    static String blockPartsText(Map<String, BlockstateVisuals> byBlock) {
+        StringBuilder sb = new StringBuilder(BLOCK_PARTS_HEADER);
+        for (Map.Entry<String, BlockstateVisuals> b : new TreeMap<>(byBlock).entrySet()) {
+            if (!KIND_MULTIPART.equals(b.getValue().kind())) {
+                continue;
+            }
+            for (BlockstateLook l : b.getValue().looks()) {
+                boolean baked = isBakedLook(l);
+                sb.append(b.getKey()).append('\t').append(l.part()).append('\t').append(l.variantKey()).append('\t')
+                        .append(l.weight()).append('\t').append(lookItemModel(l)).append('\t')
+                        .append(baked ? 0 : l.x()).append('\t').append(baked ? 0 : l.y()).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** A uvlock look with an x or y rotation: its model is pre-baked (GalleryPack.bakeUvlockDisplayModel). */
+    static boolean isBakedLook(BlockstateLook l) {
+        return l.uvlock() && (l.x() != 0 || l.y() != 0);
+    }
+
+    /** The bake key of a baked look: {@code <ns>/<path>_x<X>_y<Y>} (the models/items path under _display_uv). */
+    static String displayUvKey(String modelRef, int x, int y) {
+        int colon = modelRef.indexOf(':');
+        return modelRef.substring(0, colon) + "/" + modelRef.substring(colon + 1) + "_x" + x + "_y" + y;
+    }
+
+    /** The item_model key of a baked look: {@code c-imagine:_display_uv/<ns>/<path>_x<X>_y<Y>}. */
+    public static String displayUvItemModel(String modelRef, int x, int y) {
+        return ALLOCATED_NS + ":" + GalleryPack.DISPLAY_UV_DIR + "/" + displayUvKey(modelRef, x, y);
+    }
+
+    /** The items/ definition path of a baked look: {@code assets/c-imagine/items/_display_uv/<ns>/<path>_x<X>_y<Y>.json}. */
+    static String displayUvItemDefPath(String modelRef, int x, int y) {
+        return "assets/" + ALLOCATED_NS + "/items/" + GalleryPack.DISPLAY_UV_DIR + "/"
+                + displayUvKey(modelRef, x, y) + ".json";
+    }
+
+    /** The item_model key a look renders with: the baked model, or its base model's display item. */
+    static String lookItemModel(BlockstateLook l) {
+        return isBakedLook(l) ? displayUvItemModel(l.model(), l.x(), l.y()) : displayItemModel(l.model());
+    }
+
+    /**
+     * The look table text: one row per look of every rotation or multi block, in block id then
+     * look order. Baked looks carry rot 0/0 (their geometry is already rotated); the rest carry the
+     * runtime rotation the display transform applies (S3).
+     */
+    static String blockLooksText(Map<String, BlockstateVisuals> byBlock) {
+        StringBuilder sb = new StringBuilder(BLOCK_LOOKS_HEADER);
+        for (Map.Entry<String, BlockstateVisuals> b : new TreeMap<>(byBlock).entrySet()) {
+            String kind = b.getValue().kind();
+            if (!KIND_ROTATION.equals(kind) && !KIND_MULTI.equals(kind)) {
+                continue;
+            }
+            for (BlockstateLook l : b.getValue().looks()) {
+                boolean baked = isBakedLook(l);
+                sb.append(b.getKey()).append('\t').append(l.variantKey()).append('\t')
+                        .append(l.weight()).append('\t').append(lookItemModel(l)).append('\t')
+                        .append(baked ? 0 : l.x()).append('\t').append(baked ? 0 : l.y()).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * S2: the display items of the multi-look blocks. Every base model a non-baked look uses gets an
+     * items/ definition under {@code _display/} (composite when it carries elements, as the display
+     * family does); every baked uvlock look gets its rotated model and an items/ definition under
+     * {@code _display_uv/}. Deterministic: blocks in id order, looks in table order.
+     */
+    /** The kinds whose looks get display items and the look table: rotation, multi and multipart. */
+    static boolean hasLooks(String kind) {
+        return KIND_ROTATION.equals(kind) || KIND_MULTI.equals(kind) || KIND_MULTIPART.equals(kind);
+    }
+
+    private static void emitPerStateDisplays(List<Path> jars, JarCache blockJars, Map<String, BlockstateVisuals> looks,
+                                             TreeMap<String, byte[]> entries, int[] compositeNo,
+                                             Map<String, String> alphaBySprite, List<String> warnings)
+            throws IOException {
+        Set<String> done = new TreeSet<>();
+        for (Map.Entry<String, BlockstateVisuals> b : new TreeMap<>(looks).entrySet()) {
+            if (!hasLooks(b.getValue().kind())) {
+                continue;
+            }
+            for (BlockstateLook l : b.getValue().looks()) {
+                if (!done.add(lookItemModel(l))) {
+                    continue;
+                }
+                String ref = copyModelRef(blockJars, l.model(), entries, warnings);
+                if (ref == null) {
+                    warnings.add("per-state look: model missing in jars: " + l.model() + " (" + b.getKey() + ")");
+                    continue;
+                }
+                if (isBakedLook(l)) {
+                    String baked = GalleryPack.bakeUvlockDisplayModel(jars, ref, l.x(), l.y(),
+                            displayUvKey(ref, l.x(), l.y()), entries, warnings);
+                    if (baked != null) {
+                        putDisplayItem(entries, displayUvItemDefPath(ref, l.x(), l.y()),
+                                allocatedItemDef(baked).getBytes(StandardCharsets.UTF_8), warnings);
+                    }
+                    continue;
+                }
+                String model = ref;
+                String renderType = GalleryPack.blockAlphaRenderType(jars, ref, warnings, alphaBySprite);
+                if (GalleryPack.chainHasElements(jars, ref, warnings)) {
+                    String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings);
+                    if (composite != null) {
+                        model = composite;
+                        if (!renderType.equals("solid")) {
+                            GalleryPack.setCompositeRenderType(entries, composite, renderType);
+                        }
+                    } else {
+                        // 14-e263: the raw model rides — bind its unbound element
+                        // refs the same way the item route does (the host def
+                        // aborts on one unbound key otherwise)
+                        GalleryPack.bindUnboundElementRefs(ref, jars, entries, warnings);
+                    }
+                }
+                putDisplayItem(entries, displayItemDefPath(ref), allocatedItemDef(model).getBytes(StandardCharsets.UTF_8),
+                        warnings);
+            }
+        }
+    }
+
+    /** Writes a display items/ definition unless one already holds a different body (then the collision is logged). */
+    private static void putDisplayItem(TreeMap<String, byte[]> entries, String path, byte[] body, List<String> warnings) {
+        byte[] prev = entries.get(path);
+        if (prev == null) {
+            entries.put(path, body);
+        } else if (!Arrays.equals(prev, body)) {
+            warnings.add("per-state display item collision: " + path + " (kept the first)");
+        }
     }
 
     /**
@@ -2162,6 +2595,13 @@ public final class F2vPack {
                 String found = itemModelRef(row.moddedId(), jars, entries, warnings,
                         paletteByVariantId, emissiveTable, itemEmissiveBakeLog, compositeNo);
                 if (found == null) {
+                    if (isNonItemRowId(row.moddedId())) {
+                        // 14-pg: a lang-derived row (a description/tooltip key, not an item id)
+                        // has no item model by construction: a note, not a failed item.
+                        warnings.add("manifest row is a lang key, not an item id: "
+                                + row.moddedId() + " — row skipped");
+                        continue;
+                    }
                     warnings.add("no item model found for " + row.moddedId()
                             + " in any mod jar — row dropped");
                     manifestFailed++;
@@ -2186,13 +2626,15 @@ public final class F2vPack {
                 entriesForHost.sort(Map.Entry.comparingByKey());
                 if (!entriesForHost.isEmpty()) {
                     entries.put("assets/minecraft/items/" + hostPath + ".json",
-                            itemDef(hostPath, entriesForHost).getBytes(StandardCharsets.UTF_8));
+                            itemDef(hostPath, entriesForHost,
+                                    fallbackComposite(hostPath, jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
                 }
             } else {
                 casesForHost.sort(Map.Entry.comparingByKey());
                 if (!casesForHost.isEmpty()) {
                     entries.put("assets/minecraft/items/" + hostPath + ".json",
-                            selectDef(hostPath, casesForHost).getBytes(StandardCharsets.UTF_8));
+                            selectDef(hostPath, casesForHost,
+                                    fallbackComposite(hostPath, jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
@@ -2298,12 +2740,24 @@ public final class F2vPack {
                 if (!gallery.isEmpty()) {
                     List<Map.Entry<Float, String>> paperEntries =
                             new ArrayList<>(paperFloatEntries);
+                    // 14-e266 THE BISECT PROBE: -Dcim.f2v.paperSpaces=items builds the
+                    // host def with the ITEM space ONLY (no gallery, no fluid rows) —
+                    // one flight names which space mixes the tree (the measured
+                    // paper-host abort survived every sprite-level fix; the decompiled
+                    // one-atlas-per-tree law says SOME child set carries the other
+                    // atlas's instances). DIAGNOSTIC ONLY: the wall's blockstates ride
+                    // untouched (the block channel never read the def), the item pages
+                    // = the honest probe shape. Absent property = the full def.
+                    String spaces = System.getProperty("cim.f2v.paperSpaces", "all");
                     for (GalleryPack.Resolved r : gallery) {
-                        paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                        if (spaces.equals("all") || spaces.contains("gallery")) {
+                            paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                        }
                     }
                     paperEntries.sort(Map.Entry.comparingByKey());
                     entries.put("assets/minecraft/items/paper.json",
-                            itemDef("paper", paperEntries).getBytes(StandardCharsets.UTF_8));
+                            itemDef("paper", paperEntries,
+                                    fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
@@ -2322,19 +2776,23 @@ public final class F2vPack {
         // compares honestly, dyn class).
         List<FluidTexture> fluidTextures =
                 scanFluidTextures(jars, entries, warnings);
+        String spaces = System.getProperty("cim.f2v.paperSpaces", "all");
         if (!fluidTextures.isEmpty()) {
             // re-emit paper.json with items + gallery + fluid rows merged
             List<Map.Entry<Float, String>> paperEntries =
                     new ArrayList<>(paperFloatEntries);
             for (GalleryPack.Resolved r : gallery) {
-                paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                if (spaces.equals("all") || spaces.contains("gallery")) {
+                    paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                }
             }
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));
             }
             paperEntries.sort(Map.Entry.comparingByKey());
             entries.put("assets/minecraft/items/paper.json",
-                    itemDef("paper", paperEntries).getBytes(StandardCharsets.UTF_8));
+                    itemDef("paper", paperEntries,
+                            fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
             StringBuilder fl = new StringBuilder();
             for (FluidTexture ft : fluidTextures) {
                 fl.append(ft.fluidId()).append('\t').append(ft.cmd()).append('\n');
@@ -2398,7 +2856,9 @@ public final class F2vPack {
             List<Map.Entry<Float, String>> paperEntries =
                     new ArrayList<>(paperFloatEntries);
             for (GalleryPack.Resolved r : gallery) {
-                paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                if (spaces.equals("all") || spaces.contains("gallery")) {
+                    paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
+                }
             }
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));
@@ -2408,7 +2868,8 @@ public final class F2vPack {
             }
             paperEntries.sort(Map.Entry.comparingByKey());
             entries.put("assets/minecraft/items/paper.json",
-                    itemDef("paper", paperEntries).getBytes(StandardCharsets.UTF_8));
+                    itemDef("paper", paperEntries,
+                            fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
             StringBuilder cb = new StringBuilder();
             for (FluidCube fc : fluidCubes) {
                 cb.append(fc.fluidId()).append('\t').append(fc.cmd()).append('\n');
@@ -2423,8 +2884,12 @@ public final class F2vPack {
         List<Map.Entry<String, String>> blockVariants = new ArrayList<>();
         Map<String, Map<Integer, String>> mushroomModels = new TreeMap<>();
         List<VisualBlock> emittedBlocks = new ArrayList<>();
+        Map<String, BlockstateVisuals> blockLooks = new TreeMap<>();
         Map<String, String> alphaBySprite = new HashMap<>();
         try (JarCache blockJars = new JarCache(jars)) {
+            for (String id : discoverBlockIds(jars)) {
+                blockLooks.put(id, resolveBlockVisuals(blockJars, id));
+            }
             for (VisualBlock block : blockRows) {
                 String ref = resolveBlockModel(blockJars, jars, block.moddedBlockId(), entries, warnings);
                 if (ref != null) {
@@ -2585,14 +3050,23 @@ public final class F2vPack {
         // + addAll) — only OUR sources live here, vanilla trims keep working.
         emitPaletteAtlas(jars, validPalettes, entries, warnings);
 
-        // 14-cd THE FLUID ATLAS SOURCES: the vanilla block-atlas stack scans
-        // textures/block/ only — the fluid/liquid/fluidcube directories the
-        // fluid channels host would never stitch and the model renders the
-        // magenta checker. The directory sources APPEND to whatever the
-        // palette channel put in items.json (the measured SpriteSourceList
-        // merge — this emit runs AFTER emitPaletteAtlas for exactly that);
-        // the same three ride BOTH atlas files, each model's single sprite
-        // resolves in whichever atlas bakes it.
+        // 14-cd THE FLUID ATLAS SOURCES + 14-e270 THE ATLAS SPLIT: the vanilla
+        // block-atlas stack scans textures/block/ only — the fluid/liquid/
+        // fluidcube directories the fluid channels host would never stitch
+        // and the model renders the magenta checker. The directory sources
+        // APPEND to whatever the palette channel put in items.json (the
+        // measured SpriteSourceList merge — this emit runs AFTER
+        // emitPaletteAtlas for exactly that). THE SPLIT LAW (the measured
+        // twenty-sixth flight's 3,137 block-model rejects + the surviving
+        // paper-host abort): MaterialBaker binds ITEMS-FIRST for BOTH
+        // pipelines — a block-path sprite claimed by the ITEMS atlas binds
+        // items.png and the block channel REJECTS the model (the mirror
+        // law), while the item pipeline's blocks.png fallback never needed
+        // the claim at all (decompiled bakeForAtlas: items null -> blocks).
+        // The atlas files therefore stay in the VANILLA SPLIT: block-side
+        // dirs ride blocks.json ONLY, item-path dirs ride items.json ONLY —
+        // the def tree is 100% block-side (the e264 hosting law) so it bakes
+        // uniform blocks.png (legal) and the block channel stops rejecting.
         if (!fluidTextures.isEmpty() || !fluidCubes.isEmpty()) {
             String fluidSources = "{\"sources\": ["
                     + "{\"type\": \"minecraft:directory\", \"source\": \"fluid\", \"prefix\": \"fluid/\"}, "
@@ -2600,8 +3074,38 @@ public final class F2vPack {
                     + "{\"type\": \"minecraft:directory\", \"source\": \"fluidcube\", \"prefix\": \"fluidcube/\"}"
                     + "]}";
             appendAtlasSources("assets/minecraft/atlases/blocks.json", fluidSources, entries);
-            appendAtlasSources("assets/minecraft/atlases/items.json", fluidSources, entries);
         }
+
+        // 14-e252 THE MOD-ATLAS CARRY (runs LAST so the pack's own atlas
+        // emitters — the palette channel's items.json PUT, the fluid
+        // appends — never overwrite it): a mod jar's
+        // assets/<ns>/atlases/*.json files are the mod's own atlas sources —
+        // sprites its item/block models reference are GENERATED by them
+        // (create 6.0's trim overlay sprites
+        // create:trims/items/card_<piece>_trim_<material> come from the
+        // paletted_permutations source in create's
+        // assets/minecraft/atlases/blocks.json; the base PNG
+        // create:trims/items/card_chestplate_trim.png ships in the jar, the
+        // permuted variants never do). Without the carry the vanilla 26.3
+        // client cannot generate those sprites: the allocated trim item
+        // models resolve layer0 from items.png and the missing overlay falls
+        // to the blocks-atlas missing sprite — "Multiple atlases used in
+        // model, expected minecraft:textures/atlas/items.png, but also got
+        // minecraft:textures/atlas/blocks.png" — the WHOLE item def fails to
+        // bake and the bake-warning gate reds every shard (measured runs
+        // 44939613687 + 45427818778: 40 cardboard_*_trim bake failures per
+        // shard, 16/16 ours shards + the verdict red). The real 1.21.1
+        // client has ONE model atlas, so the mod's blocks.json works there;
+        // the 26.3 atlas split means a carried source must ride BOTH the
+        // blocks.json and the items.json stacks (the fluid-sources law,
+        // 14-cd) — each model's sprite then resolves in whichever atlas
+        // bakes it. Source-type filter: the stock client parses
+        // single/directory/filter/unstitched_rectangle/paletted_permutations
+        // (bare or minecraft:-prefixed); a mod-CUSTOM source type
+        // (dynamictrees:thick_branch_rings) is unknown to the stock client
+        // and would break the whole SpriteSourceList load — skipped with a
+        // warning (the honest ledger, never silent).
+        carryModAtlasSources(jars, entries, warnings);
 
         // 26.3 MODEL UV SANITIZER (run #46 forensics, measured): create-1.21.1
         // models carry element-face uv rects extending PAST the sprite
@@ -2615,7 +3119,12 @@ public final class F2vPack {
         // never exceed the sprite; clamp every emitted model's face uv into
         // [0,16]. String-level surgery: models without an offending uv array
         // stay byte-identical (the pack sha1 moves only with real fixes).
-        sanitizeFaceUvs(entries, warnings);
+        // 14-e257: the sanitizer runs LAST — the S2 per-state displays (the
+        // creative_motor class, measured run 45662975972: the composite rode
+        // the unclamped uv [14,4,20,10] and 26.3's
+        // computeMaterialTransparency threw out of bounds) and the overlay
+        // files all emit after the old pre-flush call site. Idempotent:
+        // models without an offending uv array stay byte-identical.
 
         ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
         // files generated beside the pack (scripts/f2v/entity-remap.py) ride it verbatim
@@ -2627,6 +3136,28 @@ public final class F2vPack {
                 }
             }
         }
+        // S2 per-state displays run LAST: their composites and ObjMesh sheet cells come after every
+        // other build step, so no existing entry is renumbered or re-packed by them.
+        try (JarCache displayJars = new JarCache(jars)) {
+            emitPerStateDisplays(jars, displayJars, blockLooks, entries, compositeNo, alphaBySprite, warnings);
+        }
+        // 26.3 MODEL UV SANITIZER (run #46 forensics, measured): create-1.21.1
+        // models carry element-face uv rects extending PAST the sprite
+        // (creative_motor/block.json north face uv [14,4,20,10] — a legal
+        // 1.21.1 texture-bleed). 26.3's FaceBakery.computeMaterialTransparency
+        // samples that rect INSIDE the sprite image and THROWS
+        // ("Cannot compute translucency out of bounds") — the exception aborts
+        // the ENTIRE host item def bake (minecraft:paper: 21939 range
+        // entries), and every gallery ItemDisplay then renders the missing
+        // item model = the #46 universal missingno wall. Vanilla 26.3 models
+        // never exceed the sprite; clamp every emitted model's face uv into
+        // [0,16]. String-level surgery: models without an offending uv array
+        // stay byte-identical (the pack sha1 moves only with real fixes).
+        sanitizeFaceUvs(entries, warnings);
+        // Modded enchantment names and damage death messages: the stock client translates
+        // enchantment.<ns>.<id> and death.attack.<message_id> from the pack's lang (the
+        // mod jar is not on the client's classpath).
+        putEnchantmentLang(jars, entries, warnings);
         byte[] zip = zip(entries);
         validateDownloadSize(zip.length);
         String sha1 = sha1Hex(zip);
@@ -2634,6 +3165,11 @@ public final class F2vPack {
         Files.writeString(outDir.resolve("pack.sha1"), sha1 + "\n", StandardCharsets.UTF_8);
         writeResolvedManifest(outDir.resolve("visual-items.resolved.tsv"), rows);
         writeIfChanged(outDir.resolve(ALLOCATED_ITEMS), allocatedText(allocatedIds));
+        // per-state visuals (S1): every modded block's blockstate looks, one TSV row per look.
+        // Read-only over the jars and outside the zip, so the pack sha1 does not move.
+        writeIfChanged(outDir.resolve(BLOCK_VARIANTS), blockVariantsText(blockLooks));
+        writeIfChanged(outDir.resolve(BLOCK_LOOKS), blockLooksText(blockLooks));
+        writeIfChanged(outDir.resolve(BLOCK_PARTS), blockPartsText(blockLooks));
         // 14-dy THE PLACEHOLDER LEDGER: the build's placeholder fallbacks
         // (sprite, context, uses) — the texture-fidelity audit's named
         // backlog, written next to the manifest and summarized in the
@@ -2691,14 +3227,33 @@ public final class F2vPack {
             if (comp != null) {
                 // THE ITEM EMISSIVE-BAKE: a tabled modded item's composite carries light_emission
                 found = GalleryPack.applyItemEmissive(moddedId, comp, emissiveTable, emissiveBakeLog);
+            } else {
+                // 14-e263 THE RAW-ROUTE BIND: the composite builder refused (an
+                // exception) — the RAW model rides, and its unbound element refs
+                // abort the whole host def at bake (the measured twentieth
+                // flight: minecraft:paper died on one raw child's unbound ref).
+                GalleryPack.bindUnboundElementRefs(found, jars, entries, warnings);
             }
         } else if (quadModel == null && found != null) {
-            // THE SPRITE EMISSIVE UPGRADE: a tabled sprite model becomes a flat-quad composite + light_emission
-            String upgraded = GalleryPack.synthesizeSpriteEmissive(
-                    jars, found, moddedId, compositeNo[0], emissiveTable, entries, warnings);
-            if (upgraded != null) {
+            // 14-e264 THE UNIFORM-TREE LAW: a sprite-driven model's own item-path
+            // sprites = the items-atlas instances INSIDE a tree whose other children
+            // (the gallery composites) carry the blocks-atlas instances — the mixed
+            // tree aborts the WHOLE host def (the measured paper-host abort). The
+            // sprite model rides the flat-quad composite (the measured
+            // synthesizeSpriteEmissive shape, no emissive): its sprite hosts
+            // block-path = the blocks-atlas instances = the uniform tree.
+            String sprite = GalleryPack.firstConcreteSprite(jars, found, warnings);
+            String flat = sprite != null
+                    ? GalleryPack.synthesizeSpriteFlatComposite(jars, sprite,
+                            "flat_" + compositeNo[0], "i" + compositeNo[0], entries, warnings)
+                    : null;
+            if (flat != null) {
                 compositeNo[0]++;
-                found = upgraded;
+                found = GalleryPack.applyItemEmissive(moddedId, flat, emissiveTable, emissiveBakeLog);
+            } else {
+                // the sprite never resolved: the raw model stays — bind its unbound
+                // element refs the same way (the abort law still applies)
+                GalleryPack.bindUnboundElementRefs(found, jars, entries, warnings);
             }
         }
         return found;
@@ -2758,6 +3313,69 @@ public final class F2vPack {
                 e.setValue(out.toString().getBytes(StandardCharsets.UTF_8));
             }
         }
+    }
+
+    /**
+     * {@code assets/c-imagine/lang/en_us.json}: the {@code enchantment.<ns>.*} names
+     * (and descriptions) of every mod namespace that declares an enchantment, and
+     * the {@code death.attack.*} messages of every mod namespace that declares a
+     * damage type, taken from that mod's own en_us.json. Writes nothing when no
+     * mod declares either.
+     */
+    static void putEnchantmentLang(List<Path> jars, TreeMap<String, byte[]> entries, List<String> warnings) {
+        java.util.Set<String> enchantNs = new java.util.TreeSet<>();
+        java.util.Set<String> damageNs = new java.util.TreeSet<>();
+        java.util.regex.Pattern decl =
+                java.util.regex.Pattern.compile("data/([^/]+)/(enchantment|damage_type)/[^/]+\\.json");
+        for (Path jar : jars) {
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+                var names = zip.entries();
+                while (names.hasMoreElements()) {
+                    java.util.regex.Matcher m = decl.matcher(names.nextElement().getName());
+                    if (m.matches()) {
+                        (m.group(2).equals("enchantment") ? enchantNs : damageNs).add(m.group(1));
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                warnings.add("mod lang: cannot list " + jar.getFileName() + ": " + e.getMessage());
+            }
+        }
+        // vanilla's own enchantment names and death messages ship with the client
+        enchantNs.remove("minecraft");
+        damageNs.remove("minecraft");
+        java.util.Set<String> namespaces = new java.util.TreeSet<>(enchantNs);
+        namespaces.addAll(damageNs);
+        if (namespaces.isEmpty()) {
+            return;
+        }
+        com.google.gson.JsonObject lang = new com.google.gson.JsonObject();
+        for (Path jar : jars) {
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+                for (String ns : namespaces) {
+                    var entry = zip.getEntry("assets/" + ns + "/lang/en_us.json");
+                    if (entry == null) {
+                        continue;
+                    }
+                    String raw = new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+                    com.google.gson.JsonObject mine = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+                    for (String key : new java.util.TreeSet<>(mine.keySet())) {
+                        boolean wanted = (enchantNs.contains(ns) && key.startsWith("enchantment." + ns + "."))
+                                || (damageNs.contains(ns) && key.startsWith("death.attack."));
+                        if (wanted && !lang.has(key)) {
+                            lang.add(key, mine.get(key));
+                        }
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                warnings.add("mod lang: cannot read " + jar.getFileName() + ": " + e.getMessage());
+            }
+        }
+        if (lang.size() == 0) {
+            return;
+        }
+        entries.put("assets/c-imagine/lang/en_us.json",
+                new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(lang)
+                        .getBytes(StandardCharsets.UTF_8));
     }
 
     private static List<Path> listJars(Path modsDir) throws IOException {
@@ -2821,7 +3439,7 @@ public final class F2vPack {
                     }
                     byte[] modelBytes = zf.getInputStream(e).readAllBytes();
                     entries.putIfAbsent(cand, modelBytes);
-                    copyParentGraph(zf, cand, modelBytes, entries, warnings, 0);
+                    copyParentGraph(zf, jars, cand, modelBytes, entries, warnings, 0);
                     // the model ref matches the found location
                     String baseRef;
                     if (cand.startsWith("assets/" + ns + "/models/item/")) {
@@ -2831,12 +3449,14 @@ public final class F2vPack {
                     }
                     if (paletteRow != null) {
                         // variant model next to the base, textures retinted to
-                        // the permutated sprite ids
+                        // the permutated sprite ids — the generated sprite rides
+                        // the HOSTED block-path base (the 14-e270 split law)
                         String variantFile = cand.substring(0, cand.length() - ".json".length())
                                 + paletteRow.separator() + paletteSuffix + ".json";
                         String variantJson = retintModelJson(
                                 new String(modelBytes, StandardCharsets.UTF_8),
-                                paletteRow.baseSprite(), paletteRow.separator(), paletteSuffix);
+                                paletteRow.baseSprite(), hostedPaletteBase(paletteRow),
+                                paletteRow.separator(), paletteSuffix);
                         entries.put(variantFile, variantJson.getBytes(StandardCharsets.UTF_8));
                         return baseRef + paletteRow.separator() + paletteSuffix;
                     }
@@ -2876,7 +3496,7 @@ public final class F2vPack {
                     }
                     byte[] modelBytes = zf.getInputStream(e).readAllBytes();
                     entries.putIfAbsent(cand, modelBytes);
-                    copyParentGraph(zf, cand, modelBytes, entries, warnings, 0);
+                    copyParentGraph(zf, jars, cand, modelBytes, entries, warnings, 0);
                     if (cand.startsWith("assets/" + ns + "/models/block/")) {
                         return ns + ":block/" + path;
                     }
@@ -3028,8 +3648,27 @@ public final class F2vPack {
             for (String perm : pr.variants().values()) {
                 copyResourcePng(jars, perm, entries, warnings);
             }
+            // 14-e270 THE PALETTE HOSTING: the base sprite re-hosts BLOCK-PATH
+            // so the GENERATED permutation sprite (base + separator + suffix)
+            // claims the blocks atlas — under the atlas split the def tree
+            // must stay 100% block-side (an item-path palette sprite binds
+            // items.png and mixes the whole host def).
+            String hostedBase = hostedPaletteBase(pr);
+            String baseNs = pr.baseSprite().substring(0, pr.baseSprite().indexOf(':'));
+            String basePath = pr.baseSprite().substring(pr.baseSprite().indexOf(':') + 1);
+            String hostedPng = "assets/" + GalleryPack.WRAPPER_NS + "/textures/block/palettes/"
+                    + baseNs + "/" + basePath + ".png";
+            if (!entries.containsKey(hostedPng)) {
+                byte[] basePng = readJarResource(jars, pr.baseSprite());
+                if (basePng != null) {
+                    entries.put(hostedPng, basePng);
+                } else {
+                    warnings.add("palette hosting: base png missing in jars: "
+                            + pr.baseSprite());
+                }
+            }
             sb.append("    {\"type\": \"minecraft:paletted_permutations\", ")
-              .append("\"textures\": [\"").append(pr.baseSprite()).append("\"], ")
+              .append("\"textures\": [\"").append(hostedBase).append("\"], ")
               .append("\"palette_key\": \"").append(paletteSpritePath(pr.paletteKey())).append("\", ")
               .append("\"permutations\": {");
             boolean first = true;
@@ -3045,8 +3684,45 @@ public final class F2vPack {
             sb.append(i + 1 < paletteRows.size() ? ",\n" : "\n");
         }
         sb.append("  ]\n}\n");
-        entries.put("assets/minecraft/atlases/items.json",
-                sb.toString().getBytes(StandardCharsets.UTF_8));
+        // 14-e270: APPEND (never PUT) — the item route's atlasReferencedTexture
+        // singles already live in blocks.json and the append preserves them
+        // (the old items.json PUT wiped whatever the earlier emitters wrote).
+        appendAtlasSources("assets/minecraft/atlases/blocks.json",
+                sb.toString(), entries);
+    }
+
+    /** 14-e270: the palette row's base sprite re-hosted under the block-path
+     *  space ({@code c-imagine:block/palettes/<ns>/<path>}) — the generated
+     *  permutation sprites inherit the path prefix and claim the blocks
+     *  atlas (the def tree stays 100% block-side under the atlas split). */
+    static String hostedPaletteBase(PaletteRow row) {
+        String base = row.baseSprite();
+        int c = base.indexOf(':');
+        String ns = c > 0 ? base.substring(0, c) : "minecraft";
+        String path = c > 0 ? base.substring(c + 1) : base;
+        return GalleryPack.WRAPPER_NS + ":block/palettes/" + ns + "/" + path;
+    }
+
+    /** Raw bytes of one sprite's PNG from the jar stack (the sprite id's
+     *  {@code assets/<ns>/textures/<path>.png} location). */
+    private static byte[] readJarResource(List<Path> jars, String spriteId) {
+        int c = spriteId.indexOf(':');
+        if (c <= 0) {
+            return null;
+        }
+        String file = "assets/" + spriteId.substring(0, c) + "/textures/"
+                + spriteId.substring(c + 1) + ".png";
+        for (Path jar : jars) {
+            try (ZipFile zf = new ZipFile(jar.toFile())) {
+                ZipEntry e = zf.getEntry(file);
+                if (e != null) {
+                    return zf.getInputStream(e).readAllBytes();
+                }
+            } catch (IOException bad) {
+                // try the next jar
+            }
+        }
+        return null;
     }
 
     /** Full jar resource path ({@code ns:textures/palettes/x.png}) -> sprite id. */
@@ -3158,16 +3834,18 @@ public final class F2vPack {
      * ({@code <baseSprite><separator><suffix>}); quoted-value-exact
      * replacement keeps #refs and vanilla textures untouched.
      */
-    static String retintModelJson(String baseJson, String baseSprite,
-                                  String separator, String suffix) {
-        String from = "\"" + baseSprite + "\"";
-        String to = "\"" + baseSprite + separator + suffix + "\"";
+    static String retintModelJson(String baseJson, String originalSprite,
+                                  String hostedBase, String separator, String suffix) {
+        // the model carries the ORIGINAL base sprite; the retint points it at
+        // the HOSTED block-path generated permutation sprite (14-e270)
+        String from = "\"" + originalSprite + "\"";
+        String to = "\"" + hostedBase + separator + suffix + "\"";
         return baseJson.replace(from, to);
     }
 
     /** Depth-limited parent walk within the SAME jar as the entry model
      *  (package-visible: GalleryPack's direct-model rows reuse it). */
-    static void copyParentGraph(ZipFile zf, String modelPath, byte[] modelBytes,
+    static void copyParentGraph(ZipFile zf, List<Path> jars, String modelPath, byte[] modelBytes,
                                         TreeMap<String, byte[]> entries,
                                         List<String> warnings, int depth) throws IOException {
         if (depth > 16) {
@@ -3186,14 +3864,32 @@ public final class F2vPack {
             if (pe != null && !entries.containsKey(parentFile)) {
                 byte[] pb = zf.getInputStream(pe).readAllBytes();
                 entries.put(parentFile, pb);
-                copyParentGraph(zf, parentFile, pb, entries, warnings, depth + 1);
-            } else if (pe == null) {
+                copyParentGraph(zf, jars, parentFile, pb, entries, warnings, depth + 1);
+            } else if (pe == null && jars != null && !entries.containsKey(parentFile)
+                    && !parentNs.equals("minecraft")) {
+                // 14-e256: the parent may live in ANOTHER ladder jar than the
+                // model that references it — the one-zip walk missed it and
+                // the composite kept sprites the pack never carried. VANILLA
+                // parents stay client-side (the bare "block/cube" form lands
+                // here with parentNs=minecraft — never copied).
+                byte[] pb = modelBytesAcrossJars(jars, parentFile);
+                if (pb != null) {
+                    entries.put(parentFile, pb);
+                    copyParentGraph(zf, jars, parentFile, pb, entries, warnings, depth + 1);
+                } else {
+                    warnings.add("parent model missing in jar: " + parent
+                            + " (referenced by " + modelPath + ")");
+                }
+            } else if (pe == null && jars == null) {
                 warnings.add("parent model missing in jar: " + parent
                         + " (referenced by " + modelPath + ")");
             }
         } else if (parent == null) {
-            warnings.add("model without parent: " + modelPath
-                    + " (must extend a vanilla or in-jar model)");
+            // VANILLA RULE: a model with no parent is STANDALONE — its own
+            // elements are the geometry (ModelBakery bakes it as-is). Nothing
+            // to copy upward, so no warning. A parentless model with NO
+            // elements (FD canvas_sign: textures only) renders no block quads
+            // in vanilla either; its look comes from the block entity.
         }
         // textures owned by a modded namespace get copied into the pack
         Map<String, String> textures = extractTextures(json);
@@ -3210,25 +3906,79 @@ public final class F2vPack {
             if (obj.has("children") && obj.getAsJsonObject("children").isJsonObject()) {
                 for (Map.Entry<String, JsonElement> ch : obj.getAsJsonObject("children")
                         .entrySet()) {
-                    if (!ch.getValue().isJsonObject()) {
+                    if (ch.getValue().isJsonObject()) {
+                        JsonObject child = ch.getValue().getAsJsonObject();
+                        if (child.has("textures") && child.getAsJsonObject("textures")
+                                .isJsonObject()) {
+                            for (Map.Entry<String, JsonElement> t : child.getAsJsonObject("textures")
+                                    .entrySet()) {
+                                copyTextureRef(zf, t.getValue().getAsString(),
+                                        modelPath + " child " + ch.getKey(), entries, warnings);
+                            }
+                        }
+                    }
+                    // 14-e256 THE CHILD PARENT CHAIN: a composite child may be a
+                    // PARENT-ONLY stub ({"parent": "..."} — the measured mekanism
+                    // factory family: the child's real textures live one graph hop
+                    // deeper, the flat walk never carried them, the item def bake
+                    // aborted on the missing sprites) or a STRING model ref. Walk
+                    // each child's parent graph exactly like the top-level one.
+                    String childParent = null;
+                    if (ch.getValue().isJsonObject()) {
+                        JsonObject child = ch.getValue().getAsJsonObject();
+                        if (child.has("parent") && child.get("parent").isJsonPrimitive()) {
+                            childParent = child.get("parent").getAsString();
+                        }
+                    } else if (ch.getValue().isJsonPrimitive()) {
+                        childParent = ch.getValue().getAsString();
+                    }
+                    if (childParent == null || childParent.startsWith("minecraft:")
+                            || childParent.startsWith("#")) {
                         continue;
                     }
-                    JsonObject child = ch.getValue().getAsJsonObject();
-                    if (!child.has("textures") || !child.getAsJsonObject("textures")
-                            .isJsonObject()) {
+                    String childNs = childParent.contains(":")
+                            ? childParent.substring(0, childParent.indexOf(':')) : "minecraft";
+                    String childPath = childParent.contains(":")
+                            ? childParent.substring(childParent.indexOf(':') + 1) : childParent;
+                    String childFile = "assets/" + childNs + "/models/" + childPath + ".json";
+                    if (childNs.equals("minecraft") || entries.containsKey(childFile)) {
+                        continue; // vanilla parents resolve client-side; walked files are done
+                    }
+                    ZipEntry ce = zf.getEntry(childFile);
+                    byte[] cb = ce != null ? zf.getInputStream(ce).readAllBytes()
+                            : (jars != null ? modelBytesAcrossJars(jars, childFile) : null);
+                    if (cb == null) {
+                        warnings.add("composite child parent missing in jars: " + childParent
+                                + " (referenced by " + modelPath + ")");
                         continue;
                     }
-                    for (Map.Entry<String, JsonElement> t : child.getAsJsonObject("textures")
-                            .entrySet()) {
-                        copyTextureRef(zf, t.getValue().getAsString(),
-                                modelPath + " child " + ch.getKey(), entries, warnings);
-                    }
+                    entries.put(childFile, cb);
+                    copyParentGraph(zf, jars, childFile, cb, entries, warnings, depth + 1);
                 }
             }
         } catch (Exception bad) {
             // not a JSON-object model — the string extractors above already
             // did their best; nothing to add for children
         }
+    }
+
+    /** The bytes of one model file across the ladder jars (first match
+     *  wins, the same order the JarCache reads follow), or null when no
+     *  jar carries it. The child-parent walk reads through this when the
+     *  referencing model's own jar misses the parent. */
+    private static byte[] modelBytesAcrossJars(List<Path> jars, String modelFile) throws IOException {
+        if (jars == null) {
+            return null;
+        }
+        for (Path jar : jars) {
+            try (ZipFile jf = new ZipFile(jar.toFile())) {
+                ZipEntry e = jf.getEntry(modelFile);
+                if (e != null) {
+                    return jf.getInputStream(e).readAllBytes();
+                }
+            }
+        }
+        return null;
     }
 
     /** Copy ONE concrete modded sprite (the PNG behind a texture ref) into
@@ -3278,7 +4028,15 @@ public final class F2vPack {
         if (!automatic) atlasReferencedTexture(ref, entries);
     }
 
-    /** Vanilla 26.3 uses single sources for model sprites outside directory scans. */
+    /**
+     * Vanilla 26.3 uses single sources for model sprites outside directory scans.
+     * 14-e270 THE SPLIT LAW: the single rides the BLOCKS stack ONLY — every
+     * sprite the def tree resolves must bind blocks.png (uniform blocks is the
+     * legal shape the decompiled validateAtlasUsage accepts, and the block
+     * channel rejects any model whose sprite claims the items atlas). An
+     * items.json claim here would bind the sprite items-first and mix the
+     * whole host def.
+     */
     private static void atlasReferencedTexture(String ref, TreeMap<String, byte[]> entries) {
         JsonObject source = new JsonObject();
         source.addProperty("type", "minecraft:single");
@@ -3287,8 +4045,227 @@ public final class F2vPack {
         sources.add(source);
         JsonObject definition = new JsonObject();
         definition.add("sources", sources);
-        for (String atlas : List.of("blocks", "items")) {
-            appendAtlasSources("assets/minecraft/atlases/" + atlas + ".json", definition.toString(), entries);
+        appendAtlasSources("assets/minecraft/atlases/blocks.json", definition.toString(), entries);
+    }
+
+    /** The source types the stock client's SpriteSourceList codec parses
+     *  (bare or minecraft:-prefixed names are both accepted — the ladder's
+     *  mod files use both spellings). Anything else is a mod-custom loader
+     *  (dynamictrees:thick_branch_rings) the stock client cannot parse. */
+    private static final java.util.Set<String> VANILLA_ATLAS_SOURCE_TYPES = java.util.Set.of(
+            "single", "directory", "filter", "unstitched_rectangle", "paletted_permutations");
+
+    /**
+     * 14-e252 THE MOD-ATLAS CARRY (see the build() call site for the measured
+     * failure): every {@code assets/<ns>/atlases/*.json} a MOD jar ships is
+     * carried into the pack — filtered to the stock client's source types,
+     * merged additively (never replacing the pack's own emitters), with every
+     * mod-namespace PNG the accepted sources reference copied alongside.
+     * The vanilla client jar (extraAssets) is NOT scanned: its own atlas
+     * files always load from the client's resources — carrying them would
+     * only duplicate the stack (appendAtlasSources dedupes, but the zip
+     * grows for nothing).
+     */
+    static void carryModAtlasSources(List<Path> jars, TreeMap<String, byte[]> entries,
+                                     List<String> warnings) throws IOException {
+        for (Path jar : jars) {
+            try (ZipFile zf = new ZipFile(jar.toFile())) {
+                var en = zf.entries();
+                while (en.hasMoreElements()) {
+                    ZipEntry e = en.nextElement();
+                    String name = e.getName();
+                    int atlasMarker = name.indexOf("/atlases/");
+                    if (e.isDirectory() || atlasMarker < 0 || !name.startsWith("assets/")
+                            || !name.endsWith(".json")) {
+                        continue;
+                    }
+                    JsonObject root;
+                    try {
+                        root = JsonParser.parseString(
+                                new String(zf.getInputStream(e).readAllBytes(),
+                                        StandardCharsets.UTF_8)).getAsJsonObject();
+                    } catch (RuntimeException bad) {
+                        warnings.add("mod atlas: unparseable json skipped: " + name
+                                + " (" + jar.getFileName() + ")");
+                        continue;
+                    }
+                    JsonArray sources = root.has("sources") && root.get("sources").isJsonArray()
+                            ? root.getAsJsonArray("sources") : new JsonArray();
+                    JsonArray accepted = new JsonArray();
+                    for (JsonElement s : sources) {
+                        if (!s.isJsonObject()) {
+                            continue;
+                        }
+                        JsonObject src = s.getAsJsonObject();
+                        String type = src.has("type") && src.get("type").isJsonPrimitive()
+                                ? src.get("type").getAsString() : "";
+                        String bare = type.startsWith("minecraft:")
+                                ? type.substring("minecraft:".length()) : type;
+                        if (!VANILLA_ATLAS_SOURCE_TYPES.contains(bare)) {
+                            warnings.add("mod atlas: custom source type skipped: " + type
+                                    + " (" + name + " in " + jar.getFileName() + ")");
+                            continue;
+                        }
+                        if (bare.equals("paletted_permutations")) {
+                            normalizeTrimPalettes(src, name, warnings);
+                        }
+                        copyModAtlasPngs(zf, jar, bare, src, entries, warnings);
+                        accepted.add(src);
+                    }
+                    if (accepted.isEmpty()) {
+                        continue;
+                    }
+                    String atlasFile = name.substring(atlasMarker + "/atlases/".length());
+                    if (atlasFile.equals("blocks.json") || atlasFile.equals("items.json")) {
+                        // THE ATLAS ID IS THE FILE NAME (SpriteSourceList
+                        // getResourceStack reads atlases/<id>.json across ALL
+                        // namespace directories) — every mod's blocks.json /
+                        // items.json feeds the vanilla blocks / items atlas.
+                        // 14-e270 THE SPLIT LAW (the measured twenty-sixth
+                        // flight's 3,137 block-model rejects): a mod's
+                        // blocks.json rides the BLOCKS stack and its
+                        // items.json rides the ITEMS stack — the old
+                        // both-stacks clone (the 14-cd fluid law) made
+                        // MaterialBaker bind every block-path sprite
+                        // items-first and the block channel rejected every
+                        // model carrying one. The item pipeline reaches
+                        // block-side sprites through the decompiled blocks
+                        // fallback (items null -> blocks) — no cross-claim
+                        // needed.
+                        appendAtlasSources("assets/minecraft/atlases/" + atlasFile,
+                                "{\"sources\": " + accepted.toString() + "}", entries);
+                    } else {
+                        // any other atlas file name (armor_trims.json = the
+                        // worn-armor trim atlas) merges additively at its
+                        // original path: THREE ladder mods ship armor_trims.json
+                        // (create, biomesoplenty, supplementaries — different
+                        // namespace directories) and every one's
+                        // paletted_permutations must survive
+                        appendAtlasSources(name,
+                                "{\"sources\": " + accepted.toString() + "}", entries);
+                    }
+                    warnings.add("mod atlas carried: " + name + " ("
+                            + accepted.size() + " source(s))");
+                }
+            }
+        }
+    }
+
+    /** The 26.3 trim palette material set — measured from the 26.3 client
+     *  jar's own items.json paletted_permutations source (16 materials).
+     *  A carried 1.21.1-era permutation naming a material OUTSIDE this set
+     *  cannot resolve on the 26.3 client and is dropped with a warning. */
+    private static final java.util.Set<String> TRIM263_MATERIALS = java.util.Set.of(
+            "amethyst", "copper", "copper_darker", "diamond", "diamond_darker",
+            "emerald", "gold", "gold_darker", "iron", "iron_darker", "lapis",
+            "netherite", "netherite_darker", "quartz", "redstone", "resin");
+
+    /**
+     * Rewrite a carried 1.21.1-era trim paletted_permutations source to the
+     * 26.3 palette system. The 1.21.1 files referenced
+     * {@code minecraft:trims/color_palettes/<name>} (palette_key
+     * {@code .../trim_palette}); the 26.3 client ships
+     * {@code minecraft:trim_base} + {@code minecraft:trim/<name>} instead
+     * and carries NO color_palettes PNGs — a carried source keeping the old
+     * refs would fail to resolve and generate nothing (the carry would be
+     * dead bytes). PIXEL-PROVEN EQUIVALENCE (this receipt's offline probe):
+     * trims/color_palettes/trim_palette.png (1.21.1 client jar) and
+     * palettes/trim_base.png (26.3 client jar) share the identical 8-color
+     * key set {(0,32,64,...,224) gray}, and quartz/emerald/amethyst/lapis/
+     * copper/iron/gold/diamond/redstone/netherite palettes are pixel-identical
+     * between the two jars — the rewrite is a faithful port, not a guess.
+     * Mod-namespace palette refs (biomesoplenty:trims/color_palettes/*)
+     * stay untouched: their PNGs ride the pack (copyModAtlasPngs).
+     */
+    static void normalizeTrimPalettes(JsonObject src, String atlasName, List<String> warnings) {
+        if (src.has("palette_key") && src.get("palette_key").isJsonPrimitive()) {
+            String key = src.get("palette_key").getAsString();
+            if (isVanillaOldTrimPaletteRef(key)) {
+                src.addProperty("palette_key", "minecraft:trim_base");
+            }
+        }
+        if (src.has("permutations") && src.get("permutations").isJsonObject()) {
+            JsonObject perms = src.getAsJsonObject("permutations");
+            JsonObject rewritten = new JsonObject();
+            for (var p : perms.entrySet()) {
+                String ref = p.getValue().isJsonPrimitive() ? p.getValue().getAsString() : "";
+                if (isVanillaOldTrimPaletteRef(ref)) {
+                    String material = ref.substring(ref.lastIndexOf('/') + 1);
+                    if (TRIM263_MATERIALS.contains(material)) {
+                        rewritten.addProperty(p.getKey(), "minecraft:trim/" + material);
+                    } else {
+                        warnings.add("mod atlas: trim material missing on 26.3 dropped: "
+                                + material + " (" + atlasName + ")");
+                    }
+                } else {
+                    rewritten.add(p.getKey(), p.getValue());
+                }
+            }
+            src.add("permutations", rewritten);
+        }
+    }
+
+    /** TRUE for the 1.21.1-era vanilla trim palette refs: a bare or
+     *  minecraft:-prefixed id whose path sits inside trims/color_palettes/
+     *  (bare sprite ids in atlas jsons resolve to minecraft: — vanilla
+     *  semantics). Any other minecraft-ns palette ref passes untouched. */
+    private static boolean isVanillaOldTrimPaletteRef(String ref) {
+        if (ref == null) {
+            return false;
+        }
+        String path = ref.startsWith("minecraft:") ? ref.substring("minecraft:".length()) : ref;
+        return !path.contains(":") && path.startsWith("trims/color_palettes/");
+    }
+
+    /** Copy the mod-namespace PNGs one accepted atlas source references:
+     *  single's resource, paletted_permutations' base textures + palette
+     *  PNGs. minecraft:-namespace refs stay uncarried — the client resolves
+     *  them from its own resources (the trim palettes ride vanilla). */
+    private static void copyModAtlasPngs(ZipFile zf, Path jar, String bareType, JsonObject src,
+                                         TreeMap<String, byte[]> entries, List<String> warnings)
+            throws IOException {
+        List<String> refs = new ArrayList<>();
+        if (bareType.equals("single")) {
+            if (src.has("resource") && src.get("resource").isJsonPrimitive()) {
+                refs.add(src.get("resource").getAsString());
+            }
+        } else if (bareType.equals("paletted_permutations")) {
+            if (src.has("textures") && src.get("textures").isJsonArray()) {
+                for (JsonElement t : src.getAsJsonArray("textures")) {
+                    if (t.isJsonPrimitive()) {
+                        refs.add(t.getAsString());
+                    }
+                }
+            }
+            if (src.has("palette_key") && src.get("palette_key").isJsonPrimitive()) {
+                refs.add(src.get("palette_key").getAsString());
+            }
+            if (src.has("permutations") && src.get("permutations").isJsonObject()) {
+                for (var p : src.getAsJsonObject("permutations").entrySet()) {
+                    if (p.getValue().isJsonPrimitive()) {
+                        refs.add(p.getValue().getAsString());
+                    }
+                }
+            }
+        }
+        for (String ref : refs) {
+            int c = ref.indexOf(':');
+            String texNs = c > 0 ? ref.substring(0, c) : "minecraft";
+            if (texNs.equals("minecraft")) {
+                continue;
+            }
+            String texFile = "assets/" + texNs + "/textures/" + ref.substring(c + 1) + ".png";
+            if (entries.containsKey(texFile)) {
+                continue;
+            }
+            ZipEntry te = zf.getEntry(texFile);
+            if (te == null) {
+                warnings.add("mod atlas: texture missing in jar: " + ref
+                        + " (" + jar.getFileName() + ")");
+                continue;
+            }
+            byte[] bytes = zf.getInputStream(te).readAllBytes();
+            GalleryPack.writeTexture(entries, texFile, ref, bytes, null, warnings);
         }
     }
 
@@ -3324,6 +4301,17 @@ public final class F2vPack {
     }
 
     static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries) {
+        return itemDef(hostPath, entries, null);
+    }
+
+    /** 14-e264: the fallback = a PACK composite (the host's vanilla sprite hosted
+     *  block-path) when given — the vanilla item sprite = an item-path sprite = the
+     *  items-atlas instance inside a tree whose other children carry the
+     *  blocks-atlas instances = the mixed tree the whole-def abort rides (the
+     *  decompiled CuboidItemModelWrapper.validateAtlasUsage law: ONE atlas per
+     *  tree). The fallback = the no-match render (cosmetic: every dispatched
+     *  stack matches a threshold) — the honest paper-look tile keeps it. */
+    static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries, String fallbackRef) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"model\": {\n")
           .append("    \"type\": \"minecraft:range_dispatch\",\n")
@@ -3342,10 +4330,21 @@ public final class F2vPack {
             sb.append(i + 1 < entries.size() ? ",\n" : "\n");
         }
         sb.append("    ],\n")
-          .append("    \"fallback\": {\"type\": \"minecraft:model\", \"model\": \"minecraft:item/")
-          .append(hostPath).append("\"}\n")
+          .append("    \"fallback\": {\"type\": \"minecraft:model\", \"model\": \"")
+          .append(fallbackRef != null ? fallbackRef : "minecraft:item/" + hostPath)
+          .append("\"}\n")
           .append("  }\n}\n");
         return sb.toString();
+    }
+
+    /** 14-e264: the uniform-tree fallback for one host — the host's vanilla item
+     *  sprite hosted block-path inside the flat-quad composite, or null (the
+     *  caller keeps the vanilla fallback ref) when no jar carries the sprite. */
+    private static String fallbackComposite(String hostPath, List<Path> jars,
+                                            TreeMap<String, byte[]> entries,
+                                            List<String> warnings) throws IOException {
+        return GalleryPack.synthesizeSpriteFlatComposite(jars, "minecraft:item/" + hostPath,
+                "fallback_" + hostPath, "fallback_" + hostPath, entries, warnings);
     }
 
     /**
@@ -3555,6 +4554,12 @@ public final class F2vPack {
      * fallback branch, exactly like the range_dispatch variant.
      */
     static String selectDef(String hostPath, List<Map.Entry<String, String>> cases) {
+        return selectDef(hostPath, cases, null);
+    }
+
+    /** 14-e264: the select dispatch carries the uniform-tree fallback too (the
+     *  same one-atlas-per-tree law — the brick def's tree = the flat composites). */
+    static String selectDef(String hostPath, List<Map.Entry<String, String>> cases, String fallbackRef) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"model\": {\n")
           .append("    \"type\": \"minecraft:select\",\n")
@@ -3569,8 +4574,9 @@ public final class F2vPack {
             sb.append(i + 1 < cases.size() ? ",\n" : "\n");
         }
         sb.append("    ],\n")
-          .append("    \"fallback\": {\"type\": \"minecraft:model\", \"model\": \"minecraft:item/")
-          .append(hostPath).append("\"}\n")
+          .append("    \"fallback\": {\"type\": \"minecraft:model\", \"model\": \"")
+          .append(fallbackRef != null ? fallbackRef : "minecraft:item/" + hostPath)
+          .append("\"}\n")
           .append("  }\n}\n");
         return sb.toString();
     }
@@ -3714,7 +4720,17 @@ public final class F2vPack {
                     manifest = Path.of(args[i + 1]);
                 }
                 if (args[i].equals("--assets")) {
-                    extraAssets.add(Path.of(args[i + 1]));
+                    // 14-e256: ':'-separated list (the 26.3 client first, the
+                    // 1.21.1 client-extra second — first-match-wins keeps the
+                    // render target's art where both carry the sprite, and the
+                    // 1.21.1 jar fills the gaps for the sprites 26.3 renamed,
+                    // the measured chain class). The property form
+                    // (-Dcim.f2v.assetsJars) already splits the same way.
+                    for (String s : args[i + 1].split(":")) {
+                        if (!s.isBlank()) {
+                            extraAssets.add(Path.of(s));
+                        }
+                    }
                 }
             }
             List<VisualItem> rows = Files.isRegularFile(manifest)
@@ -3837,6 +4853,84 @@ public final class F2vPack {
             + "\"faces\": {\"north\": {\"uv\": [0,1,6,10], \"texture\": \"#0\"}}}]}}}";
     private static final String BS_COMPOSITE =
             "{\"variants\": {\"\": {\"model\": \"fakemod:block/comp\"}}}";
+    /** 14-e256 THE STUB-CHILDREN FIXTURE (the measured mekanism factory
+     *  shape): composite children are PARENT-ONLY stubs — the real textures
+     *  live in the children's parent models, one graph hop deeper. The flat
+     *  child walk never carried them: the pack shipped refs to absent
+     *  sprites and the item def bake aborted on the mixed atlases (the
+     *  mekanism factory class: 38 unique absent sprites, 460 bake failures
+     *  per shard). The walk must descend into every child's parent chain. */
+    private static final String MODEL_STUB_COMP =
+            "{\"loader\": \"neoforge:composite\", \"parent\": \"block/block\", "
+            + "\"textures\": {\"particle\": \"fakemod:block/comp_tex\"}, "
+            + "\"children\": {"
+            + "\"base\": {\"parent\": \"fakemod:block/stub_base\"}, "
+            + "\"led\": {\"parent\": \"fakemod:block/stub_led\"}}}";
+    private static final String MODEL_STUB_BASE =
+            "{\"parent\": \"minecraft:block/block\", "
+            + "\"textures\": {\"base_side\": \"fakemod:block/stub_base_tex\"}, "
+            + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,8,16], "
+            + "\"faces\": {\"north\": {\"uv\": [0,8,16,16], \"texture\": \"#base_side\"}}}]}";
+    private static final String MODEL_STUB_LED =
+            "{\"parent\": \"minecraft:block/block\", "
+            + "\"textures\": {\"front_led_led\": \"fakemod:block/stub_led_tex\"}, "
+            + "\"elements\": [{\"from\": [2,8,2], \"to\": [14,10,14], "
+            + "\"faces\": {\"north\": {\"uv\": [0,0,12,20], \"texture\": \"#front_led_led\"}}}]}";
+    private static final String BS_STUB =
+            "{\"variants\": {\"axis=y\": {\"model\": \"fakemod:block/stub_comp\"}, "
+            + "\"axis=x\": {\"model\": \"fakemod:block/stub_comp\", \"x\": 90}}}";
+    /** 14-e256 THE UNCARRIVABLE-SPRITE FIXTURES: (a) a cross-namespace ref
+     *  NO ladder jar carries (the buzzier_bees candle class — the dep mod is
+     *  outside the ladder and the truth leg renders the missing sprite
+     *  there too); (b) a bare vanilla ref the assets jars lack (the chain
+     *  class — 26.3 renamed block/chain.png). The composite must bind the
+     *  model's keys at the bit-exact missing sprite instead of dropping
+     *  them (an unbound key aborts the whole host def bake). */
+    private static final String MODEL_GHOST =
+            "{\"parent\": \"minecraft:block/cube_all\", "
+            + "\"textures\": {\"all\": \"ghostmod:block/absent_tex\"}}";
+    private static final String MODEL_CHAINISH =
+            "{\"parent\": \"minecraft:block/cube_all\", "
+            + "\"textures\": {\"all\": \"block/renamed_vanilla_tex\"}}";
+    /** 14-e257 THE UNBOUND-ELEMENT FIXTURE: the ae2 quartz_fixture shape —
+     *  the model's OWN elements reference a key no chain level binds (the
+     *  deliberate unbound #missing / the runtime-bound part base class). The
+     *  composite must bind the key at the bit-exact missing sprite instead
+     *  of leaving the def to abort on the mixed-atlas validation. */
+    private static final String MODEL_UNBOUND =
+            "{\"textures\": {\"all\": \"fakemod:block/stub_base_tex\"}, "
+            + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {"
+            + "\"north\": {\"uv\": [0,0,16,16], \"texture\": \"#all\"}, "
+            + "\"south\": {\"uv\": [0,0,16,16], \"texture\": \"#never_bound\"}}}, "
+            + "{\"from\": [0,0,0], \"to\": [8,8,8], \"faces\": {"
+            + "\"north\": {\"uv\": [0,0,8,8], \"texture\": \"#all\"}}}]}";
+    /** 14-e267 THE BROKEN-CHAIN FIXTURE (the measured twenty-third flight's
+     *  72-wrapper class): the part's texture VALUE is a #ref the whole chain
+     *  never defines — the wrapper carries "p0_up": "#top" with no "top" key
+     *  and the client's slot chase dangles, stamping the BLOCKS-atlas missing
+     *  sprite into the items-bound cuboid = the mixed tree = the whole
+     *  minecraft:paper host def aborts at validateAtlasUsage. The same element
+     *  carries the g2454 class: a face referencing a key NOTHING defines
+     *  (#nowhere -> the renamed #p0_nowhere). The gallery composite's
+     *  slot-closure bind must chase (a) and bind (b) at the placeholder tile. */
+    private static final String MODEL_BROKENCHAIN =
+            "{\"textures\": {\"up\": \"#top\"}, "
+            + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {"
+            + "\"north\": {\"uv\": [0,0,16,16], \"texture\": \"#up\"}, "
+            + "\"south\": {\"uv\": [0,0,16,16], \"texture\": \"#nowhere\"}, "
+            + "\"east\": {\"uv\": [0,0,16,16], \"texture\": \"up\"}, "
+            + "\"west\": {\"uv\": [0,0,16,16], \"texture\": \"ghost_face\"}}}]}";
+    private static final String BS_BROKENCHAIN =
+            "{\"variants\": {\"\": {\"model\": \"fakemod:block/zz_broken_chain\"}}}";
+    private static final String BS_UNBOUND =
+            "{\"variants\": {\"\": {\"model\": \"fakemod:block/unbound\"}, "
+            + "\"facing=north\": {\"model\": \"fakemod:block/unbound\", \"y\": 90}}}";
+    private static final String BS_GHOST =
+            "{\"variants\": {\"\": {\"model\": \"fakemod:block/ghost\"}, "
+            + "\"facing=north\": {\"model\": \"fakemod:block/ghost\", \"y\": 90}}}";
+    private static final String BS_CHAINISH =
+            "{\"variants\": {\"\": {\"model\": \"fakemod:block/chainish\"}, "
+            + "\"facing=north\": {\"model\": \"fakemod:block/chainish\", \"y\": 90}}}";
     private static final String BS_ROCK =
             "{\"variants\": {\"\": {\"model\": \"fakemod:block/rock\"}, "
             + "\"facing=north\": {\"model\": \"fakemod:block/rock_arrow\", \"y\": 90}}}";
@@ -3866,7 +4960,57 @@ public final class F2vPack {
             + "west=false]#0,0,12,12,12,12\n"
             // tint-bake fixture row: the composite must reference the BAKED
             // sibling sprite while the raw texture stays untouched
-            + "fakemod:tinted_bloom\n";
+            + "fakemod:tinted_bloom\n"
+            // 14-e267: the broken-chain row — the slot-closure bind's fixture
+            // (zz_ = sorts LAST, the index-based asserts above stay stable)
+            + "fakemod:zz_broken_chain\n";
+
+    /**
+     * The mod lang export: enchantment names come from enchantment namespaces,
+     * death messages from damage_type namespaces, vanilla is never copied, and a
+     * key of an unrelated namespace is left out.
+     */
+    static void modLangSelftest(List<String> failures) throws IOException {
+        Path tmp = Files.createTempDirectory("f2v-modlang");
+        try {
+            Path jar = tmp.resolve("fakemod.jar");
+            try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar))) {
+                putZip(zos, "data/create/damage_type/mechanical_saw.json", "{}");
+                putZip(zos, "data/combat_roll/enchantment/acrobat.json", "{}");
+                putZip(zos, "assets/create/lang/en_us.json",
+                        "{\"death.attack.create.mechanical_saw\":\"%1$s was sawn\",\"item.create.x\":\"X\"}");
+                putZip(zos, "assets/combat_roll/lang/en_us.json",
+                        "{\"enchantment.combat_roll.acrobat\":\"Acrobat\",\"death.attack.other\":\"no\"}");
+            }
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            List<String> warnings = new ArrayList<>();
+            putEnchantmentLang(List.of(jar), entries, warnings);
+            String lang = new String(entries.getOrDefault("assets/c-imagine/lang/en_us.json", new byte[0]),
+                    StandardCharsets.UTF_8);
+            if (!lang.contains("death.attack.create.mechanical_saw")) {
+                failures.add("mod lang: damage death message missing");
+            }
+            if (!lang.contains("enchantment.combat_roll.acrobat")) {
+                failures.add("mod lang: enchantment name missing");
+            }
+            if (lang.contains("item.create.x")) {
+                failures.add("mod lang: unrelated key copied");
+            }
+            if (lang.contains("death.attack.other")) {
+                failures.add("mod lang: death key of a namespace without damage types copied");
+            }
+        } finally {
+            try (var walk = Files.walk(tmp)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+    }
+
+    private static void putZip(java.util.zip.ZipOutputStream zos, String name, String body) throws IOException {
+        zos.putNextEntry(new java.util.zip.ZipEntry(name));
+        zos.write(body.getBytes(StandardCharsets.UTF_8));
+        zos.closeEntry();
+    }
 
     static boolean selftest() throws Exception {
         List<String> failures = new ArrayList<>();
@@ -3923,6 +5067,27 @@ public final class F2vPack {
             jarEntries.put("assets/fakemod/textures/block/post_tex.png", testPng());
             jarEntries.put("assets/fakemod/textures/block/side_tex.png", testPng());
             jarEntries.put("assets/fakemod/textures/block/arrow_tex.png", testPng());
+            // 14-e256 fixtures: the stub-children composite + the uncarrivable
+            // sprites (the def emit route rides the rotation-kind blockstates
+            // — emitPerStateDisplays is what aborts on the missing sprites)
+            jarEntries.put("assets/fakemod/blockstates/stub_comp.json", BS_STUB.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/stub_comp.json", MODEL_STUB_COMP.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/stub_base.json", MODEL_STUB_BASE.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/stub_led.json", MODEL_STUB_LED.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/textures/block/stub_base_tex.png", testPng());
+            jarEntries.put("assets/fakemod/textures/block/stub_led_tex.png", testPng());
+            jarEntries.put("assets/fakemod/blockstates/ghost.json", BS_GHOST.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/ghost.json", MODEL_GHOST.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/blockstates/chainish.json", BS_CHAINISH.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/chainish.json", MODEL_CHAINISH.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/blockstates/unbound.json", BS_UNBOUND.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/unbound.json", MODEL_UNBOUND.getBytes(StandardCharsets.UTF_8));
+            // 14-e267 fixture: the broken-chain composite (the 72-wrapper class
+            // + the g2454 undefined-key class, both shapes in one state)
+            jarEntries.put("assets/fakemod/blockstates/zz_broken_chain.json",
+                    BS_BROKENCHAIN.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/zz_broken_chain.json",
+                    MODEL_BROKENCHAIN.getBytes(StandardCharsets.UTF_8));
             // 14-ak CT fixture: a synthetic create-namespace pillar — the
             // blockstate + the cube_column model + the palette sprites AND
             // the connected sheets (the remap reads them from the jars)
@@ -3942,6 +5107,42 @@ public final class F2vPack {
                     "assets/create/textures/block/palettes/stone_types/pillar/tuff_cut_pillar_connected.png"}) {
                 jarEntries.put(p, testPng());
             }
+            // 14-e252 THE MOD-ATLAS CARRY fixture: the create cardboard-trim
+            // shape — a paletted_permutations source whose base PNG ships in
+            // the jar while the permuted overlays are atlas-generated, a trim
+            // item model referencing the generated sprite, ONE custom-typed
+            // source the stock client cannot parse, and one single source
+            // whose PNG must ride the pack
+            jarEntries.put("assets/fakemod/atlases/blocks.json", ("{\"sources\":["
+                    + "{\"type\":\"paletted_permutations\","
+                    + "\"textures\":[\"fakemod:trims/items/card_chestplate_trim\"],"
+                    + "\"palette_key\":\"minecraft:trims/color_palettes/trim_palette\","
+                    + "\"permutations\":{"
+                    + "\"emerald\":\"minecraft:trims/color_palettes/emerald\","
+                    + "\"resin\":\"minecraft:trims/color_palettes/resin\","
+                    + "\"ruby\":\"minecraft:trims/color_palettes/ruby\"}},"
+                    + "{\"type\":\"fakemod:custom_kind\",\"value\":1},"
+                    + "{\"type\":\"single\",\"resource\":\"fakemod:entity/hat\"}"
+                    + "]}").getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/textures/trims/items/card_chestplate_trim.png", testPng());
+            jarEntries.put("assets/fakemod/textures/entity/hat.png", testPng());
+            // 14-e270 the SPLIT fixture: the mod's own items.json rides the
+            // ITEMS stack ONLY (its single must never cross-claim blocks.json)
+            jarEntries.put("assets/fakemod/atlases/items.json",
+                    ("{\"sources\":[{\"type\":\"single\","
+                    + "\"resource\":\"fakemod:items/carried_item_tex\"}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/textures/items/carried_item_tex.png", testPng());
+            jarEntries.put("assets/fakemod/textures/item/holder_tex.png", testPng());
+            jarEntries.put("assets/fakemod/models/item/card_chestplate_emerald_trim.json",
+                    ("{\"parent\": \"minecraft:item/generated\", \"textures\": {"
+                    + "\"layer0\": \"fakemod:item/holder_tex\", "
+                    + "\"layer1\": \"fakemod:trims/items/card_chestplate_trim_emerald\"}}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/item/holder_thing.json",
+                    ("{\"parent\": \"minecraft:item/generated\", "
+                    + "\"textures\": {\"layer0\": \"fakemod:item/holder_tex\"}}")
+                            .getBytes(StandardCharsets.UTF_8));
             writeJar(jar, jarEntries);
 
             // -- vanilla stub jar (stands in for the 26.3 client jar) -----------
@@ -4093,9 +5294,9 @@ public final class F2vPack {
             // composite — including the vanilla-parent shape (own textures,
             // elements from the client jar's block/cube_all), which the old
             // direct path rendered as NOTHING (measured run 41126658261)
-            expect(failures, r1.gallery().size() == 8,
-                    "gallery: 8 state rows resolved, got " + r1.gallery().size());
-            if (r1.gallery().size() == 8) {
+            expect(failures, r1.gallery().size() == 9,
+                    "gallery: 9 state rows resolved, got " + r1.gallery().size());
+            if (r1.gallery().size() == 9) {
                 List<GalleryPack.Resolved> g = r1.gallery();
                 // pane[north=false] = composite of the unconditional parts
                 // (post + the y90 side) — multipart rows are ALWAYS composites
@@ -4164,8 +5365,8 @@ public final class F2vPack {
                 }
             }
             expect(failures, r1.gallery().stream()
-                    .mapToDouble(GalleryPack.Resolved::cmd).distinct().count() == 8,
-                    "gallery: cmds unique (100000..100007)");
+                    .mapToDouble(GalleryPack.Resolved::cmd).distinct().count() == 9,
+                    "gallery: cmds unique (100000..100008)");
 
             // -- TINT-BAKE channel asserts -----------------------------------------
             // the bake log lands in the build report's warnings (the pack
@@ -4697,6 +5898,55 @@ public final class F2vPack {
                     "composite: both children's elements present");
             expect(failures, entries.containsKey("assets/fakemod/textures/block/feet_tex.png"),
                     "composite: the child sprite PNG rides the pack");
+            // 14-e256 THE STUB-CHILDREN CARRIAGE: the display def of the
+            // parent-only-stub composite carries BOTH children's deep
+            // textures — the flat walk shipped refs the pack never carried
+            // (the measured mekanism factory class) and the bake aborted
+            expect(failures, entries.containsKey("assets/fakemod/textures/block/stub_base_tex.png")
+                            && entries.containsKey("assets/fakemod/textures/block/stub_led_tex.png"),
+                    "stub children: BOTH deep PNGs ride the pack (the walk descended)");
+            String stubDef = str(entries, "assets/c-imagine/items/_display/fakemod/block/stub_comp.json");
+            String stubModel = displayDefModel(entries, stubDef);
+            expect(failures, stubModel.contains("fakemod:block/stub_base_tex")
+                            && stubModel.contains("fakemod:block/stub_led_tex"),
+                    "stub children: the composite references both deep sprites: " + stubModel);
+            // 14-e256 THE PLACEHOLDER BINDING: the uncarrivable refs bind at
+            // the bit-exact missing sprite — no unbound keys left behind
+            String ghostModel = displayDefModel(entries,
+                    str(entries, "assets/c-imagine/items/_display/fakemod/block/ghost.json"));
+            expect(failures, !ghostModel.contains("ghostmod:block/absent_tex")
+                            && ghostModel.contains(GalleryPack.PLACEHOLDER_SPRITE),
+                    "uncarrivable cross-ns ref binds at the missing sprite: " + ghostModel);
+            String chainModel = displayDefModel(entries,
+                    str(entries, "assets/c-imagine/items/_display/fakemod/block/chainish.json"));
+            expect(failures, !chainModel.contains("block/renamed_vanilla_tex")
+                            && chainModel.contains(GalleryPack.PLACEHOLDER_SPRITE),
+                    "vanilla-absent bare ref binds at the missing sprite: " + chainModel);
+            expect(failures, r1.placeholders().stream()
+                            .anyMatch(ph -> ph[0].equals("ghostmod:block/absent_tex"))
+                            && r1.placeholders().stream()
+                            .anyMatch(ph -> ph[0].equals("block/renamed_vanilla_tex")),
+                    "placeholder ledger names both uncarrivable sprites");
+            expect(failures, r1.warnings().stream().anyMatch(w -> w.contains("sprite uncarrivable"))
+                            && r1.warnings().stream().anyMatch(w -> w.contains("texture missing: block/renamed_vanilla_tex")),
+                    "the uncarrivable + vanilla-missing warnings are named");
+            // 14-e257 THE UNBOUND-ELEMENT LAW: the ae2 fixture shape binds
+            String unboundModel = displayDefModel(entries,
+                    str(entries, "assets/c-imagine/items/_display/fakemod/block/unbound.json"));
+            expect(failures, unboundModel.contains("never_bound")
+                            && unboundModel.contains(GalleryPack.PLACEHOLDER_SPRITE)
+                            && unboundModel.contains("fakemod:block/stub_base_tex"),
+                    "unbound element ref binds at the missing sprite, the bound keys stay: " + unboundModel);
+            expect(failures, r1.placeholders().stream()
+                            .anyMatch(ph -> ph[0].contains("never_bound")),
+                    "placeholder ledger names the unbound element ref");
+            // 14-e257 THE SANITIZER RUNS LAST: the per-state display composite's
+            // out-of-range uv (the stub_led face [0,0,12,20]) comes out clamped
+            // (the sanitizer rewrites the rect as "uv": [0, 0, 12, 16])
+            expect(failures, stubModel.contains("[0, 0, 12, 16]") || stubModel.contains("[0,0,12,16]"),
+                    "per-state display composite uv clamped after the moved sanitizer: " + stubModel);
+            expect(failures, !stubModel.contains("12, 20") && !stubModel.contains("12,20"),
+                    "no unclamped uv survives in the emitted composite");
             String mcmeta = str(entries, "pack.mcmeta");
             expect(failures, mcmeta.contains("\"min_format\": [" + PACK_FORMAT_MAJOR
                     + ", " + PACK_FORMAT_MINOR + "]"), "pack.mcmeta min_format pair");
@@ -4711,23 +5961,41 @@ public final class F2vPack {
                     "paper def first threshold = CMD_BASE");
             expect(failures, paper.contains("\"threshold\": 2000.0"),
                     "paper def second threshold = 2000.0");
-            expect(failures, paper.contains("\"model\": \"fakemod:item/cool_sword\""),
-                    "paper def references the modded item model");
-            expect(failures, paper.contains(
-                    "\"fallback\": {\"type\": \"minecraft:model\", \"model\": \"minecraft:item/paper\"}"),
-                    "paper def fallback keeps the vanilla look");
+            expect(failures, paper.contains("c-imagine:items/i"),
+                    "paper def references the modded item model (the flat composite — the uniform-tree law)");
+            expect(failures, entries.keySet().stream().anyMatch(k -> k.startsWith(
+                    "assets/c-imagine/textures/block/items/flat_")),
+                    "the sprite-driven item's sprite rides the pack block-path hosted");
+            expect(failures, paper.contains("c-imagine:items/fallback_paper"),
+                    "paper def fallback = the uniform-tree composite (the block-path hosted tile)");
+            expect(failures, entries.containsKey(
+                    "assets/c-imagine/textures/block/items/fallback_paper.png"),
+                    "the fallback tile rides the pack (the honest paper-look stand-in)");
             // PALETTE channel zip contents: atlas source + palette PNGs + the
             // retinted variant model + both thresholds in the host def
+            // 14-e252: the mod-atlas carry re-serializes the file in gson
+            // compact form, so the assertions read the SPACE-STRIPPED body
+            // (the source SET is the contract, not the emitter's spacing)
+            // 14-e270 THE ATLAS SPLIT: the palette channel's generated sprites
+            // ride the HOSTED block-path base, so the source + the whole
+            // def tree live on the BLOCKS stack; items.json stays item-path
+            // only (the vanilla split — the block channel rejects any model
+            // whose sprite binds items.png, the item pipeline falls back to
+            // blocks.png by the decompiled MaterialBaker law).
             String atlas = str(entries, "assets/minecraft/atlases/items.json");
-            expect(failures, atlas.contains("\"minecraft:paletted_permutations\""),
+            String atlasCompact = atlas.replace(" ", "");
+            String blocksAtlas = str(entries, "assets/minecraft/atlases/blocks.json");
+            String blocksAtlasCompact = blocksAtlas.replace(" ", "");
+            expect(failures, blocksAtlas.contains("\"minecraft:paletted_permutations\""),
                     "atlas carries the paletted_permutations source");
-            expect(failures, atlas.contains("\"textures\": [\"fakemod:item/gem_tex\"]"),
-                    "atlas source recolors the base sprite");
-            expect(failures, atlas.contains("\"palette_key\": \"fakemod:gem_key\""),
+            expect(failures, blocksAtlasCompact.contains(
+                            "\"textures\":[\"c-imagine:block/palettes/fakemod/item/gem_tex\"]"),
+                    "palette source recolors the HOSTED block-path base sprite");
+            expect(failures, blocksAtlasCompact.contains("\"palette_key\":\"fakemod:gem_key\""),
                     "atlas source palette_key in the 26.3 converter space (no palettes/ segment)");
-            expect(failures, atlas.contains("\"red\": \"fakemod:gem_red\""),
+            expect(failures, blocksAtlasCompact.contains("\"red\":\"fakemod:gem_red\""),
                     "atlas source permutation entry (26.3 converter space)");
-            expect(failures, atlas.contains("\"separator\": \"_\""),
+            expect(failures, blocksAtlasCompact.contains("\"separator\":\"_\""),
                     "atlas source separator");
             expect(failures, entries.containsKey(
                     "assets/fakemod/textures/palettes/gem_key.png"), "palette key png copied");
@@ -4735,10 +6003,64 @@ public final class F2vPack {
                     "assets/fakemod/textures/palettes/gem_red.png"), "permutation png copied");
             expect(failures, entries.containsKey(
                     "assets/fakemod/models/item/gem.json"), "base gem model copied");
+            expect(failures, entries.containsKey(
+                    "assets/c-imagine/textures/block/palettes/fakemod/item/gem_tex.png"),
+                    "the palette base PNG re-hosted block-path (the def tree stays block-side)");
+            expect(failures, !atlasCompact.contains("paletted_permutations"),
+                    "the atlas split: items.json carries NO block-side palette source");
+            // 14-e252 THE MOD-ATLAS CARRY zip contents: the carried PP rides
+            // the stack its own atlas file names (the fake mod ships
+            // atlases/blocks.json), with 26.3 palette refs, the custom type
+            // and the off-26.3 material gone, the referenced PNGs ride, the
+            // trim item model got its allocated def
+            expect(failures, blocksAtlas.contains("\"fakemod:trims/items/card_chestplate_trim\""),
+                    "mod atlas carry: the PP base rides the blocks stack (its own atlas file)");
+            expect(failures, blocksAtlas.contains("\"minecraft:trim/emerald\"")
+                            && blocksAtlas.contains("\"minecraft:trim/resin\""),
+                    "mod atlas carry: 1.21.1 palette refs rewritten to the 26.3 trim system");
+            expect(failures, !blocksAtlas.contains("trims/color_palettes/"),
+                    "mod atlas carry: no 1.21.1 palette ref survives on the 26.3 stack");
+            expect(failures, !blocksAtlas.contains("ruby"),
+                    "mod atlas carry: the off-26.3 trim material dropped");
+            expect(failures, r1.warnings().stream().anyMatch(w ->
+                    w.contains("trim material missing on 26.3 dropped: ruby")),
+                    "mod atlas carry: the dropped material stays loud in the ledger");
+            expect(failures, !blocksAtlas.contains("fakemod:custom_kind"),
+                    "mod atlas carry: the custom source type skipped");
+            expect(failures, r1.warnings().stream().anyMatch(w ->
+                    w.contains("custom source type skipped: fakemod:custom_kind")),
+                    "mod atlas carry: the custom type warning recorded");
+            expect(failures, entries.containsKey(
+                    "assets/fakemod/textures/trims/items/card_chestplate_trim.png"),
+                    "mod atlas carry: the PP base PNG rides the pack");
+            expect(failures, entries.containsKey(
+                    "assets/fakemod/textures/entity/hat.png"),
+                    "mod atlas carry: the carried single's PNG rides the pack");
+            expect(failures, entries.containsKey(
+                    "assets/c-imagine/items/fakemod/card_chestplate_emerald_trim.json"),
+                    "mod atlas carry: the trim item model got its allocated def");
+            expect(failures, atlas.contains("\"fakemod:items/carried_item_tex\""),
+                    "mod atlas carry: the mod's items.json rides the ITEMS stack");
+            expect(failures, !blocksAtlas.contains("\"fakemod:items/carried_item_tex\""),
+                    "mod atlas carry: the items.json single does NOT cross-claim the blocks stack");
+            // 14-e270 THE SPLIT LAW over the emitted atlas files: the items
+            // stack carries NO block-side directory, the blocks stack carries
+            // NO item-path directory — the cross-claims made MaterialBaker
+            // bind block sprites items-first and the block channel rejected
+            // 3,137 models (the measured twenty-sixth flight).
+            expect(failures, !atlasCompact.contains("\"source\":\"block\"")
+                            && !atlasCompact.contains("\"source\":\"fluidcube\"")
+                            && !atlasCompact.contains("\"source\":\"part\"")
+                            && !atlasCompact.contains("\"source\":\"fluid\"")
+                            && !atlasCompact.contains("\"source\":\"liquid\""),
+                    "the atlas split: items.json claims NO block-side directory");
+            expect(failures, !blocksAtlasCompact.contains("\"source\":\"item\"")
+                            && !blocksAtlasCompact.contains("\"source\":\"item/\""),
+                    "the atlas split: blocks.json claims NO item-path directory");
             String gemRed = str(entries, "assets/fakemod/models/item/gem_red.json");
             Map<String, String> gemRedTex = extractTextures(gemRed);
-            expect(failures, "fakemod:item/gem_tex_red".equals(gemRedTex.get("layer0")),
-                    "variant model retinted to the permutated sprite");
+            expect(failures, "c-imagine:block/palettes/fakemod/item/gem_tex_red".equals(gemRedTex.get("layer0")),
+                    "variant model retinted to the HOSTED block-path permutated sprite");
             expect(failures, gemRed.contains("minecraft:item/generated"),
                     "variant model keeps the base parent");
             expect(failures, paper.contains("\"threshold\": 3001.0"),
@@ -4795,6 +6117,129 @@ public final class F2vPack {
             String g3 = str(entries, "assets/c-imagine/models/gallery/g3.json");
             expect(failures, g3.contains("\"p0_all\":\"fakemod:block/arrow_tex\""),
                     "gallery y90 bake keeps the VARIANT's texture override (arrow_tex)");
+            // 14-e267 THE SLOT-CLOSURE LAW over EVERY emitted gallery wrapper:
+            // every textures value = a concrete sprite (no dangling #ref chain
+            // survives the bind) and every element face ref has its key bound —
+            // one dangling quad stamps the BLOCKS-atlas missing sprite into the
+            // items-bound cuboid and aborts the whole minecraft:paper host def
+            // (the measured twenty-third flight's 72-wrapper class).
+            int wrappers = 0;
+            int danglingValues = 0;
+            int danglingFaceRefs = 0;
+            int danglingFaceMaterials = 0;
+            String brokenWrapper = null;
+            String placeholder = GalleryPack.PLACEHOLDER_SPRITE;
+            for (Map.Entry<String, byte[]> we : entries.entrySet()) {
+                if (!we.getKey().startsWith("assets/c-imagine/models/gallery/g")
+                        || !we.getKey().endsWith(".json")) {
+                    continue;
+                }
+                com.google.gson.JsonObject w = com.google.gson.JsonParser.parseString(
+                        new String(we.getValue(), StandardCharsets.UTF_8)).getAsJsonObject();
+                if (!w.has("textures") || !w.has("elements")) {
+                    continue;
+                }
+                wrappers++;
+                com.google.gson.JsonObject tex = w.getAsJsonObject("textures");
+                java.util.Set<String> bound = new java.util.HashSet<>();
+                for (Map.Entry<String, JsonElement> t : tex.entrySet()) {
+                    bound.add(t.getKey());
+                    if (t.getValue().getAsString().startsWith("#")) {
+                        danglingValues++;
+                    }
+                }
+                java.util.Deque<com.google.gson.JsonElement> stack = new java.util.ArrayDeque<>();
+                stack.push(w.getAsJsonArray("elements"));
+                while (!stack.isEmpty()) {
+                    com.google.gson.JsonElement el = stack.pop();
+                    if (el.isJsonArray()) {
+                        for (com.google.gson.JsonElement c : el.getAsJsonArray()) {
+                            stack.push(c);
+                        }
+                        continue;
+                    }
+                    if (!el.isJsonObject() || !el.getAsJsonObject().has("faces")) {
+                        continue;
+                    }
+                    for (Map.Entry<String, JsonElement> f : el.getAsJsonObject()
+                            .getAsJsonObject("faces").entrySet()) {
+                        if (f.getValue().isJsonObject()
+                                && f.getValue().getAsJsonObject().has("texture")
+                                && f.getValue().getAsJsonObject().get("texture").isJsonPrimitive()) {
+                            String t = f.getValue().getAsJsonObject().get("texture").getAsString();
+                            if (t.startsWith("#") && !bound.contains(t.substring(1))) {
+                                danglingFaceRefs++;
+                            }
+                        }
+                    }
+                }
+                String raw = new String(we.getValue(), StandardCharsets.UTF_8);
+                if (raw.contains("\"p0_up\":\"" + placeholder + "\"")
+                        && raw.contains("\"p0_nowhere\":\"" + placeholder + "\"")) {
+                    brokenWrapper = we.getKey();
+                    // 14-e268: the fixture's FOUR faces — the ref to the broken
+                    // chain, the face-ref to the undefined key, the BARE value
+                    // naming a map key, and the unhosted concrete material —
+                    // ALL of them bake at the placeholder tile.
+                    int binds = raw.split(placeholder, -1).length - 1;
+                    expect(failures, binds >= 3 && !raw.contains("ghost_face")
+                                    && !raw.contains("\"texture\":\"up\""),
+                            "gallery broken-chain fixture binds bare-slot + unhosted-material faces "
+                                    + "at the placeholder (binds=" + binds + ")");
+                }
+                // the universal concrete-face half: every emitted wrapper's
+                // bare face value = the placeholder, a vanilla-carried sprite,
+                // or a PNG the pack entries carry
+                java.util.Deque<com.google.gson.JsonElement> fstack = new java.util.ArrayDeque<>();
+                fstack.push(w.getAsJsonArray("elements"));
+                while (!fstack.isEmpty()) {
+                    com.google.gson.JsonElement el = fstack.pop();
+                    if (el.isJsonArray()) {
+                        for (com.google.gson.JsonElement c : el.getAsJsonArray()) {
+                            fstack.push(c);
+                        }
+                        continue;
+                    }
+                    if (!el.isJsonObject() || !el.getAsJsonObject().has("faces")) {
+                        continue;
+                    }
+                    for (Map.Entry<String, JsonElement> f : el.getAsJsonObject()
+                            .getAsJsonObject("faces").entrySet()) {
+                        if (!f.getValue().isJsonObject()
+                                || !f.getValue().getAsJsonObject().has("texture")
+                                || !f.getValue().getAsJsonObject().get("texture").isJsonPrimitive()) {
+                            continue;
+                        }
+                        String t = f.getValue().getAsJsonObject().get("texture").getAsString();
+                        if (t.startsWith("#")) {
+                            continue;
+                        }
+                        String sprite = t.contains(":") ? t : "minecraft:" + t;
+                        int colon = sprite.indexOf(':');
+                        String png = "assets/" + sprite.substring(0, colon)
+                                + "/textures/" + sprite.substring(colon + 1) + ".png";
+                        boolean ok = t.equals(placeholder)
+                                || sprite.startsWith("minecraft:")
+                                || entries.containsKey(png);
+                        if (!ok) {
+                            danglingFaceMaterials++;
+                        }
+                    }
+                }
+            }
+            expect(failures, wrappers > 0, "gallery wrapper slot-closure scan found wrappers");
+            expect(failures, danglingValues == 0,
+                    "every gallery wrapper texture value is a concrete sprite (slot-closure), got "
+                            + danglingValues);
+            expect(failures, danglingFaceRefs == 0,
+                    "every gallery wrapper face ref has its key bound (slot-closure), got "
+                            + danglingFaceRefs);
+            expect(failures, danglingFaceMaterials == 0,
+                    "every gallery wrapper bare face material is hosted (slot-closure), got "
+                            + danglingFaceMaterials);
+            expect(failures, brokenWrapper != null,
+                    "gallery broken-chain fixture binds BOTH dangling shapes at the placeholder (chased "
+                            + "p0_up + face-ref p0_nowhere)");
             expect(failures, paper.contains("\"threshold\": " + GalleryPack.CMD_BASE),
                     "paper def carries the gallery cmd base");
             expect(failures, paper.contains("c-imagine:gallery/g0"),
@@ -4821,29 +6266,33 @@ public final class F2vPack {
             boolean warned = r1.warnings().stream()
                     .anyMatch(w -> w.contains("outside item|block dirs"));
             expect(failures, !warned, "referenced deep texture is supported");
+            // 14-e270 THE SPLIT: the referenced odd-path sprite rides the
+            // BLOCKS stack ONLY (the def tree stays block-side; an items.json
+            // claim would bind the sprite items-first and mix the def).
             JsonObject single = new JsonObject();
             single.addProperty("type", "minecraft:single");
             single.addProperty("resource", "fakemod:deep/custom_tex");
-            for (String referencedAtlas : List.of("blocks", "items")) {
-                String atlasPath = "assets/minecraft/atlases/" + referencedAtlas + ".json";
-                byte[] before = entries.get(atlasPath);
-                atlasReferencedTexture("fakemod:deep/custom_tex", entries);
-                expect(failures, java.util.Arrays.equals(before, entries.get(atlasPath)),
-                        "repeated texture reference keeps atlas stable: " + referencedAtlas);
-                int count = 0;
-                for (JsonElement source : JsonParser.parseString(str(entries, atlasPath))
-                        .getAsJsonObject().getAsJsonArray("sources")) {
-                    if (source.equals(single)) count++;
-                }
-                expect(failures, count == 1, "deep texture stitched once: " + referencedAtlas);
+            String deepAtlasPath = "assets/minecraft/atlases/blocks.json";
+            byte[] before = entries.get(deepAtlasPath);
+            atlasReferencedTexture("fakemod:deep/custom_tex", entries);
+            expect(failures, java.util.Arrays.equals(before, entries.get(deepAtlasPath)),
+                    "repeated texture reference keeps atlas stable: blocks");
+            int count = 0;
+            for (JsonElement source : JsonParser.parseString(str(entries, deepAtlasPath))
+                    .getAsJsonObject().getAsJsonArray("sources")) {
+                if (source.equals(single)) count++;
             }
+            expect(failures, count == 1, "deep texture stitched once: blocks");
+            expect(failures, !str(entries, "assets/minecraft/atlases/items.json")
+                            .contains("fakemod:deep/custom_tex"),
+                    "the atlas split: the odd-path single does NOT cross-claim the items stack");
             // no vanilla-namespace assets leaked into the pack
             boolean vanillaLeak = entries.keySet().stream()
                     .anyMatch(k -> k.startsWith("assets/minecraft/models/"));
             expect(failures, !vanillaLeak, "no vanilla model copies");
-            // both rows resolve at the item/ location and reach the host def
-            expect(failures, paper.contains("fakemod:item/deep_thing"),
-                    "second row model ref present");
+            // both rows resolve through the flat composites and reach the host def
+            expect(failures, paper.contains("c-imagine:items/i"),
+                    "second row model ref present (the flat composite ref)");
             // SELECT dispatch (v2): the brick host def dispatches on
             // custom_model_data STRINGS with the vanilla look as fallback
             String brick = str(entries, "assets/minecraft/items/brick.json");
@@ -4855,11 +6304,10 @@ public final class F2vPack {
                     "brick def case when=wand");
             expect(failures, brick.contains("\"index\": 0"),
                     "brick def strings index 0");
-            expect(failures, brick.contains("fakemod:item/wand_thing"),
-                    "brick def references the modded wand model");
-            expect(failures, brick.contains(
-                    "\"fallback\": {\"type\": \"minecraft:model\", \"model\": \"minecraft:item/brick\"}"),
-                    "brick def fallback keeps the vanilla look");
+            expect(failures, brick.contains("c-imagine:items/i"),
+                    "brick def references the modded wand model (the flat composite — the uniform-tree law)");
+            expect(failures, brick.contains("c-imagine:items/fallback_brick"),
+                    "brick def fallback = the uniform-tree composite");
             expect(failures, r1.items().stream()
                     .filter(i -> i.moddedId().equals("fakemod:wand_thing"))
                     .allMatch(i -> !i.isFloatDispatch() && "wand".equals(i.selectValue())),
@@ -5023,8 +6471,10 @@ public final class F2vPack {
                 && inflated.getAsJsonArray("from").get(2).getAsDouble() < 32,
                 "gallery: a degenerate plane on the limit inflates inward only");
         unlitBlockSelftest(failures);
+        doorCompositionSelftest(failures);
         carrierSelftest(failures);
         itemAllocationSelftest(failures);
+        itemWrapperGuiLightSelftest(failures);
         rawCaptureTextureSelftest(failures);
         capturedAlphaSelftest(failures);
         capturedEmptyMeshSelftest(failures);
@@ -5036,6 +6486,10 @@ public final class F2vPack {
         placeholderLedgerSelftest(failures);
         freshOutputSelftest(failures);
         exactFaceTileSelftest(failures);
+        blockVariantsSelftest(failures);
+        perStateSelftest(failures);
+        modLangSelftest(failures);
+        multipartSelftest(failures);
         if (failures.isEmpty()) {
             System.out.println("f2v pack selftest: ALL OK");
             return true;
@@ -5045,6 +6499,224 @@ public final class F2vPack {
             System.out.println("  fail: " + f);
         }
         return false;
+    }
+
+    /** Per-state visuals (S1): blockstate looks, classification and the look TSV. Pure JSON, no jars. */
+    private static void blockVariantsSelftest(List<String> failures) {
+        // rotation: one model, axis=x/y/z with x/y rotations (keys come back sorted)
+        BlockstateVisuals rot = parseBlockstateVisuals("{\"variants\":{"
+                + "\"axis=y\":{\"model\":\"fakemod:block/pillar\"},"
+                + "\"axis=x\":{\"model\":\"fakemod:block/pillar\",\"x\":90,\"y\":90},"
+                + "\"axis=z\":{\"model\":\"fakemod:block/pillar\",\"x\":90}}}");
+        expect(failures, rot.kind().equals(KIND_ROTATION), "variants rotation: kind " + rot.kind());
+        expect(failures, rot.lookCount() == 3, "variants rotation: 3 looks, got " + rot.lookCount());
+        expect(failures, rot.looks().size() == 3
+                && rot.looks().get(0).variantKey().equals("axis=x") && rot.looks().get(0).x() == 90
+                && rot.looks().get(0).y() == 90 && !rot.looks().get(0).uvlock()
+                && rot.looks().get(1).variantKey().equals("axis=y") && rot.looks().get(1).x() == 0
+                && rot.looks().get(1).y() == 0
+                && rot.looks().get(2).variantKey().equals("axis=z") && rot.looks().get(2).x() == 90
+                && rot.looks().get(2).y() == 0
+                && rot.looks().get(2).model().equals("fakemod:block/pillar"),
+                "variants rotation: rows in key order with x/y");
+
+        // multi: several models; a weighted array alternative; props sorted in the key
+        BlockstateVisuals multi = parseBlockstateVisuals("{\"variants\":{"
+                + "\"facing=north\":[{\"model\":\"fakemod:block/a\"},{\"model\":\"fakemod:block/b\",\"weight\":2}],"
+                + "\"half=top,facing=east\":{\"model\":\"fakemod:block/c\",\"y\":90,\"uvlock\":true}}}");
+        expect(failures, multi.kind().equals(KIND_MULTI), "variants multi: kind " + multi.kind());
+        expect(failures, multi.lookCount() == 3, "variants multi: 3 looks, got " + multi.lookCount());
+        expect(failures, multi.looks().size() == 3
+                && multi.looks().get(0).variantKey().equals("facing=east,half=top")
+                && multi.looks().get(0).model().equals("fakemod:block/c") && multi.looks().get(0).y() == 90
+                && multi.looks().get(0).uvlock()
+                && multi.looks().get(1).variantKey().equals("facing=north")
+                && multi.looks().get(1).model().equals("fakemod:block/a")
+                && multi.looks().get(2).model().equals("fakemod:block/b")
+                && multi.looks().get(2).weight() == 2,
+                "variants multi: normalized keys, array alternatives, weight");
+
+        // multipart with OR / AND conditions, an array apply, and a multi-key when
+        BlockstateVisuals mp = parseBlockstateVisuals("{\"multipart\":["
+                + "{\"apply\":{\"model\":\"fakemod:block/post\"}},"
+                + "{\"when\":{\"OR\":[{\"north\":\"true\"},{\"south\":\"true\"}]},"
+                + "\"apply\":{\"model\":\"fakemod:block/side\",\"uvlock\":true}},"
+                + "{\"when\":{\"AND\":[{\"east\":\"true\"},{\"west\":\"false\"}]},"
+                + "\"apply\":[{\"model\":\"fakemod:block/arm\",\"y\":90},{\"model\":\"fakemod:block/arm\",\"y\":270}]},"
+                + "{\"when\":{\"up\":\"false\",\"down\":\"true\"},\"apply\":{\"model\":\"fakemod:block/x\"}}]}");
+        expect(failures, mp.kind().equals(KIND_MULTIPART), "multipart: kind " + mp.kind());
+        expect(failures, mp.lookCount() == 5, "multipart: 5 distinct looks, got " + mp.lookCount());
+        expect(failures, mp.looks().size() == 5
+                && mp.looks().get(0).variantKey().isEmpty()
+                && mp.looks().get(1).variantKey().equals("{\"OR\":[{\"north\":\"true\"},{\"south\":\"true\"}]}")
+                && mp.looks().get(1).uvlock()
+                && mp.looks().get(2).variantKey().equals("{\"AND\":[{\"east\":\"true\"},{\"west\":\"false\"}]}")
+                && mp.looks().get(2).y() == 90 && mp.looks().get(3).y() == 270
+                && mp.looks().get(3).variantKey().equals(mp.looks().get(2).variantKey())
+                && mp.looks().get(4).variantKey().equals("{\"down\":\"true\",\"up\":\"false\"}"),
+                "multipart: when canonical JSON (OR/AND, sorted keys), array apply rows");
+
+        // single: one model, one x/y, several keys
+        BlockstateVisuals single = parseBlockstateVisuals("{\"variants\":{"
+                + "\"facing=north\":{\"model\":\"fakemod:block/r\"},"
+                + "\"facing=south\":{\"model\":\"fakemod:block/r\"}}}");
+        expect(failures, single.kind().equals(KIND_SINGLE) && single.lookCount() == 1
+                && single.looks().size() == 2, "variants single: one look over two keys");
+
+        // none: no variants or multipart, or unparseable
+        expect(failures, parseBlockstateVisuals("{\"foo\":1}").kind().equals(KIND_NONE)
+                && parseBlockstateVisuals("not json").kind().equals(KIND_NONE)
+                && parseBlockstateVisuals("not json").looks().isEmpty(), "none: no looks");
+
+        // the TSV: header, row shape, multipart when-key, and order-independence of the input map
+        Map<String, BlockstateVisuals> byBlock = new TreeMap<>(Map.of(
+                "fakemod:pillar", rot, "fakemod:rock", single, "fakemod:mp", mp));
+        String text = blockVariantsText(byBlock);
+        expect(failures, text.startsWith(BLOCK_VARIANTS_HEADER), "variant tsv: header");
+        expect(failures, text.contains("fakemod:pillar\trotation\taxis=x\tfakemod:block/pillar\t90\t90\tfalse\n"),
+                "variant tsv: rotation row");
+        expect(failures, text.contains("fakemod:rock\tsingle\tfacing=north\tfakemod:block/r\t0\t0\tfalse\n"),
+                "variant tsv: single row");
+        expect(failures, text.contains("fakemod:mp\tmultipart\t{\"OR\":[{\"north\":\"true\"},{\"south\":\"true\"}]}"
+                + "\tfakemod:block/side\t0\t0\ttrue\n"), "variant tsv: multipart OR row");
+        Map<String, BlockstateVisuals> reversed = new TreeMap<>();
+        reversed.put("fakemod:mp", mp);
+        reversed.put("fakemod:rock", single);
+        reversed.put("fakemod:pillar", rot);
+        expect(failures, blockVariantsText(reversed).equals(text), "variant tsv: deterministic");
+    }
+
+    /** Per-state visuals (S2): the uvlock bake and element rotation under x/y, and the look table rows. */
+    /** S5: multipart parts (indices, weighted parts), the part TSV, and the display-only planner rule. */
+    private static void multipartSelftest(List<String> failures) {
+        BlockstateVisuals mp = parseBlockstateVisuals("{\"multipart\":["
+                + "{\"apply\":{\"model\":\"fakemod:block/post\"}},"
+                + "{\"when\":{\"north\":\"true\"},\"apply\":{\"model\":\"fakemod:block/side\",\"uvlock\":true}},"
+                + "{\"when\":{\"east\":\"true\"},\"apply\":[{\"model\":\"fakemod:block/side\",\"y\":90},"
+                + "{\"model\":\"fakemod:block/side2\",\"y\":90,\"weight\":2}]},"
+                + "{\"when\":{\"west\":\"true\"}}]}");
+        expect(failures, mp.kind().equals(KIND_MULTIPART) && mp.looks().size() == 4,
+                "multipart parts: kind and four alternatives, got " + mp.looks().size());
+        expect(failures, mp.looks().get(0).part() == 0 && mp.looks().get(1).part() == 1
+                && mp.looks().get(2).part() == 2 && mp.looks().get(3).part() == 2,
+                "multipart parts: indices 0,1,2,2 (applicable parts, no apply skipped)");
+        expect(failures, mp.looks().get(1).uvlock() && isBakedLook(mp.looks().get(1)) == false
+                && !isBakedLook(mp.looks().get(0)), "multipart parts: uvlock with no rotation is not baked");
+        Map<String, BlockstateVisuals> byBlock = new TreeMap<>(Map.of("fakemod:mp", mp,
+                "fakemod:rot", parseBlockstateVisuals("{\"variants\":{\"axis=x\":{\"model\":\"fakemod:block/p\",\"x\":90}}}")));
+        String parts = blockPartsText(byBlock);
+        expect(failures, parts.startsWith(BLOCK_PARTS_HEADER), "part tsv: header");
+        expect(failures, parts.split("\n").length == 1 + 4 && !parts.contains("fakemod:rot"),
+                "part tsv: four multipart rows, no variant block");
+        expect(failures, parts.contains("fakemod:mp\t2\t{\"east\":\"true\"}\t2\t"),
+                "part tsv: the weighted part row keeps its when and weight");
+        expect(failures, parts.contains("fakemod:mp\t0\t\t1\t"), "part tsv: unconditional part has an empty when");
+
+        // S5 planner: a display-only id takes no note slot; its ledger slot stays reserved
+        F2vPack.VisualBlock first = slotAt(0);
+        F2vPack.VisualBlock second = slotAt(1);
+        CarrierPlan fresh = planCarriers(List.of("fakemod:mp", "fakemod:a"), List.of(), List.of(), false,
+                Set.of("fakemod:mp"));
+        expect(failures, fresh.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && b.isDisplay())
+                && fresh.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:a")
+                && b.instrument().equals(first.instrument()) && b.note() == first.note()),
+                "planner: display-only id is a display row, the next id takes slot 0");
+        CarrierPlan kept = planCarriers(List.of("fakemod:mp", "fakemod:a"), List.of(),
+                List.of(new VisualBlock("fakemod:mp", second.instrument(), second.note())), false, Set.of("fakemod:mp"));
+        expect(failures, kept.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && b.isDisplay())
+                && kept.ledger().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && !b.isDisplay()
+                && b.note() == second.note())
+                && kept.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:a")
+                && b.instrument().equals(first.instrument()) && b.note() == first.note()),
+                "planner: a ledger note row of a display-only id is reserved (kept in the ledger) and not reissued");
+        CarrierPlan none = planCarriers(List.of("fakemod:mp"), List.of(), List.of(), false);
+        expect(failures, none.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && !b.isDisplay()),
+                "planner: without display-only ids a block keeps its note slot");
+    }
+
+    private static void perStateSelftest(List<String> failures) {
+        // a box with distinct sides, one face of each direction, default uvs (explicit uv on up for the trace)
+        String box = "{\"from\":[2,0,4],\"to\":[6,8,12],\"faces\":{"
+                + "\"down\":{\"texture\":\"#all\"},\"up\":{\"texture\":\"#all\"},"
+                + "\"north\":{\"texture\":\"#all\"},\"south\":{\"texture\":\"#all\"},"
+                + "\"west\":{\"texture\":\"#all\"},\"east\":{\"texture\":\"#all\"}}}";
+        JsonArray x90 = GalleryPack.bakeDisplayElements(JsonParser.parseString("[" + box + "]").getAsJsonArray(), 90, 0);
+        JsonObject e = x90.get(0).getAsJsonObject();
+        // x=90: (x,y,z) -> (x, z, 16-y); the box region is y 4..12, z 8..16
+        expect(failures, e.getAsJsonArray("from").toString().equals("[2.0,4.0,8.0]")
+                && e.getAsJsonArray("to").toString().equals("[6.0,12.0,16.0]"),
+                "display x90: from/to region " + e.get("from") + " " + e.get("to"));
+        // face directions: up->north, north->down, down->south, south->up; west/east stay
+        expect(failures, e.getAsJsonObject("faces").keySet().equals(
+                new TreeSet<>(List.of("north", "down", "south", "up", "west", "east"))),
+                "display x90: face keys " + e.getAsJsonObject("faces").keySet());
+        JsonObject y90 = GalleryPack.bakeDisplayElements(JsonParser.parseString("[" + box + "]").getAsJsonArray(), 0, 90)
+                .get(0).getAsJsonObject();
+        // y=90: (x,y,z) -> (16-z, y, x); region x 4..12, z 2..6
+        expect(failures, y90.getAsJsonArray("from").toString().equals("[4.0,0.0,2.0]")
+                && y90.getAsJsonArray("to").toString().equals("[12.0,8.0,6.0]"),
+                "display y90: from/to region " + y90.get("from") + " " + y90.get("to"));
+        expect(failures, y90.getAsJsonObject("faces").keySet().equals(
+                new TreeSet<>(List.of("east", "south", "west", "north", "up", "down"))),
+                "display y90: face keys " + y90.getAsJsonObject("faces").keySet());
+        // uv of faces whose uvlock matrix is the identity (hand-checked against the default face uv of the box):
+        // x=90 down (-> south) [2,4,6,12], east (-> east) [0,4,8,12] (the u rect mirrors); y=90 north (-> east)
+        // [10,8,14,16], west (-> north) [4,8,12,16], up (-> up) [4,2,12,6] (the uvlock rotation of up under y=90)
+        JsonObject ef = e.getAsJsonObject("faces");
+        expect(failures, ef.getAsJsonObject("south").getAsJsonArray("uv").toString().equals("[2.0,4.0,6.0,12.0]")
+                && ef.getAsJsonObject("east").getAsJsonArray("uv").toString().equals("[0.0,4.0,8.0,12.0]"),
+                "display x90: uvlock uv of the identity faces " + ef);
+        JsonObject yf = y90.getAsJsonObject("faces");
+        expect(failures, yf.getAsJsonObject("east").getAsJsonArray("uv").toString().equals("[10.0,8.0,14.0,16.0]")
+                && yf.getAsJsonObject("south").getAsJsonArray("uv").toString().equals("[4.0,8.0,12.0,16.0]")
+                && yf.getAsJsonObject("up").getAsJsonArray("uv").toString().equals("[4.0,2.0,12.0,6.0]"),
+                "display y90: uvlock uv of the identity faces " + yf);
+
+        // an element with its own rotation: the origin moves with the box, the axis remaps, the angle flips on a negative image
+        String rotEl = "{\"from\":[2,0,4],\"to\":[6,8,12],\"rotation\":{\"origin\":[4,8,12],\"axis\":\"y\",\"angle\":22.5},"
+                + "\"faces\":{\"up\":{\"texture\":\"#all\"}}}";
+        JsonObject r1 = GalleryPack.bakeDisplayElements(JsonParser.parseString("[" + rotEl + "]").getAsJsonArray(), 90, 0)
+                .get(0).getAsJsonObject().getAsJsonObject("rotation");
+        expect(failures, r1.get("origin").toString().equals("[4.0,12.0,8.0]")
+                && r1.get("axis").getAsString().equals("z") && r1.get("angle").getAsDouble() == -22.5,
+                "display rotation x90: origin/axis/angle " + r1);
+        JsonObject r2 = GalleryPack.bakeDisplayElements(JsonParser.parseString(
+                "[{\"from\":[2,0,4],\"to\":[6,8,12],\"rotation\":{\"origin\":[4,8,12],\"axis\":\"x\",\"angle\":45},"
+                + "\"faces\":{\"up\":{\"texture\":\"#all\"}}}]").getAsJsonArray(), 0, 90)
+                .get(0).getAsJsonObject().getAsJsonObject("rotation");
+        expect(failures, r2.get("origin").toString().equals("[4.0,8.0,4.0]")
+                && r2.get("axis").getAsString().equals("z") && r2.get("angle").getAsDouble() == 45.0,
+                "display rotation y90: origin/axis/angle " + r2);
+
+        // the look table: a rotation block (runtime rotation rows), a uvlock block (baked row + base row), a single block (no rows)
+        BlockstateVisuals pillar = parseBlockstateVisuals("{\"variants\":{"
+                + "\"axis=y\":{\"model\":\"fakemod:block/pillar\"},"
+                + "\"axis=x\":{\"model\":\"fakemod:block/pillar\",\"x\":90,\"y\":90},"
+                + "\"axis=z\":{\"model\":\"fakemod:block/pillar\",\"x\":90}}}");
+        BlockstateVisuals stairs = parseBlockstateVisuals("{\"variants\":{"
+                + "\"facing=north\":{\"model\":\"fakemod:block/c\"},"
+                + "\"facing=east\":[{\"model\":\"fakemod:block/c\",\"y\":90,\"uvlock\":true},"
+                + "{\"model\":\"fakemod:block/d\",\"weight\":2}]}}");
+        BlockstateVisuals single = parseBlockstateVisuals("{\"variants\":{\"\":{\"model\":\"fakemod:block/r\"}}}");
+        Map<String, BlockstateVisuals> looks = new TreeMap<>(Map.of(
+                "fakemod:pillar", pillar, "fakemod:stairs", stairs, "fakemod:rock", single));
+        String rows = blockLooksText(looks);
+        expect(failures, rows.startsWith(BLOCK_LOOKS_HEADER), "look rows: header");
+        expect(failures, rows.equals(BLOCK_LOOKS_HEADER
+                + "fakemod:pillar\taxis=x\t1\tc-imagine:_display/fakemod/block/pillar\t90\t90\n"
+                + "fakemod:pillar\taxis=y\t1\tc-imagine:_display/fakemod/block/pillar\t0\t0\n"
+                + "fakemod:pillar\taxis=z\t1\tc-imagine:_display/fakemod/block/pillar\t90\t0\n"
+                + "fakemod:stairs\tfacing=east\t1\tc-imagine:_display_uv/fakemod/block/c_x0_y90\t0\t0\n"
+                + "fakemod:stairs\tfacing=east\t2\tc-imagine:_display/fakemod/block/d\t0\t0\n"
+                + "fakemod:stairs\tfacing=north\t1\tc-imagine:_display/fakemod/block/c\t0\t0\n"),
+                "look rows: rotation and uvlock rows, single block absent: " + rows);
+        expect(failures, !rows.contains("fakemod:rock") && !rows.contains("_display_uv/fakemod/block/c_x90"),
+                "look rows: single block and non-baked uvlock absent");
+        expect(failures, blockLooksText(Map.of("fakemod:stairs", stairs)).equals(BLOCK_LOOKS_HEADER
+                + "fakemod:stairs\tfacing=east\t1\tc-imagine:_display_uv/fakemod/block/c_x0_y90\t0\t0\n"
+                + "fakemod:stairs\tfacing=east\t2\tc-imagine:_display/fakemod/block/d\t0\t0\n"
+                + "fakemod:stairs\tfacing=north\t1\tc-imagine:_display/fakemod/block/c\t0\t0\n"),
+                "look rows: a block alone gives the same rows");
     }
 
     private static void expect(List<String> failures, boolean cond, String what) {
@@ -5845,6 +7517,99 @@ public final class F2vPack {
         }
     }
 
+    private static void itemWrapperGuiLightSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-guilight");
+        try {
+            // The measured 26.3 vanilla assets: block/block carries
+            // "gui_light": "side", item/generated carries "front" (the stubs
+            // mirror both); a chain with the key nowhere rides the
+            // deserializer default "side". The item composite wrapper must
+            // carry the chain-resolved value (the inv lane renders it in
+            // GUI — a forced side re-shades front-lit meshes).
+            var png = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4,
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
+            TreeMap<String, byte[]> jarEntries = new TreeMap<>();
+            jarEntries.put("assets/minecraft/models/block/block.json",
+                    "{\"gui_light\": \"side\"}".getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/minecraft/models/item/generated.json",
+                    "{\"gui_light\": \"front\"}".getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fixture/textures/block/glass.png", png.toByteArray());
+            jarEntries.put("assets/fixture/models/item/flat_thing.json",
+                    ("{\"parent\": \"minecraft:item/generated\", "
+                    + "\"textures\": {\"all\": \"fixture:block/glass\"}, "
+                    + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], "
+                    + "\"faces\": {\"north\": {\"texture\": \"#all\", \"uv\": [0,0,16,16]}}}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/minecraft/models/block/cube_all.json",
+                    ("{\"parent\": \"block/cube\", "
+                    + "\"textures\": {\"particle\": \"#all\", \"down\": \"#all\", \"up\": \"#all\", "
+                    + "\"north\": \"#all\", \"east\": \"#all\", \"south\": \"#all\", \"west\": \"#all\"}}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/minecraft/models/block/cube.json",
+                    ("{\"parent\": \"block/block\", "
+                    + "\"textures\": {\"particle\": \"#down\"}, "
+                    + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], "
+                    + "\"faces\": {\"down\": {\"texture\": \"#down\", \"cullface\": \"down\"}, "
+                    + "\"up\": {\"texture\": \"#up\", \"cullface\": \"up\"}, "
+                    + "\"north\": {\"texture\": \"#north\", \"cullface\": \"north\"}, "
+                    + "\"south\": {\"texture\": \"#south\", \"cullface\": \"south\"}, "
+                    + "\"west\": {\"texture\": \"#west\", \"cullface\": \"west\"}, "
+                    + "\"east\": {\"texture\": \"#east\", \"cullface\": \"east\"}}}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fixture/models/item/side_thing.json",
+                    ("{\"parent\": \"block/cube_all\", "
+                    + "\"textures\": {\"all\": \"fixture:block/glass\"}}")
+                            .getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fixture/models/item/own_thing.json",
+                    ("{\"textures\": {\"all\": \"fixture:block/glass\"}, "
+                    + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], "
+                    + "\"faces\": {\"north\": {\"texture\": \"#all\", \"uv\": [0,0,16,16]}}}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+            Path jar = root.resolve("fixture.jar");
+            writeJar(jar, jarEntries);
+            // the composite builder receives the ITEM MODEL ref (the item/
+            // path segment included — the item id's model lives at
+            // assets/<ns>/models/item/<path>.json)
+            String[] refs = {"fixture:item/flat_thing", "fixture:item/side_thing", "fixture:item/own_thing"};
+            String[] expected = {"front", "side", "side"};
+            for (int i = 0; i < refs.length; i++) {
+                ObjMesh.resetBaker();
+                GalleryPack.resetJarCache();
+                GalleryPack.resetModelScales();
+                TreeMap<String, byte[]> entries = new TreeMap<>();
+                List<String> warnings = new ArrayList<>();
+                String ref = GalleryPack.synthesizeItemComposite(List.of(jar), refs[i], i,
+                        entries, warnings);
+                expect(failures, ref != null, "gui light: chain resolves " + refs[i]
+                        + (ref == null ? " warnings=" + warnings : ""));
+                if (ref == null) {
+                    continue;
+                }
+                ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
+                JsonObject model = JsonParser.parseString(new String(entries.get(
+                        "assets/c-imagine/models/items/i" + i + ".json"),
+                        StandardCharsets.UTF_8)).getAsJsonObject();
+                expect(failures, model.has("gui_light") && expected[i].equals(
+                                model.get("gui_light").getAsString()),
+                        "gui light: wrapper carries the chain-resolved value " + refs[i]);
+                boolean allLit = true;
+                for (JsonElement el : model.getAsJsonArray("elements")) {
+                    JsonObject eo = el.getAsJsonObject();
+                    allLit &= eo.has("light_emission") && eo.get("light_emission").getAsInt() == 15;
+                }
+                expect(failures, allLit,
+                        "gui light: the wrapper elements ride light_emission=15 (the captured-colors identity) "
+                                + refs[i]);
+            }
+        } finally {
+            GalleryPack.resetJarCache();
+            ObjMesh.resetBaker();
+            GalleryPack.resetModelScales();
+            deleteRecursively(root);
+        }
+    }
+
     private static void carrierSelftest(List<String> failures) {
         mushroomSelftest(failures);
         VisualBlock manifestRock = new VisualBlock("fakemod:rock", "creeper", 13);
@@ -5928,6 +7693,191 @@ public final class F2vPack {
                 "multipart takes the first part's model");
         expect(failures, defaultBlockstateModel("{") == null && defaultBlockstateModel("[]") == null,
                 "malformed blockstates resolve to no model");
+        try { blockstateRefSelftest(failures); } catch (Exception e) { failures.add("blockstate ref selftest threw: " + e); }
+        expect(failures, isNonItemRowId("sophisticatedbackpacks:advanced_alchemy_upgrade.tooltip")
+                && isNonItemRowId("mekanism:item.desc") && isNonItemRowId("ns:key.mod.thing") && isNonItemRowId("sophisticatedcore:storage.tooltip.empty")
+                && !isNonItemRowId("create:brass_ingot") && !isNonItemRowId("ae2:part.cable_base")
+                && !isNonItemRowId("cimtest:test_gem"),
+                "lang-key manifest ids (tooltip/description/key roots) are not item rows; real ids are");
+    }
+
+    /** 14-pg: blockstate-ref resolution over a hand-made jar (no real mod): variants default/first,
+     *  multipart first part, namespaced refs with a parent chain, a fallback to the id-named model. */
+    private static void blockstateRefSelftest(List<String> failures) throws Exception {
+        Path dir = Files.createTempDirectory("f2v-bsref");
+        try {
+            Path jar = dir.resolve("bsref-1.0.jar");
+            TreeMap<String, byte[]> je = new TreeMap<>();
+            je.put("assets/bsref/blockstates/adv_bin.json", ("{\"variants\":{\"active=false,facing=north\":"
+                    + "{\"model\":\"bsref:block/bin/advanced\"},\"active=true,facing=north\":"
+                    + "{\"model\":\"bsref:block/bin/advanced_active\"}}}").getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/bin/advanced.json", ("{\"parent\":\"bsref:block/bin/base\","
+                    + "\"textures\":{\"side\":\"bsref:liquid/liquid\"}}").getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/bin/base.json", ("{\"parent\":\"minecraft:block/cube_all\","
+                    + "\"textures\":{\"all\":\"bsref:block/bin/base_tex\"}}").getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/bin/advanced_active.json", "{}".getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/blockstates/mp_pipe.json", ("{\"multipart\":[{\"apply\":{\"model\":"
+                    + "\"bsref:block/pipe/core\"}},{\"when\":{\"north\":\"true\"},\"apply\":"
+                    + "{\"model\":\"bsref:block/pipe/arm\"}}]}").getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/pipe/core.json", "{}".getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/pipe/arm.json", "{}".getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/models/block/plain_block.json", "{}".getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/blockstates/broken.json", ("{\"variants\":{\"\":{\"model\":"
+                    + "\"bsref:block/missing_model\"}}}").getBytes(StandardCharsets.UTF_8));
+            je.put("assets/bsref/textures/block/base_tex.png", testPng());
+            je.put("assets/bsref/textures/liquid/liquid.png", testPng());
+            writeJar(jar, je);
+
+            List<Path> jars = List.of(jar);
+            try (JarCache cache = new JarCache(jars)) {
+                TreeMap<String, byte[]> entries = new TreeMap<>();
+                List<String> warnings = new ArrayList<>();
+                expect(failures, "bsref:block/bin/advanced".equals(
+                        resolveBlockModel(cache, jars, "bsref:adv_bin", entries, warnings)),
+                        "variant default (sorted first key) resolves to its namespaced model ref");
+                expect(failures, entries.containsKey("assets/bsref/models/block/bin/advanced.json")
+                        && entries.containsKey("assets/bsref/models/block/bin/base.json"),
+                        "the resolved model's parent chain is copied into the pack entries");
+
+                entries.clear();
+                expect(failures, "bsref:block/pipe/core".equals(
+                        resolveBlockModel(cache, jars, "bsref:mp_pipe", entries, warnings)),
+                        "multipart resolves to its first part's model");
+
+                entries.clear();
+                expect(failures, "bsref:block/plain_block".equals(
+                        resolveBlockModel(cache, jars, "bsref:plain_block", entries, warnings)),
+                        "without a blockstate the id-named block model is the fallback");
+
+                entries.clear();
+                expect(failures, resolveBlockModel(cache, jars, "bsref:broken", entries, warnings) == null,
+                        "a blockstate whose model is absent and no id-named model resolves to null");
+            }
+        } finally {
+            deleteRecursively(dir);
+        }
+    }
+
+    /**
+     * 14-e276 THE OPEN-POSE DOOR COMPOSITION's synthetic proof: a closed
+     * sibling (the full panel + the right frame piece) and an open leaf-only
+     * mesh (the measured slid shape, x -13..3, z 12.5..15.5) through the
+     * quad channel. The composition must carry the closed sibling's
+     * non-overlapping frame rows (the frame piece at x 4..16 survives, the
+     * full panel row at x 0..16 z13 DROPS — its z overlaps the slid leaf's
+     * slab), keep the leaf rows at their raw world coords (the truth's leaf
+     * rides the pocket too), and normalize the half window. The emitted
+     * composite: exactly two elements, the frame in-cell, the leaf's tile
+     * slab centered on the leaf's raw center (x -5; the tile's pixel-edge
+     * bulge rides the slab through the plane rotation).
+     */
+    private static void doorCompositionSelftest(List<String> failures) throws IOException {
+        Path quads = Files.createTempDirectory("f2v-door-selftest");
+        String closed = "create:brass_door[facing=north,half=lower,open=false,visible=false]";
+        String open = "create:brass_door[facing=north,half=lower,open=true,visible=false]";
+        String sprite = "fixture:block/door_panel";
+        java.util.function.BiFunction<double[][], String, String> quadRow = (v, mat) -> {
+            StringBuilder b = new StringBuilder(sprite).append("\t0\t0");
+            for (double[] p : v) {
+                b.append('\t').append(p[0]).append('\t').append(p[1]).append('\t')
+                        .append(p[2]).append('\t').append(p[3]).append('\t').append(p[4]);
+            }
+            for (int i = 0; i < 12; i++) b.append("\t1");
+            for (int i = 0; i < 4; i++) b.append("\t1");
+            return b.append('\t').append(mat).toString();
+        };
+        java.util.function.Function<double[], String> panel = (z) -> quadRow.apply(
+                new double[][]{{0, 0, z[0], 0, 16}, {16, 0, z[1], 16, 16},
+                        {16, 16, z[1], 16, 0}, {0, 16, z[0], 0, 0}}, "cutout");
+        // rows.tsv: the bare state -> its #q<hash> capture (the same file the
+        // walk's QuadDump ledger writes)
+        String panelRow = panel.apply(new double[]{13, 13});
+        String frameRow = quadRow.apply(new double[][]{{4, 0, 14, 0, 16}, {16, 0, 14, 16, 16},
+                {16, 16, 14, 16, 0}, {4, 16, 14, 0, 0}}, "cutout");
+        String leafRow = quadRow.apply(new double[][]{{-13, 0, 12.5, 0, 16}, {3, 0, 15.5, 16, 16},
+                {3, 16, 15.5, 16, 0}, {-13, 16, 12.5, 0, 0}}, "cutout");
+        Files.writeString(quads.resolve("rows.tsv"),
+                closed + "#qclosed\n" + open + "#qopen\n", StandardCharsets.UTF_8);
+        // the closed capture: the full panel (frame + leaf at rest, z13) +
+        // the right frame piece (x 4..16, z14 — does not reach the pocket)
+        Files.writeString(quads.resolve("closed.tsv"), panelRow + "\n" + frameRow + "\n",
+                StandardCharsets.UTF_8);
+        // the open capture: THE LEAF ONLY at the raw slid frame (the measured
+        // train_door box: x -13..3, z 12.5..15.5 — a slab, so the closed
+        // panel row's z overlaps it and drops)
+        Files.writeString(quads.resolve("open.tsv"), leafRow + "\n", StandardCharsets.UTF_8);
+        GalleryPack.resetModelScales();
+        ObjMesh.resetBaker();
+        TreeMap<String, byte[]> entries = new TreeMap<>();
+        var opaque = new java.awt.image.BufferedImage(16, 16,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) opaque.setRGB(x, y, 0xffc8a064);
+        }
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(opaque, "png", png);
+        entries.put(GalleryPack.spritePathPng(sprite), png.toByteArray());
+        List<String> warnings = new ArrayList<>();
+        GalleryPack.setQuadDir(quads);
+        var rows = GalleryPack.build(List.of(), List.of(new GalleryPack.Input(open + "#qopen")),
+                entries, warnings, Map.of(), new ArrayList<>());
+        expect(failures, rows.size() == 1, "door composition: the open row resolves");
+        if (rows.isEmpty()) return;
+        ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
+        JsonObject node = GalleryPack.itemNode(rows.getFirst().modelRef());
+        // 14-e278 SECTION A — THE LIVE GATE: the composition is gated off in
+        // the live path (the 31st flight measured the sibling-rows law false
+        // on the real captures: the composed open cells rendered the closed
+        // sibling's full panel, the closed neighbors lost their own mesh).
+        // The live path replays the RAW leaf mesh byte-identical.
+        int frame = 0, slid = 0, total = 0;
+        for (var mv : node.getAsJsonArray("models")) {
+            JsonObject draw = mv.getAsJsonObject();
+            JsonObject model = JsonParser.parseString(new String(entries.get("assets/"
+                    + draw.get("model").getAsString().replace(":", "/models/") + ".json"),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+            for (var elE : model.getAsJsonArray("elements")) {
+                JsonObject el = elE.getAsJsonObject();
+                double x0 = el.getAsJsonArray("from").get(0).getAsDouble();
+                double x1 = el.getAsJsonArray("to").get(0).getAsDouble();
+                total++;
+                if (x0 >= 3.99 && x1 <= 16.01) frame++;
+                if (x0 <= -12.9 && Math.abs((x0 + x1) / 2 - (-5.0)) < 0.05) slid++;
+            }
+        }
+        expect(failures, total == 1 && frame == 0 && slid == 1,
+                "door gate: the live path replays the raw leaf only (composition gated off)");
+        // 14-e278 SECTION B — THE ALGEBRA: the composition method itself is
+        // proven on the same synthetic fixture (a direct call; the live path
+        // keeps the gate, the rebuild rides the per-state mesh evidence).
+        List<String> composed = GalleryPack.composeOpenDoorMesh(
+                open, List.of(leafRow), new ArrayList<>());
+        expect(failures, composed != null && composed.size() == 2,
+                "door algebra: the composition composes (frame + leaf, panel dropped)");
+        if (composed != null) {
+            boolean hasFrame = false;
+            boolean hasLeaf = false;
+            for (String r : composed) {
+                String[] f = r.split("\t");
+                if (f.length < 23) {
+                    continue;
+                }
+                double[] xs = new double[4];
+                for (int vi = 0; vi < 4; vi++) {
+                    xs[vi] = Double.parseDouble(f[3 + vi * 5]);
+                }
+                double x0 = Math.min(Math.min(xs[0], xs[1]), Math.min(xs[2], xs[3]));
+                double x1 = Math.max(Math.max(xs[0], xs[1]), Math.max(xs[2], xs[3]));
+                if (Math.abs(x0 - 4) < 0.01 && Math.abs(x1 - 16) < 0.01) {
+                    hasFrame = true;
+                }
+                if (Math.abs(x0 - (-13)) < 0.01 && Math.abs(x1 - 3) < 0.01) {
+                    hasLeaf = true;
+                }
+            }
+            expect(failures, hasFrame && hasLeaf,
+                    "door algebra: frame carried in-cell (x 4..16) + leaf raw (x -13..3)");
+        }
     }
 
     private static void unlitBlockSelftest(List<String> failures) throws IOException {
@@ -6098,13 +8048,29 @@ public final class F2vPack {
                 int y1 = (int) Math.round(uv.get(3).getAsDouble() * sheet.getHeight() / 16);
                 int min = 255, max = 0;
                 boolean correct = true;
-                for (int y = Math.min(y0, y1); y < Math.max(y0, y1); y++) {
-                    for (int x = Math.min(x0, x1); x < Math.max(x0, x1); x++) {
+                // 14-e281 the snap's MARGIN LAW: the screen-grid snapped rect
+                // grows <= 1 px per side past the polygon's own projected bbox
+                // (the floor/ceil of the fractional span), and the margin px
+                // sample plane points OUTSIDE the polygon — transparent. The
+                // cutout layer discards them, which is exactly the native
+                // not-covered rule, so a transparent pixel is correct content
+                // iff it sits on the rect's outermost row/column. The opaque
+                // pixels remain the exactly-once contract: the polygon's
+                // screen-grid coverage, source x captured colour once.
+                int xLo = Math.min(x0, x1), xHi = Math.max(x0, x1);
+                int yLo = Math.min(y0, y1), yHi = Math.max(y0, y1);
+                for (int y = yLo; y < yHi; y++) {
+                    for (int x = xLo; x < xHi; x++) {
                         int pixel = sheet.getRGB(x, y);
+                        boolean margin = x == xLo || x == xHi - 1
+                                || y == yLo || y == yHi - 1;
+                        if ((pixel >>> 24) != 255) {
+                            correct &= margin;
+                            continue;
+                        }
                         int red = (pixel >>> 16) & 255;
                         min = Math.min(min, red);
                         max = Math.max(max, red);
-                        correct &= (pixel >>> 24) == 255;
                         if (mode != 4) {
                             correct &= Math.abs(red - 120) <= 1
                                     && Math.abs(((pixel >>> 8) & 255) - 96) <= 1
@@ -6112,9 +8078,21 @@ public final class F2vPack {
                         }
                     }
                 }
-                if (mode == 4) correct &= min >= 79 && max <= 161 && max - min > 60;
+                // 14-e275: the gradient contract rode the OUTPUT-density
+                // tile's own oversampled barycentric grid (the 4-texel tile
+                // sampled captured 0.5..0.8, red 100..160, spread 60).
+                // 14-e281 THE SNAPPED CONTRACT: the tile = the polygon's own
+                // screen-grid coverage — this fixture's 3.2 px polygon covers
+                // only the 3x3 native px whose CENTRES sit inside it; the
+                // gradient's extreme corners ride the transparent margin (the
+                // measured covered band = captured 0.565..0.8, red 113..160,
+                // spread 47). The DETECTORS keep their teeth: a squared
+                // multiply lands min ~64 (< 79), a missing multiply lands
+                // max 200 (> 161), a flat capture spreads 0 (< 45).
+                if (mode == 4) correct &= min >= 79 && max <= 161 && max - min >= 45;
                 expect(failures, correct && min <= max,
-                        "captured RGB: opaque source times captured color exactly once mode=" + mode);
+                        "captured RGB: opaque source times captured color exactly once mode=" + mode
+                                + " (min=" + min + " max=" + max + " spread=" + (max - min) + ")");
             }
             ObjMesh.resetBaker();
             // Equal planes across different meshes share model bytes while
@@ -6440,6 +8418,20 @@ public final class F2vPack {
     private static String str(TreeMap<String, byte[]> entries, String key) {
         byte[] b = entries.get(key);
         return b == null ? "" : new String(b, StandardCharsets.UTF_8);
+    }
+
+    /** 14-e256 selftest helper: one display def's emitted model JSON — the
+     *  def's {@code model.model} ref resolved through the pack entries (an
+     *  empty string when either hop is missing). */
+    private static String displayDefModel(TreeMap<String, byte[]> entries, String defJson) {
+        try {
+            String ref = JsonParser.parseString(defJson).getAsJsonObject()
+                    .getAsJsonObject("model").get("model").getAsString();
+            return str(entries, "assets/c-imagine/models/items/"
+                    + ref.substring(ref.lastIndexOf('/') + 1) + ".json");
+        } catch (RuntimeException bad) {
+            return "";
+        }
     }
 
     private static TreeMap<String, byte[]> readZip(Path zip) throws IOException {

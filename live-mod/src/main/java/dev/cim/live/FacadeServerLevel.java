@@ -312,6 +312,17 @@ public final class FacadeServerLevel extends ServerLevel {
         return !SPILLED.isEmpty();
     }
 
+    static int spilledCount() {
+        return SPILLED.size();
+    }
+
+    /** A stack the layer's break put in the world without an item entity (the fallback drop). */
+    static void spill(net.minecraft.world.item.ItemStack stack) {
+        if (!stack.isEmpty()) {
+            SPILLED.add(stack.copy());
+        }
+    }
+
     static java.util.List<net.minecraft.world.item.ItemStack> takeSpilled() {
         java.util.List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>(SPILLED);
         SPILLED.clear();

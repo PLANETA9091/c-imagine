@@ -21,7 +21,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
@@ -123,12 +126,27 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         final java.util.Set<Integer> desynced = new java.util.HashSet<>();
         /** The layer menu's class, which picks the scanned buttons that belong to it. */
         String liveMenuClass;
+        /** The layer menu's registry id (e.g. create:toolbox), for /cim inspect screen. */
+        String menuType;
         /** Live state of the menu's stateful widgets, by scene widget index: {active, visible}. */
         java.util.Map<Integer, boolean[]> liveWidgets = java.util.Map.of();
         /** The recorded state on screen, after the last press that has one. */
         List<ScreenPack.Piece> pieces;
         /** Which press state that is (its widget index), or -1 for the menu as opened. */
         int stateIndex = -1;
+        /** The opener that opened this screen ({@code block:<id>}, {@code item:<id>}, ...), or null. */
+        String opener;
+
+        /** The item a dynamic icon of this screen draws: the opener's block or item id, else null. */
+        String openerItem() {
+            if (opener == null) {
+                return null;
+            }
+            if (opener.startsWith("block:")) {
+                return opener.substring("block:".length());
+            }
+            return opener.startsWith("item:") ? opener.substring("item:".length()) : null;
+        }
 
         Session(ScreenPack.Scene scene, GuiCaptures.Capture capture, Pointer pointer) {
             this.scene = scene;
@@ -208,6 +226,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     private Map<String, GuiCaptures.Capture> captures;
     private final Path scenesDir;
     private final ItemGlyphs glyphs;
+    /** The opener of the screen about to open for a player, read when the session is made. */
+    private final java.util.Map<java.util.UUID, String> pendingOpeners = new java.util.HashMap<>();
     private final Map<Float, String> itemCarriers = new HashMap<>();
     private final Map<String, F2vPack.VisualItem> carrierRows = new HashMap<>();
     /** Mod items the pack allocated a definition for (no manifest row): their stacks name it through item_model. */
@@ -220,6 +240,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     /** Mod block id to the note block that stands for it in Paper's world. */
     private final Map<String, F2vPack.VisualBlock> blockCarrierRows = new HashMap<>();
     private final Map<UUID, Session> open = new HashMap<>();
+    /** Vanilla client's rightClickDelay: no use from the client sooner than this many ticks after the last. */
+    static final int RIGHT_CLICK_DELAY_TICKS = 4;
+    /** Server tick of each player's last modded block or air use, for the follow-up guard in onUse. */
+    private final Map<UUID, Long> moddedUseTick = new HashMap<>();
 
     private final Path modsDir;
 
@@ -304,6 +328,15 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             blockCarrierRows.put(row.moddedBlockId(), row);
             displayFamily |= row.isDisplay();
         }
+        // S3a: the per-state looks of the multi-look blocks (absent before the S2 pack: no looks)
+        DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
+        // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
+        DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
+    }
+
+    /** The placed state text Paper keeps at {@code block} (chunk PDC {@code bs_x_y_z}), or null. */
+    private String stateAt(Block block) {
+        return plugin == null ? null : LiveBridge.placedState(plugin, block);
     }
 
     private LiveBridge live;
@@ -332,12 +365,98 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return live;
     }
 
+    /**
+     * S3c: the cells a layer tick changed (a machine's blockstate, a tree's growth) applied to Paper's world, as
+     * {@link #applyPlacements} applies a use's: a mod block re-looks its display or keeps its new state (a note
+     * carrier keeps the text); another mod block gets its carrier and its tracking follows the new id; a vanilla
+     * block takes its exact state; air clears the cell. Each change is inside a tracked block's neighbourhood
+     * (LiveProtocol.nearTracked), so the layer is authoritative there.
+     */
+    private void applyTickChanges(LiveBridge bridge, List<LiveBridge.Placement> changes) {
+        for (LiveBridge.Placement p : changes) {
+            org.bukkit.World world = bridge.worldAt(p.x(), p.y(), p.z());
+            if (world == null) {
+                continue;
+            }
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            String kind = placementKind(p.id());
+            if (kind.equals("mod")) {
+                F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
+                if (row == null) {
+                    continue;
+                }
+                String id = row.moddedBlockId();
+                if (id.equals(carried(at))) {
+                    // the same block in a new state: a display shows its look, a note carrier keeps the text
+                    if (knownDisplay(id) && DisplayCarriers.idAt(at) != null) {
+                        DisplayCarriers.updateState(at, id, p.state());
+                    }
+                    bridge.keepPlacedState(at, p.state());
+                    continue;
+                }
+                // another mod block now: its carrier goes down and the tick tracking follows the new id
+                if (knownDisplay(id)) {
+                    at.setType(Material.BARRIER, false);
+                    DisplayCarriers.place(at, id, p.state());
+                } else {
+                    if (at.getType() == Material.BARRIER) {
+                        DisplayCarriers.remove(at);
+                    }
+                    at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
+                }
+                bridge.keepPlacedState(at, p.state());
+                bridge.release(at, null);
+                if (bridge.track(at, id, null)) {
+                    logTicking();
+                }
+            } else if (kind.equals("vanilla") && !readableState(p.state())) {
+                continue;
+            } else {
+                if (DisplayCarriers.idAt(at) != null) {
+                    DisplayCarriers.remove(at);
+                }
+                bridge.forgetPlacedState(at);
+                bridge.release(at, null);
+                at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
+            }
+        }
+    }
+
     /** The one line that says how many placed mod block entities tick in the layer now. */
     private void logTicking() {
         log.info("[c-imagine] live: ticking " + live.tickingCount() + " placed block entities");
     }
 
     /** A chunk loads: its placed mod blocks, kept in its PDC, tick in the layer from now on. */
+    /**
+     * Neighbour updates for the layer's tracked blocks: a redstone power change, a block placed or broken next
+     * to one. Cheap: a chunk-keyed quick reject, then six cell lookups; only a hit queues a "neighbour" line,
+     * which the next layer tick delivers (see LiveBridge.tick). BlockPhysicsEvent is not used (too hot).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRedstoneNeighbour(org.bukkit.event.block.BlockRedstoneEvent event) {
+        neighbourEvent(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlaceNeighbour(org.bukkit.event.block.BlockPlaceEvent event) {
+        neighbourEvent(event.getBlockPlaced());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreakNeighbour(org.bukkit.event.block.BlockBreakEvent event) {
+        neighbourEvent(event.getBlock());
+    }
+
+    private void neighbourEvent(org.bukkit.block.Block block) {
+        LiveBridge bridge = this.live;
+        if (bridge == null) {
+            return;
+        }
+        bridge.neighbourChanged(block.getWorld().getName(), block.getX(), block.getY(), block.getZ(),
+                block.getType().getKey().toString());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkLoad(org.bukkit.event.world.ChunkLoadEvent event) {
         adoptDisplays(event.getChunk());
@@ -373,14 +492,60 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             log.warning("[c-imagine] live: display flush failed: " + e);
         }
         if (chunk.isEntitiesLoaded() || plugin == null) {
-            DisplayCarriers.adopt(chunk, this::knownDisplay);
+            migrateChunk(chunk);
+            DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
             return;
         }
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
             if (chunk.isLoaded()) {
-                DisplayCarriers.adopt(chunk, this::knownDisplay);
+                migrateChunk(chunk);
+                DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
             }
         });
+    }
+
+    /** The chunk PDC key of a placed block's state text, as LiveBridge writes it ({@code bs_x_y_z}). */
+    private static final java.util.regex.Pattern STATE_KEY = java.util.regex.Pattern.compile("bs_(-?\\d+)_(-?\\d+)_(-?\\d+)");
+
+    /**
+     * S3b: a chunk's placed blocks that moved to the display family convert on load. A note carrier standing where
+     * a display block was placed becomes a barrier with its per-state display (state from the placed-state key);
+     * a barrier whose placed state is known but whose display key is gone gets its display back. Only the chunk's
+     * {@code bs_} keys are read (no block scan); the pass is idempotent (a converted block is no longer a note).
+     */
+    private void migrateChunk(org.bukkit.Chunk chunk) {
+        org.bukkit.persistence.PersistentDataContainer pdc = chunk.getPersistentDataContainer();
+        int converted = 0;
+        int respawned = 0;
+        for (org.bukkit.NamespacedKey k : new ArrayList<>(pdc.getKeys())) {
+            if (!k.getKey().startsWith("bs_")) {
+                continue;
+            }
+            java.util.regex.Matcher m = STATE_KEY.matcher(k.getKey());
+            if (!m.matches()) {
+                continue;
+            }
+            Block at = chunk.getWorld().getBlockAt(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)));
+            String state = pdc.get(k, org.bukkit.persistence.PersistentDataType.STRING);
+            StateMigration.Action action = StateMigration.decide(at.getType() == Material.NOTE_BLOCK,
+                    at.getType() == Material.BARRIER, DisplayCarriers.hasKey(at), state, this::knownDisplay);
+            if (action == StateMigration.Action.NONE) {
+                continue;
+            }
+            String id = StateMigration.stateId(state);
+            if (action == StateMigration.Action.NOTE_TO_DISPLAY) {
+                at.setType(Material.BARRIER, false);
+                converted++;
+            } else {
+                respawned++;
+            }
+            DisplayCarriers.place(at, id, state);
+        }
+        if (converted + respawned > 0) {
+            log.info("[c-imagine] live: chunk " + chunk.getX() + "," + chunk.getZ() + " migrated " + converted
+                    + " note carrier(s) to the display family, respawned " + respawned + " display(s)");
+        }
     }
 
     /** The worldgen debug switch (the same {@code -Dcim.worldgen.debug} flag). */
@@ -510,7 +675,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (!any && !live.hasTicking()) {
                 return;
             }
-            live.tick();
+            // S3c: the cells the layer's own ticks changed near tracked blocks go into Paper's world (empty list: no work)
+            List<LiveBridge.Placement> changed = live.tick();
+            if (!changed.isEmpty()) {
+                applyTickChanges(live, changed);
+            }
             // Every 200 ticks the placed block entities' data is kept in their chunks; a block whose carrier is gone stops.
             if (++liveTicks % 200 == 0 && live.saveAll(this::carried)) {
                 logTicking();
@@ -572,12 +741,35 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return moddedId != null && allocatedItems.contains(moddedId);
     }
 
+    /** A fresh stack of a mod item from the layer (its prototype data), or null when the layer cannot answer. */
+    public ItemStack freshCarrier(String moddedId) {
+        LiveBridge bridge = liveReady();
+        return bridge == null ? null : bridge.fresh(moddedId);
+    }
+
+    /**
+     * The vanilla host of a modded ITEM. A block carrier (note block, mushroom, barrier) is a block's stand-in
+     * in the world, not an item: a mod block's item used to carry as a note block, so breaking it dropped
+     * minecraft:note_block. Such a host carries the item as paper, with the item_model naming the mod id.
+     */
+    static Material itemCarrierHost(Material host) {
+        return isCarrierType(host) ? Material.PAPER : host;
+    }
+
+    /**
+     * Whether breaking a mod block spawns its drops for this game mode: a creative player breaks it for nothing
+     * (vanilla's rule for every block).
+     */
+    static boolean breakDrops(org.bukkit.GameMode mode) {
+        return mode != org.bukkit.GameMode.CREATIVE;
+    }
+
     /** The real stack that shows as a modded item, or air when there is none. */
     ItemStack carrier(String moddedId) {
         if (moddedId != null && plugin instanceof dev.cim.paper.CimPlugin cim) {
             Material host = Material.matchMaterial(cim.commandItems().getOrDefault(moddedId, "minecraft:air"));
             if (host != null && !host.isAir()) {
-                return allocatedCarrier(moddedId, host);
+                return allocatedCarrier(moddedId, itemCarrierHost(host));
             }
         }
         F2vPack.VisualItem row = moddedId == null ? null : carrierRows.get(moddedId);
@@ -588,6 +780,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (host == null) {
             return new ItemStack(Material.AIR);
         }
+        host = itemCarrierHost(host);
         ItemStack stack = new ItemStack(host);
         org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
         org.bukkit.inventory.meta.components.CustomModelDataComponent cmd = meta.getCustomModelDataComponent();
@@ -621,12 +814,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
 
     /** The screen for a menu: its own capture first, then a scan of its class. */
     private ScreenPack.Scene sceneFor(String menuId, String menuClass) {
-        ScreenPack.Scene own = scenes.stream().filter(s -> s.className().equals(menuId)).findFirst().orElse(null);
-        if (own != null || menuClass == null) {
-            return own;
-        }
-        String wanted = menuClass.replace('.', '/');
-        return scenes.stream().filter(s -> wanted.equals(s.menu())).findFirst().orElse(null);
+        return sceneOf(scenes, menuId, menuClass);
     }
 
     private GuiCaptures.Capture captureOf(ScreenPack.Scene scene) {
@@ -638,10 +826,16 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     }
 
     public void open(Player player, ScreenPack.Scene scene) {
+        open(player, scene, captureOf(scene));
+    }
+
+    /** Opens a scene with the slots it draws: its capture's, or the live menu's own for a scanned scene. */
+    private void open(Player player, ScreenPack.Scene scene, GuiCaptures.Capture capture) {
         log.info("[cim-screen] " + player.getName() + " opened " + scene.shortName());
-        GuiCaptures.Capture capture = captureOf(scene);
-        open.put(player.getUniqueId(), new Session(scene, capture,
-                new Pointer(POINTER_X, POINTER_Y, player.getYaw(), player.getPitch())));
+        Session session = new Session(scene, capture,
+                new Pointer(POINTER_X, POINTER_Y, player.getYaw(), player.getPitch()));
+        session.opener = pendingOpeners.remove(player.getUniqueId());
+        open.put(player.getUniqueId(), session);
         if (camera != null && !harnessFrame) {
             // Not during the click that opened it: a mount from inside that event is lost.
             org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
@@ -789,6 +983,67 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         log.info("[cim-screen] live harness opened " + menuId + " by " + opener + " (" + state.slots().size() + " slots)"
                 + pairing(s));
         return true;
+    }
+
+    /** One slot of an inspected screen: the menu index, the modded (or vanilla) id and the count. */
+    public record InspectSlot(int index, String item, int count) {
+    }
+
+    /**
+     * The open screen of a player for {@code /cim inspect screen}: the menu that is OPEN (registry id and
+     * class of the server's menu), not the client widget. {@code screen} is the scene class simple name,
+     * lowercased, the same spelling the client side reports for its Screen.
+     */
+    public record InspectScreen(boolean open, String menuType, String menuClass, String screen, String title,
+                                List<InspectSlot> slots) {
+        static final InspectScreen CLOSED = new InspectScreen(false, null, null, "playing", null, List.of());
+    }
+
+    private static final java.util.regex.Pattern INSPECT_ID =
+            java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
+    private static final java.util.regex.Pattern INSPECT_COUNT =
+            java.util.regex.Pattern.compile("\"count\"\\s*:\\s*(\\d+)");
+
+    /** The player's open screen, or {@link InspectScreen#CLOSED}. Slots come from the layer's menu when it runs the screen. */
+    public InspectScreen inspectScreen(Player player, java.util.function.Function<ItemStack, String> moddedId) {
+        Session s = open.get(player.getUniqueId());
+        if (s == null) {
+            return InspectScreen.CLOSED;
+        }
+        List<InspectSlot> slots = new ArrayList<>();
+        if (s.live && s.liveSlots != null && !s.liveSlots.isEmpty()) {
+            for (LiveBridge.Slot slot : s.liveSlots) {
+                String json = slot.stack();
+                if (json == null || json.equals("-")) {
+                    continue;
+                }
+                java.util.regex.Matcher id = INSPECT_ID.matcher(json);
+                if (!id.find()) {
+                    continue;
+                }
+                java.util.regex.Matcher count = INSPECT_COUNT.matcher(json);
+                slots.add(new InspectSlot(slot.menuIndex(), id.group(1),
+                        count.find() ? Integer.parseInt(count.group(1)) : 1));
+            }
+        } else {
+            for (int k = 0; k < s.held.length && k < s.capture.slots().size(); k++) {
+                ItemStack stack = s.held[k];
+                if (stack == null || stack.getType().isAir()) {
+                    continue;
+                }
+                String item = moddedId.apply(stack);
+                if (item == null) {
+                    item = stack.getType().getKey().toString();
+                }
+                slots.add(new InspectSlot(s.capture.slots().get(k).index(), item, stack.getAmount()));
+            }
+        }
+        String menuType = s.menuType != null ? s.menuType : (s.capture != null ? s.capture.menuId() : null);
+        String menuClass = s.liveMenuClass != null ? s.liveMenuClass
+                : s.capture != null && s.capture.menuClass() != null ? s.capture.menuClass() : s.scene.menu();
+        String title = s.capture != null ? s.capture.title() : null;
+        return new InspectScreen(true, menuType, menuClass,
+                s.scene.shortName().toLowerCase(java.util.Locale.ROOT), title, slots);
     }
 
     /** Opens the screen of one menu; the gallery's ours leg uses this. */
@@ -981,6 +1236,16 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                         frame.free(x, y, String.valueOf(HudPack.SLOT_HOVER), 17);
                     }
                 }
+            }
+        }
+        // 3D element icons (GuiGameElement): the item's flat icon at the recorded place. A dynamic
+        // subject is the opener's block or item.
+        for (ScreenPack.Icon icon : s.scene.icons()) {
+            String id = icon.item() != null ? icon.item() : s.openerItem();
+            int bucket = ItemGlyphs.bucket(icon.scale());
+            String glyph = id == null || glyphs == null ? null : glyphs.glyph(id, bucket);
+            if (glyph != null) {
+                frame.free(s.originX + icon.x(), s.originY + icon.y(), glyph, glyphs.advance(id, bucket));
             }
         }
         // What a press state (a window) draws over the slots goes over their items, as it does
@@ -1241,7 +1506,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         ground.getRelative(org.bukkit.block.BlockFace.UP).setType(Material.AIR, false);
         player.getInventory().clear();
         player.getInventory().setItemInMainHand(bridge.stackOf(itemId, 1));
-        LiveBridge.UseOn result = bridge.useOn(player, ground, org.bukkit.block.BlockFace.UP, null, true);
+        LiveBridge.UseOn result = bridge.useOn(player, ground, org.bukkit.block.BlockFace.UP, null, true, null, this::carried);
         out.add("place " + itemId + " -> " + (result.state().error() != null ? result.state().error()
                 : result.placedId() == null ? "nothing placed" : "placed " + result.placedId() + " with "
                 + (result.placedBlockEntity() == null ? "no" : "its") + " block entity data"));
@@ -1278,7 +1543,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         bridge.keepBlockEntity(player, state);
         // Broken by hand, by the block's own code: it drops the backpack, with its contents.
         player.getInventory().setItemInMainHand(null);
-        LiveBridge.Broken broken = bridge.breakBlock(player, at, result.placedId());
+        LiveBridge.Broken broken = bridge.breakBlock(player, at, result.placedId(), this::carried);
+        applyNeighbourStates(bridge, broken, at.getWorld());
         out.add("placed block broken -> " + (broken.state().error() != null ? broken.state().error()
                 : "removed=" + broken.removed() + " drops " + broken.spilled().stream()
                 .map(st -> bridge.toLayer(st).replaceAll(".*\"id\":\"([^\"]+)\".*", "$1") + " x" + st.getAmount()).toList()));
@@ -1318,7 +1584,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         player.teleport(at.getLocation().add(2.5, 0, 0.5));
         player.getInventory().clear();
         player.getInventory().setItemInMainHand(bridge.stackOf(itemId, 1));
-        boolean did = placeOrUse(player, bridge, ground, org.bukkit.block.BlockFace.UP, null);
+        boolean did = placeOrUse(player, bridge, ground, org.bukkit.block.BlockFace.UP, null, null);
         if (!did || carried(at) == null) {
             out.add("place " + itemId + " -> refused (carried " + carried(at) + ", block "
                     + at.getBlockData().getAsString() + ")");
@@ -1420,16 +1686,23 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             live.keepBlockEntity(player, live.close(player));
             return false;
         }
-        ScreenPack.Scene scene = sceneFor(state.menuType(), null);
-        if (scene == null && opener != null) {
-            scene = sceneForOpener(opener);
-        }
+        ScreenPack.Scene scene = resolveLiveScene(state.menuType(), state.menuClass(), opener, scenes, captures);
         if (scene == null) {
             live.keepBlockEntity(player, live.close(player));
             log.warning("[cim-screen] live menu " + state.menuType() + " has no screen to draw");
             return false;
         }
-        open(player, scene);
+        boolean captured = isCaptured(scene, captures);
+        if (sourceLogged.add(state.menuType())) {
+            log.info("[cim-screen] live menu " + state.menuType() + " -> " + (captured ? "captured" : "scanned")
+                    + " scene " + scene.shortName());
+        }
+        // A scanned scene has no capture: the layer's own slots (its positions, owners and
+        // indices) stand in for it, so the menu's slots are drawn and clicked as a capture's are.
+        if (opener != null) {
+            pendingOpeners.put(player.getUniqueId(), opener.startsWith("sneak+") ? opener.substring(6) : opener);
+        }
+        open(player, scene, captured ? captureOf(scene) : liveCapture(state));
         Session s = open.get(player.getUniqueId());
         s.live = true;
         applyLive(player, s, state);
@@ -1647,6 +1920,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (state.menuClass() != null) {
             s.liveMenuClass = state.menuClass();
         }
+        if (state.menuType() != null) {
+            s.menuType = state.menuType();
+        }
         s.liveWidgets = widgetStates(player, s);
         if (s.liveHeld == null || s.liveHeld.length != s.held.length) {
             s.liveHeld = new boolean[s.held.length];
@@ -1753,13 +2029,20 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             event.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text("Mods are still starting"));
             return;
         }
+        // The carrier's own vanilla drop (a note block) never spawns: the mod block's drop is the item below.
+        event.setDropItems(false);
         if (bridge == null) {
             if (display) {
                 DisplayCarriers.remove(block);
             }
+            // No layer to run the mod's loot table: the mod item itself, as the door break does.
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), carrier(modded));
+            }
             return;
         }
-        LiveBridge.Broken broken = bridge.breakBlock(event.getPlayer(), block, modded);
+        ItemStack heldBefore = event.getPlayer().getInventory().getItemInMainHand().clone();
+        LiveBridge.Broken broken = bridge.breakBlock(event.getPlayer(), block, modded, this::carried);
         if (display) {
             DisplayCarriers.remove(block);
         }
@@ -1767,17 +2050,45 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             log.warning("[cim-screen] live break failed: " + broken.state().error());
             return;
         }
-        if (bridge.release(block, null)) {
+        if (bridge.release(block, null, "break")) {
             logTicking();
         }
-        event.setDropItems(false);
+        applyNeighbourStates(bridge, broken, block.getWorld());
         org.bukkit.Location at = block.getLocation().add(0.5, 0.5, 0.5);
+        // The layer's loot table decided what spilled (tool, silk touch, harvest); a creative break gives nothing.
         for (ItemStack stack : broken.spilled()) {
-            block.getWorld().dropItemNaturally(at, stack);
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(at, stack);
+            }
         }
         bridge.applyInventory(event.getPlayer(), broken.state());
+        Player breaker = event.getPlayer();
+        if (!heldBefore.getType().isAir() && "-".equals(broken.state().inventory()[0])) {
+            // The tool wore out in the layer: the item is gone, and it breaks as a vanilla tool does.
+            breaker.getWorld().playSound(breaker.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 0.8f, 1f);
+        }
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> bridge.resyncHeld(breaker, broken.state()));
         log.info("[cim-screen] " + event.getPlayer().getName() + " broke " + modded + ": " + broken.spilled().size()
-                + " stack(s) dropped");
+                + " stack(s) dropped, layer removed=" + broken.removed());
+    }
+
+    /**
+     * S5: the mod blocks next to a broken one whose shapes the layer recomputed (fence and wall connections). A
+     * display-family neighbour is shown in its new state; a note carrier keeps the new state text. Vanilla
+     * neighbours are Paper's own neighbour updates and are not touched here.
+     */
+    private void applyNeighbourStates(LiveBridge bridge, LiveBridge.Broken broken, org.bukkit.World world) {
+        for (LiveBridge.Placement p : broken.changed()) {
+            F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
+            if (row == null || broken.state().error() != null) {
+                continue;
+            }
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            if (knownDisplay(row.moddedBlockId()) && DisplayCarriers.idAt(at) != null) {
+                DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+            }
+            bridge.keepPlacedState(at, p.state());
+        }
     }
 
     /**
@@ -1916,6 +2227,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return bridge == null ? null : bridge.blockAt(block);
     }
 
+    /** The layer's block entity JSON at a block, or null (no layer, or it holds none there). For /cim inspect be. */
+    String layerBlockEntityAt(Block block) {
+        LiveBridge bridge = liveReady();
+        return bridge == null ? null : bridge.blockEntityAt(block);
+    }
+
     /** The live bridge, only once the layer's real server is up (else null). */
     private LiveBridge liveReady() {
         LiveBridge bridge = live();
@@ -2016,14 +2333,69 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
     }
 
-    /** Opens the screen the walk saw this block or item open, or passes the click to it. */
+    /**
+     * The follow-up guard. A vanilla client sends ServerboundUseItemOnPacket first; when its own
+     * prediction passes (a carrier, which the client does not know) it also sends
+     * ServerboundUseItemPacket in the same call. On a real server that second use ray-traces onto
+     * the block the first use just placed and fires a new RIGHT_CLICK_BLOCK. The client also never
+     * sends a use sooner than 4 ticks after the last one (rightClickDelay), so a modded use within
+     * {@link #RIGHT_CLICK_DELAY_TICKS} of the player's last modded use is that follow-up and is denied.
+     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent event) {
+        Action action = event.getAction();
+        boolean carrierClick = action == Action.RIGHT_CLICK_BLOCK && carried(event.getClickedBlock()) != null;
+        if ((action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK) && (moddedHeld(event) || carrierClick)) {
+            Player player = event.getPlayer();
+            long now = org.bukkit.Bukkit.getCurrentTick();
+            Long last = moddedUseTick.get(player.getUniqueId());
+            if (last != null && now - last < RIGHT_CLICK_DELAY_TICKS) {
+                event.setCancelled(true);
+                event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+                return;
+            }
+            moddedUseTick.put(player.getUniqueId(), now);
+        }
+        handleUse(event);
+    }
+
+    /** True when the event's item is a mod item (not a minecraft: one), as the handlers below read it. */
+    private boolean moddedHeld(PlayerInteractEvent event) {
+        ItemStack item = event.getItem();
+        return item != null && !item.getType().isAir() && !itemId(item).startsWith("minecraft:");
+    }
+
+    /** What the layer did with a click on a block with a mod item (or a mod block) in hand. */
+    enum Use {
+        /** The layer placed, removed, opened or otherwise acted. */
+        ACTED,
+        /** The layer answered and did nothing (or failed): the click is still the layer's, vanilla must not run it. */
+        IDLE,
+        /** No layer to ask (not live, or not a right click on a block): the click falls through as before. */
+        NO_LAYER
+    }
+
+    /**
+     * Cancels the vanilla interaction of this click: the item use and the block use are both denied, so Paper
+     * does not place a carrier item (a BlockItem's vanilla placement onto a half slab makes a double slab).
+     */
+    private static void cancelVanillaUse(PlayerInteractEvent event) {
+        event.setCancelled(true);
+        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+    }
+
+    /** Opens the screen the walk saw this block or item open, or passes the click to it. */
+    private void handleUse(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         if (busy.test(player)) {
             return;
         }
         if (open.containsKey(player.getUniqueId())) {
+            // A click while a screen is open is taken by that screen: say so, so a use that never
+            // reaches its block is visible in the log rather than silent.
+            log.info("[cim-screen] " + player.getName() + " " + event.getAction() + " taken by the open screen");
             event.setCancelled(true);
             if (event.getHand() == EquipmentSlot.HAND
                     && (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
@@ -2036,6 +2408,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             return;
         }
         String opener = null;
+        // The layer answered this click (idle or failed): a walk scene may still open; otherwise vanilla must not run it.
+        boolean layerOwned = false;
         Block block = event.getClickedBlock();
         var face = event.getBlockFace();
         if (!player.isSneaking()) {
@@ -2055,26 +2429,43 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 return;
             }
         }
+        ItemStack item = event.getItem();
         if (modded != null) {
             opener = "block:" + modded;
+            // A right click on a mod block with ANY held stack (vanilla or none too): the layer runs
+            // NeoForge's useItemOn order on it (the block's own interaction, then the item's use). Its
+            // menus open inside that use; a click it did nothing with falls through to the walk's scene.
             LiveBridge bridge = liveReady();
-            if (bridge != null && !player.isSneaking()) {
-                LiveBridge.State state = bridge.openBlock(player, block, modded);
-                if (openLive(player, state, opener)) {
-                    event.setCancelled(true);
+            if (bridge != null && event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+                org.bukkit.util.Vector clickedAt = null;
+                if (event.getClickedPosition() != null && block.equals(event.getClickedBlock())) {
+                    clickedAt = block.getLocation().toVector().add(event.getClickedPosition());
+                }
+                Use used = layerUse(player, bridge, block, event.getBlockFace(), modded, clickedAt, player.isSneaking());
+                if (used == Use.ACTED) {
+                    cancelVanillaUse(event);
                     return;
                 }
+                layerOwned = used != Use.NO_LAYER;
             }
         }
-        ItemStack item = event.getItem();
-        // A mod item on a block: its own useOn decides, as on a real server (a block it
-        // places, a backpack set down by a sneaking click, a menu it opens).
-        if (block != null && event.getAction() == Action.RIGHT_CLICK_BLOCK && item != null
+        // A mod item on a block that is not a mod block: its own useOn decides, as on a real server (a block
+        // it places, a backpack set down by a sneaking click, a menu it opens).
+        if (modded == null && block != null && event.getAction() == Action.RIGHT_CLICK_BLOCK && item != null
                 && !item.getType().isAir() && !itemId(item).startsWith("minecraft:")) {
             LiveBridge bridge = liveReady();
-            if (bridge != null && placeOrUse(player, bridge, block, event.getBlockFace(), carried(block))) {
-                event.setCancelled(true);
-                return;
+            // The exact point the click landed on, when it is on the block the event named.
+            org.bukkit.util.Vector clickedAt = null;
+            if (event.getClickedPosition() != null && block.equals(event.getClickedBlock())) {
+                clickedAt = block.getLocation().toVector().add(event.getClickedPosition());
+            }
+            if (bridge != null) {
+                Use used = layerUse(player, bridge, block, event.getBlockFace(), null, clickedAt, player.isSneaking());
+                if (used == Use.ACTED) {
+                    cancelVanillaUse(event);
+                    return;
+                }
+                layerOwned = used != Use.NO_LAYER;
             }
         }
         if (opener == null && item != null && !item.getType().isAir()) {
@@ -2094,7 +2485,117 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 : sceneForOpener((player.isSneaking() ? "sneak+" : "") + opener);
         if (scene != null) {
             event.setCancelled(true);
+            pendingOpeners.put(player.getUniqueId(), opener);
             open(player, scene);
+        } else if (layerOwned) {
+            cancelVanillaUse(event);
+        }
+    }
+
+    /**
+     * Puts every block the layer's use placed, or removed (minecraft:air), into Paper's world. Checked
+     * first, then applied, so a refusal changes nothing. A cell inside the neighbourhood the layer was sent
+     * is the layer's to set (whatever Paper holds there, a vanilla block included); a cell outside it must
+     * be free for the placement (air, replaceable, a carrier, or the clicked carrier itself). A projected
+     * door cell is always refused. Also refused: a mod block with no carrier row, or a vanilla state Paper
+     * cannot read. A mod block is its carrier (a display family block gets its barrier and look); a vanilla
+     * block is its exact state and no mod tracking; air clears the cell.
+     */
+    private boolean applyPlacements(Player player, LiveBridge bridge, Block clicked, LiveBridge.UseOn result) {
+        var world = clicked.getWorld();
+        for (LiveBridge.Placement p : result.placements()) {
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            boolean inPlace = at.equals(clicked) && carried(clicked) != null;
+            boolean free = at.getType().isAir() || at.isReplaceable() || inPlace || carrierCell(at);
+            if (!placementAllowed(result.covers(p.x(), p.y(), p.z()), free, projectedDoor(at) != null)) {
+                log.info("[cim-screen] " + p.id() + " at " + p.x() + "," + p.y() + "," + p.z()
+                        + " lands on " + at.getBlockData().getAsString() + ", not a free cell: refused");
+                return false;
+            }
+            switch (placementKind(p.id())) {
+                case "mod" -> {
+                    if (blockCarrierRows.get(p.id()) == null) {
+                        log.info("[cim-screen] " + p.id() + " placed in the layer has no carrier here");
+                        return false;
+                    }
+                }
+                case "vanilla" -> {
+                    if (!readableState(p.state())) {
+                        log.info("[cim-screen] " + p.state() + " placed in the layer is not a Paper state: refused");
+                        return false;
+                    }
+                }
+                default -> { }
+            }
+        }
+        StringBuilder placed = new StringBuilder();
+        for (LiveBridge.Placement p : result.placements()) {
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            String kind = placementKind(p.id());
+            if (kind.equals("mod")) {
+                F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
+                if (knownDisplay(row.moddedBlockId())) {
+                    at.setType(Material.BARRIER, false);
+                    DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+                } else {
+                    if (at.getType() == Material.BARRIER) {
+                        DisplayCarriers.remove(at);
+                    }
+                    at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
+                }
+                bridge.keepPlaced(at, p.id(), p.blockEntity());
+                bridge.keepPlacedState(at, p.state());
+                if (bridge.track(at, p.id(), p.blockEntity())) {
+                    logTicking();
+                }
+            } else {
+                // A vanilla block or air is not a mod block: whatever carrier and tracking the cell had go
+                // (a display, a note carrier, the kept state, the ticking block), whether or not it was a carrier.
+                if (DisplayCarriers.idAt(at) != null) {
+                    DisplayCarriers.remove(at);
+                }
+                bridge.forgetPlacedState(at);
+                bridge.release(at, null);
+                at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
+            }
+            placed.append(p.id()).append(" at ").append(at.getX()).append(',').append(at.getY()).append(',')
+                    .append(at.getZ()).append("; ");
+        }
+        log.info("[cim-screen] " + player.getName() + " placed " + placed.toString().trim());
+        return true;
+    }
+
+    /** A carrier Paper holds in this cell: a note block, or a barrier with its item display. */
+    private boolean carrierCell(Block at) {
+        return DisplayCarriers.idAt(at) != null || carried(at) != null;
+    }
+
+    /**
+     * Whether a placement the layer made is applied. Inside the neighbourhood it was sent it always is (a change
+     * there is authoritative); outside it only into a free cell. A projected door cell never is.
+     */
+    static boolean placementAllowed(boolean sent, boolean freeCell, boolean projectedDoor) {
+        return !projectedDoor && (sent || freeCell);
+    }
+
+    /** "air" for a removed cell, "vanilla" for a minecraft: block, else "mod" (the id a mod block carries). */
+    static String placementKind(String id) {
+        if (id.equals("minecraft:air") || id.equals("minecraft:cave_air") || id.equals("minecraft:void_air")) {
+            return "air";
+        }
+        return id.startsWith("minecraft:") ? "vanilla" : "mod";
+    }
+
+    /** True when Paper reads this state text (a vanilla state from the layer, in Paper's format). */
+    private static boolean readableState(String state) {
+        if (state == null) {
+            return false;
+        }
+        try {
+            org.bukkit.Bukkit.createBlockData(state);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -2104,55 +2605,84 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
      * first opening; a menu it opened is shown. True when the click did something.
      */
     private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
-                               String clickedId) {
-        LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId);
+                               String clickedId, org.bukkit.util.Vector hit) {
+        return placeOrUse(player, bridge, clicked, face, clickedId, hit, player.isSneaking());
+    }
+
+    private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
+                               String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+        return layerUse(player, bridge, clicked, face, clickedId, hit, sneaking) == Use.ACTED;
+    }
+
+    private Use layerUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
+                         String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+        LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId, sneaking, hit, this::carried);
+        // One line per mod use, so a click that does nothing is visible in the log.
+        org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
+        String heldId = held.getType().isAir() ? "air" : held.getType().getKey().toString();
+        boolean acted = result.blockActed() || !result.placements().isEmpty();
+        log.info("[cim-screen] " + player.getName() + " use-on " + heldId + " at " + clicked.getX() + ","
+                + clicked.getY() + "," + clicked.getZ() + " face " + face.name().toLowerCase(java.util.Locale.ROOT)
+                + " -> " + result.placements().size() + " placements, acted=" + acted
+                + ", open=" + result.state().open());
         if (result.state().error() != null) {
             log.warning("[cim-screen] live use-on failed: " + result.state().error());
-            return false;
+            return Use.IDLE;
+        }
+        // S3a: a display block the use changed (the placement carries its new state) shows that state's look
+        for (LiveBridge.Placement changed : result.placements()) {
+            Block at = clicked.getWorld().getBlockAt(changed.x(), changed.y(), changed.z());
+            String id = DisplayCarriers.idAt(at);
+            // A carrier the use replaces with another block (a strip) is re-placed below, not re-looked.
+            if (id != null && knownDisplay(id) && (!at.equals(clicked) || changed.id().equals(id))) {
+                DisplayCarriers.updateState(at, id, changed.state());
+                bridge.keepPlacedState(at, changed.state());
+            }
         }
         if (result.placements().size() == 2 && placeProjectedDoor(clicked.getWorld(), result.placements())) {
             for (LiveBridge.Placement half : result.placements()) {
                 bridge.keepPlacedState(clicked.getWorld().getBlockAt(half.x(), half.y(), half.z()), half.state());
             }
-            bridge.applyInventory(player, result.state());
+            applyLayerInventoryLater(player, bridge, result.state());
             log.info("[cim-screen] " + player.getName() + " placed both halves of " + result.placements().getFirst().id());
-            return true;
+            return Use.ACTED;
         }
-        if (result.placements().size() > 1) {
-            log.info("[cim-screen] Multi-block placement needs a complete projection: "
-                    + result.placements().stream()
-                    .map(p -> p.state() + " collision=" + p.collision()).toList());
-            return false;
-        }
-        boolean did = false;
-        if (result.placedId() != null) {
-            F2vPack.VisualBlock row = blockCarrierRows.get(result.placedId());
-            Block at = clicked.getWorld().getBlockAt(result.x(), result.y(), result.z());
-            if (row != null && (at.getType().isAir() || at.isReplaceable()) && projectedDoor(at) == null) {
-                if (knownDisplay(row.moddedBlockId())) {
-                    at.setType(Material.BARRIER, false);
-                    DisplayCarriers.place(at, row.moddedBlockId());
-                } else {
-                    at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
-                }
-                bridge.keepPlaced(at, result.placedId(), result.placedBlockEntity());
-                bridge.keepPlacedState(at, result.placedState());
-                if (bridge.track(at, result.placedId(), result.placedBlockEntity())) {
-                    logTicking();
-                }
-                log.info("[cim-screen] " + player.getName() + " placed " + result.placedId() + " at "
-                        + at.getX() + "," + at.getY() + "," + at.getZ());
-                did = true;
-            } else {
-                log.info("[cim-screen] " + result.placedId() + " placed in the layer has no carrier here");
-            }
-        }
+        // Every block the layer's use placed or removed goes into Paper's world (the layer is the authority for the
+        // whole click); a refused plan leaves the world as it was and the click falls through as before.
+        boolean did = !result.placements().isEmpty() && applyPlacements(player, bridge, clicked, result);
         if (result.state().open()) {
-            did |= openLive(player, result.state(), "item:" + itemId(player.getInventory().getItemInMainHand()));
-        } else if (did) {
-            bridge.applyInventory(player, result.state());
+            // A menu the clicked carrier's own use opened is the block's (its capture is keyed by block:);
+            // any other menu is the held item's.
+            String opener = clickedId != null ? "block:" + clickedId
+                    : "item:" + itemId(player.getInventory().getItemInMainHand());
+            did |= openLive(player, result.state(), opener);
+        } else {
+            // What the layer's use consumed or put down is the truth: the inventory follows it, after this event.
+            // A use that placed nothing and was not the block's own (hand crank on a plain block, bone meal on a
+            // sapling) still spends the held item in the layer; without this resync Paper kept the stack (hand-triage 32/38).
+            applyLayerInventoryLater(player, bridge, result.state());
         }
-        return did;
+        // A click the clicked mod block's own code took (a depot's item, a strip) is this click's
+        // use: the vanilla use of the same click is not run on top of it.
+        if (did || result.blockActed()) {
+            return Use.ACTED;
+        }
+        return Use.IDLE;
+    }
+
+    /**
+     * The layer's inventory lands on the next tick, after the interact event that caused it has finished, then the
+     * client gets a container resync so its view of the stack is the server's (a survival client predicts the
+     * placement and the decrement; a cancelled use sends no slot update of its own).
+     */
+    private void applyLayerInventoryLater(Player player, LiveBridge bridge, LiveBridge.State state) {
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            bridge.applyInventory(player, state);
+            player.updateInventory();
+        });
     }
 
     private final Map<Block, List<DoorCollision.Proxy>> doorCollision = new HashMap<>();
@@ -2689,6 +3219,75 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return null;
     }
 
+    /** Live menus already logged their screen source (once per menu id). */
+    private final java.util.Set<String> sourceLogged = new java.util.HashSet<>();
+
+    /**
+     * The screen of a live menu, in this order: a capture by the registry id; a capture whose
+     * openers name the click; then a scene by the menu CLASS the layer reports (the scan rows
+     * carry it), a capture of that class before a scanned guess. Null when none matches.
+     * Pure: the selftest holds the order.
+     */
+    static ScreenPack.Scene resolveLiveScene(String menuType, String menuClass, String opener,
+            List<ScreenPack.Scene> scenes, Map<String, GuiCaptures.Capture> captures) {
+        ScreenPack.Scene own = scenes.stream().filter(s -> s.className().equals(menuType)).findFirst().orElse(null);
+        if (own != null && isCaptured(own, captures)) {
+            return own;
+        }
+        if (opener != null) {
+            for (GuiCaptures.Capture c : captures.values()) {
+                if (c.openers().contains(opener)) {
+                    ScreenPack.Scene s = sceneOf(scenes, c.menuId(), c.menuClass());
+                    if (s != null) {
+                        return s;
+                    }
+                }
+            }
+        }
+        if (menuClass == null) {
+            return null;
+        }
+        String wanted = menuClass.replace('.', '/');
+        ScreenPack.Scene scanned = null;
+        for (ScreenPack.Scene s : scenes) {
+            if (!wanted.equals(s.menu())) {
+                continue;
+            }
+            if (isCaptured(s, captures)) {
+                return s;
+            }
+            if (scanned == null) {
+                scanned = s;
+            }
+        }
+        return scanned;
+    }
+
+    /** True when the scene has a capture: the pack's captured art, or a GUI capture of it. */
+    static boolean isCaptured(ScreenPack.Scene scene, Map<String, GuiCaptures.Capture> captures) {
+        return scene.captured() != null || captures.containsKey(scene.className())
+                || (scene.menu() != null && captures.values().stream().anyMatch(c -> scene.menu().equals(c.menuClass())));
+    }
+
+    /** A scene by its own id, else by its menu class (the slash form the scan uses). */
+    static ScreenPack.Scene sceneOf(List<ScreenPack.Scene> scenes, String menuId, String menuClass) {
+        ScreenPack.Scene own = scenes.stream().filter(s -> s.className().equals(menuId)).findFirst().orElse(null);
+        if (own != null || menuClass == null) {
+            return own;
+        }
+        String wanted = menuClass.replace('.', '/');
+        return scenes.stream().filter(s -> wanted.equals(s.menu())).findFirst().orElse(null);
+    }
+
+    /** The layer's slots of a live menu as a capture: the slots a scanned scene draws and clicks. */
+    static GuiCaptures.Capture liveCapture(LiveBridge.State state) {
+        List<GuiCaptures.Slot> slots = new ArrayList<>();
+        for (LiveBridge.Slot l : state.slots()) {
+            slots.add(new GuiCaptures.Slot(l.x(), l.y(), l.player(), l.containerSlot(), l.menuIndex()));
+        }
+        return new GuiCaptures.Capture(state.menuType(), state.menuClass(), null, List.of(), slots);
+    }
+
     /** {@code minecraft:note_block[instrument=harp,note=5,...]} to {@code harp:5}; a mushroom host to {@code host:111111}. */
     static String carrierKey(String state) {
         return F2vPack.carrierKeyOf(state);
@@ -2706,6 +3305,55 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         updateDoorOutline(event.getPlayer(), null);
         close(event.getPlayer());
         endDigging(event.getPlayer());
+        moddedUseTick.remove(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Ways a session ends when the server's own view ends. A live menu's container closed by the client
+     * (ESC, the inventory key) has already run its removed() and its give-back, so the session is only
+     * dropped; anything else is closed as a sneak or a quit closes it, which gives the held items back.
+     */
+    enum EndWay { NONE, DROP, CLOSE }
+
+    static EndWay endWay(boolean hasSession, boolean live, boolean vanillaClosed) {
+        if (!hasSession) {
+            return EndWay.NONE;
+        }
+        return vanillaClosed && live ? EndWay.DROP : EndWay.CLOSE;
+    }
+
+    /**
+     * A vanilla container close (ESC, the inventory key, a teleport) never reaches this class otherwise. A session
+     * left behind keeps the camera seated and the view frozen and swallows every right click and swing until a
+     * sneak, so the server's close ends it here.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventoryClose(InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        Session s = open.get(player.getUniqueId());
+        switch (endWay(s != null, s != null && s.live, true)) {
+            case DROP -> {
+                open.remove(player.getUniqueId());
+                if (camera != null) {
+                    camera.release(player, "screen");
+                }
+                log.info("[cim-screen] " + player.getName() + " closed the live menu on the server; session ended");
+            }
+            case CLOSE -> close(player);
+            case NONE -> { }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(PlayerDeathEvent event) {
+        close(event.getEntity());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        close(event.getPlayer());
     }
 
     private static int check(boolean ok, String what) {
@@ -2740,6 +3388,16 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 "a mushroom carrier never steps as a note block");
         bad += check(isCarrierType(Material.MUSHROOM_STEM) && !isCarrierType(Material.STONE),
                 "the mushroom hosts are carrier types, stone is not");
+        // A mod block's item never carries as its block stand-in: breaking create:andesite_casing dropped note_block.
+        bad += check(itemCarrierHost(Material.NOTE_BLOCK) == Material.PAPER
+                && itemCarrierHost(Material.BROWN_MUSHROOM_BLOCK) == Material.PAPER
+                && itemCarrierHost(Material.BARRIER) == Material.PAPER
+                && itemCarrierHost(Material.PAPER) == Material.PAPER
+                && itemCarrierHost(Material.IRON_PICKAXE) == Material.IRON_PICKAXE,
+                "a block carrier carries a mod item as paper; a vanilla item host stays");
+        // Breaking a mod block: a creative player gets nothing; survival and adventure get the layer's loot.
+        bad += check(!breakDrops(org.bukkit.GameMode.CREATIVE) && breakDrops(org.bukkit.GameMode.SURVIVAL)
+                && breakDrops(org.bukkit.GameMode.ADVENTURE), "a creative break spawns no drops");
         GuiCaptures.Capture c = GuiCaptures.parse(List.of(
                 "cell\tx\ty\tz\tmenu\tnote",
                 "cell\t1\t2\t3\tcreate:filter\topened-by:item:create:filter\tcom.simibubi.FilterMenu",
@@ -2754,7 +3412,114 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         bad += check(c != null && c.slots().size() == 2 && c.slots().get(1).player(), "slots keep their owner");
         bad += check(playerIndex(0) == 9 && playerIndex(26) == 35 && playerIndex(27) == 0,
                 "player slots map main inventory then hotbar");
+        bad += liveResolutionSelftest();
+        bad += check("air".equals(placementKind("minecraft:air")) && "air".equals(placementKind("minecraft:cave_air"))
+                && "vanilla".equals(placementKind("minecraft:stone")) && "mod".equals(placementKind("create:shaft"))
+                && "mod".equals(placementKind("dynamictrees:branch")),
+                "a placed id is air, vanilla or mod, so the multi-placement apply knows which carrier to put");
+        // A placement inside the sent neighbourhood is applied over any block (the dynamic trees rooty dirt on a
+        // vanilla dirt); outside it only into a free cell; a projected door never.
+        bad += check(placementAllowed(true, false, false), "a placement inside the sent neighbourhood over dirt applies");
+        bad += check(placementAllowed(true, true, false), "a placement inside the neighbourhood into air applies");
+        bad += check(!placementAllowed(false, false, false), "a placement outside the neighbourhood over dirt is refused");
+        bad += check(placementAllowed(false, true, false), "a placement outside the neighbourhood into air applies");
+        bad += check(endWay(false, false, true) == EndWay.NONE && endWay(false, true, true) == EndWay.NONE,
+                "no session, nothing to end, whatever the close");
+        bad += check(endWay(true, true, true) == EndWay.DROP,
+                "a live menu the client closed is dropped, its own removed() already gave items back");
+        bad += check(endWay(true, false, true) == EndWay.CLOSE && endWay(true, true, false) == EndWay.CLOSE,
+                "a non-live session, or a close not from the server's container, closes as a sneak does");
+        bad += check(!placementAllowed(true, true, true) && !placementAllowed(false, true, true),
+                "a projected door cell is refused either way");
+        // A ticking entry whose carrier Paper no longer holds is stale (a fill, a piston, a plugin); a carrier that
+        // still stands is not. The layer's facade drops the stale cell (release gone), so the next use sees air.
+        bad += check(LiveBridge.staleCarrier("dynamictrees:oak_branch", null), "a ticking block gone from Paper is stale");
+        bad += check(LiveBridge.staleCarrier("dynamictrees:oak_branch", "dynamictrees:oak_sapling"),
+                "a ticking block replaced by another carrier is stale");
+        bad += check(!LiveBridge.staleCarrier("dynamictrees:oak_branch", "dynamictrees:oak_branch"),
+                "a ticking block whose carrier still stands is kept");
+        // A 3D icon's dynamic subject is the opener's block or item; a sneak prefix never reaches here.
+        ScreenPack.Scene bare = new ScreenPack.Scene("com/simibubi/create/content/equipment/toolbox/ToolboxScreen",
+                null, 176, 166, false, List.of(), List.of(), null);
+        Session fromBlock = new Session(bare, null, new Pointer(0, 0, 0, 0));
+        fromBlock.opener = "block:create:brown_toolbox";
+        Session fromItem = new Session(bare, null, new Pointer(0, 0, 0, 0));
+        fromItem.opener = "item:create:wrench";
+        Session fromOther = new Session(bare, null, new Pointer(0, 0, 0, 0));
+        fromOther.opener = "place+item:create:wrench";
+        bad += check("create:brown_toolbox".equals(fromBlock.openerItem())
+                && "create:wrench".equals(fromItem.openerItem()) && fromOther.openerItem() == null
+                && new Session(bare, null, new Pointer(0, 0, 0, 0)).openerItem() == null,
+                "a dynamic 3D icon draws its opener's block or item, and nothing else");
         System.out.println(bad == 0 ? "ScreenHud selftest: ALL PASS" : "ScreenHud selftest: " + bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
+    }
+
+    /** The live menu screen order, on synthetic scan rows, captures and layer replies. */
+    private static int liveResolutionSelftest() {
+        int bad = 0;
+        String toolboxMenu = "com/simibubi/create/content/equipment/toolbox/ToolboxMenu";
+        String toolboxClass = "com.simibubi.create.content.equipment.toolbox.ToolboxMenu";
+        ScreenPack.Scene toolbox = new ScreenPack.Scene("com/simibubi/create/content/equipment/toolbox/ToolboxScreen",
+                toolboxMenu, 188, 171, false, List.of(), List.of(), null);
+        ScreenPack.Scene toolboxSmall = new ScreenPack.Scene("com/simibubi/create/content/equipment/toolbox/ToolboxScreen",
+                toolboxMenu, 176, 108, false, List.of(), List.of(), null);
+        ScreenPack.Scene table = new ScreenPack.Scene("com/simibubi/create/content/schematics/table/SchematicTableScreen",
+                "com/simibubi/create/content/schematics/table/SchematicTableMenu", 214, 85, true, List.of(), List.of(), null);
+        String filterMenu = "com/simibubi/create/content/logistics/filter/FilterMenu";
+        ScreenPack.Scene filterScanned = new ScreenPack.Scene(
+                "com/simibubi/create/content/logistics/filter/FilterScreen", filterMenu, 214, 99, true,
+                List.of(), List.of(), null);
+        ScreenPack.Scene filterCaptured = new ScreenPack.Scene(
+                "com/simibubi/create/content/logistics/filter/FilterScreen", filterMenu, 214, 99, true,
+                List.of(), List.of(), new ScreenPack.Captured(-107, -49, List.of(), Map.of(), null));
+        List<ScreenPack.Scene> scanOnly = List.of(toolbox, toolboxSmall, table, filterScanned);
+        Map<String, GuiCaptures.Capture> none = Map.of();
+
+        ScreenPack.Scene r = resolveLiveScene("create:toolbox", toolboxClass, null, scanOnly, none);
+        bad += check(r == toolbox, "a scanned menu resolves by its class, the first scan row");
+        bad += check(!isCaptured(r, none), "a scanned scene is not a capture");
+        bad += check(resolveLiveScene("create:toolbox", null, null, scanOnly, none) == null,
+                "no menu class and no capture: no screen");
+        bad += check(resolveLiveScene("create:nothing", "com.example.NoMenu", null, scanOnly, none) == null,
+                "an unknown class has no screen");
+        bad += check(resolveLiveScene("create:schematic_table",
+                "com.simibubi.create.content.schematics.table.SchematicTableMenu", null, scanOnly, none) == table,
+                "the schematic table resolves by its class");
+
+        List<ScreenPack.Scene> withCapture = List.of(toolbox, filterScanned, filterCaptured);
+        bad += check(resolveLiveScene("create:filter", filterClass(), null, withCapture, none) == filterCaptured,
+                "a captured scene of the class wins over the scanned guess");
+        bad += check(resolveLiveScene("create:filter", filterClass(), null,
+                List.of(filterScanned, filterCaptured), none) == filterCaptured,
+                "the order of the scene list does not change the capture-first rule");
+
+        GuiCaptures.Capture byOpener = new GuiCaptures.Capture("create:filter", filterMenu, "List Filter",
+                List.of("item:create:filter"), List.of());
+        Map<String, GuiCaptures.Capture> opened = Map.of("filter", byOpener);
+        bad += check(resolveLiveScene("create:other", null, "item:create:filter", List.of(filterScanned), opened)
+                == filterScanned, "an opener's capture resolves its scene (here the scanned guess by class)");
+        bad += check(resolveLiveScene("create:other", null, "item:create:other", List.of(filterScanned), opened) == null,
+                "an opener no capture names resolves nothing without a class");
+
+        bad += check(resolveLiveScene("create:toolbox", toolboxClass, null, List.of(toolboxSmall, toolbox), none)
+                == toolboxSmall, "several scan rows of a class: the first one, as the scan lists them");
+
+        LiveBridge.State state = new LiveBridge.State("create:toolbox", toolboxClass, List.of(
+                new LiveBridge.Slot(0, false, 0, "-", 8, 20, true),
+                new LiveBridge.Slot(1, true, 9, "-", 8, 97, true)), "-", new String[41], List.of(), null, null, null);
+        GuiCaptures.Capture live = liveCapture(state);
+        bad += check(live.slots().size() == 2 && live.slots().get(0).menuIndex() == 0
+                && live.slots().get(0).x() == 8 && live.slots().get(0).y() == 20 && !live.slots().get(0).player(),
+                "a live slot keeps its menu index and place");
+        bad += check(live.slots().get(1).player() && live.slots().get(1).index() == 9,
+                "a player slot keeps its owner and container slot");
+        bad += check(toolboxMenu.equals(live.menuClass()) || toolboxClass.equals(live.menuClass()),
+                "the live capture keeps the menu class");
+        return bad;
+    }
+
+    private static String filterClass() {
+        return "com.simibubi.create.content.logistics.filter.FilterMenu";
     }
 }

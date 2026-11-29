@@ -167,10 +167,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "cim-classgraph"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "cim-core"
 version = "0.1.0"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cim-damage"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "cim-enchant"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]
@@ -542,7 +569,10 @@ name = "imagine"
 version = "0.1.0"
 dependencies = [
  "cim-biome",
+ "cim-classgraph",
  "cim-core",
+ "cim-damage",
+ "cim-enchant",
  "cim-modscan",
  "cim-reloc",
  "cplug-abi",

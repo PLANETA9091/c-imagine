@@ -169,6 +169,14 @@ public final class GalleryPack {
 
     /** First auto-assigned custom_model_data float for gallery rows. */
     public static final float CMD_BASE = 100_000.0f;
+    /**
+     * 14-e278: the 14-e276 open-pose door composition is gated OFF in the
+     * live path (the 31st flight measured it a +18 create regression: the
+     * composed open cells render the closed sibling's full panel, the closed
+     * neighbors lose their own mesh). {@code true} re-arms the live path;
+     * the method + selftest remain regardless.
+     */
+    static final boolean OPEN_DOOR_COMPOSITION_LIVE = false;
     /** Namespace + dir the composite models emit under. */
     static final String WRAPPER_NS = "c-imagine";
 
@@ -1092,7 +1100,7 @@ public final class GalleryPack {
                 // (copyParentGraph only walks parents + textures — the
                 // F2vPack item path does the same putIfAbsent dance)
                 entries.putIfAbsent(cand, modelBytes);
-                F2vPack.copyParentGraph(zf, cand, modelBytes, entries, warnings, 0);
+                F2vPack.copyParentGraph(zf, jars, cand, modelBytes, entries, warnings, 0);
                 // report the namespace the model was actually FOUND under
                 // (a minecraft fallback hit re-anchors the returned ref so
                 // the composite walk starts at the right chain)
@@ -1160,28 +1168,24 @@ public final class GalleryPack {
     }
 
     /**
-     * The 26.3 ITEM-CHANNEL shape (measured #49/#50): an item model whose
-     * chain carries block geometry bakes sprites from the BLOCKS atlas while
-     * the items/*.json wrapper expects the ITEMS atlas — a mixed or
-     * vanilla-sprite set aborts the ENTIRE host def bake ("Multiple atlases
-     * used in model, expected items.png, but also got blocks.png"). The
-     * PROVEN shape (the #49 wall composites rendered textured end to end) is
-     * a standalone composite: inline elements + the model's own textures,
-     * every sprite PACK-SIDE (vanilla sprites are re-hosted under
-     * c-imagine:block/items/ from the client jar). Sprite-driven item models
-     * (item/generated chains) stay vanilla-shaped — items-atlas only.
-     *
-     * @param itemNo deterministic emit index (the file name + sprite keys)
-     * @return the composite model ref, or null when the chain has no elements
+     * The composite's sprite pass (shared with the S2 display bake): every texture of the
+     * graph that is a vanilla or item-path sprite is re-hosted under the blocks atlas as
+     * {@code c-imagine:block/<keyPrefix><n>}; pack block-path sprites keep their ref.
      */
-    static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
-                                          TreeMap<String, byte[]> entries,
-                                          List<String> warnings) throws IOException {
-        ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
-        if (mg == null || mg.elements == null || mg.elements.size() == 0) {
-            return null;
-        }
-        materializeCutouts(jars, mg, entries, warnings);
+    private static Map<String, String> hostCompositeTextures(List<Path> jars, ModelGraph mg, String keyPrefix,
+                                                             String modelRef, TreeMap<String, byte[]> entries,
+                                                             List<String> warnings) throws IOException {
+        return hostCompositeTextures(jars, mg, keyPrefix, false, modelRef, entries, warnings);
+    }
+
+    /**
+     * {@code bySprite} keys each re-hosted sprite by its own name ({@code uv/<ns>/<path>}), so every
+     * baked model that uses the sprite shares one PNG; otherwise the key is {@code keyPrefix + n}.
+     */
+    private static Map<String, String> hostCompositeTextures(List<Path> jars, ModelGraph mg, String keyPrefix,
+                                                             boolean bySprite, String modelRef,
+                                                             TreeMap<String, byte[]> entries,
+                                                             List<String> warnings) throws IOException {
         Map<String, String> textures = new TreeMap<>();
         int texNo = 0;
         for (Map.Entry<String, String> t : mg.textures.entrySet()) {
@@ -1204,31 +1208,122 @@ public final class GalleryPack {
             String spritePath = spritePathOf(sprite);
             boolean itemPathSprite = !vanillaSprite && spritePath.startsWith("item/");
             if (vanillaSprite || itemPathSprite) {
-                String key = "items/t" + itemNo + "_" + texNo;
+                String key = bySprite ? spriteShareKey(sprite) : keyPrefix + texNo;
                 String newSprite = WRAPPER_NS + ":block/" + key;
                 String png = vanillaSprite
                         ? "assets/minecraft/textures/" + spritePath + ".png"
                         : spritePathPng(sprite);
                 byte[] bytes = readPngFromJars(jars, png);
                 if (bytes == null) {
+                    // 14-e256 THE UNBOUND-KEY LAW: dropping the key leaves the
+                    // model's elements referencing an UNBOUND #key — the items
+                    // bake resolves it to the missing sprite stamped with the
+                    // OTHER atlas and validateAtlasUsage aborts the whole host
+                    // def (the measured chain class: 26.3 renamed
+                    // block/chain.png, 273 candle-holder composites aborted
+                    // per shard). Bind the key at the bit-exact missing sprite
+                    // instead — the same art the truth leg renders for a
+                    // texture it cannot resolve — and the ledger names it.
                     warnings.add("item composite: texture missing: " + sprite
-                            + " (" + modelRef + ")");
+                            + " (" + modelRef + ") — placeholder");
+                    recordPlaceholderUse(sprite);
+                    textures.put(t.getKey(), placeholderSprite(entries));
                     continue;
                 }
                 putHosted(jars, key, png, bytes, entries, warnings);
                 textures.put(t.getKey(), newSprite);
                 texNo++;
             } else {
-                // pack block-path sprite: its PNG was already copied by copyModelGraph
+                // pack block-path sprite: copyModelGraph copies its PNG —
+                // VERIFY instead of trusting (14-e256, the measured mekanism
+                // factory class: the flat child walk missed parent-only stubs
+                // and the composite kept sprites the pack never carried, the
+                // items bake aborted on the mixed atlases). Copy from the jars
+                // when the PNG did not land; fall to the bit-exact missing
+                // sprite when NO jar carries it (the cross-mod class:
+                // buzzier_bees candle textures with the dep mod outside the
+                // ladder — the truth leg renders the missing sprite there too,
+                // so the placeholder is the parity shape, and the ledger
+                // names every row).
+                String pngPath = spritePathPng(sprite);
+                if (!entries.containsKey(pngPath)) {
+                    byte[] bytes = readPngFromJars(jars, pngPath);
+                    if (bytes == null) {
+                        warnings.add("item composite: sprite uncarrivable: " + sprite
+                                + " (" + modelRef + ") — placeholder");
+                        recordPlaceholderUse(sprite);
+                        textures.put(t.getKey(), placeholderSprite(entries));
+                        continue;
+                    }
+                    byte[] meta = readPngFromJars(jars, pngPath + ".mcmeta");
+                    writeTexture(entries, pngPath, sprite, bytes, meta, warnings);
+                }
                 textures.put(t.getKey(), sprite);
             }
         }
+        return textures;
+    }
+
+    /**
+     * The 26.3 ITEM-CHANNEL shape (measured #49/#50): an item model whose
+     * chain carries block geometry bakes sprites from the BLOCKS atlas while
+     * the items/*.json wrapper expects the ITEMS atlas — a mixed or
+     * vanilla-sprite set aborts the ENTIRE host def bake ("Multiple atlases
+     * used in model, expected items.png, but also got blocks.png"). The
+     * PROVEN shape (the #49 wall composites rendered textured end to end) is
+     * a standalone composite: inline elements + the model's own textures,
+     * every sprite PACK-SIDE (vanilla sprites are re-hosted under
+     * c-imagine:block/items/ from the client jar). Sprite-driven item models
+     * (item/generated chains) stay vanilla-shaped — items-atlas only.
+     *
+     * @param itemNo deterministic emit index (the file name + sprite keys)
+     * @return the composite model ref, or null when the chain has no elements
+     */
+    static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
+                                          TreeMap<String, byte[]> entries,
+                                          List<String> warnings) throws IOException {
+        ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
+        if (mg == null || mg.elements == null || mg.elements.size() == 0) {
+            return null;
+        }
+        materializeCutouts(jars, mg, entries, warnings);
+        Map<String, String> textures = hostCompositeTextures(jars, mg, "items/t" + itemNo + "_", modelRef,
+                entries, warnings);
         if (textures.isEmpty()) {
             warnings.add("item composite without textures: " + modelRef);
             return null;
         }
+        // 14-e257 THE UNBOUND-ELEMENT LAW: an element face referencing a key
+        // the merged chain never binds resolves at bake to the missing sprite
+        // stamped with the OTHER atlas — validateAtlasUsage aborts the whole
+        // host def (the measured fifteenth flight: ae2's quartz_fixture
+        // bakes a DELIBERATE unbound #missing, the smart_cable's #base rides
+        // a runtime-only binding, and the abort cascaded into the
+        // minecraft:paper host def's 21,939 entries). Bind every unbound
+        // face ref at the bit-exact missing sprite — for the deliberate
+        // unbound refs the truth leg renders the missing sprite too (exact
+        // parity); for the runtime-bound ones (ae2 part bases) the cell
+        // stays a named parity gap in the ledger, never a silent abort.
+        java.util.Set<String> refs = elementFaceRefs(mg.elements());
+        for (String r : refs) {
+            if (!textures.containsKey(r)) {
+                warnings.add("item composite: unbound element ref #" + r
+                        + " (" + modelRef + ") — placeholder");
+                recordPlaceholderUse("#" + r + " @ " + modelRef);
+                textures.put(r, placeholderSprite(entries));
+            }
+        }
         JsonObject wrapper = new JsonObject();
         wrapper.addProperty("parent", "minecraft:block/block");
+        // THE GUI LIGHT PARITY: the block/block parent inherits
+        // "gui_light": "side", but the TRUTH chain resolves its own value
+        // (item/generated = "front" — flat) and the captured mesh would be
+        // re-shaded by OUR side lighting — the heterogeneous per-item
+        // same-sprite color-off class (the inv lane renders these wrappers
+        // in GUI; display-entity lanes are unaffected by gui_light). The
+        // wrapper carries the chain-resolved value explicitly; the identity
+        // gui display above stays untouched (the #302 size/rotation fix).
+        wrapper.addProperty("gui_light", mg.guiLight());
         // THE GUI IDENTITY (measured on the #302 gal-inv-ae20 pair: the hotbar
         // cube matched at ae 5585 while every main-slot item rendered oversized
         // and rotated — the quad dump captures the item meshes ALREADY in the
@@ -1256,11 +1351,205 @@ public final class GalleryPack {
             texObj.addProperty(t.getKey(), t.getValue());
         }
         wrapper.add("textures", texObj);
-        wrapper.add("elements", mg.elements.deepCopy());
+        // THE CAPTURED-COLORS IDENTITY LAW (the #649 calibrated slots' named
+        // second mechanism): the captured vertex colors ARE the truth leg's
+        // FINAL colors (the quad dump = the truth ItemRenderer's output
+        // vertices) — ANY client-side light multiplication on top of them is
+        // the error. The measured per-slot deltas (the e291 forensics:
+        // channel-UNIFORM per-item scalars, -11..-98 dark, +55 bright — a
+        // light scalar per item, not a hue drift) name the multiplier: the
+        // wrapper's elements ride the block-model light pipeline and the
+        // client re-multiplies its own light sample. light_emission=15 (the
+        // 1.21.2+ element property, the emissive table's own lever) makes
+        // the element fullbright — the captured colors show as-is, the
+        // identity. The emissive table's per-item levels ride unaffected
+        // (their write happens on the same element objects below).
+        JsonArray litElements = mg.elements.deepCopy();
+        for (JsonElement el : litElements) {
+            el.getAsJsonObject().addProperty("light_emission", 15);
+        }
+        wrapper.add("elements", litElements);
         recordScale(WRAPPER_NS + ":items/i" + itemNo, mg.displayScale());
         String file = "assets/" + WRAPPER_NS + "/models/items/i" + itemNo + ".json";
         entries.put(file, wrapper.toString().getBytes(StandardCharsets.UTF_8));
         return WRAPPER_NS + ":items/i" + itemNo;
+    }
+
+    /** 14-e257: every element face texture key an elements array references
+     *  ("#name" refs, the leading '#') — the keys the composite's texture
+     *  map must bind before the def bakes. */
+    private static java.util.Set<String> elementFaceRefs(JsonArray elements) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (elements == null) {
+            return out;
+        }
+        java.util.Deque<JsonElement> stack = new java.util.ArrayDeque<>();
+        for (JsonElement e : elements) {
+            stack.push(e);
+        }
+        while (!stack.isEmpty()) {
+            JsonElement e = stack.pop();
+            if (e.isJsonObject()) {
+                JsonObject o = e.getAsJsonObject();
+                if (o.has("faces") && o.getAsJsonObject("faces").isJsonObject()) {
+                    for (Map.Entry<String, JsonElement> f : o.getAsJsonObject("faces")
+                            .entrySet()) {
+                        if (f.getValue().isJsonObject()
+                                && f.getValue().getAsJsonObject().has("texture")
+                                && f.getValue().getAsJsonObject().get("texture")
+                                        .isJsonPrimitive()) {
+                            String ref = f.getValue().getAsJsonObject()
+                                    .get("texture").getAsString();
+                            if (ref.startsWith("#")) {
+                                out.add(ref.substring(1));
+                            }
+                        }
+                    }
+                }
+                if (o.has("elements") && o.get("elements").isJsonArray()) {
+                    stack.push(o.getAsJsonArray("elements"));
+                }
+            } else if (e.isJsonArray()) {
+                for (JsonElement c : e.getAsJsonArray()) {
+                    stack.push(c);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 14-e263 THE RAW-ROUTE BIND: a raw model copy that rides an item def
+     * (the composite builder refused, or a sprite-driven chain) may carry
+     * element faces referencing keys its whole parent chain never binds —
+     * the ae2 part-base class (#base, runtime-bound), the dynamictrees
+     * branch class (#bark / #rings), the create robit class (#robit). The
+     * bake resolves an unbound key to the missing sprite stamped with the
+     * OTHER atlas and validateAtlasUsage aborts the WHOLE host def (the
+     * measured twentieth flight: minecraft:paper's range_dispatch died on
+     * one raw child, 21,939 entries with it). Bind every unbound ref at the
+     * bit-exact missing sprite — the truth leg renders the runtime-bound
+     * art there, so the affected cells stay a NAMED parity gap in the
+     * ledger, never a silent whole-def abort. The chain's merged texture
+     * map decides what "unbound" means (the pack's own copies, child over
+     * parent) — no false positives on models whose parents bind the key.
+     *
+     * @return the number of keys bound
+     */
+    static int bindUnboundElementRefs(String modelRef, List<Path> jars,
+                                      TreeMap<String, byte[]> entries, List<String> warnings)
+            throws IOException {
+        String ns = "minecraft";
+        String path = modelRef;
+        int c = modelRef.indexOf(':');
+        if (c > 0) {
+            ns = modelRef.substring(0, c);
+            path = modelRef.substring(c + 1);
+        }
+        String file = null;
+        for (String cand : new String[]{"assets/" + ns + "/models/" + path + ".json",
+                "assets/" + ns + "/models/item/" + path + ".json"}) {
+            if (entries.containsKey(cand)) {
+                file = cand;
+                break;
+            }
+        }
+        if (file == null) {
+            return 0;
+        }
+        JsonObject model;
+        try {
+            model = JsonParser.parseString(new String(entries.get(file), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+        } catch (RuntimeException bad) {
+            return 0;
+        }
+        if (!model.has("elements") || !model.get("elements").isJsonArray()) {
+            return 0;
+        }
+        java.util.Set<String> refs = elementFaceRefs(model.getAsJsonArray("elements"));
+        if (refs.isEmpty()) {
+            return 0;
+        }
+        // the chain's merged texture map, read from the PACK's own copies
+        // (child over parent — the same merge the client runs)
+        Map<String, String> merged = new java.util.LinkedHashMap<>();
+        String cur = model.has("parent") && model.get("parent").isJsonPrimitive()
+                ? model.get("parent").getAsString() : null;
+        java.util.List<JsonObject> chain = new ArrayList<>();
+        chain.add(model);
+        int depth = 0;
+        while (cur != null && depth++ < 16) {
+            if (cur.startsWith("#") || cur.startsWith("minecraft:")) {
+                break;
+            }
+            String pns = cur.contains(":") ? cur.substring(0, cur.indexOf(':')) : ns;
+            String ppath = cur.contains(":") ? cur.substring(cur.indexOf(':') + 1) : cur;
+            String pfile = "assets/" + pns + "/models/" + ppath + ".json";
+            if (!entries.containsKey(pfile)) {
+                break;
+            }
+            try {
+                JsonObject pj = JsonParser.parseString(new String(entries.get(pfile), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                chain.add(pj);
+                cur = pj.has("parent") && pj.get("parent").isJsonPrimitive()
+                        ? pj.get("parent").getAsString() : null;
+            } catch (RuntimeException bad) {
+                break;
+            }
+        }
+        // child over parent: the chain is parent-first, later levels override
+        for (JsonObject level : chain) {
+            if (level.has("textures") && level.getAsJsonObject("textures").isJsonObject()) {
+                for (Map.Entry<String, JsonElement> t : level.getAsJsonObject("textures")
+                        .entrySet()) {
+                    merged.put(t.getKey(), t.getValue().isJsonPrimitive()
+                            ? t.getValue().getAsString() : "");
+                }
+            }
+        }
+        int bound = 0;
+        for (String r : refs) {
+            if (merged.containsKey(r)) {
+                continue;
+            }
+            textures:
+            {
+                if (model.has("textures") && model.getAsJsonObject("textures").isJsonObject()) {
+                    model.getAsJsonObject("textures").addProperty(r, placeholderSprite(entries));
+                    bound++;
+                    warnings.add("raw model bind: unbound element ref #" + r + " (" + file + ") — placeholder");
+                    recordPlaceholderUse("#" + r + " @ " + file);
+                    break textures;
+                }
+                JsonObject texs = new JsonObject();
+                texs.addProperty(r, placeholderSprite(entries));
+                model.add("textures", texs);
+                bound++;
+                warnings.add("raw model bind: unbound element ref #" + r + " (" + file + ") — placeholder");
+                recordPlaceholderUse("#" + r + " @ " + file);
+            }
+        }
+        if (bound > 0) {
+            entries.put(file, model.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        return bound;
+    }
+
+    /** 14-e264: the concrete layer0 sprite of a model chain (the flat-quad
+     *  composite route's input), or null when the chain has none. */
+    static String firstConcreteSprite(List<Path> jars, String modelRef, List<String> warnings)
+            throws IOException {
+        ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
+        if (mg == null || mg.textures == null) {
+            return null;
+        }
+        String sprite = mg.textures.get("layer0");
+        if (sprite == null || sprite.isEmpty() || sprite.startsWith("#")) {
+            return null;
+        }
+        return sprite;
     }
 
     static String blockAlphaRenderType(List<Path> jars, String ref, List<String> warnings,
@@ -1406,7 +1695,7 @@ public final class GalleryPack {
             }
             for (JsonElement el : baked) {
                 mergedElements.add(renameTextureRefs(
-                        inflateDegenerate(el.getAsJsonObject()), prefix));
+                        inflateDegenerate(el.getAsJsonObject()), prefix, mg.textures().keySet()));
             }
             partNo++;
         }
@@ -1437,6 +1726,90 @@ public final class GalleryPack {
         // 14-bs: the door sprites sample their own exact tiles (the atlas
         // layouts/mip chains differ between the legs)
         bakeFaceTiles(mergedElements, textures, jars, entries, warnings);
+        // 14-e267 THE SLOT-CLOSURE BIND (the composite route's 14-e257 law):
+        // the 26.3 client's MaterialBaker binds items.png FIRST and stamps a
+        // dangling #ref with the BLOCKS-atlas missing sprite — one such quad
+        // inside an items-bound cuboid = the mixed tree = the whole
+        // minecraft:paper host def aborts at CuboidItemModelWrapper
+        // .validateAtlasUsage (the measured twenty-third flight: 72 gallery
+        // wrappers with broken chains like #p0_bottom -> #top abort the def).
+        // Two dangling shapes live here: (a) a texture VALUE that still names
+        // a #ref after the graph's own chain walk (the walk keeps the dangling
+        // ref when the chain breaks — the client's slot chase then dangles on
+        // the prefixed map); (b) an element face referencing a key the
+        // prefixed map never defined (g2454's #p0_missing class). Chase the
+        // values; bind every unbound face ref at the carried placeholder tile
+        // — the ledger names the gap, the bake stays uniform.
+        for (Map.Entry<String, String> t : textures.entrySet()) {
+            String v = t.getValue();
+            int hops = 0;
+            while (v != null && v.startsWith("#") && hops++ < 8) {
+                String next = textures.get(v.substring(1));
+                if (next == null) {
+                    break;
+                }
+                v = next;
+            }
+            if (v != null && v.startsWith("#")) {
+                warnings.add("gallery composite: unbound texture chain " + t.getKey()
+                        + " -> " + t.getValue() + " (" + state + ") — placeholder");
+                recordPlaceholderUse(t.getKey() + " -> " + t.getValue() + " @ " + state);
+                textures.put(t.getKey(), placeholderSprite(entries));
+            }
+        }
+        for (String r : elementFaceRefs(mergedElements)) {
+            if (!textures.containsKey(r)) {
+                warnings.add("gallery composite: unbound element ref #" + r
+                        + " (" + state + ") — placeholder");
+                recordPlaceholderUse("#" + r + " @ " + state);
+                textures.put(r, placeholderSprite(entries));
+            }
+        }
+        // (c) 14-e268 THE CONCRETE-FACE CHECK: a face carrying a bare id that
+        // names NO map key rides as a CONCRETE material directly — if its
+        // sprite's PNG exists nowhere in the resource stack (no pack entry,
+        // no jar), nothing stitches it and the 26.3 client stamps the
+        // BLOCKS-atlas missing sprite SILENTLY (no unresolved-ref warn — the
+        // measured dynamictrees roots class reached the abort exactly this
+        // way). Bind the face at the placeholder tile; the ledger names the
+        // gap. (A PNG that exists but rides no atlas source is not measured
+        // — the atlas carry keeps every referenced path stitched; the pack
+        // audit remains the post-build honesty gate.)
+        String placeholderSprite = placeholderSprite(entries);
+        for (JsonElement elEl : mergedElements) {
+            if (!elEl.isJsonObject() || !elEl.getAsJsonObject().has("faces")) {
+                continue;
+            }
+            JsonObject faces = elEl.getAsJsonObject().getAsJsonObject("faces");
+            for (Map.Entry<String, JsonElement> f : faces.entrySet()) {
+                if (!f.getValue().isJsonObject()
+                        || !f.getValue().getAsJsonObject().has("texture")
+                        || !f.getValue().getAsJsonObject().get("texture").isJsonPrimitive()) {
+                    continue;
+                }
+                String t = f.getValue().getAsJsonObject().get("texture").getAsString();
+                if (t.startsWith("#")) {
+                    continue;
+                }
+                String sprite = t.contains(":") ? t : "minecraft:" + t;
+                String png = spritePathPng(sprite);
+                if (entries.containsKey(png)) {
+                    continue;
+                }
+                try {
+                    if (readPngFromJars(jars, png) != null) {
+                        continue;
+                    }
+                } catch (IOException bad) {
+                    warnings.add("gallery composite: face sprite read failed: " + sprite
+                            + " (" + state + ") — " + bad);
+                }
+                warnings.add("gallery composite: unhosted face material " + t
+                        + " (" + state + ") — placeholder");
+                recordPlaceholderUse(t + " @ " + state);
+                f.getValue().getAsJsonObject().addProperty("texture", placeholderSprite);
+            }
+        }
         displayScale *= normalizeCompositeBounds(mergedElements);
         JsonObject wrapper = new JsonObject();
         wrapper.addProperty("parent", "minecraft:block/block");
@@ -1981,6 +2354,78 @@ public final class GalleryPack {
         return compRef;
     }
 
+    /**
+     * 14-e264 THE UNIFORM-TREE LAW: the host item def's whole dispatch tree
+     * validates against ONE atlas (CuboidItemModelWrapper.validateAtlasUsage
+     * — decompiled: the FIRST quad's sprite atlas = expected, every later
+     * quad must match). The def's children span the gallery composites
+     * (their tiles = block-path sprites = the blocks-atlas instances) and
+     * the vanilla fallback (the host item sprite = an item-path sprite =
+     * the items-atlas instance) — the tree = mixed and the WHOLE def
+     * aborts, the wall's item displays and every allocated item with it
+     * (the measured paper-host aborts since the gate-hard era). The fix:
+     * EVERY sprite in the tree = block-path hosted (the blocks-atlas
+     * instances). This shape = the measured synthesizeSpriteEmissive slab
+     * WITHOUT the light_emission: a thin north/south slab carrying the
+     * sprite, the texture HOSTED under c-imagine:block/ from the jars (the
+     * vanilla sprites ride the client jar). The sprite-driven item models
+     * (item/generated chains) ride it too — their item-path sprites leave
+     * the tree otherwise.
+     *
+     * @param sprite concrete sprite ref (ns:path or bare, item-path ok)
+     * @param key    the hosted tile key under c-imagine:block/ (unique)
+     * @param file   the composite model file under assets/c-imagine/models/items/
+     * @return the composite ref, or null when no jar carries the sprite
+     */
+    static String synthesizeSpriteFlatComposite(List<Path> jars, String sprite, String key,
+                                                String file, TreeMap<String, byte[]> entries,
+                                                List<String> warnings) throws IOException {
+        String texRef = sprite.contains(":") ? sprite : "minecraft:" + sprite;
+        String png = "assets/" + texRef.split(":", 2)[0] + "/textures/"
+                + texRef.split(":", 2)[1] + ".png";
+        byte[] bytes = readPngFromJars(jars, png);
+        if (bytes == null) {
+            // 14-e265 THE UNIFORM-TREE LAW COMPLETION: the sprite no jar carries
+            // (the measured speedometer class — supplementaries' speedometer_N
+            // textures are RUNTIME-GENERATED by the mod, absent from the jar)
+            // used to bounce the whole composite, the raw model rode with its
+            // missing sprite, and the missing sprite = the blocks-atlas instance
+            // inside the item pipeline = the mixed tree = the whole host def
+            // abort. The composite rides ANYWAY at the bit-exact missing sprite:
+            // the honest missing look, the ledger row, the tree uniform.
+            warnings.add("sprite composite: texture uncarrivable: " + texRef
+                    + " (" + key + ") — placeholder");
+            recordPlaceholderUse(texRef);
+            bytes = ensurePlaceholderPng(entries);
+        }
+        String hostedKey = "items/" + key;
+        putHosted(jars, hostedKey, png, bytes, entries, warnings);
+        String tex = WRAPPER_NS + ":block/" + hostedKey;
+        JsonObject el = new JsonObject();
+        el.add("from", com.google.gson.JsonParser.parseString("[0.01,0.01,7.99]"));
+        el.add("to", com.google.gson.JsonParser.parseString("[15.99,15.99,8.01]"));
+        JsonObject faces = new JsonObject();
+        for (String face : new String[]{"north", "south"}) {
+            JsonObject f = new JsonObject();
+            f.add("uv", com.google.gson.JsonParser.parseString("[0.0,0.0,16.0,16.0]"));
+            f.addProperty("texture", "#p0");
+            faces.add(face, f);
+        }
+        el.add("faces", faces);
+        JsonArray elements = new JsonArray();
+        elements.add(el);
+        JsonObject wrapper = new JsonObject();
+        wrapper.addProperty("parent", "minecraft:block/block");
+        wrapper.addProperty("render_type", "minecraft:cutout");
+        JsonObject texObj = new JsonObject();
+        texObj.addProperty("p0", tex);
+        wrapper.add("textures", texObj);
+        wrapper.add("elements", elements);
+        entries.put("assets/c-imagine/models/items/" + file + ".json",
+                wrapper.toString().getBytes(StandardCharsets.UTF_8));
+        return WRAPPER_NS + ":items/" + file;
+    }
+
     /** Block id + re-sorted {@code prop=val} pairs — one canonical spelling
      *  of a blockstate string ({@code ns:block[a=1,b=2]} and
      *  {@code ns:block[b=2,a=1]} both land here). */
@@ -2006,6 +2451,7 @@ public final class GalleryPack {
         quadDir = dir;
         itemQuadMap = null;
         spriteAliases = null;
+        doorQuadMap = null;
     }
 
     // ------------------------------------------------------- 14-bq doors --
@@ -2231,7 +2677,8 @@ public final class GalleryPack {
             els = shiftElementsXYZ(els, c.dx(), c.dy(), c.dz());
             for (JsonElement el : els) {
                 JsonObject e = inflateDegenerate(el.getAsJsonObject());
-                mergedElements.add(renameTextureRefs(e, prefix));
+                mergedElements.add(renameTextureRefs(e, prefix,
+                        extractWrapperTextures(model).keySet()));
             }
             cellNo++;
         }
@@ -2540,6 +2987,34 @@ public final class GalleryPack {
             recordScale(ref, 1.0);
             entries.put(modelFile, empty.toString().getBytes(StandardCharsets.UTF_8));
             return ref;
+        }
+        // 14-e276 THE OPEN-POSE DOOR COMPOSITION: the Create sliding doors'
+        // open-pose capture = the leaf-only mesh at the raw world frame (the
+        // e47/e48 receipts) — the truth's open cell renders the IN-CELL DOOR
+        // FRAME the walk-time tesselation never recorded. Compose the closed
+        // sibling's frame rows + the raw leaf rows, each half normalized to
+        // its own cell. Returns null (= the raw mesh, byte-identical replay)
+        // for every non-door state, every closed pose, every in-cell mesh.
+        //
+        // 14-e278 GATED OFF in the live path. The 31st flight (run
+        // 46030357021) measured the sibling-rows law FALSE on the real
+        // captures: the five slider open=true cells regressed 4-40x
+        // (brass c6r3 16,224 -> 670,253 ae; train c4r1 13,409 -> 375,444),
+        // and all 12 closed-pose regressions are Chebyshev-1 neighbors of a
+        // composed cell — the crops (ci-logs/r631/shots/comp-s{0,5}-*.png)
+        // show the open cells rendering the FULL CLOSED PANEL where the
+        // truth renders near-sky, and the closed cells having LOST their own
+        // mesh (ours near-empty vs the truth's frame+window). The synthetic
+        // fixture proved the row algebra, not the per-door pixels. The raw
+        // mesh replay returns; the rebuild rides the per-state mesh-binding
+        // evidence (the QuadDump lane). The method and its
+        // doorCompositionSelftest stay — the algebra is proven, the LIVE
+        // path is off.
+        List<String> doorRows = OPEN_DOOR_COMPOSITION_LIVE
+                ? composeOpenDoorMesh(stateKey, capturedRows, warnings)
+                : null;
+        if (doorRows != null) {
+            capturedRows = doorRows;
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
         List<int[]> flags = new ArrayList<>();
@@ -2999,10 +3474,13 @@ public final class GalleryPack {
             }
         }
         // a re-hosted sprite exists only in the pack, not in any jar
+        // 14-e281: the wall channel rides the screen-grid tile snap —
+        // the gallery block lane only, and only at the identity shrink
+        // (k > 1 rescales the frame and breaks the snap's depth map).
         ObjMesh.materialize(elements, textures, sprite -> {
             byte[] hosted = entries.get(spritePathPng(sprite));
             return hosted != null ? hosted : readPngFromJars(jars, spritePathPng(sprite));
-        }, WRAPPER_NS, entries, warnings);
+        }, WRAPPER_NS, entries, warnings, block && k == 1);
         // 14-bs: the door sprites sample their own exact tiles (the atlas
         // layouts/mip chains differ between the legs) — the q-path composites
         // carry the same direct sprite windows
@@ -3060,6 +3538,280 @@ public final class GalleryPack {
             registerUnlitBlockLayers(jars, wrapper, ref, k, entries, elementTints, elementMaterials, elementLightTints);
         }
         return ref;
+    }
+
+    // ------------------------------------------------- 14-e276 door compose --
+
+    /** 14-e276: the quad dir's rows.tsv — bare state -> its {@code #q<hash>}
+     * capture hashes in file order (the 14-dt multi-mesh list). Cached per
+     * quadDir (reset in {@link #setQuadDir}). */
+    private static Map<String, List<String>> doorQuadMap;
+
+    private static Map<String, List<String>> doorQuadRows() throws IOException {
+        if (doorQuadMap == null) {
+            Map<String, List<String>> m = new java.util.HashMap<>();
+            Path file = quadDir == null ? null : quadDir.resolve("rows.tsv");
+            if (file != null && java.nio.file.Files.isRegularFile(file)) {
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                    int marker = line.indexOf("#q");
+                    if (marker < 0) {
+                        continue;
+                    }
+                    String hash = line.substring(marker + 2).trim();
+                    if (!hash.isEmpty()) {
+                        m.computeIfAbsent(line.substring(0, marker), k -> new ArrayList<>()).add(hash);
+                    }
+                }
+            }
+            doorQuadMap = m;
+        }
+        return doorQuadMap;
+    }
+
+    /**
+     * 14-e276 THE OPEN-POSE DOOR COMPOSITION (the e47/e48 receipts, the
+     * replay side). The captured open-pose mesh of a Create sliding door =
+     * THE LEAF ONLY at the raw world frame — measured train_door
+     * facing=north half=lower: [-13,0,12.5]->[3,16,15.5] (the leaf slid
+     * 13 px west into the pocket) + [-13,15.968,12.5]->[3,31.968,15.5] (the
+     * OTHER half's leaf, one row up on the wall). The truth's open cell
+     * renders THE IN-CELL DOOR FRAME + the pocket opening + the leaf, and
+     * the frame geometry is ABSENT from the capture — the leaf's world
+     * frame is CORRECT (the truth's leaf is also out-of-cell), the disease
+     * = the missing frame. The composed mesh = the CLOSED sibling's frame
+     * rows (the closed capture = the full panel; its rows that do not
+     * overlap the leaf's slid position) + the open mesh's leaf rows at
+     * their raw coords, both normalized per half (see {@link #halfCellRows}).
+     *
+     * <p>Detection — ALL must hold, anything else returns null (= the raw
+     * mesh, the pre-e276 replay): the state is the measured slider family
+     * {@code create:{brass,framed_glass,train}_door} at {@code open=true}
+     * with a {@code half} (the folding copper/andesite open pose FOLDS, it
+     * does not slide); the mesh's coordinates extend past the cell; a
+     * closed-pose sibling capture ({@code open=false}, otherwise the same
+     * state) exists in rows.tsv with in-cell own-half content. The
+     * closed-pose path never reaches the composition (its meshes are
+     * in-cell) — e58d's 136 closed cells stay byte-identical.
+     */
+    static List<String> composeOpenDoorMesh(String stateKey, List<String> rows,
+                                                    List<String> warnings) throws IOException {
+        if (!isOpenSlidingDoorState(stateKey)) {
+            return null;
+        }
+        // the leaf's slid-position box — the frame rows' exclusion test
+        double[] leaf = meshAabb(rows);
+        if (leaf == null || !pastCell(leaf)) {
+            return null; // an in-cell open mesh is not the leaf-only shape
+        }
+        String closed = stateKey.replace("open=true", "open=false");
+        List<String> closedRows = siblingMeshRows(closed, meshMaterial(rows));
+        if (closedRows == null) {
+            warnings.add("gallery: 14-e276 open-pose door has no matching closed-pose sibling mesh: " + stateKey);
+            return null;
+        }
+        List<String> frame = halfCellRows(closedRows, stateKey.contains("half=upper"));
+        if (frame.isEmpty() || !inCellXz(frame)) {
+            warnings.add("gallery: 14-e276 closed-pose sibling has no in-cell own-half content: " + stateKey);
+            return null;
+        }
+        List<String> leafRows = halfCellRows(rows, stateKey.contains("half=upper"));
+        if (leafRows.isEmpty()) {
+            warnings.add("gallery: 14-e276 open mesh has no own-half content: " + stateKey);
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (String row : frame) {
+            if (!overlaps(row, leaf)) {
+                out.add(row);
+            }
+        }
+        out.addAll(leafRows);
+        return out;
+    }
+
+    /**
+     * 14-e276: the measured slider family at the OPEN pose. The 14-bq/14-ck
+     * door grammar minus the folding copper/andesite doors (their open pose
+     * is the 91-degree fold, not the slide — no closed-sibling frame law).
+     */
+    private static boolean isOpenSlidingDoorState(String state) {
+        if (state == null || !state.startsWith("create:")) {
+            return false;
+        }
+        int br = state.indexOf('[');
+        if (br < 0) {
+            return false;
+        }
+        String block = state.substring("create:".length(), br);
+        if (!block.equals("brass_door") && !block.equals("framed_glass_door")
+                && !block.equals("train_door")) {
+            return false;
+        }
+        return state.contains("open=true")
+                && (state.contains("half=lower") || state.contains("half=upper"));
+    }
+
+    /**
+     * The closed-pose sibling mesh: rows.tsv's hashes for the closed state,
+     * the same chunk material as the open mesh (the 14-dt multi-mesh law —
+     * the door's panel and its window ride different render layers, each
+     * pairs with its own closed mesh), rows.tsv order. Null when the closed
+     * state has no capture or none of its meshes names this material.
+     */
+    private static List<String> siblingMeshRows(String closedState, String material) throws IOException {
+        List<String> hashes = doorQuadRows().get(closedState);
+        if (hashes == null || quadDir == null) {
+            return null;
+        }
+        for (String hash : hashes) {
+            Path file = quadDir.resolve(hash + ".tsv");
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                continue;
+            }
+            List<String> rows = Files.readAllLines(file, StandardCharsets.UTF_8);
+            if (meshMaterial(rows).equals(material)) {
+                return rows;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 14-e276 THE PER-CELL HALF WINDOW: the walk-time door meshes span the
+     * full 2-tall panel (y 0..32 anchored at the door's lower cell — the
+     * measured double-mesh), so a half=upper state's mesh renders one row
+     * up (the e46 (2) closed-cells' top-band class). half=lower keeps the
+     * y 0..16 rows; half=upper keeps the y 16..32 rows translated -16 into
+     * its own cell. The measured BER half offset (the upper half anchored
+     * at y+0.998 = 15.968 px) straddles the seam inside the texel
+     * tolerance.
+     */
+    private static List<String> halfCellRows(List<String> rows, boolean upper) {
+        double lo = upper ? 16 - DOOR_CELL_TOL : -DOOR_CELL_TOL;
+        double hi = upper ? 32 + DOOR_CELL_TOL : 16 + DOOR_CELL_TOL;
+        List<String> out = new ArrayList<>();
+        for (String line : rows) {
+            double[] q = quadAabb(line);
+            if (q == null || q[1] < lo || q[4] > hi) {
+                continue;
+            }
+            out.add(upper ? shiftRowY(line, -16) : line);
+        }
+        return out;
+    }
+
+    /** The mesh's coordinate AABB over its parseable rows ({@code null} when
+     * the mesh has none — the parse loop's 23-column gate). */
+    private static double[] meshAabb(List<String> rows) {
+        double[] box = null;
+        for (String line : rows) {
+            double[] q = quadAabb(line);
+            if (q == null) {
+                continue;
+            }
+            if (box == null) {
+                box = q;
+            } else {
+                for (int a = 0; a < 3; a++) {
+                    box[a] = Math.min(box[a], q[a]);
+                    box[3 + a] = Math.max(box[3 + a], q[3 + a]);
+                }
+            }
+        }
+        return box;
+    }
+
+    /** One quad row's vertex-coordinate AABB (columns 3..22, x y z per
+     * vertex), or null for a row the parse loop skips (&lt; 23 columns). */
+    private static double[] quadAabb(String line) {
+        String[] c = line.split("\t");
+        if (c.length < 23) {
+            return null;
+        }
+        double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE,
+                -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+        for (int i = 0; i < 4; i++) {
+            int o = 3 + i * 5;
+            for (int a = 0; a < 3; a++) {
+                double v = Double.parseDouble(c[o + a]);
+                box[a] = Math.min(box[a], v);
+                box[3 + a] = Math.max(box[3 + a], v);
+            }
+        }
+        return box;
+    }
+
+    /**
+     * 14-e276 tolerance: one texel. The measured BER half offset straddle
+     * (the upper leaf at y 15.968) sits inside it; model-grid noise does
+     * not.
+     */
+    private static final double DOOR_CELL_TOL = 0.0625;
+
+    /** Any vertex coordinate outside the cell — the leaf-only open-pose
+     * shape's mark (the measured leaf at x -13, the other half at y 32). */
+    private static boolean pastCell(double[] box) {
+        return box[0] < -DOOR_CELL_TOL || box[1] < -DOOR_CELL_TOL || box[2] < -DOOR_CELL_TOL
+                || box[3] > 16 + DOOR_CELL_TOL || box[4] > 16 + DOOR_CELL_TOL
+                || box[5] > 16 + DOOR_CELL_TOL;
+    }
+
+    /** x/z in-cell (the y axis is windowed by construction). */
+    private static boolean inCellXz(List<String> rows) {
+        for (String line : rows) {
+            double[] q = quadAabb(line);
+            if (q == null) {
+                continue;
+            }
+            if (q[0] < -DOOR_CELL_TOL || q[2] < -DOOR_CELL_TOL
+                    || q[3] > 16 + DOOR_CELL_TOL || q[5] > 16 + DOOR_CELL_TOL) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Strict AABB overlap — touching faces do not overlap (a trim flush
+     * with the slid leaf's box survives the frame test). */
+    private static boolean overlaps(String line, double[] box) {
+        double[] q = quadAabb(line);
+        if (q == null) {
+            return false;
+        }
+        for (int a = 0; a < 3; a++) {
+            if (q[a] >= box[3 + a] - 1e-6 || box[a] >= q[3 + a] - 1e-6) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Re-emits the row with every vertex y translated by {@code dy} model
+     * units (the vertex columns ride the parse loop's 3+i*5 layout). */
+    private static String shiftRowY(String line, double dy) {
+        String[] c = line.split("\t", -1);
+        for (int i = 0; i < 4; i++) {
+            int o = 3 + i * 5;
+            c[o + 1] = Double.toString(Double.parseDouble(c[o + 1]) + dy);
+        }
+        return String.join("\t", c);
+    }
+
+    /** The mesh's chunk material: its first parseable row's named material,
+     * the block legacy default (cutout) on the 39/41-column shapes — the
+     * same rule the parse loop applies per row. */
+    private static String meshMaterial(List<String> rows) {
+        for (String line : rows) {
+            String[] c = line.split("\t");
+            if (c.length < 23) {
+                continue;
+            }
+            if (c.length == 40 || c.length == 42) {
+                return c[39];
+            }
+            return "cutout";
+        }
+        return "cutout";
     }
 
     /**
@@ -3717,24 +4469,12 @@ public final class GalleryPack {
     /** Stands in for a sprite the pack cannot host; visible on purpose. */
     static final String PLACEHOLDER_SPRITE = WRAPPER_NS + ":block/items/unhosted";
 
-    private static String placeholderSprite(TreeMap<String, byte[]> entries) throws IOException {
+    /** 14-e265: the placeholder PNG's bytes, ensured in the pack — the shared
+     *  body of {@link #placeholderSprite} and the flat-composite route (the
+     *  bit-exact vanilla missing sprite, the measured phase). */
+    static byte[] ensurePlaceholderPng(TreeMap<String, byte[]> entries) throws IOException {
         String png = spritePathPng(PLACEHOLDER_SPRITE);
         if (!entries.containsKey(png)) {
-            // 14-dr: the placeholder MUST be the vanilla missing sprite
-            // bit-exact — a quad whose texture could not be captured renders
-            // the REAL missing sprite on the truth leg, so the stand-in must
-            // carry the same pattern at the same phase. Decompiled
-            // MissingTextureAtlasSprite.generateMissingImage (the 26.3 client
-            // jar, byte-identical rule on 1.21.1): `y < height/2 ^ x < width/2`
-            // -> pink (0xF800F8 on 1.21.1, the color the ae2:facade truth
-            // crop measured at 181,0,181 = 248,0,248 x 0.73 entity dim),
-            // else opaque black — i.e. TOP-LEFT BLACK, TR/BL pink, BR black.
-            // The old stand-in had the phase inverted ((x/8+y/8)&1==0 ->
-            // pink = TL pink): every missing-sprite quad rendered the
-            // opposite color pair, measured on the ae2:facade item (ours
-            // black face vs the truth's magenta, ae 189091) and the
-            // ae2:fe_p2p_tunnel's missing side face (the 476/273 px
-            // checkerboard phase swap, ae 127122).
             java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(
                     16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
             for (int y = 0; y < 16; y++) {
@@ -3747,6 +4487,11 @@ public final class GalleryPack {
             javax.imageio.ImageIO.write(image, "png", out);
             entries.put(png, out.toByteArray());
         }
+        return entries.get(png);
+    }
+
+    private static String placeholderSprite(TreeMap<String, byte[]> entries) throws IOException {
+        ensurePlaceholderPng(entries);
         return PLACEHOLDER_SPRITE;
     }
 
@@ -4063,8 +4808,26 @@ public final class GalleryPack {
         return out;
     }
 
-    /** Rewrite element face texture refs {@code #key} -> {@code #prefix_key}. */
-    private static JsonObject renameTextureRefs(JsonObject element, String prefix) {
+    /**
+     * Rename the element's face texture refs under the part prefix.
+     *
+     * <p>14-e268 THE BARE-SLOT REWRITE: a face texture value that names one
+     * of the part's OWN texture keys WITHOUT the {@code #} (the measured
+     * dynamictrees roots shape: {@code "texture": "roots"} against a map
+     * carrying {@code roots: dynamictrees:block/roots}) was written verbatim
+     * — and the 26.3 client resolves a bare face value as a CONCRETE material
+     * id, never a slot lookup: {@code minecraft:roots} is stitched NOWHERE,
+     * the quad silently stamps the BLOCKS-atlas missing sprite (no warn, no
+     * unresolved-ref line), and the mixed tree aborts the whole
+     * minecraft:paper host def. Rewrite every bare value that names a map
+     * key into the proper {@code #<prefix><key>} ref — the mod's own texture
+     * rides, which is never worse than the missingno the bare value baked.
+     *
+     * @param keys the part's texture-key set the bare values may name
+     *             (nullable for the legacy call shapes — no bare rewrite)
+     */
+    private static JsonObject renameTextureRefs(JsonObject element, String prefix,
+                                                java.util.Set<String> keys) {
         JsonObject out = element.deepCopy();
         if (!out.has("faces")) {
             return out;
@@ -4077,6 +4840,8 @@ public final class GalleryPack {
                 String t = face.get("texture").getAsString();
                 if (t.startsWith("#")) {
                     face.addProperty("texture", "#" + prefix + t.substring(1));
+                } else if (keys != null && keys.contains(t)) {
+                    face.addProperty("texture", "#" + prefix + t);
                 }
             }
             renamed.add(f.getKey(), face);
@@ -4091,7 +4856,7 @@ public final class GalleryPack {
     /** {@code displayScale}: the shrink an oversized OBJ mesh took to fit the
      *  element limits, undone by the item definition's transformation. */
     private record ModelGraph(Map<String, String> textures, JsonArray elements,
-                              double displayScale) {
+                              double displayScale, String guiLight) {
     }
 
     private static boolean isObjModel(JsonObject json) {
@@ -4228,6 +4993,11 @@ public final class GalleryPack {
         }
     }
 
+    /** True for the vanilla built-in model markers ({@code builtin/generated}, {@code builtin/entity}...). */
+    static boolean isBuiltinModel(String path) {
+        return path != null && path.startsWith("builtin/");
+    }
+
     /**
      * Walk the parent chain across ALL jars (mods first, the vanilla client
      * jar last): textures merge child-over-parent, elements come from the
@@ -4252,6 +5022,13 @@ public final class GalleryPack {
         double displayScale = 1;
         String cur = ref;
         int depth = 0;
+        // THE GUI LIGHT CHAIN LAW: vanilla resolves "gui_light" child-over-parent
+        // (the walk here goes child -> parent, so the FIRST level carrying the
+        // key wins), and a chain with the key nowhere rides the model
+        // deserializer default "side". The measured 26.3 vanilla assets carry
+        // the two values that matter: block/block.json = "side",
+        // item/generated.json = "front".
+        String guiLight = null;
         while (cur != null && depth <= 16) {
             depth++;
             // resolve THIS hop: a namespaced ref wins, a bare ref rides the
@@ -4267,6 +5044,14 @@ public final class GalleryPack {
                 hopPath = cur;
             }
             ns = hopNs;
+            if (isBuiltinModel(hopPath)) {
+                // VANILLA BUILT-IN (builtin/generated, builtin/entity, ...):
+                // the game synthesizes these in code, they are NOT jar files.
+                // The chain ends here silently (item/generated = no elements,
+                // the flat layer0 path) — the 624 "model missing" warnings
+                // were this marker, not a lookup failure.
+                break;
+            }
             String file = "assets/" + hopNs + "/models/" + hopPath + ".json";
             JsonObject json = readJsonFromJars(jars, file);
             if (json == null && !hopNs.equals("minecraft")) {
@@ -4295,6 +5080,9 @@ public final class GalleryPack {
             if (elements == null && (json.has("elements") || json.has("children"))) {
                 elements = mergeModelGeometry(jars, json, "", textures, warnings, 0);
             }
+            if (guiLight == null && json.has("gui_light")) {
+                guiLight = json.get("gui_light").getAsString();
+            }
             if (elements == null && isObjModel(json)) {
                 ObjGeometry g = readObjGeometry(jars, json, warnings);
                 if (g != null) {
@@ -4305,7 +5093,7 @@ public final class GalleryPack {
             cur = json.has("parent") ? json.get("parent").getAsString() : null;
         }
         if (elements == null) {
-            return new ModelGraph(textures, null, 1);
+            return new ModelGraph(textures, null, 1, guiLight == null ? "side" : guiLight);
         }
         // resolve #ref chains to concrete sprite ids
         Map<String, String> resolved = new LinkedHashMap<>();
@@ -4321,7 +5109,8 @@ public final class GalleryPack {
             }
             resolved.put(t.getKey(), v);
         }
-        return new ModelGraph(resolved, elements, displayScale);
+        return new ModelGraph(resolved, elements, displayScale,
+                guiLight == null ? "side" : guiLight);
     }
 
     /**
@@ -4362,9 +5151,15 @@ public final class GalleryPack {
                                                 int depth) {
         JsonArray out = new JsonArray();
         if (json.has("elements")) {
+            java.util.Set<String> levelKeys = new java.util.HashSet<>();
+            if (json.has("textures") && json.getAsJsonObject("textures").isJsonObject()) {
+                for (Map.Entry<String, JsonElement> t : json.getAsJsonObject("textures").entrySet()) {
+                    levelKeys.add(t.getKey());
+                }
+            }
             for (JsonElement el : json.getAsJsonArray("elements")) {
                 out.add(prefix.isEmpty() ? el.deepCopy()
-                        : renameTextureRefs(el.getAsJsonObject(), prefix));
+                        : renameTextureRefs(el.getAsJsonObject(), prefix, levelKeys));
             }
         }
         if (json.has("children")) {
@@ -4386,7 +5181,10 @@ public final class GalleryPack {
                         }
                     }
                     for (JsonElement el : child.getAsJsonArray("elements")) {
-                        out.add(renameTextureRefs(el.getAsJsonObject(), childPrefix));
+                        out.add(renameTextureRefs(el.getAsJsonObject(), childPrefix,
+                                child.has("textures") && child.getAsJsonObject("textures").isJsonObject()
+                                        ? child.getAsJsonObject("textures").keySet()
+                                        : java.util.Set.of()));
                     }
                 } else if (child.has("parent") && child.get("parent").isJsonPrimitive() && jars != null) {
                     JsonArray chained = mergeChildChain(jars, child, childPrefix, textures,
@@ -4827,6 +5625,111 @@ public final class GalleryPack {
         }
         return a;
     }
+
+    /**
+     * S2 display bake: the element list of a uvlock look rotated by x then y ({@link #bakeRotation}, uvlock on),
+     * with the element rotation's axis sign fixed. A rotation axis that maps onto a NEGATIVE unit axis flips
+     * its angle (Rot(-e, t) = Rot(e, -t)); bakeRotation alone remaps the axis unsigned.
+     */
+    static JsonArray bakeDisplayElements(JsonArray elements, int xRot, int yRot) {
+        JsonArray baked = bakeRotation(elements, xRot, yRot, true);
+        for (int i = 0; i < elements.size(); i++) {
+            JsonObject src = elements.get(i).getAsJsonObject();
+            if (!src.has("rotation") || !src.get("rotation").isJsonObject()) {
+                continue;
+            }
+            JsonObject rot = src.getAsJsonObject("rotation");
+            if (!rot.has("axis") || !rot.has("angle")) {
+                continue;
+            }
+            int k = "xyz".indexOf(rot.get("axis").getAsString());
+            if (k < 0) {
+                continue;
+            }
+            JsonArray centre = new JsonArray();
+            centre.add(8.0);
+            centre.add(8.0);
+            centre.add(8.0);
+            JsonArray tip = new JsonArray();
+            for (int c = 0; c < 3; c++) {
+                tip.add(c == k ? 9.0 : 8.0);
+            }
+            JsonArray a = bakeVec(centre, xRot, yRot);
+            JsonArray b = bakeVec(tip, xRot, yRot);
+            int best = 0;
+            for (int c = 1; c < 3; c++) {
+                if (Math.abs(b.get(c).getAsDouble() - a.get(c).getAsDouble())
+                        > Math.abs(b.get(best).getAsDouble() - a.get(best).getAsDouble())) {
+                    best = c;
+                }
+            }
+            double sign = Math.signum(b.get(best).getAsDouble() - a.get(best).getAsDouble());
+            JsonObject out = baked.get(i).getAsJsonObject();
+            JsonObject newRot = out.getAsJsonObject("rotation").deepCopy();
+            newRot.addProperty("axis", String.valueOf("xyz".charAt(best)));
+            newRot.addProperty("angle", sign * rot.get("angle").getAsDouble());
+            out.add("rotation", newRot);
+        }
+        return baked;
+    }
+
+    /**
+     * S2 display bake: a uvlock look rotated by x/y as a standalone model (no parent) under
+     * {@code c-imagine:_display_uv/<bakeKey>}: the resolved graph's elements rotated by
+     * {@link #bakeDisplayElements}, its textures hosted as the composite does. Returns the model
+     * ref, or null when the chain has no elements or no texture.
+     */
+    static String bakeUvlockDisplayModel(List<Path> jars, String modelRef, int xRot, int yRot, String bakeKey,
+                                         TreeMap<String, byte[]> entries, List<String> warnings) throws IOException {
+        ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
+        if (mg == null || mg.elements == null || mg.elements.size() == 0) {
+            return null;
+        }
+        materializeCutouts(jars, mg, entries, warnings);
+        mg = new ModelGraph(resolveTextureChains(mg.textures), mg.elements, mg.displayScale(),
+                mg.guiLight());
+        Map<String, String> textures = hostCompositeTextures(jars, mg, "uv/", true, modelRef, entries, warnings);
+        if (textures.isEmpty()) {
+            warnings.add("display uv bake without textures: " + modelRef);
+            return null;
+        }
+        JsonObject texObj = new JsonObject();
+        for (Map.Entry<String, String> t : textures.entrySet()) {
+            texObj.addProperty(t.getKey(), t.getValue());
+        }
+        JsonObject model = new JsonObject();
+        model.add("textures", texObj);
+        model.add("elements", bakeDisplayElements(mg.elements, xRot, yRot));
+        entries.put("assets/" + WRAPPER_NS + "/models/" + DISPLAY_UV_DIR + "/" + bakeKey + ".json",
+                model.toString().getBytes(StandardCharsets.UTF_8));
+        return WRAPPER_NS + ":" + DISPLAY_UV_DIR + "/" + bakeKey;
+    }
+
+    /** The shared hosted key of a sprite: {@code uv/<ns>/<path>} with the bare name in minecraft. */
+    static String spriteShareKey(String sprite) {
+        int c = sprite.indexOf(':');
+        String ns = c > 0 ? sprite.substring(0, c) : "minecraft";
+        return "uv/" + (ns + "/" + spritePathOf(sprite)).replaceAll("[^A-Za-z0-9_/.-]", "_");
+    }
+
+    /**
+     * Texture keys that name another key ({@code "#casing": "#1"}) resolved to their sprite, bounded
+     * depth; a key that never resolves keeps its {@code #} ref (the checker reports it).
+     */
+    static Map<String, String> resolveTextureChains(Map<String, String> textures) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, String> t : textures.entrySet()) {
+            String v = t.getValue();
+            for (int depth = 0; depth < 16 && v.startsWith("#") && textures.containsKey(v.substring(1)); depth++) {
+                v = textures.get(v.substring(1));
+            }
+            out.put(t.getKey(), v);
+        }
+        return out;
+    }
+
+    /** The model directory of the S2 baked uvlock display models (under the c-imagine namespace). */
+    static final String DISPLAY_UV_DIR = "_display_uv";
 
     // ---- jar json -----------------------------------------------------------------
 

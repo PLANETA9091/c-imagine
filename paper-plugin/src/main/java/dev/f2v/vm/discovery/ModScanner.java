@@ -63,7 +63,7 @@ public final class ModScanner {
     // Bump whenever a newly discovered surface changes runtime behaviour. Keeping the schema
     // coupled to the scanner contract prevents an otherwise-valid jar fingerprint from reviving
     // an older profile that predates Ponder/placeable/UI/spatial metadata.
-    private static final int CACHE_SCHEMA = 89;
+    private static final int CACHE_SCHEMA = 91;
 
     private ModScanner() {}
 
@@ -124,6 +124,7 @@ public final class ModScanner {
         public final List<GuiSpriteBytecodeScanner.Sprite> guiSprites = new ArrayList<>();
         public final List<GuiSpriteBytecodeScanner.ScreenBackground> guiBackgrounds = new ArrayList<>();
         public final List<GuiSpriteBytecodeScanner.ScreenLayer> guiLayers = new ArrayList<>();
+        public final Map<String, int[]> guiOrigins = new java.util.HashMap<>();
         /** Declarative recipes for textures that client bootstrap normally assembles into a
          * DynamicTexture. Pack generation replays these directly from source PNGs. */
         public final List<DynamicTextureBytecodeScanner.TextureRecipe> dynamicTextures = new ArrayList<>();
@@ -211,6 +212,8 @@ public final class ModScanner {
         public final List<String> menuClasses = new ArrayList<>();
         public int width = -1;
         public int height = -1;
+        /** The menu lays out the player's own inventory slots: TRUE/FALSE, null when unknown. */
+        public Boolean playerSlots;
         /** PNG/resource strings referenced by the screen bytecode, for server-only GUI baking. */
         public final List<String> textureAssets = new ArrayList<>();
     }
@@ -255,8 +258,165 @@ public final class ModScanner {
 
     // --- scan ----------------------------------------------------------------
 
+    /**
+     * Scans one archive against its dependency context: the sibling jars in the same
+     * directory plus the vanilla archives from {@link VanillaArchives#resolve()} (explicit
+     * -Df2v.vanillaJar, else the layer's NeoForge 1.21.1 install, else the Paper cache).
+     * Superclasses that live in another jar (a Backpacks screen extending a
+     * Core screen, a vanilla intermediate such as ConfirmScreen) then resolve, so the
+     * Screen and menu checks see the real inheritance chain.
+     */
     public static Profile scan(Path jarPath) throws IOException {
-        return scan(jarPath, null);
+        List<Path> archives = new ArrayList<>();
+        Path dir = jarPath.toAbsolutePath().normalize().getParent();
+        if (dir != null && Files.isDirectory(dir)) {
+            try (java.util.stream.Stream<Path> siblings = Files.list(dir)) {
+                siblings.filter(p -> p.getFileName().toString().endsWith(".jar"))
+                        .sorted().forEach(archives::add);
+            }
+        }
+        archives.addAll(VanillaArchives.resolve());
+        if (archives.isEmpty()) return scan(jarPath, null);
+        NativeClassIndex.ensure(archives, Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize());
+        Path cacheDir = scanCacheDir();
+        // The profile depends on the jar bytes (size:mtime), on the sibling/vanilla classpath it
+        // was resolved against, and on the analyzer build (class identity). A hit skips bytecode
+        // analysis and the cross-jar index entirely; the index is only built on a miss.
+        String key = cacheDir == null ? null
+                : CrossJarClassPath.fingerprintOf(archives) + "-" + buildIdentity();
+        if (cacheDir != null) {
+            Profile hit = cached(jarPath, cacheDir, key);
+            if (hit != null) return hit;
+        }
+        // One cross-jar index per archive set for the whole boot: every mod in a directory shares
+        // the same sibling list, so the index (and its bounded ClassNode cache) is built once.
+        Profile fresh = scan(jarPath, sharedClassPath(archives));
+        if (cacheDir != null) {
+            try {
+                store(jarPath, cacheDir, fresh, key);
+            } catch (RuntimeException failure) {
+                F2VLog.warn("[vm] discovery cache store skipped for " + jarPath.getFileName() + ": " + failure);
+            }
+        }
+        return fresh;
+    }
+
+    /** Worker count for jar scans: -Df2v.scanThreads, else available cores minus one (min 1). */
+    static int scanThreads() {
+        Integer configured = Integer.getInteger("f2v.scanThreads");
+        if (configured != null && configured > 0) return configured;
+        return Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+    }
+
+    /**
+     * Scans several jars in parallel on their own pool (scanThreads). Results keep input order;
+     * the first failure is rethrown, like a serial loop of scan(jar).
+     */
+    public static List<Profile> scanAll(List<Path> jars) throws IOException {
+        List<Profile> out = scanEach(jars, true);
+        return out;
+    }
+
+    /**
+     * Parallel variant that tolerates failures: a jar whose scan throws yields null in its slot,
+     * the same as a per-jar catch-and-continue loop. Results keep input order.
+     */
+    public static List<Profile> scanEach(List<Path> jars) {
+        try {
+            return scanEach(jars, false);
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static List<Profile> scanEach(List<Path> jars, boolean strict) throws IOException {
+        if (jars == null || jars.isEmpty()) return new ArrayList<>();
+        int threads = Math.min(scanThreads(), jars.size());
+        if (threads <= 1) {
+            List<Profile> serial = new ArrayList<>(jars.size());
+            for (Path jar : jars) {
+                try {
+                    serial.add(scan(jar));
+                } catch (IOException | RuntimeException failure) {
+                    if (strict) {
+                        if (failure instanceof IOException io) throw io;
+                        throw (RuntimeException) failure;
+                    }
+                    serial.add(null);
+                }
+            }
+            return serial;
+        }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, runnable -> {
+            Thread thread = new Thread(runnable, "f2v-jar-scan");
+            thread.setDaemon(true);
+            thread.setContextClassLoader(ModScanner.class.getClassLoader());
+            return thread;
+        });
+        try {
+            List<java.util.concurrent.Future<Profile>> futures = new ArrayList<>(jars.size());
+            for (Path jar : jars) {
+                java.util.concurrent.Callable<Profile> task = () -> scan(jar);
+                futures.add(pool.submit(task));
+            }
+            List<Profile> out = new ArrayList<>(jars.size());
+            for (java.util.concurrent.Future<Profile> future : futures) {
+                try {
+                    out.add(future.get());
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    Throwable cause = failure.getCause();
+                    if (strict) {
+                        if (cause instanceof IOException io) throw io;
+                        if (cause instanceof RuntimeException rt) throw rt;
+                        throw new IOException(cause);
+                    }
+                    out.add(null);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("jar scan interrupted", interrupted);
+                }
+            }
+            return out;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Profile cache directory; -Df2v.scanCache=off disables it, default is ./cache/modscan. */
+    static Path scanCacheDir() {
+        String configured = System.getProperty("f2v.scanCache");
+        if ("off".equals(configured)) return null;
+        if (configured != null && !configured.isBlank()) return Path.of(configured);
+        return Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize()
+                .resolve("cache").resolve("modscan");
+    }
+
+    private static String buildIdentity() {
+        try {
+            var resource = ModScanner.class.getResource("ModScanner.class");
+            if (resource != null && "file".equals(resource.getProtocol())) {
+                Path classFile = Path.of(resource.toURI());
+                return CACHE_SCHEMA + "b" + Long.toHexString(Files.size(classFile)) + "-"
+                        + Long.toHexString(Files.getLastModifiedTime(classFile).toMillis());
+            }
+        } catch (IOException | java.net.URISyntaxException | RuntimeException ignored) {
+        }
+        return Integer.toString(CACHE_SCHEMA);
+    }
+
+    private static final Object SHARED_LOCK = new Object();
+    private static CrossJarClassPath sharedClassPath;
+    private static String sharedFingerprint;
+
+    private static CrossJarClassPath sharedClassPath(List<Path> archives) throws IOException {
+        String fingerprint = CrossJarClassPath.fingerprintOf(archives);
+        synchronized (SHARED_LOCK) {
+            if (sharedClassPath == null || !fingerprint.equals(sharedFingerprint)) {
+                sharedClassPath = CrossJarClassPath.index(archives);
+                sharedFingerprint = fingerprint;
+            }
+            return sharedClassPath;
+        }
     }
 
     /** Reads only archive identity/dependency metadata. Used by ModSetResolver before any
@@ -329,6 +489,7 @@ public final class ModScanner {
             finalizeModVersions(p);
             readServiceProviders(jar, p);
             readSoundsJson(jar, p);
+            addKeyCensus(jarPath, p);
             p.packetCodecs.addAll(PacketCodecBytecodeScanner.scan(graph));
             p.mapPipelines.addAll(MapPipelineBytecodeScanner.scan(graph));
             // Fluid material registrations and their synthetic tint suppliers live in the owning
@@ -339,6 +500,7 @@ public final class ModScanner {
             p.guiSprites.addAll(guiSprites.sprites);
             p.guiBackgrounds.addAll(guiSprites.backgrounds);
             p.guiLayers.addAll(guiSprites.layers);
+            p.guiOrigins.putAll(guiSprites.backgroundOrigins);
             p.dynamicTextures.addAll(DynamicTextureBytecodeScanner.scan(graph, p.modId));
             List<String> languageKeyCandidates = ownedLanguageKeyCandidates(jar, p);
             Map<String, String> clientKeyFields = ClientSurfaceScanner.discoverKeyFields(
@@ -461,6 +623,7 @@ public final class ModScanner {
         readManifestMeta(nestedManifest, p);
         readServiceProviders(entries, p);
         readSoundsJson(entries, p);
+        addKeyCensus(archive.bytes(), p);
         p.packetCodecs.addAll(PacketCodecBytecodeScanner.scan(graph));
         p.mapPipelines.addAll(MapPipelineBytecodeScanner.scan(graph));
         p.fluidMaterials.addAll(FluidRenderBytecodeScanner.scan(nodes));
@@ -847,7 +1010,8 @@ public final class ModScanner {
         for (String owner : owners) {
             if (owner == null || owner.isBlank()) continue;
             String id = owner.toLowerCase(Locale.ROOT);
-            if (lower.startsWith("key." + id + ".") || lower.startsWith("keybind." + id + ".")) return true;
+            if (lower.startsWith("key." + id + ".") || lower.startsWith("keybind." + id + ".")
+                    || lower.startsWith("keybinds." + id + ".")) return true;
         }
         return false;
     }
@@ -1050,13 +1214,9 @@ public final class ModScanner {
         // a vanilla client. Their background asset is still useful to the server-side menu bridge.
         boolean screen = isSubclass(node, "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen", nodes)
                 || isSubclass(node, "net/minecraft/client/gui/screens/Screen", nodes);
-        // An unresolved client-library superclass can hide the Screen inheritance chain in a
-        // nested jar. Keep concrete *Screen classes, but never promote every GuiGraphics helper,
-        // widget, row or overlay into a standalone screen asset.
-        String simpleClientName = node.name.substring(node.name.lastIndexOf('/') + 1);
-        boolean unresolvedNamedScreen = simpleClientName.endsWith("Screen")
-                && node.methods.stream().anyMatch(method -> method.desc != null
-                && method.desc.contains("Lnet/minecraft/client/gui/GuiGraphics;"));
+        // Only classes that really extend Screen are screens. A name-only guess (a *Screen class
+        // with a GuiGraphics method) promoted widgets that extend GuiElement, so it is gone; the
+        // cross-jar index resolves the chain instead.
         boolean be = isSubclass(node, "net/minecraft/world/level/block/entity/BlockEntity", nodes);
         boolean entity = isSubclass(node, "net/minecraft/world/entity/Entity", nodes);
 
@@ -1070,7 +1230,7 @@ public final class ModScanner {
                 p.menus.add(mi);
             }
         }
-        if ((screen || unresolvedNamedScreen)
+        if (screen
                 && (node.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE)) == 0) {
             p.screens.add(analyzeScreen(node, nodes));
         }
@@ -1095,9 +1255,6 @@ public final class ModScanner {
             p.fluids.add(node.name);
         }
         collectRegistryKeys(node, p);
-        // Key mappings are commonly registered from a client setup/event class rather than a
-        // Screen subclass. Scanning only screens made the server-only capture miss most binds.
-        collectKeybinds(node, p);
         collectClientInputActions(node, nodes, p);
     }
 
@@ -1223,6 +1380,10 @@ public final class ModScanner {
     private static boolean isSubclassName(String type, String root, Map<String, ClassNode> nodes) {
         if (type == null || root == null) return false;
         if (root.equals(type)) return true;
+        List<String> nativeAncestors = NativeClassIndex.ancestors(type);
+        if (nativeAncestors != null) {
+            return nativeAncestors.contains(root) || hasBlockEntityCtor(type, nodes);
+        }
         String current = type;
         Set<String> seen = new HashSet<>();
         while (current != null && seen.add(current)) {
@@ -1231,6 +1392,10 @@ public final class ModScanner {
             if (root.equals(candidate.superName)) return true;
             current = candidate.superName;
         }
+        return hasBlockEntityCtor(type, nodes);
+    }
+
+    private static boolean hasBlockEntityCtor(String type, Map<String, ClassNode> nodes) {
         ClassNode candidate = nodes == null ? null : nodes.get(type);
         if (candidate != null && candidate.methods != null) {
             for (MethodNode method : candidate.methods) {
@@ -1302,8 +1467,26 @@ public final class ModScanner {
             "net/minecraft/world/inventory/AnvilMenu",
             "net/minecraft/world/inventory/CrafterMenu");
 
+    /** Same answer as the Java walk, computed from the native ancestor list: the index's chain
+     *  plus the vanilla shortcut roots (VANILLA_MENU_ROOTS / VANILLA_ENTITY_ROOTS). */
+    private static boolean nativeHasAncestor(List<String> ancestors, String cls, String target) {
+        if (cls.equals(target)) return false;
+        if (ancestors.contains(target)) return true;
+        if (target.equals("net/minecraft/world/inventory/AbstractContainerMenu")) {
+            for (String a : ancestors) if (VANILLA_MENU_ROOTS.contains(a)) return true;
+        }
+        if (target.equals("net/minecraft/world/entity/Entity")) {
+            for (String a : ancestors) {
+                if (VANILLA_ENTITY_ROOTS.contains(a) && a.startsWith("net/minecraft/world/entity/")) return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isSubclass(ClassNode node, String target, Map<String, ClassNode> nodes) {
         if (node == null || target == null) return false;
+        List<String> nativeAncestors = NativeClassIndex.ancestors(node.name);
+        if (nativeAncestors != null) return nativeHasAncestor(nativeAncestors, node.name, target);
         Set<String> seen = new HashSet<>();
         java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
         if (node.superName != null) pending.addLast(node.superName);
@@ -1530,6 +1713,7 @@ public final class ModScanner {
             }
         }
         inferInheritedScreenSize(si, node);
+        si.playerSlots = GuiSpriteBytecodeScanner.playerSlots(node, nodes);
         int[] sharedSize = GuiSpriteBytecodeScanner.screenSizeHint(node, nodes);
         if (si.width <= 0 && sharedSize[0] > 0) si.width = sharedSize[0];
         if (si.height <= 0 && sharedSize[1] > 0) si.height = sharedSize[1];
@@ -1710,44 +1894,36 @@ public final class ModScanner {
         return null;
     }
 
-    private static void collectKeybinds(ClassNode node, Profile p) {
-        Set<String> found = new LinkedHashSet<>();
-        for (FieldNode f : node.fields) {
-            String d = f.desc;
-            if (!d.endsWith("Lcom/mojang/blaze3d/platform/InputConstants$Key;")
-                    && !d.endsWith("Lnet/minecraft/client/KeyMapping;")) {
-                continue;
-            }
-            if (f.value instanceof String s && s.matches("[a-z0-9_.-]+")) {
-                if (dev.f2v.capture.ServerCapture.looksLikeKeybind(s)) found.add(s);
-            }
+    /**
+     * Keybindings come from {@link dev.cim.hud.KeyCensus}, the one generic reader of
+     * KeyMapping registrations: constructors of KeyMapping and its subclasses, builder
+     * chains, enum-constant names resolved through the lang table, and category keys excluded.
+     */
+    private static void addKeyCensus(Path jarPath, Profile p) {
+        try {
+            addKeyCensus(Files.readAllBytes(jarPath), p);
+        } catch (IOException failure) {
+            F2VLog.warn("[vm] keybind census could not read " + jarPath + ": " + failure);
         }
-        for (MethodNode method : node.methods) {
-            for (AbstractInsnNode insn : method.instructions) {
-                if (!(insn instanceof MethodInsnNode call)
-                        || !call.owner.equals("net/minecraft/client/KeyMapping")
-                        || !call.name.equals("<init>")) continue;
-                // The translation name/category are LDC strings immediately before the
-                // constructor. Walk a bounded window and keep key.* but not categories.
-                int remaining = 24;
-                for (AbstractInsnNode previous = insn.getPrevious(); previous != null && remaining-- > 0;
-                     previous = previous.getPrevious()) {
-                    if (previous instanceof LdcInsnNode ldc && ldc.cst instanceof String s
-                            && dev.f2v.capture.ServerCapture.looksLikeKeybind(s)) {
-                        found.add(s);
-                    }
-                }
-            }
+    }
+
+    private static void addKeyCensus(byte[] jar, Profile p) {
+        List<dev.cim.hud.KeyCensus.ModKey> keys;
+        try {
+            keys = dev.cim.hud.KeyCensus.scanJar(jar);
+        } catch (IOException | RuntimeException failure) {
+            F2VLog.warn("[vm] keybind census failed in " + p.modId + ": " + failure);
+            return;
         }
-        for (String key : found) {
-            if (!p.keybindNames.contains(key)) p.keybindNames.add(key);
+        for (dev.cim.hud.KeyCensus.ModKey key : keys) {
+            if (!p.keybindNames.contains(key.id())) p.keybindNames.add(key.id());
         }
     }
 
     // --- cache + validation ---------------------------------------------------
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Gson CACHE_GSON = new Gson();
+    private static final Gson CACHE_GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
     /** Returns a cached profile for the jar or null. Fingerprint = size:mtime. */
     public static Profile cached(Path jarPath, Path cacheDir) {

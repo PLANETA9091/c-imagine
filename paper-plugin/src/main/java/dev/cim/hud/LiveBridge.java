@@ -43,12 +43,14 @@ final class LiveBridge {
     }
 
     private final NamespacedKey key;
+    private final org.bukkit.plugin.Plugin plugin;
     private final Function<String, ItemStack> carrier;
     private final Function<ItemStack, String> moddedId;
 
     LiveBridge(org.bukkit.plugin.Plugin plugin, Function<String, ItemStack> carrier,
                Function<ItemStack, String> moddedId) {
         this.key = new NamespacedKey(plugin, "live_stack");
+        this.plugin = plugin;
         this.carrier = carrier;
         this.moddedId = moddedId;
     }
@@ -174,6 +176,16 @@ final class LiveBridge {
         return null;
     }
 
+    /** The layer's block entity at {@code block} as JSON (saveWithFullMetadata), or null when it holds none. */
+    String blockEntityAt(org.bukkit.block.Block block) {
+        for (String line : call("inspect-be\t" + block.getX() + "\t" + block.getY() + "\t" + block.getZ()).split("\n")) {
+            if (line.startsWith("be\t")) {
+                return line.substring("be\t".length());
+            }
+        }
+        return null;
+    }
+
     private static String sanitize(String blockId) {
         return blockId.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
     }
@@ -206,6 +218,19 @@ final class LiveBridge {
         return !ticking.isEmpty();
     }
 
+    /** True when a tracked ticking carrier lives in this chunk: the worldgen backfill must not
+     *  drop its plugin chunk ticket while the carrier's block entity ticks there (a ticket drop
+     *  let Paper's chunk GC unload the chunk mid-smoke, the tracker released and re-adopted on
+     *  the reload — the ticking flap the survival smoke's 40-tick window caught). */
+    boolean hasTickingIn(String world, int chunkX, int chunkZ) {
+        for (Tracked t : ticking.values()) {
+            if (t.world().equals(world) && t.chunkX() == chunkX && t.chunkZ() == chunkZ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The placed mod block at {@code block} starts ticking in the layer, with the data Paper kept
      * for it. True when the set grew; a layer that refuses it leaves the set as it was.
@@ -226,8 +251,20 @@ final class LiveBridge {
         if (parse(call(in)).error() != null) {
             return false;
         }
-        return ticking.put(at, new Tracked(block.getWorld().getName(), block.getX(), block.getY(), block.getZ(),
+        // 14-e258 THE TICKET LAW: a tracked ticking carrier holds its chunk with a PLUGIN
+        // chunk ticket — Paper's chunk GC cannot unload the chunk under the block entity
+        // (the measured flap: the tracker released "by chunk-unload" twice inside the
+        // 40-tick window even with the backfill's ticket-retention, because the depot's
+        // chunk carried NO backfill ticket by then — the TickingCheck hook only guards the
+        // backfill's own release path, not the GC). The ticket rides the tracker's life:
+        // added here, dropped in release() when the chunk's last tracker leaves.
+        boolean grew = ticking.put(at, new Tracked(block.getWorld().getName(), block.getX(), block.getY(), block.getZ(),
                 blockId)) == null;
+        if (grew) {
+            block.getChunk().addPluginChunkTicket(plugin);
+            trackedChunks.merge(chunkKey(block.getX(), block.getZ()), 1, Integer::sum);
+        }
+        return grew;
     }
 
     /**
@@ -235,16 +272,52 @@ final class LiveBridge {
      * chunk unload), else the block is gone (broken). True when the set shrank.
      */
     boolean release(org.bukkit.block.Block block, org.bukkit.Chunk keepIn) {
+        return release(block, keepIn, false, "ungated");
+    }
+
+    /** The release with its caller named: the 14-e256 diagnostic — the survival smoke's ticking
+     *  flap (1 -> 0 -> 1 inside the 40-tick window) could not be attributed from the logs, so
+     *  every release names who released. Debug-gated by -Dcim.live.release.debug=true. */
+    boolean release(org.bukkit.block.Block block, org.bukkit.Chunk keepIn, String by) {
+        return release(block, keepIn, false, by);
+    }
+
+    boolean release(org.bukkit.block.Block block, org.bukkit.Chunk keepIn, boolean gone) {
+        return release(block, keepIn, gone, "ungated");
+    }
+
+    /**
+     * As {@link #release(Block, Chunk)}. {@code gone}: Paper no longer holds a block there (a command's fill,
+     * an explosion, a piston), so the layer's facade drops its block at the cell too, not only the ticking entry.
+     */
+    boolean release(org.bukkit.block.Block block, org.bukkit.Chunk keepIn, boolean gone, String by) {
         String at = where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         Tracked t = ticking.get(at);
         if (t == null) {
             return false;
         }
-        State state = parse(call("release\t" + block.getX() + "\t" + block.getY() + "\t" + block.getZ()));
+        State state = parse(call("release\t" + block.getX() + "\t" + block.getY() + "\t" + block.getZ()
+                + (gone ? "\tgone" : "")));
         if (keepIn != null && state.blockEntity() != null) {
             put(keepIn.getPersistentDataContainer(), block, t.blockId(), state.blockEntity());
         }
         ticking.remove(at);
+        trackedChunks.computeIfPresent(chunkKey(block.getX(), block.getZ()), (k, n) -> n <= 1 ? null : n - 1);
+        // 14-e258 THE TICKET LAW (the drop side): the chunk's plugin ticket lifts only
+        // when its last tracked ticking carrier leaves — the GC may unload the chunk
+        // again, the kept-in-chunk data re-adopts on the next load (adoptChunk).
+        // NEVER sync-load here (the e253 wedge class): only a LOADED chunk gets the
+        // removal; an unloaded chunk's ticket died with its unload already.
+        if (!hasTickingIn(t.world(), t.chunkX(), t.chunkZ())) {
+            org.bukkit.World w = plugin.getServer().getWorld(t.world());
+            if (w != null && w.isChunkLoaded(t.chunkX(), t.chunkZ())) {
+                w.getChunkAt(t.chunkX(), t.chunkZ()).removePluginChunkTicket(plugin);
+            }
+        }
+        if (Boolean.getBoolean("cim.live.release.debug")) {
+            plugin.getLogger().warning("[cim-live] released " + t.blockId() + " at " + at + " by " + by
+                    + " (kept in chunk: " + (keepIn != null) + ")");
+        }
         return true;
     }
 
@@ -283,10 +356,43 @@ final class LiveBridge {
         boolean shrank = false;
         for (Tracked t : new ArrayList<>(ticking.values())) {
             if (t.world().equals(chunk.getWorld().getName()) && t.chunkX() == chunk.getX() && t.chunkZ() == chunk.getZ()) {
-                shrank |= release(chunk.getWorld().getBlockAt(t.x(), t.y(), t.z()), chunk);
+                shrank |= release(chunk.getWorld().getBlockAt(t.x(), t.y(), t.z()), chunk, "chunk-unload");
             }
         }
         return shrank;
+    }
+
+    /** True when a ticking entry for {@code tracked} no longer matches the carrier Paper holds ({@code carriedNow}, null for none). */
+    static boolean staleCarrier(String tracked, String carriedNow) {
+        return tracked != null && !tracked.equals(carriedNow);
+    }
+
+    /**
+     * The layer's ticking entries among the cells around a use (see {@link #neighbourCentres}) whose carrier
+     * Paper no longer holds are released as gone. Paper's own edits (a fill, a piston, a plugin) never tell the
+     * layer; without this its facade keeps the block of the cell, and the next use reads it as occupied.
+     */
+    void dropStale(org.bukkit.block.Block clicked, org.bukkit.block.BlockFace face,
+                   java.util.function.Function<org.bukkit.block.Block, String> carriedId) {
+        if (ticking.isEmpty()) {
+            return;
+        }
+        for (org.bukkit.util.BlockVector c : neighbourCentres(clicked, face)) {
+            org.bukkit.block.Block centre = clicked.getWorld().getBlockAt(c.getBlockX(), c.getBlockY(), c.getBlockZ());
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        org.bukkit.block.Block cell = centre.getRelative(dx, dy, dz);
+                        Tracked t = ticking.get(where(cell.getWorld().getName(), cell.getX(), cell.getY(), cell.getZ()));
+                        if (t != null && staleCarrier(t.blockId(), carriedId.apply(cell))) {
+                            cell.getChunk().getPersistentDataContainer().remove(blockKey(cell, t.blockId()));
+                            forgetPlacedState(cell);
+                            release(cell, null, true);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** A ticking block's data as it is now, kept in its chunk, before a menu or a break reads the chunk. */
@@ -317,7 +423,7 @@ final class LiveBridge {
             if (!t.blockId().equals(carriedId.apply(block))) {
                 block.getChunk().getPersistentDataContainer().remove(blockKey(block, t.blockId()));
                 forgetPlacedState(block);
-                shrank |= release(block, null);
+                shrank |= release(block, null, true, "save-shrink-carrier-mismatch");
                 continue;
             }
             State state = parse(call("save\t" + t.x() + "\t" + t.y() + "\t" + t.z()));
@@ -398,7 +504,27 @@ final class LiveBridge {
                      List<org.bukkit.util.BoundingBox> collision) {
     }
 
-    record UseOn(State state, List<Placement> placements) {
+    /**
+     * A use-on's answer: the layer's state, the blocks it placed, and whether the clicked mod block's own
+     * interaction (useItemOn / useWithoutItem) consumed the click (blockActed): then the layer's inventory
+     * and block entity are the truth, and Paper does not run the vanilla use of the same click.
+     */
+    record UseOn(State state, List<Placement> placements, boolean blockActed,
+                 List<org.bukkit.util.BlockVector> centres) {
+        /**
+         * True when the cell is inside the neighbourhood the layer was sent: the 3x3x3 box around the clicked
+         * block and the one around its target (see {@link #neighbourCentres}). A change the layer makes there
+         * is authoritative, whatever Paper holds in the cell.
+         */
+        boolean covers(int x, int y, int z) {
+            for (org.bukkit.util.BlockVector c : centres) {
+                if (Math.abs(c.getBlockX() - x) <= 1 && Math.abs(c.getBlockY() - y) <= 1
+                        && Math.abs(c.getBlockZ() - z) <= 1) {
+                    return true;
+                }
+            }
+            return false;
+        }
         String placedId() { return placements.isEmpty() ? null : placements.getFirst().id(); }
         int x() { return placements.getFirst().x(); }
         int y() { return placements.getFirst().y(); }
@@ -406,6 +532,22 @@ final class LiveBridge {
         String placedBlockEntity() { return placements.getFirst().blockEntity(); }
         /** The full state text the placed block has (kept by Paper), or null when none was placed. */
         String placedState() { return placements.isEmpty() ? null : placements.getFirst().state(); }
+    }
+
+    /**
+     * The point a click on {@code face} of {@code clicked} lands on: the player's eye ray to the block
+     * (what the client aimed at), else the middle of that face.
+     */
+    private static org.bukkit.util.Vector hitOnFace(Player player, org.bukkit.block.Block clicked,
+                                                   org.bukkit.block.BlockFace face) {
+        org.bukkit.Location eye = player.getEyeLocation();
+        org.bukkit.util.RayTraceResult trace = clicked.rayTrace(eye, eye.getDirection(), 6.0,
+                org.bukkit.FluidCollisionMode.NEVER);
+        if (trace != null) {
+            return trace.getHitPosition();
+        }
+        return clicked.getLocation().toVector().add(new org.bukkit.util.Vector(0.5, 0.5, 0.5))
+                .add(face.getDirection().multiply(0.5));
     }
 
     /**
@@ -418,16 +560,67 @@ final class LiveBridge {
 
     UseOn useOn(Player player, org.bukkit.block.Block clicked, org.bukkit.block.BlockFace face, String clickedId,
                 boolean sneaking) {
+        return useOn(player, clicked, face, clickedId, sneaking, null);
+    }
+
+    /**
+     * As {@link #useOn(Player, Block, BlockFace, String, boolean)}, with the player's look and the
+     * real hit point on the face: {@code hit} is the absolute world point the click landed on, or null
+     * to find it by a ray from the player's eye (the face centre when that ray misses).
+     */
+    UseOn useOn(Player player, org.bukkit.block.Block clicked, org.bukkit.block.BlockFace face, String clickedId,
+                boolean sneaking, org.bukkit.util.Vector hit) {
+        return useOn(player, clicked, face, clickedId, sneaking, hit, null);
+    }
+
+    /**
+     * As {@link #useOn(Player, Block, BlockFace, String, boolean, Vector)}, with the real neighbourhood of
+     * the target cell (see {@link #neighbourLines}): {@code moddedAt} names the mod block a block stands
+     * for (null for a vanilla one), and is null itself when the caller sends no neighbourhood at all.
+     */
+    UseOn useOn(Player player, org.bukkit.block.Block clicked, org.bukkit.block.BlockFace face, String clickedId,
+                boolean sneaking, org.bukkit.util.Vector hit, java.util.function.Function<org.bukkit.block.Block, String> moddedAt) {
         StringBuilder in = new StringBuilder("use-on\t").append(player.getUniqueId()).append('\t')
                 .append(player.getName()).append('\t').append(clicked.getX()).append('\t').append(clicked.getY())
                 .append('\t').append(clicked.getZ()).append('\t').append(face.name().toLowerCase(java.util.Locale.ROOT))
                 .append('\t').append(clickedId == null ? "-" : clickedId).append('\t').append(sneaking ? "1" : "0");
+        // Trailing context (see UseContext on the layer): hit x y z, feet x y z, yaw, pitch.
+        org.bukkit.util.Vector at = hit != null ? hit : hitOnFace(player, clicked, face);
+        org.bukkit.Location feet = player.getLocation();
+        in.append('\t').append(at.getX()).append('\t').append(at.getY()).append('\t').append(at.getZ())
+                .append('\t').append(feet.getX()).append('\t').append(feet.getY()).append('\t').append(feet.getZ())
+                .append('\t').append(feet.getYaw()).append('\t').append(feet.getPitch());
+        if (moddedAt != null) {
+            dropStale(clicked, face, moddedAt);
+            // Both boxes: the target's (a placed block's neighbours) and the clicked block's (its own use, e.g. a
+            // sapling's bone meal, reads the soil under the clicked block, which the target's box does not reach).
+            java.util.LinkedHashSet<String> lines = new java.util.LinkedHashSet<>(
+                    neighbourLines(clicked.getRelative(face), moddedAt));
+            lines.addAll(neighbourLines(clicked, moddedAt));
+            for (String line : lines) {
+                in.append('\n').append(line);
+            }
+        }
+        if (clickedId != null) {
+            // The clicked mod block's kept block entity: the layer loads it before the block's own code runs.
+            String kept = clicked.getChunk().getPersistentDataContainer().get(blockKey(clicked, clickedId),
+                    PersistentDataType.STRING);
+            if (kept != null) {
+                in.append("\nclickbe\t").append(kept);
+            }
+        }
         appendInventory(in, player, true);
         heldSlots.put(player.getUniqueId(), player.getInventory().getHeldItemSlot());
         String answer = call(in.toString());
         List<Placement> placements = new ArrayList<>();
+        boolean blockActed = false;
         for (String line : answer.split("\n")) {
-            if (line.startsWith("placed\t")) {
+            if (line.equals("blockacted\t1")) {
+                blockActed = true;
+            } else if (line.startsWith("usedbe\t") && clickedId != null) {
+                // The clicked block's block entity after its own interaction: kept for the next opening.
+                put(clicked.getChunk().getPersistentDataContainer(), clicked, clickedId, line.substring("usedbe\t".length()));
+            } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 placements.add(new Placement(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]),
                         Integer.parseInt(p[4]), p.length == 6 ? p[5] : p[1], null, new ArrayList<>()));
@@ -445,20 +638,73 @@ final class LiveBridge {
         State state = parse(answer);
         if (state.open() && placements.isEmpty()) {
             openBlocks.remove(player.getUniqueId());
+            openBlockIds.remove(player.getUniqueId());
+            if (blockActed && clickedId != null) {
+                // The menu is the clicked mod block's own (its useWithoutItem): its data is kept on close, as
+                // a menu opened by the block's click is (see keepBlockEntity).
+                openBlocks.put(player.getUniqueId(), clicked);
+                openBlockIds.put(player.getUniqueId(), clickedId);
+            }
         }
         return new UseOn(state, placements.stream().map(p -> new Placement(
-                p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()))).toList());
+                p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()))).toList(), blockActed,
+                neighbourCentres(clicked, face));
+    }
+
+    /**
+     * The centres of the two 3x3x3 boxes a use-on sends (see {@link #neighbourLines}): the clicked block and
+     * its target, the block on {@code face}. Shared by the send and the apply, so both agree on the set.
+     */
+    static List<org.bukkit.util.BlockVector> neighbourCentres(org.bukkit.block.Block clicked, org.bukkit.block.BlockFace face) {
+        org.bukkit.block.Block target = clicked.getRelative(face);
+        return List.of(new org.bukkit.util.BlockVector(clicked.getX(), clicked.getY(), clicked.getZ()),
+                new org.bukkit.util.BlockVector(target.getX(), target.getY(), target.getZ()));
+    }
+
+    /**
+     * The real neighbourhood of a use-on's target cell: every non-air block in the 3x3x3 box around it
+     * (the clicked block is one of them, air included), as {@code nb TAB x TAB y TAB z TAB state} lines for the
+     * layer's Neighbour. A mod block (moddedAt non-null) sends the state it was placed with, else its id; a vanilla
+     * block sends Paper's 26.3 state text as it is, which the layer translates (Neighbour.layerState, the
+     * bootstrap's drift table).
+     */
+    List<String> neighbourLines(org.bukkit.block.Block target, java.util.function.Function<org.bukkit.block.Block, String> moddedAt) {
+        List<String> out = new ArrayList<>();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    org.bukkit.block.Block cell = target.getRelative(dx, dy, dz);
+                    // Air is sent too: a cell Paper holds as air must be air in the facade, whatever the
+                    // layer kept there from an earlier placement (only non-air cells used to be sent).
+                    String modded = cell.getType().isAir() ? null : moddedAt.apply(cell);
+                    String state;
+                    if (cell.getType().isAir()) {
+                        state = "minecraft:air";
+                    } else if (modded != null) {
+                        String placed = placedState(cell);
+                        state = placed != null ? placed : modded;
+                    } else {
+                        state = cell.getBlockData().getAsString();
+                    }
+                    if (state != null) {
+                        out.add("nb\t" + cell.getX() + "\t" + cell.getY() + "\t" + cell.getZ() + "\t" + state);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     /** What breaking a mod block did: the stacks it spilled, the player's inventory after. */
-    record Broken(boolean removed, List<ItemStack> spilled, State state) {
+    record Broken(boolean removed, List<ItemStack> spilled, State state, List<Placement> changed) {
     }
 
     /**
      * The player breaks a mod block of Paper's world by the block's own code, with the data
      * Paper kept for it; the kept data goes with the block.
      */
-    Broken breakBlock(Player player, org.bukkit.block.Block block, String blockId) {
+    Broken breakBlock(Player player, org.bukkit.block.Block block, String blockId,
+                      java.util.function.Function<org.bukkit.block.Block, String> moddedAt) {
         saveFresh(block, blockId);
         StringBuilder in = new StringBuilder("break\t").append(player.getUniqueId()).append('\t')
                 .append(player.getName()).append('\t').append(blockId).append('\t')
@@ -475,9 +721,14 @@ final class LiveBridge {
         if (kept != null) {
             in.append("\nbe\t").append(kept);
         }
+        // S5: the real neighbourhood, so the layer recomputes the shapes the break leaves around it
+        for (String nb : neighbourLines(block, moddedAt)) {
+            in.append('\n').append(nb);
+        }
         String answer = call(in.toString());
         boolean removed = false;
         List<ItemStack> spilled = new ArrayList<>();
+        List<Placement> changed = new ArrayList<>();
         for (String line : answer.split("\n")) {
             if (line.startsWith("broken\t")) {
                 removed = Boolean.parseBoolean(line.substring(7));
@@ -486,6 +737,10 @@ final class LiveBridge {
                 if (stack != null) {
                     spilled.add(stack);
                 }
+            } else if (line.startsWith("placed\t")) {
+                String[] p = line.split("\t", 6);
+                changed.add(new Placement(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]), p.length == 6 ? p[5] : p[1], null, new ArrayList<>()));
             }
         }
         State state = parse(answer);
@@ -493,7 +748,7 @@ final class LiveBridge {
             chunk.remove(blockKey(block, blockId));
             forgetPlacedState(block);
         }
-        return new Broken(removed, spilled, state);
+        return new Broken(removed, spilled, state, changed);
     }
 
     /** A block's destroy time (-1 unbreakable, 0 instant) and whether its drops need the right tool. */
@@ -624,20 +879,91 @@ final class LiveBridge {
      * One server tick of the layer's menus and placed block entities. What they spilled drops in
      * Paper's world at the block that spilled it; nothing is kept for a later break to hand out.
      */
-    void tick() {
+    /** The cells a tick changed near tracked blocks (S3c); the shared empty list when none did (no allocation). */
+    private static final List<Placement> NO_CHANGES = List.of();
+
+    /** randomTickSpeed as last sent to the layer; the gamerule is sent only when it changes. */
+    private int sentRandomTickSpeed = -1;
+    /** Neighbour events since the last tick: "neighbour\tx\ty\tz\tid" lines, sent with the next tick. */
+    private final List<String> pendingNeighbours = new ArrayList<>();
+    /** Chunk keys holding a tracked block: the quick reject before a neighbour event looks at its six cells. */
+    private final java.util.HashMap<Long, Integer> trackedChunks = new java.util.HashMap<>();
+
+    static long chunkKey(int x, int z) {
+        return ((long) (x >> 4) & 0xFFFFFFFFL) | (((long) (z >> 4) & 0xFFFFFFFFL) << 32);
+    }
+
+    /** True when the block at x y z in the named world is a tracked (ticking) block: a neighbour event filter. */
+    boolean isTracked(String world, int x, int y, int z) {
+        return trackedChunks.containsKey(chunkKey(x, z)) && ticking.containsKey(where(world, x, y, z));
+    }
+
+    /** A block changed in the world at x y z to id: each tracked neighbour gets a neighbour update in the next tick. */
+    void neighbourChanged(String world, int x, int y, int z, String id) {
+        for (int[] d : NEIGHBOURS) {
+            if (isTracked(world, x + d[0], y + d[1], z + d[2])) {
+                pendingNeighbours.add("neighbour\t" + x + "\t" + y + "\t" + z + "\t" + id);
+                return;
+            }
+        }
+    }
+
+    private static final int[][] NEIGHBOURS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    List<Placement> tick() {
         Function<String, String> fn = entry();
         if (fn == null) {
-            return;
+            pendingNeighbours.clear();
+            return NO_CHANGES;
         }
-        String answer = fn.apply("tick\t-");
+        // Paper's randomTickSpeed (gamerule of the first world), sent only when it changes.
+        String speed = "-";
+        if (!org.bukkit.Bukkit.getWorlds().isEmpty()) {
+            Integer v = org.bukkit.Bukkit.getWorlds().get(0).getGameRuleValue(org.bukkit.GameRule.RANDOM_TICK_SPEED);
+            int now = v == null ? 3 : v;
+            if (now != sentRandomTickSpeed) {
+                sentRandomTickSpeed = now;
+                speed = Integer.toString(now);
+            }
+        }
+        StringBuilder req = new StringBuilder("tick\t").append(speed);
+        for (String n : pendingNeighbours) {
+            req.append('\n').append(n);
+        }
+        pendingNeighbours.clear();
+        String answer = fn.apply(req.toString());
         if (answer.indexOf('\n') < 0) {
-            return; // nothing spilled: the common tick splits nothing
+            return NO_CHANGES; // nothing spilled or changed: the common tick splits nothing
         }
+        List<Placement> changed = null;
         for (String line : answer.split("\n")) {
             if (line.startsWith("spill\t")) {
                 drop(line);
+            } else if (line.startsWith("placed\t")) {
+                String[] p = line.split("\t", 6);
+                if (changed == null) {
+                    changed = new ArrayList<>();
+                }
+                changed.add(new Placement(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]), p[5], null, List.of()));
             }
         }
+        return changed == null ? NO_CHANGES : changed;
+    }
+
+    /** The world a tracked (ticking or menu-held) block stands at {@code x,y,z} in, or null (the layer keys by position). */
+    org.bukkit.World worldAt(int x, int y, int z) {
+        for (Tracked t : ticking.values()) {
+            if (t.x() == x && t.y() == y && t.z() == z) {
+                return org.bukkit.Bukkit.getWorld(t.world());
+            }
+        }
+        for (org.bukkit.block.Block b : openBlocks.values()) {
+            if (b.getX() == x && b.getY() == y && b.getZ() == z) {
+                return b.getWorld();
+            }
+        }
+        return null;
     }
 
     private void drop(String line) {
@@ -698,6 +1024,15 @@ final class LiveBridge {
                 player.getWorld().dropItem(player.getLocation(), stack);
             }
         }
+    }
+
+    /**
+     * After a layer break, the held slot takes the layer's tool again: Paper's own break (the event is not
+     * cancelled) may have worn the carrier as a vanilla tool, and the layer's wear is the only one.
+     */
+    void resyncHeld(Player player, State state) {
+        int slot = heldSlots.getOrDefault(player.getUniqueId(), player.getInventory().getHeldItemSlot());
+        player.getInventory().setItem(slot, toPaper(state.inventory()[0]));
     }
 
     /** Latched once the layer's real server is up; until then interactions are refused. */
@@ -770,11 +1105,24 @@ final class LiveBridge {
         return toPaper("{\"id\":\"" + itemId + "\",\"count\":" + count + "}");
     }
 
-    /** A Paper stack as the layer reads it: its own JSON when it has been there before. */
+    /**
+     * A Paper stack as the layer reads it: its own JSON when it has been there before. The damage is the
+     * Paper stack's own when Paper changed it since (a vanilla hit on the carrier, an armour hit): the
+     * layer's stack takes it, so the layer is the one source either way.
+     */
     String toLayer(ItemStack stack) {
         if (stack == null || stack.getType().isAir()) {
             return "-";
         }
+        String json = LayerStackData.stripPrototype(withEnchantments(stackJson(stack), stack));
+        int paperDamage = paperDamage(stack);
+        if (paperDamage != LayerStackData.damageOf(json)) {
+            json = LayerStackData.withDamage(json, paperDamage);
+        }
+        return json;
+    }
+
+    private String stackJson(ItemStack stack) {
         String json = stack.hasItemMeta()
                 ? stack.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.STRING) : null;
         if (json != null) {
@@ -785,7 +1133,42 @@ final class LiveBridge {
         return "{\"id\":\"" + id + "\",\"count\":" + stack.getAmount() + "}";
     }
 
-    /** A layer stack on Paper: the vanilla item, or the modded item's carrier, with its JSON kept. */
+    /** The damage Paper's stack carries (0 when it has none). */
+    static int paperDamage(ItemStack stack) {
+        return stack.hasItemMeta() && stack.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable d
+                ? d.getDamage() : 0;
+    }
+
+    /**
+     * The layer's {@code minecraft:enchantments} component (1.21.1 form, {@code {"levels":{id:level}}})
+     * carries the Paper stack's enchantments: the layer runs the mod's effect from them (Create's
+     * capacity and potato recovery). A stack with no enchantments drops a stale component.
+     */
+    static String withEnchantments(String json, ItemStack stack) {
+        java.util.Map<org.bukkit.enchantments.Enchantment, Integer> enchants = dev.cim.paper.EnchantGate.enchantsOf(stack);
+        java.util.Map<String, Integer> levels = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<org.bukkit.enchantments.Enchantment, Integer> e : enchants.entrySet()) {
+            levels.put(e.getKey().getKey().toString(), e.getValue());
+        }
+        return dev.cim.paper.EnchantGate.layerJson(json, levels);
+    }
+
+    /** A fresh stack of a layer item (count 1), with the prototype data the layer knows; null when it cannot answer. */
+    ItemStack fresh(String itemId) {
+        for (String line : call("fresh\t" + itemId).split("\n")) {
+            if (line.startsWith("fresh\t")) {
+                String json = line.substring(6);
+                return json.equals("-") ? null : toPaper(json);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A layer stack on Paper: the vanilla item, or the modded item's carrier, with its JSON kept. The
+     * prototype data goes on the carrier: a mod item's max damage (its durability, one to a stack) and its
+     * enchantability (0 when the layer sends none), the damage the layer holds, the enchantments it carries.
+     */
     ItemStack toPaper(String json) {
         if (json == null || json.equals("-")) {
             return null;
@@ -811,12 +1194,47 @@ final class LiveBridge {
             stack = new ItemStack(Material.PAPER);
         }
         stack.setAmount(amount);
+        boolean modded = !itemId.startsWith("minecraft:");
+        int maxDamage = LayerStackData.maxDamageOf(json);
+        int damage = LayerStackData.damageOf(json);
+        java.util.Map<String, Integer> enchants = LayerStackData.enchantmentsOf(json);
         // Only a stack with data of its own needs its JSON: a bare one rebuilds from its id.
-        if (standIn || json.contains("\"components\"")) {
+        boolean keep = standIn || json.contains("\"components\"") || maxDamage > 0;
+        if (keep || modded || !enchants.isEmpty()) {
             org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
-            meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, json);
+            if (keep) {
+                meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, LayerStackData.stripPrototype(json));
+            }
+            if (meta instanceof org.bukkit.inventory.meta.Damageable d) {
+                if (maxDamage > 0) {
+                    d.setMaxDamage(maxDamage);
+                }
+                if (damage > 0) {
+                    d.setDamage(damage);
+                }
+            }
+            if (maxDamage > 0) {
+                meta.setMaxStackSize(1);
+            }
+            if (modded) {
+                // Paper (26.3) rejects enchantable <= 0 with IllegalArgumentException, which aborted
+                // applyInventory: a value of 0 or no value means no component at all.
+                int enchantable = LayerStackData.enchantableComponentOf(json);
+                if (enchantable > 0) {
+                    meta.setEnchantable(enchantable);
+                }
+            }
+            for (java.util.Map.Entry<String, Integer> e : enchants.entrySet()) {
+                org.bukkit.enchantments.Enchantment enchantment = org.bukkit.enchantments.Enchantment.getByKey(
+                        NamespacedKey.fromString(e.getKey()));
+                if (enchantment != null) {
+                    meta.addEnchant(enchantment, e.getValue(), true);
+                }
+            }
             stack.setItemMeta(meta);
         }
-        return stack;
+        // The 1.21.1 prototype's components (food, tool, armour, equippable, rarity...) as 26.3 components.
+        return modded ? CarrierApply.apply(stack, json) : stack;
     }
+
 }
