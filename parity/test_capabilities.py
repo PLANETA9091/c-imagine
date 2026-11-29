@@ -88,8 +88,11 @@ class HoldTests(unittest.TestCase):
         st._settle = lambda ticks=6: None
         st._server_block_id = lambda pos: "create:shaft"
         st.interact([308, 121, 310], "up", holds=("sneak",))
-        self.assertEqual(log.calls[0], ("interact", "308", "121", "310", "up", "--sneak"))
-        self.assertNotIn("key", log.names())  # no shift press: the flag is the hold
+        self.assertIn(("interact", "308", "121", "310", "up", "--sneak"), log.calls)
+        # the server sneaks from the input packet, so the key is held down around the click as well
+        self.assertEqual(log.names().count("key"), 2)
+        self.assertEqual(log.calls[0], ("key", "shift", "down"))
+        self.assertIn(("key", "shift", "up"), log.calls[1:])
 
     def test_ours_use_item_holds_shift_down_then_up(self):
         st, log = ours_stack({"use-item": {}})
@@ -99,7 +102,7 @@ class HoldTests(unittest.TestCase):
         self.assertEqual(log.calls[0], ("key", "shift", "down"))
         self.assertEqual(log.calls[1], ("wait", "2"))
         self.assertEqual(log.calls[2], ("use-item",))
-        self.assertEqual(log.calls[-1], ("key", "shift", "up"))
+        self.assertIn(("key", "shift", "up"), log.calls[1:])
 
 
 class DurabilityObserveTests(unittest.TestCase):

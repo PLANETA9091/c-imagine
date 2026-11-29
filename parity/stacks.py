@@ -1519,7 +1519,8 @@ class OursStack(Stack):
         native = "sneak" in holds  # horizon-ctl place --sneak; other holds are key presses
         if native:
             args.append("--sneak")
-        with self.holding(tuple(h for h in holds if h != "sneak")):
+        # The shift key is held too (see interact): the server's sneak comes from the input packet.
+        with self.holding(tuple(holds)):
             r = self.ctl(*args)
         self._settle(6)
         bid = self._server_block_id(pos)
@@ -1549,8 +1550,10 @@ class OursStack(Stack):
     def interact(self, pos, face=None, holds=()):
         args = ["interact", *self._p(pos)] + ([face] if face else [])
         if "sneak" in holds:
-            args.append("--sneak")  # horizon-ctl interact --sneak
-        with self.holding(tuple(h for h in holds if h != "sneak")):
+            args.append("--sneak")  # horizon-ctl interact --sneak: the client flag for the packet
+        # The server reads sneak from the client's input packet (player.isSneaking() in the plugin), which the
+        # flag alone never sends: the key is also held down around the click so the server sees shift.
+        with self.holding(tuple(holds)):
             self.ctl(*args)
         self._settle(5)  # truth-ctl reports the screen after 5 ticks; Horizon opens it late
         scr = self._screen_reply()
