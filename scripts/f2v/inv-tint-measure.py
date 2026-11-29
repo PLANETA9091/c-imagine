@@ -132,7 +132,12 @@ def main():
                          "slots solve at 12; the default keeps the wall "
                          "lane's 40)")
     args = ap.parse_args()
+    global REP, META, SHOTS_T, SHOTS_O
     ROOT = pathlib.Path(args.root)
+    REP = ROOT / "report-all"
+    META = ROOT / "meta-all"
+    SHOTS_T = ROOT / "truth-shots-0"
+    SHOTS_O = ROOT / "ours-shots-0/ours-shots"
     if args.floor is not None:
         global LOW_SIGNAL
         LOW_SIGNAL = args.floor
