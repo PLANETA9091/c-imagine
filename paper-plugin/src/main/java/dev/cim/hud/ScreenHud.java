@@ -1478,13 +1478,17 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             return;
         }
         if (target != null) {
+            ItemStack cursorBefore = s.cursor;
             LiveBridge.State state = live.click(player, target.menuIndex(),
                     button.equals("right") ? 1 : 0, "PICKUP");
             if (state.error() != null) {
                 log.warning("[cim-screen] live click failed: " + state.error());
+                logClick(player, s, "live-click-error", index, cursorBefore, -1);
                 return;
             }
             applyLive(player, s, state);
+            logClick(player, s, "live-click", index, cursorBefore,
+                    s.capture.slots().get(index).player() ? playerSlot(s, index) : -1);
             return;
         }
         if (s.live && live != null) {
@@ -1493,6 +1497,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             // copy of the stack in place, so the next reply restores it beside the cursor's (a duplicate).
             log.info("[cim-screen] " + player.getName() + " " + button + " click slot=" + index
                     + " has no layer slot: no change (the layer owns the live menu)");
+            logClick(player, s, "no-layer-slot", index, s.cursor, -1);
             return;
         }
         // Left swaps whole stacks, as a vanilla slot does. Nothing here is the mod's menu.
@@ -2079,8 +2084,27 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             s.liveHeld[k] = slot != null && !bothPlayer;
             s.held[k] = slot == null || bothPlayer || !slot.pickable() ? null : live.toPaper(slot.stack());
         }
-        s.cursor = live.toPaper(state.carried());
-        live.applyInventory(player, state);
+        // The cursor is set only once the layer's inventory has applied: a failure in either leaves Paper's
+        // cursor and inventory as they were, never the cursor taking a stack the source still holds.
+        ItemStack cursor;
+        try {
+            cursor = live.toPaper(state.carried());
+            live.applyInventory(player, state);
+        } catch (RuntimeException e) {
+            log.warning("[cim-screen] live apply failed for " + player.getName() + ", Paper's cursor and inventory kept: " + e);
+            player.updateInventory();
+            return;
+        }
+        s.cursor = cursor;
+        // Every layer reply resyncs the client's whole inventory, so a slot the layer emptied is empty on screen too.
+        player.updateInventory();
+    }
+
+    /** One line per click, on every route: where the cursor and the source slot stand after it. */
+    private void logClick(Player player, Session s, String route, int index, ItemStack cursorBefore, int sourceSlot) {
+        String source = sourceSlot < 0 ? "n/a" : paperName(player.getInventory().getItem(sourceSlot));
+        log.info("[cim-screen] click route=" + route + " slot=" + index + " cursor-before=" + paperName(cursorBefore)
+                + " cursor-after=" + paperName(s.cursor) + " source-after=" + source);
     }
 
     /** Whatever the player left in the screen goes back, so closing never eats items. */

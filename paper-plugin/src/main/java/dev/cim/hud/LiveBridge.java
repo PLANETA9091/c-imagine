@@ -465,7 +465,7 @@ final class LiveBridge {
         ItemStack[] contents = player.getInventory().getStorageContents();
         int held = player.getInventory().getHeldItemSlot();
         for (int i = 0; i < contents.length; i++) {
-            int to = !heldFirst ? i : i == held ? 0 : i == 0 ? held : i;
+            int to = HeldSlotMap.toLayer(i, held, heldFirst);
             if (isPaperOnly(contents[i])) {
                 continue;
             }
@@ -1005,7 +1005,7 @@ final class LiveBridge {
         ItemStack[] current = inventory.getStorageContents();
         List<ItemStack> displaced = new ArrayList<>();
         for (int i = 0; i < state.inventory().length && i < current.length; i++) {
-            int to = i == 0 ? heldSlot : i == heldSlot ? 0 : i;
+            int to = HeldSlotMap.toPaper(i, heldSlot);
             if (to >= current.length) {
                 continue;
             }
@@ -1053,7 +1053,7 @@ final class LiveBridge {
         ItemStack[] out = new ItemStack[original.length];
         List<ItemStack> displaced = new ArrayList<>();
         for (int i = 0; i < out.length && i < state.inventory().length; i++) {
-            int to = i == 0 ? heldSlot : i == heldSlot ? 0 : i;
+            int to = HeldSlotMap.toPaper(i, heldSlot);
             out[to] = toPaper(state.inventory()[i]);
         }
         for (int slot = 0; slot < original.length; slot++) {
