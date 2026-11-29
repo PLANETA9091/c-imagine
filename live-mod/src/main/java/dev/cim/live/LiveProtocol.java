@@ -255,6 +255,9 @@ public final class LiveProtocol {
                     net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
                     net.minecraft.world.item.ItemStack tool = player.getMainHandItem();
                     net.minecraft.world.item.ItemStack used = tool.copy();
+                    org.slf4j.LoggerFactory.getLogger("cimlive").info("[cimlive] break tool held={} count={} correctTool={} requiresTool={} destroySpeed={}",
+                            net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(tool.getItem()), tool.getCount(),
+                            tool.isCorrectToolForDrops(st), st.requiresCorrectToolForDrops(), st.getDestroySpeed(level, pos));
                     boolean canHarvest = st.canHarvestBlock(level, pos, player);
                     st = st.getBlock().playerWillDestroy(level, pos, st, player);
                     boolean removed = st.onDestroyedByPlayer(level, pos, player, canHarvest, level.getFluidState(pos));
