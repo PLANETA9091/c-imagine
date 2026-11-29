@@ -220,6 +220,105 @@ public final class FacadeServer extends MinecraftServer {
         return super.reloadableRegistries();
     }
 
+    // Plain field getters the facade's allocation left null. Each one answers from the real
+    // server when one runs (the same object a fake player or a block entity would reach); with
+    // none, super answers as before. The set is pinned by FacadeServerDelegationTest.
+    @Override
+    public net.minecraft.server.ServerAdvancementManager getAdvancements() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getAdvancements() : super.getAdvancements();
+    }
+
+    @Override
+    public net.minecraft.server.ServerFunctionManager getFunctions() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getFunctions() : super.getFunctions();
+    }
+
+    @Override
+    public net.minecraft.server.ServerScoreboard getScoreboard() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getScoreboard() : super.getScoreboard();
+    }
+
+    @Override
+    public net.minecraft.commands.Commands getCommands() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getCommands() : super.getCommands();
+    }
+
+    @Override
+    public net.minecraft.world.level.storage.CommandStorage getCommandStorage() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getCommandStorage() : super.getCommandStorage();
+    }
+
+    @Override
+    public net.minecraft.server.bossevents.CustomBossEvents getCustomBossEvents() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getCustomBossEvents() : super.getCustomBossEvents();
+    }
+
+    @Override
+    public net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager getStructureManager() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getStructureManager() : super.getStructureManager();
+    }
+
+    @Override
+    public net.minecraft.server.players.GameProfileCache getProfileCache() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getProfileCache() : super.getProfileCache();
+    }
+
+    @Override
+    public com.mojang.authlib.minecraft.MinecraftSessionService getSessionService() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getSessionService() : super.getSessionService();
+    }
+
+    @Override
+    public com.mojang.authlib.GameProfileRepository getProfileRepository() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getProfileRepository() : super.getProfileRepository();
+    }
+
+    @Override
+    public net.minecraft.util.SignatureValidator getProfileKeySignatureValidator() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getProfileKeySignatureValidator() : super.getProfileKeySignatureValidator();
+    }
+
+    @Override
+    public net.minecraft.server.packs.repository.PackRepository getPackRepository() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getPackRepository() : super.getPackRepository();
+    }
+
+    @Override
+    public net.minecraft.server.MinecraftServer.ReloadableResources getServerResources() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getServerResources() : super.getServerResources();
+    }
+
+    @Override
+    public net.minecraft.server.packs.resources.ResourceManager getResourceManager() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getResourceManager() : super.getResourceManager();
+    }
+
+    @Override
+    public net.minecraft.world.item.alchemy.PotionBrewing potionBrewing() {
+        MinecraftServer real = realServer();
+        return real != null ? real.potionBrewing() : super.potionBrewing();
+    }
+
+    @Override
+    public net.minecraft.network.chat.ChatDecorator getChatDecorator() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getChatDecorator() : super.getChatDecorator();
+    }
+
     @Override
     public int getTickCount() {
         return LiveProtocol.ticks();
