@@ -20,6 +20,6 @@
 - Jukebox songs and instruments are not handled.
 
 ## Risks
-- Inline holder codec shape (`sound_id`, optional `range`) is from memory of the 1.21.x codec; verify on a real 26.3 server before relying on it.
+- Inline holder codec shape verified statically against the 26.3 server jar (paper-26.3.jar): SoundEvent.DIRECT_CODEC has fields `sound_id` (Identifier) and `range` (optional float); SoundEvent.CODEC = RegistryCodecs.holder(SOUND_EVENT, DIRECT_CODEC) with allowInline=true, so a bare string is a registry reference (unknown id fails) and an object is an inline direct holder. Equippable.equip_sound and Consumable.sound are Holder<SoundEvent>. Not yet checked on a live server.
 - Pack size grows by every modded ogg in the jars (no filtering to referenced sounds).
 - Namespace collisions: first jar wins for sounds.json, so a second jar's events in the same namespace are dropped.

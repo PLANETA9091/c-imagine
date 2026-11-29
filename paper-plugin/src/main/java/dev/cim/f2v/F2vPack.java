@@ -138,18 +138,22 @@ public final class F2vPack {
     }
 
     /**
-     * Copy every modded namespace's sound definitions and audio into the
-     * pack: {@code assets/<ns>/sounds.json} and {@code assets/<ns>/sounds/**.ogg}.
-     * The client needs both to play a sound_id that carrier components
-     * reference (inline direct holders, no server registry entry). The
-     * minecraft namespace is skipped. First jar wins per path. Returns the
-     * number of files copied.
+     * Copy every modded namespace's sound definitions and the audio they reference
+     * into the pack: {@code assets/<ns>/sounds.json} (all events) plus only the
+     * {@code assets/<ns>/sounds/**.ogg} files named by an event's {@code sounds}
+     * list in that sounds.json. Unreferenced audio is skipped to keep the pack
+     * small. References to another namespace are skipped. The client needs both
+     * to play a sound_id that carrier components reference (inline direct
+     * holders, no server registry entry). The minecraft namespace is skipped.
+     * First jar wins per path. Returns the number of files copied.
      */
     static int scanModSounds(List<Path> jars, TreeMap<String, byte[]> entries,
                              List<String> warnings) throws IOException {
         int copied = 0;
         for (Path jar : jars) {
             try (ZipFile zf = new ZipFile(jar.toFile())) {
+                Map<String, ZipEntry> defs = new TreeMap<>();
+                Map<String, Map<String, ZipEntry>> oggs = new HashMap<>();
                 java.util.Enumeration<? extends ZipEntry> en = zf.entries();
                 while (en.hasMoreElements()) {
                     ZipEntry e = en.nextElement();
@@ -167,17 +171,42 @@ public final class F2vPack {
                     if (ns.equals("minecraft")) {
                         continue;
                     }
-                    boolean isDefs = file.equals("sounds.json");
-                    boolean isAudio = file.startsWith("sounds/") && file.endsWith(".ogg");
-                    if (!isDefs && !isAudio) {
+                    if (file.equals("sounds.json")) {
+                        defs.put(ns, e);
+                    } else if (file.startsWith("sounds/") && file.endsWith(".ogg")) {
+                        oggs.computeIfAbsent(ns, k -> new HashMap<>()).put(file, e);
+                    }
+                }
+                for (Map.Entry<String, ZipEntry> d : defs.entrySet()) {
+                    String ns = d.getKey();
+                    String defsPath = "assets/" + ns + "/sounds.json";
+                    if (entries.containsKey(defsPath)) {
                         continue;
                     }
-                    if (entries.containsKey(n)) {
+                    byte[] json;
+                    try (InputStream in = zf.getInputStream(d.getValue())) {
+                        json = in.readAllBytes();
+                    }
+                    Set<String> refs;
+                    try {
+                        refs = referencedOggs(json, ns);
+                    } catch (RuntimeException bad) {
+                        warnings.add("mod sounds: " + ns + "/sounds.json unparseable in " + jar.getFileName());
                         continue;
                     }
-                    try (InputStream in = zf.getInputStream(e)) {
-                        entries.put(n, in.readAllBytes());
-                        copied++;
+                    entries.put(defsPath, json);
+                    copied++;
+                    Map<String, ZipEntry> nsOggs = oggs.getOrDefault(ns, Collections.emptyMap());
+                    for (String ref : refs) {
+                        ZipEntry oe = nsOggs.get(ref);
+                        String full = "assets/" + ns + "/" + ref;
+                        if (oe == null || entries.containsKey(full)) {
+                            continue;
+                        }
+                        try (InputStream in = zf.getInputStream(oe)) {
+                            entries.put(full, in.readAllBytes());
+                            copied++;
+                        }
                     }
                 }
             } catch (IOException bad) {
@@ -185,6 +214,42 @@ public final class F2vPack {
             }
         }
         return copied;
+    }
+
+    /**
+     * The {@code sounds/<path>.ogg} files a sounds.json in namespace {@code ns} references: every
+     * event's {@code sounds} entry (a string, or an object with a {@code name}), with an optional
+     * {@code ns:} prefix that must match {@code ns}.
+     */
+    static Set<String> referencedOggs(byte[] json, String ns) {
+        Set<String> out = new TreeSet<>();
+        JsonObject root = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
+        for (Map.Entry<String, JsonElement> ev : root.entrySet()) {
+            if (!ev.getValue().isJsonObject() || !ev.getValue().getAsJsonObject().has("sounds")
+                    || !ev.getValue().getAsJsonObject().get("sounds").isJsonArray()) {
+                continue;
+            }
+            for (JsonElement s : ev.getValue().getAsJsonObject().getAsJsonArray("sounds")) {
+                String name = null;
+                if (s.isJsonPrimitive()) {
+                    name = s.getAsString();
+                } else if (s.isJsonObject() && s.getAsJsonObject().has("name")) {
+                    name = s.getAsJsonObject().get("name").getAsString();
+                }
+                if (name == null) {
+                    continue;
+                }
+                int colon = name.indexOf(':');
+                if (colon >= 0) {
+                    if (!name.substring(0, colon).equals(ns)) {
+                        continue;
+                    }
+                    name = name.substring(colon + 1);
+                }
+                out.add("sounds/" + name + ".ogg");
+            }
+        }
+        return out;
     }
 
     /**
