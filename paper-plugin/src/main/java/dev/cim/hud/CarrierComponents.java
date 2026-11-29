@@ -93,11 +93,8 @@ public final class CarrierComponents {
         if (proto.has(EQUIP_SLOT) && proto.get(EQUIP_SLOT).isJsonPrimitive()) {
             JsonObject eq = new JsonObject();
             eq.addProperty("slot", proto.get(EQUIP_SLOT).getAsString());
-            // Only vanilla sound events resolve on the Paper registry: a mod sound (create:...) makes the
-            // whole equippable codec fail ("Failed to get element ... minecraft:sound_event"), so drop it.
-            if (proto.has(EQUIP_SOUND) && proto.get(EQUIP_SOUND).isJsonPrimitive()
-                    && vanilla(proto.get(EQUIP_SOUND).getAsString())) {
-                eq.addProperty(EQUIP_SOUND, proto.get(EQUIP_SOUND).getAsString());
+            if (proto.has(EQUIP_SOUND) && proto.get(EQUIP_SOUND).isJsonPrimitive()) {
+                eq.add(EQUIP_SOUND, soundHolder(proto.get(EQUIP_SOUND).getAsString()));
             }
             eq.addProperty("dispensable", true);
             out.add("minecraft:equippable", eq);
@@ -106,6 +103,22 @@ public final class CarrierComponents {
             out.add("minecraft:glider", new JsonObject());
         }
         return out;
+    }
+
+    /**
+     * A Holder&lt;SoundEvent&gt; for a sound id. Vanilla ids stay a bare string (a
+     * registry reference the server always has). A modded id becomes an INLINE
+     * direct holder {@code {"sound_id": id}}: the codec accepts an inline
+     * SoundEvent wherever it accepts a registry key, so no server registry
+     * entry is needed and the client plays it from the pack's sounds.json.
+     */
+    static com.google.gson.JsonElement soundHolder(String id) {
+        if (id.indexOf(':') < 0 || id.startsWith("minecraft:")) {
+            return new com.google.gson.JsonPrimitive(id);
+        }
+        JsonObject direct = new JsonObject();
+        direct.addProperty("sound_id", id);
+        return direct;
     }
 
     /** minecraft:food from the 1.21.1 FoodProperties: nutrition, saturation, can_always_eat. */
@@ -327,8 +340,9 @@ public final class CarrierComponents {
         String modSound = "{\"id\":\"create:copper_helmet\",\"count\":1,\"prototype\":{\"equip_slot\":\"head\","
                 + "\"equip_sound\":\"create:copper_armor_equip\"}}";
         JsonObject ms = map(modSound).getAsJsonObject("minecraft:equippable");
-        bad += check(ms != null && "head".equals(ms.get("slot").getAsString()) && !ms.has(EQUIP_SOUND),
-                "equippable: mod sound dropped, slot kept (registry-missing sound refused the whole codec)");
+        bad += check(ms != null && ms.get("equip_sound").isJsonObject()
+                && "create:copper_armor_equip".equals(ms.getAsJsonObject("equip_sound").get("sound_id").getAsString()),
+                "equippable: modded sound becomes an inline direct holder");
 
         String elytra = "{\"id\":\"x:wings\",\"count\":1,\"prototype\":{\"equip_slot\":\"chest\",\"glider\":true}}";
         JsonObject el = map(elytra);
