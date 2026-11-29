@@ -2577,6 +2577,17 @@ public final class F2vPack {
         Map<String, Integer> emissiveTable =
                 readEmissiveManifest(outDir.resolve("visual-emissive.tsv"));
         List<String> itemEmissiveBakeLog = new ArrayList<>();
+        // 14-e307 THE ITEM TINT-BAKE channel (visual-tints-items.tsv): rows
+        // keyed by the MODDED ITEM ID (the state-keyed route, no [props]) or
+        // the raw TEXTURE ref — the per-texture row wins over the item row
+        // (one multiply per pixel, never two). The flat/composite routes
+        // multiply their hosted PRIVATE copies; the quads route never tints
+        // (the captured vertex colors ARE the truth's final colors — the
+        // identity law). Absent file = empty table = byte-identical (the
+        // mirror contract of visual-tints.tsv).
+        Map<String, double[]> itemTintTable =
+                readTintManifest(outDir.resolve("visual-tints-items.tsv"));
+        List<String> itemTintBakeLog = new ArrayList<>();
         List<Map.Entry<Float, String>> paperFloatEntries = new ArrayList<>();
         int[] compositeNo = {0};
         int manifestResolved = 0;
@@ -2593,7 +2604,8 @@ public final class F2vPack {
             List<Map.Entry<String, String>> casesForHost = new ArrayList<>();
             for (VisualItem row : host.getValue()) {
                 String found = itemModelRef(row.moddedId(), jars, entries, warnings,
-                        paletteByVariantId, emissiveTable, itemEmissiveBakeLog, compositeNo);
+                        paletteByVariantId, emissiveTable, itemEmissiveBakeLog, compositeNo,
+                        itemTintTable, itemTintBakeLog);
                 if (found == null) {
                     if (isNonItemRowId(row.moddedId())) {
                         // 14-pg: a lang-derived row (a description/tooltip key, not an item id)
@@ -2653,7 +2665,8 @@ public final class F2vPack {
         int allocFailed = 0;
         for (String id : itemCandidates(discoverItemIds(listJars(modsDir)), manifestIds)) {
             String found = itemModelRef(id, jars, entries, warnings, Map.of(),
-                    emissiveTable, itemEmissiveBakeLog, compositeNo);
+                    emissiveTable, itemEmissiveBakeLog, compositeNo,
+                    itemTintTable, itemTintBakeLog);
             if (found == null) {
                 allocFailed++;
                 continue;
@@ -2678,6 +2691,11 @@ public final class F2vPack {
         // The model refs resolve INSIDE GalleryPack (direct rows at original
         for (String bake : itemEmissiveBakeLog) {
             warnings.add("item emissive-bake applied: " + bake);
+        }
+        // 14-e307: the item tint-bake log — the same emit pattern, the absent
+        // table = an empty log = zero lines (byte-identical warnings)
+        for (String bake : itemTintBakeLog) {
+            warnings.add("item tint-bake applied: " + bake);
         }
         // paths, multipart composites under c-imagine:models/gallery/).
         List<GalleryPack.Resolved> gallery = List.of();
@@ -3211,7 +3229,8 @@ public final class F2vPack {
     private static String itemModelRef(String moddedId, List<Path> jars, TreeMap<String, byte[]> entries,
                                        List<String> warnings, Map<String, PaletteRow> paletteByVariantId,
                                        Map<String, Integer> emissiveTable, List<String> emissiveBakeLog,
-                                       int[] compositeNo) throws IOException {
+                                       int[] compositeNo, Map<String, double[]> itemTintTable,
+                                       List<String> itemTintBakeLog) throws IOException {
         // 14-dy: the placeholder ledger attributes item-model fallbacks to the modded item id
         GalleryPack.placeholderContext(moddedId);
         String quadModel = GalleryPack.synthesizeItemQuads(jars, moddedId, compositeNo[0], entries, warnings);
@@ -3223,7 +3242,8 @@ public final class F2vPack {
         // THE 26.3 ITEM-CHANNEL SHAPE (measured #49/#50, see GalleryPack.synthesizeItemComposite):
         // block-geometry item models ride a standalone composite; sprite-driven models stay vanilla-shaped.
         if (quadModel == null && found != null && GalleryPack.chainHasElements(jars, found, warnings)) {
-            String comp = safeItemComposite(jars, found, compositeNo[0]++, entries, warnings);
+            String comp = safeItemComposite(jars, found, compositeNo[0]++, entries, warnings,
+                    itemTintTable, moddedId, itemTintBakeLog);
             if (comp != null) {
                 // THE ITEM EMISSIVE-BAKE: a tabled modded item's composite carries light_emission
                 found = GalleryPack.applyItemEmissive(moddedId, comp, emissiveTable, emissiveBakeLog);
@@ -3243,9 +3263,19 @@ public final class F2vPack {
             // synthesizeSpriteEmissive shape, no emissive): its sprite hosts
             // block-path = the blocks-atlas instances = the uniform tree.
             String sprite = GalleryPack.firstConcreteSprite(jars, found, warnings);
+            // 14-e308 THE FLAT ROUTE'S GUI LIGHT: the chain-resolved value
+            // (the same candidates walk the quad route's itemGuiLight
+            // carries) — the measured x1.92 uniform class (the #663 inv
+            // lane: memory_card, the bop cannon_boats/way_signs) dies when
+            // the wrapper carries the chain's own light instead of
+            // block/block's side inheritance. Null = no resolvable chain =
+            // byte-identical.
+            String chainLight = sprite != null
+                    ? GalleryPack.itemGuiLight(jars, moddedId, warnings) : null;
             String flat = sprite != null
                     ? GalleryPack.synthesizeSpriteFlatComposite(jars, sprite,
-                            "flat_" + compositeNo[0], "i" + compositeNo[0], entries, warnings)
+                            "flat_" + compositeNo[0], "i" + compositeNo[0], entries, warnings,
+                            itemTintTable, moddedId, itemTintBakeLog, chainLight)
                     : null;
             if (flat != null) {
                 compositeNo[0]++;
@@ -5861,6 +5891,73 @@ public final class F2vPack {
                             && ringTints.stream().allMatch(value -> value == ringRawArgb),
                     "ring: flat and gradient pixels receive only the independent 0.5 ratio, got " + ringTints);
 
+            // -- 14-e307 ITEM TINT-BAKE channel asserts ------------------------------
+            // The flat route: fakemod:gem = an item/generated sprite (gem_tex,
+            // testPng()) — the per-item row multiplies the hosted PRIVATE copy
+            // (assets/c-imagine/textures/block/items/flat_<n>.png) in place.
+            // The per-texture row wins over the per-item row (the one-multiply
+            // rule); an untinted item's hosted copy rides raw; the absent file
+            // = no multiply at all.
+            Path outItemTint = tmp.resolve("out-item-tint");
+            Files.createDirectories(outItemTint);
+            Files.writeString(outItemTint.resolve("visual-items.tsv"),
+                    "fakemod:gem\tminecraft:paper\n",
+                    StandardCharsets.UTF_8);
+            Files.writeString(outItemTint.resolve("visual-tints-items.tsv"),
+                    "# 14-e307 fixture: the per-item row and a per-texture row\n"
+                    + "fakemod:gem\t0.5\t1.0\t2.0\t"
+                    + "fakemod:gem@diag-inv-fake-p2:inventory.4|n=64|class=luma-uniform\n",
+                    StandardCharsets.UTF_8);
+            Result rItemTint = build(mods, outItemTint,
+                    readManifest(outItemTint.resolve("visual-items.tsv")),
+                    equipment, List.of(), List.of(), List.of(vanillaJar));
+            expect(failures, rItemTint.warnings().stream()
+                            .anyMatch(w -> w.startsWith("item tint-bake applied: fakemod:gem")),
+                    "item tint bake recorded in the build log");
+            TreeMap<String, byte[]> itemTintZip = readZip(outItemTint.resolve("pack.zip"));
+            java.util.List<String> hostedCopies = itemTintZip.keySet().stream()
+                    .filter(k -> k.startsWith("assets/c-imagine/textures/block/items/flat_")
+                            && k.endsWith(".png"))
+                    .sorted().collect(java.util.stream.Collectors.toList());
+            expect(failures, hostedCopies.size() >= 1,
+                    "item tint bake: the flat route hosted a copy, got " + hostedCopies.size());
+            if (!hostedCopies.isEmpty()) {
+                java.awt.image.BufferedImage bakedItem = decodePng(itemTintZip.get(hostedCopies.get(0)));
+                // testPng() = (64,128,192) with per-pixel alpha; (0.5,1.0,2.0)
+                // multiplies to (32,128,255) — the 255 clamp and the half-up
+                // rounding are the same documented contract the gallery bake
+                // asserts
+                int want = (bakedItem.getRGB(0, 0) & 0xFF000000) | 0x002080FF;
+                expect(failures, bakedItem.getRGB(0, 0) == want,
+                        "item tint bake: hosted pixels = raw x (0.5,1.0,2.0) (got "
+                                + Integer.toHexString(bakedItem.getRGB(0, 0)) + ", want "
+                                + Integer.toHexString(want) + ")");
+            }
+            // the ABSENT file = today's pack: the same build without
+            // visual-tints-items.tsv hosts the raw pixels
+            Path outItemPlain = tmp.resolve("out-item-plain");
+            Files.createDirectories(outItemPlain);
+            Files.writeString(outItemPlain.resolve("visual-items.tsv"),
+                    "fakemod:gem\tminecraft:paper\n",
+                    StandardCharsets.UTF_8);
+            build(mods, outItemPlain, readManifest(outItemPlain.resolve("visual-items.tsv")),
+                    equipment, List.of(), List.of(), List.of(vanillaJar));
+            TreeMap<String, byte[]> itemPlainZip = readZip(outItemPlain.resolve("pack.zip"));
+            java.util.List<String> plainCopies = itemPlainZip.keySet().stream()
+                    .filter(k -> k.startsWith("assets/c-imagine/textures/block/items/flat_")
+                            && k.endsWith(".png"))
+                    .sorted().collect(java.util.stream.Collectors.toList());
+            expect(failures, plainCopies.size() == hostedCopies.size(),
+                    "item tint bake: absent table = the same hosted copy set");
+            if (!plainCopies.isEmpty() && !hostedCopies.isEmpty()) {
+                int rawPx = decodePng(itemPlainZip.get(plainCopies.get(0))).getRGB(0, 0);
+                expect(failures, (rawPx & 0x00FFFFFF) == 0x004080C0,
+                        "item tint bake: absent table = the hosted copy rides raw (got "
+                                + Integer.toHexString(rawPx) + ")");
+                expect(failures, rawPx != decodePng(itemTintZip.get(hostedCopies.get(0))).getRGB(0, 0),
+                        "item tint bake: the tabled copy differs from the raw copy");
+            }
+
             // -- zip contents -------------------------------------------------------
             TreeMap<String, byte[]> entries = readZip(out.resolve("pack.zip"));
             // 26.3 UV SANITIZER (run #46): the zmotor fixture rides the bad
@@ -7338,8 +7435,20 @@ public final class F2vPack {
      */
     private static String safeItemComposite(List<Path> jars, String ref, int no,
                                             TreeMap<String, byte[]> entries, List<String> warnings) throws IOException {
+        return safeItemComposite(jars, ref, no, entries, warnings, Map.of(), null, null);
+    }
+
+    /** The tint-capable overload (14-e307): the item channel's own route —
+     *  the table rows ride the composite's hosted PRIVATE copies; an empty
+     *  table = byte-identical. The other lanes (equipment, select panels)
+     *  keep the 5-arg form (no table, no tint). */
+    private static String safeItemComposite(List<Path> jars, String ref, int no,
+                                            TreeMap<String, byte[]> entries, List<String> warnings,
+                                            Map<String, double[]> itemTintTable, String itemId,
+                                            List<String> tintBakeLog) throws IOException {
         try {
-            return GalleryPack.synthesizeItemComposite(jars, ref, no, entries, warnings);
+            return GalleryPack.synthesizeItemComposite(jars, ref, no, entries, warnings,
+                    itemTintTable, itemId, tintBakeLog);
         } catch (RuntimeException e) {
             warnings.add("item composite skipped for " + ref + ": " + e);
             return null;

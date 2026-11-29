@@ -1282,6 +1282,102 @@ public final class GalleryPack {
     static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
                                           TreeMap<String, byte[]> entries,
                                           List<String> warnings) throws IOException {
+        return synthesizeItemComposite(jars, modelRef, itemNo, entries, warnings,
+                Map.of(), null, null);
+    }
+
+    /** The item channel's one-multiply rule (14-e307): the per-texture row
+     *  wins over the per-item row — one multiply per pixel, never two. The
+     *  lookup = the raw source sprite ref first, then the item id (exact,
+     *  then the canonical spelling — the same rule applyEmissive carries;
+     *  an item id has no properties, the canonical form is its own). */
+    static double[] itemTintFor(String sourceSprite, String itemId,
+                                Map<String, double[]> tintTable) {
+        if (tintTable == null || tintTable.isEmpty()) {
+            return null;
+        }
+        double[] t = tintTable.get(sourceSprite);
+        if (t != null) {
+            return t;
+        }
+        if (itemId == null) {
+            return null;
+        }
+        t = tintTable.get(itemId);
+        if (t != null) {
+            return t;
+        }
+        return stateTintFor(itemId, tintTable);
+    }
+
+    /** 14-e307 THE ITEM TINT-BAKE channel, the composite route: multiply
+     *  every tabled hosted PRIVATE copy ({@code items/t<no>_*} — re-hosted
+     *  per composite, zero shared consumers) in place. The per-texture row
+     *  wins over the per-item row (the one-multiply rule, {@link
+     *  #itemTintFor}). The QUADS route never tints — the captured vertex
+     *  colors ARE the truth's final colors (the identity law); the
+     *  composite route resolves RAW jar textures, the honest lever. No row
+     *  for the sprite or the item = no-op (byte-identical). The multiply =
+     *  {@link #multiplyPng}'s documented integer math (half-up rounding,
+     *  255 clamp, alpha preserved) — the same contract the calibrator's
+     *  evidence assumes. */
+    static void applyItemTint(List<Path> jars, ModelGraph mg, Map<String, String> textures, String itemId,
+                              Map<String, double[]> tintTable, TreeMap<String, byte[]> entries,
+                              List<String> bakeLog, List<String> warnings) throws IOException {
+        if (tintTable == null || tintTable.isEmpty() || textures.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, String> t : textures.entrySet()) {
+            String src = mg.textures.get(t.getKey());
+            if (src == null) {
+                continue;   // an unbound-ref placeholder has no source sprite
+            }
+            if (PLACEHOLDER_SPRITE.equals(t.getValue())) {
+                continue;   // the SHARED missing-sprite PNG — an in-place
+                // multiply would corrupt every other consumer of it
+            }
+            double[] tint = itemTintFor(src, itemId, tintTable);
+            if (tint == null) {
+                continue;
+            }
+            String hostedRef = t.getValue();
+            try {
+                if (hostedRef.startsWith(WRAPPER_NS + ":block/items/")) {
+                    // the PRIVATE hosted copy (items/t<no>_*) — the multiply
+                    // lands in place, zero shared consumers
+                    String png = spritePathPng(hostedRef);
+                    byte[] bytes = entries.get(png);
+                    if (bytes == null) {
+                        continue;
+                    }
+                    entries.put(png, multiplyPng(bytes, tint));
+                    if (bakeLog != null) {
+                        bakeLog.add(itemId + " " + hostedRef + " <- (" + tint[0] + ", "
+                                + tint[1] + ", " + tint[2] + ") (" + src + ")");
+                    }
+                } else {
+                    // the SHARED pack-path sprite (copyModelGraph carried its
+                    // PNG at the sprite's own path) — the sibling dance, the
+                    // state-keyed route's own machinery: the raw path keeps
+                    // serving every other consumer, this composite re-hosts
+                    // the per-item sibling (_cimtint_s<hash of the item id>)
+                    String baked = bakeTintedSprite(jars, src, tint,
+                            TINT_SUFFIX + "_s" + stateHash(itemId), entries, bakeLog);
+                    if (baked != null) {
+                        t.setValue(baked);
+                    }
+                }
+            } catch (Exception bad) {
+                warnings.add("item tint-bake skipped: " + hostedRef
+                        + " (" + bad.getMessage() + ")");
+            }
+        }
+    }
+
+    static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
+                                          TreeMap<String, byte[]> entries,
+                                          List<String> warnings, Map<String, double[]> itemTintTable,
+                                          String itemId, List<String> tintBakeLog) throws IOException {
         ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
         if (mg == null || mg.elements == null || mg.elements.size() == 0) {
             return null;
@@ -1293,6 +1389,13 @@ public final class GalleryPack {
             warnings.add("item composite without textures: " + modelRef);
             return null;
         }
+        // 14-e307 THE ITEM TINT-BAKE channel: the raw-texture composite
+        // multiplies its hosted PRIVATE copies by the tabled tint BEFORE the
+        // wrapper emission — the per-texture row wins over the per-item row
+        // (one multiply per pixel, never two), the unbound-ref placeholders
+        // have no source sprite and never tint (the missing look stays the
+        // bit-exact missing sprite).
+        applyItemTint(jars, mg, textures, itemId, itemTintTable, entries, tintBakeLog, warnings);
         // 14-e257 THE UNBOUND-ELEMENT LAW: an element face referencing a key
         // the merged chain never binds resolves at bake to the missing sprite
         // stamped with the OTHER atlas — validateAtlasUsage aborts the whole
@@ -2388,10 +2491,28 @@ public final class GalleryPack {
     static String synthesizeSpriteFlatComposite(List<Path> jars, String sprite, String key,
                                                 String file, TreeMap<String, byte[]> entries,
                                                 List<String> warnings) throws IOException {
+        return synthesizeSpriteFlatComposite(jars, sprite, key, file, entries, warnings,
+                Map.of(), null, null);
+    }
+
+    static String synthesizeSpriteFlatComposite(List<Path> jars, String sprite, String key,
+                                                String file, TreeMap<String, byte[]> entries,
+                                                List<String> warnings, Map<String, double[]> itemTintTable,
+                                                String itemId, List<String> tintBakeLog) throws IOException {
+        return synthesizeSpriteFlatComposite(jars, sprite, key, file, entries, warnings,
+                itemTintTable, itemId, tintBakeLog, null);
+    }
+
+    static String synthesizeSpriteFlatComposite(List<Path> jars, String sprite, String key,
+                                                String file, TreeMap<String, byte[]> entries,
+                                                List<String> warnings, Map<String, double[]> itemTintTable,
+                                                String itemId, List<String> tintBakeLog,
+                                                String guiLight) throws IOException {
         String texRef = sprite.contains(":") ? sprite : "minecraft:" + sprite;
         String png = "assets/" + texRef.split(":", 2)[0] + "/textures/"
                 + texRef.split(":", 2)[1] + ".png";
         byte[] bytes = readPngFromJars(jars, png);
+        boolean placeholder = false;
         if (bytes == null) {
             // 14-e265 THE UNIFORM-TREE LAW COMPLETION: the sprite no jar carries
             // (the measured speedometer class — supplementaries' speedometer_N
@@ -2405,6 +2526,21 @@ public final class GalleryPack {
                     + " (" + key + ") — placeholder");
             recordPlaceholderUse(texRef);
             bytes = ensurePlaceholderPng(entries);
+            placeholder = true;
+        }
+        // 14-e307 THE ITEM TINT-BAKE channel, the flat route: the raw sprite
+        // multiplies by the tabled tint BEFORE the host — the hosted copy is
+        // PRIVATE to this composite (items/<key>), so the multiply = one per
+        // pixel with no sibling dance. The uncarrivable placeholder never
+        // tints (the missing look stays bit-exact). The per-texture row wins
+        // over the per-item row (the one-multiply rule).
+        double[] tint = placeholder ? null : itemTintFor(texRef, itemId, itemTintTable);
+        if (tint != null) {
+            bytes = multiplyPng(bytes, tint);
+            if (tintBakeLog != null) {
+                tintBakeLog.add(itemId + " items/" + key + " <- (" + tint[0] + ", "
+                        + tint[1] + ", " + tint[2] + ") (" + texRef + ")");
+            }
         }
         String hostedKey = "items/" + key;
         putHosted(jars, hostedKey, png, bytes, entries, warnings);
@@ -2425,6 +2561,20 @@ public final class GalleryPack {
         JsonObject wrapper = new JsonObject();
         wrapper.addProperty("parent", "minecraft:block/block");
         wrapper.addProperty("render_type", "minecraft:cutout");
+        // 14-e308 THE FLAT ROUTE'S OWN GUI LIGHT LAW: the wrapper inherited
+        // block/block's "side" — the client shades the flat plane in the GUI
+        // by the side lighting and the measured truth/ours ratio lands at
+        // the UNIFORM x1.92 (mad <= 0.008, run 46281497105 = #663: the ae2
+        // memory_card, the 8 bop-wood cannon_boats, the 10 bop way_signs —
+        // 20 slots uniform + the 4 layered sign slots = 24 of the 104
+        // solved red slots) while the truth renders the item/generated
+        // chain at front fullbright. The chain-resolved value rides here
+        // exactly like the composite route's mg.guiLight() (14-e301) and
+        // the quad route's itemGuiLight (14-e303) already do. Null = no
+        // resolvable chain = today's inheritance (byte-identical).
+        if (guiLight != null) {
+            wrapper.addProperty("gui_light", guiLight);
+        }
         JsonObject texObj = new JsonObject();
         texObj.addProperty("p0", tex);
         wrapper.add("textures", texObj);
