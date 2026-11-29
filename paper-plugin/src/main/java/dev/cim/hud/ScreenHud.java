@@ -2035,6 +2035,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (display) {
                 DisplayCarriers.remove(block);
             }
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=none: the mod item drops itself");
             // No layer to run the mod's loot table (no loot data exists on Paper): the carrier stands for the block's
             // drop, as the door break does. A guess, kept deliberately: dropping nothing would silently eat the block.
             if (breakDrops(event.getPlayer().getGameMode())) {
@@ -2048,6 +2049,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             // The layer still holds the block: Paper keeps it too (no drop, no display removal), so the two agree.
             event.setCancelled(true);
             log.warning("[cim-screen] live break failed, block kept: " + broken.state().error());
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=error spilled=0");
             return;
         }
         if (display) {
@@ -2073,6 +2075,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> bridge.resyncHeld(breaker, broken.state()));
         log.info("[cim-screen] " + event.getPlayer().getName() + " broke " + modded + ": " + broken.spilled().size()
                 + " stack(s) dropped, layer removed=" + broken.removed());
+        // one line per break, whatever the carrier: the live run reads the drop decision from here
+        log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " display=" + display
+                + " removed=" + broken.removed() + " spilled=" + broken.spilled().size()
+                + " mode=" + event.getPlayer().getGameMode());
     }
 
     /**
