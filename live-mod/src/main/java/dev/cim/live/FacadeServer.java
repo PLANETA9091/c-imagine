@@ -120,6 +120,28 @@ public final class FacadeServer extends MinecraftServer {
     }
 
     // Lazy: the instance is allocated, so no initialiser runs.
+    private java.nio.file.Path worldDir;
+
+    /**
+     * The per-world directories (player stats, advancements, data). A real server reads them
+     * from its storage source, which the facade does not have: a fake player (Create's
+     * deployer) built on the facade asks for them in its constructor and got null. They go to
+     * a temp directory that is never read back, as the facade's data storage does.
+     */
+    @Override
+    public java.nio.file.Path getWorldPath(net.minecraft.world.level.storage.LevelResource resource) {
+        if (worldDir == null) {
+            try {
+                worldDir = java.nio.file.Files.createTempDirectory("cimlive-world");
+                worldDir.toFile().deleteOnExit();
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("no world directory for the facade", e);
+            }
+        }
+        return worldDir.resolve(resource.getId());
+    }
+
+    // Lazy: the instance is allocated, so no initialiser runs.
     private net.minecraft.server.players.PlayerList players;
 
     /**

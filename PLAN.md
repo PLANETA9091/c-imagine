@@ -3,3 +3,4 @@
 - 2026-11-28 int/parity-candidate8: fixed rust fmt CI failure (cargo fmt, formatting only, commit a6d902c1); CI run 46180257307 all 5 jobs green; horizon-play cand8 jars unchanged (no Java rebuild).
 - cand9 (fix/enchantable-zero): toPaper no longer calls setEnchantable(0) (Paper rejects it, aborted applyInventory and recipes); LayerStackData selftest covers it; CI run 46181872760 green.
 - int/parity-candidate12 (origin/main a3cc3543 + fix/hand-1 c013d607): build-cand12 green (cargo/bootstrap/gradle/selftests incl. ScreenHud ALL PASS), ci.yml run 46248020038 success on 89e41284; jars in ~/hud-work/horizon-play/cand12/
+- 2026-11-29 int/parity-candidate13 (candidate13): merged fix/review-screenhud, fix/hand-4, fix/hand-5, fix/physics-pistons, fix/roll-gate, perf/multipart-cost, fix/deployer-npe, fix/review-scan, perf/multipart-2 onto origin/main 4cae4792; local build-cand13 BUILD-OK; CI dispatched, not deployed.

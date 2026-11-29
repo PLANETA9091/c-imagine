@@ -790,6 +790,7 @@ public final class LiveProtocol {
      * nothing for it.
      */
     private static final java.util.Map<net.minecraft.core.BlockPos, String> TICKING = new java.util.HashMap<>();
+    private static final java.util.concurrent.atomic.AtomicBoolean TICK_FAILURE_LOGGED = new java.util.concurrent.atomic.AtomicBoolean();
     private static net.minecraft.core.BlockPos[] tickList = new net.minecraft.core.BlockPos[0];
 
     private static void refreshTickList() {
@@ -1265,7 +1266,13 @@ public final class LiveProtocol {
             ticker.tick(level, pos, state, be);
             return true;
         } catch (Throwable t) {
-            // A machine that cannot run here stops ticking; its menu stays as it is.
+            // A machine that cannot run here stops ticking; its menu stays as it is. The first
+            // failure is logged with its stack, so a missing facade member shows where it is.
+            if (TICK_FAILURE_LOGGED.compareAndSet(false, true)) {
+                org.slf4j.LoggerFactory.getLogger("cimlive").warn(
+                        "[cimlive] tick failed at {} for {}; further tick failures are silent", pos,
+                        be.getClass().getName(), t);
+            }
             return false;
         }
     }

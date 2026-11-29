@@ -474,7 +474,7 @@ public final class GalleryPack {
                     String quadRef = synthesizeQuadModel(jars, ctCtx.substring(1),
                             WRAPPER_PREFIX + compositeIdx + ".json", WRAPPER_REF_PREFIX + compositeIdx,
                             entries, warnings, true, tintTable, bareState, LIGHT_ALL, light,
-                            ringTable);
+                            ringTable, null);
                     if (quadRef == null) {
                         warnings.add("gallery: quad mesh failed for " + state + " — row dropped");
                         continue;
@@ -1324,25 +1324,33 @@ public final class GalleryPack {
         // wrapper carries the chain-resolved value explicitly; the identity
         // gui display above stays untouched (the #302 size/rotation fix).
         wrapper.addProperty("gui_light", mg.guiLight());
-        // THE GUI IDENTITY (measured on the #302 gal-inv-ae20 pair: the hotbar
-        // cube matched at ae 5585 while every main-slot item rendered oversized
-        // and rotated — the quad dump captures the item meshes ALREADY in the
-        // gui frame (the same ItemRenderer output the truth leg draws), and the
-        // block/block parent's gui transform (30/225/0.625) re-rotated and
-        // re-scaled them. The identity gui display draws the captured mesh 1:1
-        // in the 16-gui square — the vanilla inventory renders what the dump
-        // captured, exactly what the truth leg renders. The item PAGE renders
-        // ride display-entity contexts (fixed/thirdperson) — untouched.
-        JsonObject gui = new JsonObject();
-        JsonArray rot = new JsonArray();
-        rot.add(0); rot.add(0); rot.add(0);
-        gui.add("rotation", rot);
-        JsonArray tr = new JsonArray();
-        tr.add(0.0); tr.add(0.0); tr.add(0.0);
-        gui.add("translation", tr);
-        JsonArray sc = new JsonArray();
-        sc.add(1.0); sc.add(1.0); sc.add(1.0);
-        gui.add("scale", sc);
+        // THE GUI IDENTITY, now CONDITIONAL (the 14-e299 receipt's fix): the
+        // #302 identity display served the chains WITHOUT their own gui
+        // display (the flat sprite items — measured matching: bop blood
+        // ae=0, the ae2 paint balls ratio ~1). The block-model items carry
+        // their OWN gui display through the chain (block/block.json's
+        // [30,225,0] x 0.625 iso — the classic block-in-inventory pose the
+        // truth client renders); the identity discarded it and the inv lane
+        // measured the flat-vs-iso disease (the bop black_sandstone slot:
+        // ae 221242, edge energy 8617 vs the truth's 68987, while the same
+        // item's WALL cell matched at 2887). The wrapper now emits the
+        // chain-resolved gui display; the identity stays the fallback for
+        // the display-less chains (the dump-framed and flat classes).
+        JsonObject gui;
+        if (mg.guiDisplay() != null) {
+            gui = mg.guiDisplay().deepCopy();
+        } else {
+            gui = new JsonObject();
+            JsonArray rot = new JsonArray();
+            rot.add(0); rot.add(0); rot.add(0);
+            gui.add("rotation", rot);
+            JsonArray tr = new JsonArray();
+            tr.add(0.0); tr.add(0.0); tr.add(0.0);
+            gui.add("translation", tr);
+            JsonArray sc = new JsonArray();
+            sc.add(1.0); sc.add(1.0); sc.add(1.0);
+            gui.add("scale", sc);
+        }
         JsonObject display = new JsonObject();
         display.add("gui", gui);
         wrapper.add("display", display);
@@ -2926,7 +2934,30 @@ public final class GalleryPack {
             return null;
         }
         return synthesizeQuadModel(jars, hash, "assets/" + WRAPPER_NS + "/models/items/i" + itemNo + ".json",
-                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null);
+                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null,
+                LIGHT_ALL, null, Map.of(), itemGuiDisplay(jars, itemId, warnings));
+    }
+
+    /** The chain-resolved {@code display.gui} for one modded item id (the
+     *  14-e299 quad-path plumbing): the item model's location candidates
+     *  (models/item/<path>, then models/<path>), each resolved through the
+     *  chain walk. Null = no chain display (the identity fallback). */
+    static JsonObject itemGuiDisplay(List<Path> jars, String moddedId,
+                                     List<String> warnings) throws IOException {
+        int colon = moddedId.indexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        String ns = moddedId.substring(0, colon);
+        String path = moddedId.substring(colon + 1);
+        String[] candidates = {ns + ":item/" + path, ns + ":" + path};
+        for (String cand : candidates) {
+            ModelGraph mg = resolveModelGraph(jars, cand, warnings);
+            if (mg != null && mg.elements != null && mg.elements.size() > 0) {
+                return mg.guiDisplay();
+            }
+        }
+        return null;
     }
 
     private static Map<String, String> itemQuadMap;
@@ -2953,7 +2984,7 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, LIGHT_ALL, null, Map.of());
+                tintTable, stateKey, LIGHT_ALL, null, Map.of(), null);
     }
 
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
@@ -2962,16 +2993,26 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, lightGroup, null, Map.of());
+                tintTable, stateKey, lightGroup, null, Map.of(), null);
     }
 
     /** lightOut (nullable, length 3): [0]=lit block, [1]=lit sky, [2]=hasFullbright(0/1). */
+    /** {@code itemGuiDisplay} (nullable, item channel only): the item's
+     *  chain-resolved display.gui block — the 14-e299 quad-path fix. The
+     *  dump captures the mesh at ItemDisplayContext.NONE (the model-space
+     *  geometry — the code fact, whatever the #302 comment believed); the
+     *  identity display drew it FLAT while the truth's inventory applies the
+     *  chain's gui display (the block/block iso for block-model items) — the
+     *  same flat-vs-iso disease the composite path carried, the ae2 hotbar
+     *  slots' 270-354k ae today. The chain display over the model-space mesh
+     *  = the truth's pose. Null = the #302 identity fallback (the flat
+     *  classes). */
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup, int[] lightOut,
-                                              Map<String, double[]> ringTable) throws IOException {
+                                              Map<String, double[]> ringTable, JsonObject itemGuiDisplay) throws IOException {
         Path file = quadDir == null ? null : quadDir.resolve(hash + ".tsv");
         if (file == null || !java.nio.file.Files.isRegularFile(file)) {
             warnings.add("gallery: quad mesh missing: " + hash);
@@ -3504,24 +3545,30 @@ public final class GalleryPack {
         // chunk cutout layer (binary), the alpha=0 holes discard on BOTH legs.
         wrapper.addProperty("render_type", "minecraft:" + material);
         if (!block) {
-            // THE GUI IDENTITY for the item-channel quad models (the #302
-            // gal-inv-ae20 measurement): the dump captured the item meshes
-            // already in the gui frame — the block/block parent's gui
-            // transform (30/225/0.625) re-rotated and enlarged them in the
-            // vanilla inventory (the oversized cable icons, the hotbar cube
-            // matching at ae 5585 because ITS captured frame already agreed).
-            // Identity = the vanilla inventory draws the captured mesh 1:1;
-            // the item PAGE renders ride display-entity contexts — untouched.
-            JsonObject gui = new JsonObject();
-            JsonArray rot = new JsonArray();
-            rot.add(0); rot.add(0); rot.add(0);
-            gui.add("rotation", rot);
-            JsonArray tr = new JsonArray();
-            tr.add(0.0); tr.add(0.0); tr.add(0.0);
-            gui.add("translation", tr);
-            JsonArray sc = new JsonArray();
-            sc.add(1.0); sc.add(1.0); sc.add(1.0);
-            gui.add("scale", sc);
+            // THE GUI DISPLAY, now CONDITIONAL (the 14-e299 quad-path fix):
+            // the #302 identity served the era the dump was believed gui-
+            // framed; the code fact is ItemDisplayContext.NONE (the model-
+            // space mesh). The block-model items carry their chain gui
+            // display (the vanilla block/block iso the truth inventory
+            // renders) — emit it; the display-less chains keep the identity.
+            // The item PAGE renders ride display-entity contexts (fixed) —
+            // the wrapper carries no fixed override, the parent's applies,
+            // unchanged.
+            JsonObject gui;
+            if (itemGuiDisplay != null) {
+                gui = itemGuiDisplay.deepCopy();
+            } else {
+                gui = new JsonObject();
+                JsonArray rot = new JsonArray();
+                rot.add(0); rot.add(0); rot.add(0);
+                gui.add("rotation", rot);
+                JsonArray tr = new JsonArray();
+                tr.add(0.0); tr.add(0.0); tr.add(0.0);
+                gui.add("translation", tr);
+                JsonArray sc = new JsonArray();
+                sc.add(1.0); sc.add(1.0); sc.add(1.0);
+                gui.add("scale", sc);
+            }
             JsonObject display = new JsonObject();
             display.add("gui", gui);
             wrapper.add("display", display);
@@ -4855,8 +4902,19 @@ public final class GalleryPack {
     /** A resolved model: concrete texture map + the nearest elements array. */
     /** {@code displayScale}: the shrink an oversized OBJ mesh took to fit the
      *  element limits, undone by the item definition's transformation. */
+    /** {@code guiDisplay}: the chain-resolved {@code display.gui} block
+     *  (child-over-parent, the first level carrying the key wins — the same
+     *  walk law gui_light rides) or null when no level carries one. The
+     *  14-e299 receipt named the identity gui display the inv lane's disease:
+     *  the modded block-model items carry their OWN gui display (the vanilla
+     *  block/block.json = rotation [30,225,0] x scale 0.625 — the classic
+     *  iso block-in-inventory pose) and the composite's identity discarded
+     *  it — ours rendered the flat NONE-frame geometry where the truth drew
+     *  the iso pose (bop black_sandstone: edge energy 8617 vs 68987, ae
+     *  221242; the same item's WALL cell matched at ae 2887 — the disease is
+     *  100% GUI-context). */
     private record ModelGraph(Map<String, String> textures, JsonArray elements,
-                              double displayScale, String guiLight) {
+                              double displayScale, String guiLight, JsonObject guiDisplay) {
     }
 
     private static boolean isObjModel(JsonObject json) {
@@ -5029,6 +5087,14 @@ public final class GalleryPack {
         // the two values that matter: block/block.json = "side",
         // item/generated.json = "front".
         String guiLight = null;
+        // THE GUI DISPLAY CHAIN LAW (the 14-e299 receipt's fix): vanilla
+        // resolves display.<context> child-over-parent per context (the first
+        // level defining the context wins). The composite needs the gui
+        // context only; a chain ending at block/block inherits the vanilla
+        // iso pose [30,225,0] x 0.625 (a REAL jar file the walk visits), a
+        // chain ending at item/generated inherits none (identity = the flat
+        // draw). Null here = the caller's identity fallback.
+        JsonObject guiDisplay = null;
         while (cur != null && depth <= 16) {
             depth++;
             // resolve THIS hop: a namespaced ref wins, a bare ref rides the
@@ -5083,6 +5149,13 @@ public final class GalleryPack {
             if (guiLight == null && json.has("gui_light")) {
                 guiLight = json.get("gui_light").getAsString();
             }
+            if (guiDisplay == null && json.has("display")) {
+                JsonElement d = json.get("display");
+                if (d.isJsonObject() && d.getAsJsonObject().has("gui")
+                        && d.getAsJsonObject().get("gui").isJsonObject()) {
+                    guiDisplay = d.getAsJsonObject().getAsJsonObject("gui").deepCopy();
+                }
+            }
             if (elements == null && isObjModel(json)) {
                 ObjGeometry g = readObjGeometry(jars, json, warnings);
                 if (g != null) {
@@ -5093,7 +5166,7 @@ public final class GalleryPack {
             cur = json.has("parent") ? json.get("parent").getAsString() : null;
         }
         if (elements == null) {
-            return new ModelGraph(textures, null, 1, guiLight == null ? "side" : guiLight);
+            return new ModelGraph(textures, null, 1, guiLight == null ? "side" : guiLight, guiDisplay);
         }
         // resolve #ref chains to concrete sprite ids
         Map<String, String> resolved = new LinkedHashMap<>();
@@ -5110,7 +5183,7 @@ public final class GalleryPack {
             resolved.put(t.getKey(), v);
         }
         return new ModelGraph(resolved, elements, displayScale,
-                guiLight == null ? "side" : guiLight);
+                guiLight == null ? "side" : guiLight, guiDisplay);
     }
 
     /**
@@ -5687,7 +5760,7 @@ public final class GalleryPack {
         }
         materializeCutouts(jars, mg, entries, warnings);
         mg = new ModelGraph(resolveTextureChains(mg.textures), mg.elements, mg.displayScale(),
-                mg.guiLight());
+                mg.guiLight(), mg.guiDisplay());
         Map<String, String> textures = hostCompositeTextures(jars, mg, "uv/", true, modelRef, entries, warnings);
         if (textures.isEmpty()) {
             warnings.add("display uv bake without textures: " + modelRef);
