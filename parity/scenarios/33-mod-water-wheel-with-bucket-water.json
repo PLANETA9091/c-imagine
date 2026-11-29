@@ -1,0 +1,79 @@
+{
+ "id": "33-mod-water-wheel-with-bucket-water",
+ "notes": "Facing check, yaw 0 pitch 0 for the wheel. The wheel is placed with use_at on the top face of stone (308,120,310) -> wheel at 308,121,310; the hit face and the player yaw are recorded. Then a water bucket is used with use_item at pitch 60 (vanilla BucketItem path: the player raycast hits the top face of stone 308,120,309) -> water at 308,121,309 (north neighbour of the wheel). use_at is not used for the bucket: truth-ctl use-at goes through useItemOn, which buckets ignore. Block states of both, player yaw and the bucket count are compared.",
+ "setup": [
+  "give {player} create:water_wheel 1",
+  "give {player} minecraft:water_bucket 1"
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "item": "create:water_wheel"
+  },
+  {
+   "do": "tp",
+   "pos": [
+    308.5,
+    121,
+    308.5
+   ],
+   "yaw": 0.0,
+   "pitch": 0.0
+  },
+  {
+   "do": "use_at",
+   "point": [
+    308.5,
+    121.0,
+    310.5
+   ]
+  },
+  {
+   "observe": "block",
+   "pos": [
+    308,
+    121,
+    310
+   ]
+  },
+  {
+   "observe": "player"
+  },
+  {
+   "do": "select",
+   "item": "minecraft:water_bucket"
+  },
+  {
+   "do": "tp",
+   "pos": [
+    308.5,
+    121,
+    308.5
+   ],
+   "yaw": 0,
+   "pitch": 60
+  },
+  {
+   "do": "use_item"
+  },
+  {
+   "observe": "block",
+   "pos": [
+    308,
+    121,
+    309
+   ]
+  },
+  {
+   "observe": "block",
+   "pos": [
+    308,
+    121,
+    310
+   ]
+  },
+  {
+   "observe": "inventory"
+  }
+ ]
+}
