@@ -1321,7 +1321,7 @@ public final class GalleryPack {
      *  {@link #multiplyPng}'s documented integer math (half-up rounding,
      *  255 clamp, alpha preserved) — the same contract the calibrator's
      *  evidence assumes. */
-    static void applyItemTint(ModelGraph mg, Map<String, String> textures, String itemId,
+    static void applyItemTint(List<Path> jars, ModelGraph mg, Map<String, String> textures, String itemId,
                               Map<String, double[]> tintTable, TreeMap<String, byte[]> entries,
                               List<String> bakeLog, List<String> warnings) throws IOException {
         if (tintTable == null || tintTable.isEmpty() || textures.isEmpty()) {
@@ -1395,7 +1395,7 @@ public final class GalleryPack {
         // (one multiply per pixel, never two), the unbound-ref placeholders
         // have no source sprite and never tint (the missing look stays the
         // bit-exact missing sprite).
-        applyItemTint(mg, textures, itemId, itemTintTable, entries, tintBakeLog, warnings);
+        applyItemTint(jars, mg, textures, itemId, itemTintTable, entries, tintBakeLog, warnings);
         // 14-e257 THE UNBOUND-ELEMENT LAW: an element face referencing a key
         // the merged chain never binds resolves at bake to the missing sprite
         // stamped with the OTHER atlas — validateAtlasUsage aborts the whole
