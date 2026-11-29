@@ -297,6 +297,8 @@ public final class CombatRollRules {
                 "gates: food 7 allowed (first level strictly above 6)");
         bad += check(!gatesPass(ready, 0.1, false, new Body(true, 5, false, false, false, 1.0)),
                 "gates: food 5 refused");
+        bad += check(gatesPass(ready, 0.1, false, new Body(true, 20, false, false, false, 1.0)),
+                "gates: food 20 (full) allowed");
         bad += check(refusal(ready, 0.1, false, new Body(true, 5, false, false, false, 1.0)) != null,
                 "refusal names the gate when refused");
         bad += check(!gatesPass(ready, 0.1, false, new Body(true, 20, false, false, false, 0.94)),

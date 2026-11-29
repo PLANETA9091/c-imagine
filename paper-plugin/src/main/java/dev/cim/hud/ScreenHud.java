@@ -614,7 +614,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 long start = System.nanoTime();
                 int done = 0;
                 while (next[0] < work.size()) {
-                    if (done >= MIGRATE_PER_TICK || (done > 0 && System.nanoTime() - start > MIGRATE_TICK_NANOS)) {
+                    if (migrateBatchFull(done, System.nanoTime() - start, MIGRATE_PER_TICK, MIGRATE_TICK_NANOS)) {
                         return;
                     }
                     count(counts, migrateOne(chunk, work.get(next[0]++)));
@@ -627,6 +627,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             }
         }.runTaskTimer(plugin, 1L, 1L);
         migrations.put(key, task);
+    }
+
+    /**
+     * Whether a tick's migration batch is full: {@code done} blocks ran this tick, {@code elapsedNanos} have passed.
+     * The count cap is hard; the time cap applies only after one block, so a batch always makes progress.
+     */
+    static boolean migrateBatchFull(int done, long elapsedNanos, int perTick, long tickNanos) {
+        return done >= perTick || (done > 0 && elapsedNanos > tickNanos);
     }
 
     private static void count(int[] counts, int action) {
@@ -2541,7 +2549,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (held == null || held.getType().isAir() || !held.getType().isBlock()) {
             return false;
         }
-        return sneaking || !target.getType().isInteractable();
+        return standsInRule(sneaking, target.getType().isInteractable());
+    }
+
+    /** The decision table's last column for a block item in hand: sneaking places, a non-interactive target takes it. */
+    static boolean standsInRule(boolean sneaking, boolean targetInteractable) {
+        return sneaking || !targetInteractable;
     }
 
     /** Opens the screen the walk saw this block or item open, or passes the click to it. */
@@ -3614,6 +3627,17 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 && "create:wrench".equals(fromItem.openerItem()) && fromOther.openerItem() == null
                 && new Session(bare, null, new Pointer(0, 0, 0, 0)).openerItem() == null,
                 "a dynamic 3D icon draws its opener's block or item, and nothing else");
+        // The stand-in decision table (standsIn's rule, a modded BlockItem in hand on a vanilla target).
+        bad += check(standsInRule(false, false), "stand-in: a non-interactive target, not sneaking: the stand-in is cancelled");
+        bad += check(!standsInRule(false, true), "stand-in: an interactive target, not sneaking: vanilla takes the click");
+        bad += check(standsInRule(true, true), "stand-in: sneaking places even on an interactive target");
+        bad += check(standsInRule(true, false), "stand-in: sneaking on a non-interactive target places");
+        // migrate batch budget: the count cap is hard, the time cap waits for one block.
+        bad += check(!migrateBatchFull(0, 5_000_000L, 32, 1_000_000L), "migrate batch: an empty tick always takes one block");
+        bad += check(!migrateBatchFull(31, 0, 32, 1_000_000L), "migrate batch: 31 of 32 with time to spare keeps going");
+        bad += check(migrateBatchFull(32, 0, 32, 1_000_000L), "migrate batch: 32 blocks fill the tick");
+        bad += check(migrateBatchFull(3, 1_000_001L, 32, 1_000_000L), "migrate batch: past the time cap after one block stops");
+        bad += check(!migrateBatchFull(3, 1_000_000L, 32, 1_000_000L), "migrate batch: exactly at the time cap keeps going");
         System.out.println(bad == 0 ? "ScreenHud selftest: ALL PASS" : "ScreenHud selftest: " + bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
     }
