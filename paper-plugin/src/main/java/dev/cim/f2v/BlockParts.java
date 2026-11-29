@@ -14,6 +14,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The runtime side of the multipart look table ({@link F2vPack#BLOCK_PARTS}, S5): which parts of a
@@ -88,8 +90,16 @@ public final class BlockParts {
         if (when == null || when.isEmpty()) {
             return true;
         }
+        JsonObject o = WHEN_CACHE.computeIfAbsent(when, BlockParts::parseWhen).orElse(null);
+        return o != null && condition(o, state);
+    }
+
+    /** The parsed when conditions, keyed by their JSON text: the table is fixed per pack, so each parses once. */
+    private static final Map<String, Optional<JsonObject>> WHEN_CACHE = new ConcurrentHashMap<>();
+
+    private static Optional<JsonObject> parseWhen(String when) {
         JsonElement e = JsonParser.parseString(when);
-        return e.isJsonObject() && condition(e.getAsJsonObject(), state);
+        return e.isJsonObject() ? Optional.of(e.getAsJsonObject()) : Optional.empty();
     }
 
     private static boolean condition(JsonObject o, Map<String, String> state) {
@@ -132,31 +142,84 @@ public final class BlockParts {
      */
     public static List<BlockLooks.Look> active(Map<String, List<Row>> table, String blockId, String stateText,
                                                int x, int y, int z) {
-        List<Row> rows = table.get(blockId);
         List<BlockLooks.Look> out = new ArrayList<>();
-        if (rows == null || rows.isEmpty()) {
+        List<List<Row>> alive = activeParts(table, blockId, stateText);
+        if (alive.isEmpty()) {
             return out;
         }
-        Map<String, String> state = BlockLooks.stateProps(stateText);
-        // rows grouped by part, in table order
-        Map<Integer, List<Row>> byPart = new LinkedHashMap<>();
-        for (Row r : rows) {
-            byPart.computeIfAbsent(r.part(), k -> new ArrayList<>()).add(r);
-        }
         BlockLooks.LegacyRandom random = new BlockLooks.LegacyRandom(BlockLooks.seed(x, y, z));
-        for (Map.Entry<Integer, List<Row>> part : byPart.entrySet()) {
-            List<Row> alternatives = part.getValue();
-            if (!holds(alternatives.get(0).when(), state)) {
-                continue;
-            }
+        for (List<Row> alternatives : alive) {
             Row picked = alternatives.get(0);
             if (alternatives.size() > 1) {
                 picked = weighted(random, alternatives);
             }
-            out.add(new BlockLooks.Look(String.valueOf(part.getKey()), picked.weight(), picked.itemModel(),
+            out.add(new BlockLooks.Look(String.valueOf(picked.part()), picked.weight(), picked.itemModel(),
                     picked.rotX(), picked.rotY(), false));
         }
         return out;
+    }
+
+    /** Bound of the per-(block, state) cache: far above the distinct states a pack's multipart blocks take. */
+    private static final int STATE_CACHE_MAX = 4096;
+
+    /** The cache of one table: grouped rows per block, and the active alternatives per (block, state). */
+    private static final class Cache {
+        final Map<String, List<List<Row>>> groups = new HashMap<>();
+        final Map<String, List<List<Row>>> states = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, List<List<Row>>> eldest) {
+                return size() > STATE_CACHE_MAX;
+            }
+        };
+    }
+
+    /** The cache of the table last used; a new table instance (a pack reload) starts a fresh cache. */
+    private static Map<String, List<Row>> cachedFor;
+    private static Cache cache = new Cache();
+
+    /** Drops every cached group and state: called when the pack's part table is replaced. */
+    public static synchronized void invalidateCache() {
+        cachedFor = null;
+        cache = new Cache();
+    }
+
+    /**
+     * The alternatives of each part a state activates, in table order (rows grouped by part, the part's rows
+     * kept when its first row's when holds). Cached per (block, state) against the table instance.
+     */
+    private static synchronized List<List<Row>> activeParts(Map<String, List<Row>> table, String blockId,
+                                                            String stateText) {
+        if (table != cachedFor) {
+            cachedFor = table;
+            cache = new Cache();
+        }
+        String key = blockId + '\u0000' + stateText;
+        List<List<Row>> hit = cache.states.get(key);
+        if (hit != null) {
+            return hit;
+        }
+        List<List<Row>> alive = new ArrayList<>();
+        List<Row> rows = table.get(blockId);
+        if (rows != null && !rows.isEmpty()) {
+            List<List<Row>> groups = cache.groups.computeIfAbsent(blockId, k -> groupByPart(rows));
+            Map<String, String> state = BlockLooks.stateProps(stateText);
+            for (List<Row> alternatives : groups) {
+                if (holds(alternatives.get(0).when(), state)) {
+                    alive.add(alternatives);
+                }
+            }
+        }
+        cache.states.put(key, alive);
+        return alive;
+    }
+
+    /** The rows of each part, in table order (a LinkedHashMap keeps the first-seen part order). */
+    static List<List<Row>> groupByPart(List<Row> rows) {
+        Map<Integer, List<Row>> byPart = new LinkedHashMap<>();
+        for (Row r : rows) {
+            byPart.computeIfAbsent(r.part(), k -> new ArrayList<>()).add(r);
+        }
+        return new ArrayList<>(byPart.values());
     }
 
     /** The alternative a WeightedBakedModel draws from the shared stream ({@link BlockLooks#pick} semantics). */
@@ -258,6 +321,25 @@ public final class BlockParts {
         expect(failures, "parse: two fence rows, bad row skipped", parsed.get("fake:fence").size() == 2
                 && !parsed.containsKey("fake:bad") && isMultipart(parsed, "fake:fence") && !isMultipart(parsed, "fake:bad"));
         expect(failures, "parse: when kept verbatim", parsed.get("fake:fence").get(1).when().equals("{\"north\":\"true\"}"));
+
+        // the cache: repeated calls for the same (block, state) answer the same as the first, at every position
+        for (int i = 0; i < 3; i++) {
+            expect(failures, "cache: repeat call equal", active(t, "fake:wall", "fake:wall[north=true,south=false]", i, 7, -i)
+                    .equals(active(t, "fake:wall", "fake:wall[north=true,south=false]", i, 7, -i)));
+        }
+        expect(failures, "cache: the cached state answers the same as a fresh cache", parts(t, "fake:fence",
+                "fake:fence[north=true,east=false,south=true,west=false]", 0, 0, 0).equals("0,1,3"));
+        // a new table instance (a pack reload) is not served the old table's cached answer
+        Map<String, List<Row>> reloaded = new HashMap<>();
+        reloaded.put("fake:fence", List.of(row(0, "", 1, "m/other", 0, 0)));
+        expect(failures, "cache: reloaded table answers from its own rows", parts(reloaded, "fake:fence",
+                "fake:fence[north=true,east=false,south=true,west=false]", 0, 0, 0).equals("0"));
+        invalidateCache();
+        expect(failures, "cache: invalidate keeps answers", parts(t, "fake:fence",
+                "fake:fence[north=true,east=false,south=true,west=false]", 0, 0, 0).equals("0,1,3"));
+        // a state with no rows and an unknown state text are cached as what they are
+        expect(failures, "cache: unknown block stays empty", active(t, "fake:other", "fake:other[]", 0, 0, 0).isEmpty());
+        expect(failures, "cache: non-matching state stays empty", parts(t, "fake:wall", "fake:wall[up=none]", 0, 0, 0).isEmpty());
 
         System.out.println(failures.isEmpty() ? "BlockParts selftest ALL OK" : "BlockParts selftest FAILED: " + failures);
         return failures.isEmpty();
