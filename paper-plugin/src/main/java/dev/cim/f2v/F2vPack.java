@@ -7641,6 +7641,65 @@ public final class F2vPack {
             JsonObject flatDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:flat_thing", dispWarnings);
             expect(failures, flatDisp == null,
                     "gui display: itemGuiDisplay resolves null for the display-less flat chain");
+            // THE 14-e303 QUAD-PATH GUI LIGHT: itemGuiLight resolves the
+            // chain-resolved gui_light on the same candidate walk — the flat
+            // chain (item/generated) carries "front", the block-model chain
+            // (cube_all -> block/block) carries "side". The quad wrappers
+            // inherited side for every item; the flat sprites measured a
+            // uniform truth/ours x1.92 (MAD 0.004-0.011) in the GUI while
+            // GREEN on the wall lane — the wrapper must carry the chain's
+            // value exactly like the composite path has since 14-e301.
+            String sideLight = GalleryPack.itemGuiLight(List.of(jar), "fixture:side_thing", dispWarnings);
+            expect(failures, "side".equals(sideLight),
+                    "gui light: itemGuiLight resolves the block-model chain side for the quad path");
+            String flatLight = GalleryPack.itemGuiLight(List.of(jar), "fixture:flat_thing", dispWarnings);
+            expect(failures, "front".equals(flatLight),
+                    "gui light: itemGuiLight resolves the flat chain front for the quad path");
+            String absentLight = GalleryPack.itemGuiLight(List.of(jar), "fixture:no_such_item", dispWarnings);
+            expect(failures, absentLight == null,
+                    "gui light: itemGuiLight resolves null for an unresolvable id (today's inheritance)");
+            // THE WRAPPER EMISSION: the dump-mesh wrapper carries the
+            // chain-resolved gui_light next to its display block — a flat
+            // fixture item emits "front" (the fix the inv lane needs), the
+            // block-model fixture emits "side" (render-identical to the
+            // old inheritance).
+            Path quadRoot = Files.createTempDirectory("f2v-guilight-quad");
+            try {
+                String face = "fixture:block/glass\t1\t-1"
+                        + "\t0\t0\t0\t0\t0\t16\t0\t0\t16\t0"
+                        + "\t16\t16\t0\t16\t16\t0\t16\t0\t0\t16";
+                for (String[] fix : new String[][]{{"flat_thing", "front"}, {"side_thing", "side"}}) {
+                    ObjMesh.resetBaker();
+                    GalleryPack.resetJarCache();
+                    GalleryPack.resetModelScales();
+                    GalleryPack.setQuadDir(quadRoot);
+                    Files.writeString(quadRoot.resolve("items.tsv"),
+                            "fixture:" + fix[0] + "\tlightmesh\n");
+                    Files.writeString(quadRoot.resolve("lightmesh.tsv"), face + "\n");
+                    TreeMap<String, byte[]> quadEntries = new TreeMap<>();
+                    String qref = GalleryPack.synthesizeItemQuads(List.of(jar),
+                            "fixture:" + fix[0], 0, quadEntries, new ArrayList<>());
+                    expect(failures, qref != null,
+                            "gui light: the quad fixture resolves " + fix[0]);
+                    if (qref == null) {
+                        continue;
+                    }
+                    ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, quadEntries);
+                    JsonObject qmodel = JsonParser.parseString(new String(quadEntries.get(
+                            "assets/c-imagine/models/items/i0.json"), StandardCharsets.UTF_8))
+                            .getAsJsonObject();
+                    expect(failures, qmodel.has("gui_light") && fix[1].equals(
+                                    qmodel.get("gui_light").getAsString()),
+                            "gui light: the quad wrapper carries the chain-resolved value "
+                                    + fix[0] + " -> " + fix[1]);
+                }
+            } finally {
+                GalleryPack.setQuadDir(null);
+                GalleryPack.resetJarCache();
+                ObjMesh.resetBaker();
+                GalleryPack.resetModelScales();
+                deleteRecursively(quadRoot);
+            }
         } finally {
             GalleryPack.resetJarCache();
             ObjMesh.resetBaker();
