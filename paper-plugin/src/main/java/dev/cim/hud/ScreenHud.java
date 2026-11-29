@@ -1361,6 +1361,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             applyLive(player, s, state);
             return;
         }
+        if (s.live && live != null) {
+            // A live menu is the layer's: its cursor and inventory are the layer's, and every reply
+            // overwrites Paper's copy with them. A swap made here on Paper would leave the layer's
+            // copy of the stack in place, so the next reply restores it beside the cursor's (a duplicate).
+            log.info("[cim-screen] " + player.getName() + " " + button + " click slot=" + index
+                    + " has no layer slot: no change (the layer owns the live menu)");
+            return;
+        }
         // Left swaps whole stacks, as a vanilla slot does. Nothing here is the mod's menu.
         ItemStack carried = s.cursor;
         if (s.capture.slots().get(index).player()) {
