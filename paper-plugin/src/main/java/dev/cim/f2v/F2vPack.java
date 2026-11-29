@@ -2609,6 +2609,11 @@ public final class F2vPack {
         Map<String, double[]> itemTintTable =
                 readTintManifest(outDir.resolve("visual-tints-items.tsv"));
         List<String> itemTintBakeLog = new ArrayList<>();
+        // 14-e309 THE NODE TINT LEDGER: the table's own size rides the report —
+        // the #667 receipt (the paper.json carried zero node tints while the
+        // unit selftest passed) needs the read-vs-applied split named.
+        warnings.add("item tint table rows: " + itemTintTable.size()
+                + " (visual-tints-items.tsv)");
         List<Map.Entry<Float, String>> paperFloatEntries = new ArrayList<>();
         int[] compositeNo = {0};
         int manifestResolved = 0;
@@ -2653,6 +2658,8 @@ public final class F2vPack {
                     double[] nodeTint = itemTintTable.get(row.moddedId());
                     if (nodeTint != null) {
                         tintsForHost.put(row.cmd(), nodeTint);
+                        itemTintBakeLog.add("node tint on " + row.moddedId()
+                                + " cmd=" + row.cmd());
                     }
                     if (hostItem.equals("minecraft:paper")) {
                         paperFloatEntries.add(Map.entry(row.cmd(), found));
@@ -2702,6 +2709,9 @@ public final class F2vPack {
             }
             entries.put(allocatedItemDefPath(id), allocatedItemDef(found,
                     itemTintTable.get(id)).getBytes(StandardCharsets.UTF_8));
+            if (itemTintTable.get(id) != null) {
+                itemTintBakeLog.add("node tint on allocated " + id);
+            }
             allocatedIds.add(id);
         }
         ItemTally tally = new ItemTally(manifestResolved, allocatedIds.size(), manifestFailed + allocFailed);
