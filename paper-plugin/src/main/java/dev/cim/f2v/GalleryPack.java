@@ -474,7 +474,7 @@ public final class GalleryPack {
                     String quadRef = synthesizeQuadModel(jars, ctCtx.substring(1),
                             WRAPPER_PREFIX + compositeIdx + ".json", WRAPPER_REF_PREFIX + compositeIdx,
                             entries, warnings, true, tintTable, bareState, LIGHT_ALL, light,
-                            ringTable, null);
+                            ringTable, null, null);
                     if (quadRef == null) {
                         warnings.add("gallery: quad mesh failed for " + state + " — row dropped");
                         continue;
@@ -2935,7 +2935,8 @@ public final class GalleryPack {
         }
         return synthesizeQuadModel(jars, hash, "assets/" + WRAPPER_NS + "/models/items/i" + itemNo + ".json",
                 WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null,
-                LIGHT_ALL, null, Map.of(), itemGuiDisplay(jars, itemId, warnings));
+                LIGHT_ALL, null, Map.of(), itemGuiDisplay(jars, itemId, warnings),
+                itemGuiLight(jars, itemId, warnings));
     }
 
     /** The chain-resolved {@code display.gui} for one modded item id (the
@@ -2955,6 +2956,48 @@ public final class GalleryPack {
             ModelGraph mg = resolveModelGraph(jars, cand, warnings);
             if (mg != null && mg.elements != null && mg.elements.size() > 0) {
                 return mg.guiDisplay();
+            }
+        }
+        return null;
+    }
+
+    /** The chain-resolved {@code gui_light} for one modded item id (the
+     *  14-e303 quad-path fix): the same candidate walk itemGuiDisplay
+     *  carries, returning the graph's chain-resolved light. Null = no
+     *  resolvable chain (the wrapper keeps the block/block side default —
+     *  today's behavior byte-for-byte). The measured lever: vanilla 26.3
+     *  item/generated carries "gui_light": "front" while block/block
+     *  carries "side" — the quad wrappers inherited side for EVERY item,
+     *  and the flat sprites measured a UNIFORM truth/ours x1.92 (the
+     *  masked-median ratio, MAD 0.004-0.011) in the GUI while GREEN on the
+     *  wall lane (the 11 bop items ae 16-56k; the same wrapper, the same
+     *  textures — the only difference is the GUI lighting). The composite
+     *  path has emitted the same chain law since 14-e301. */
+    static String itemGuiLight(List<Path> jars, String moddedId,
+                               List<String> warnings) throws IOException {
+        int colon = moddedId.indexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        String ns = moddedId.substring(0, colon);
+        String path = moddedId.substring(colon + 1);
+        String[] candidates = {ns + ":item/" + path, ns + ":" + path};
+        // An explicit existence probe first: the graph resolver NEVER returns
+        // null on a missing chain (the walk breaks and returns the empty
+        // graph with the "side" deserializer default), so the "no resolvable
+        // chain = today's inheritance, byte-identical" contract is kept by
+        // testing the candidate files directly and resolving only the first
+        // one that exists.
+        for (String cand : candidates) {
+            int hc = cand.indexOf(':');
+            String cns = cand.substring(0, hc);
+            String cpath = cand.substring(hc + 1);
+            if (readJsonFromJars(jars, "assets/" + cns + "/models/" + cpath + ".json") == null) {
+                continue;
+            }
+            ModelGraph mg = resolveModelGraph(jars, cand, warnings);
+            if (mg != null) {
+                return mg.guiLight();
             }
         }
         return null;
@@ -2984,7 +3027,7 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, LIGHT_ALL, null, Map.of(), null);
+                tintTable, stateKey, LIGHT_ALL, null, Map.of(), null, null);
     }
 
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
@@ -2993,7 +3036,7 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, lightGroup, null, Map.of(), null);
+                tintTable, stateKey, lightGroup, null, Map.of(), null, null);
     }
 
     /** lightOut (nullable, length 3): [0]=lit block, [1]=lit sky, [2]=hasFullbright(0/1). */
@@ -3006,13 +3049,20 @@ public final class GalleryPack {
      *  same flat-vs-iso disease the composite path carried, the ae2 hotbar
      *  slots' 270-354k ae today. The chain display over the model-space mesh
      *  = the truth's pose. Null = the #302 identity fallback (the flat
-     *  classes). */
+     *  classes).
+     *  {@code itemGuiLight} (nullable, item channel only): the item's
+     *  chain-resolved gui_light — the 14-e303 quad-path fix. The wrapper
+     *  inherited block/block's "side" for EVERY item; vanilla item/generated
+     *  carries "front", and the flat sprites measured a UNIFORM truth/ours
+     *  x1.92 (MAD 0.004-0.011) in the GUI while GREEN on the wall lane.
+     *  Null = no resolvable chain = today's inheritance, byte-identical. */
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup, int[] lightOut,
-                                              Map<String, double[]> ringTable, JsonObject itemGuiDisplay) throws IOException {
+                                              Map<String, double[]> ringTable, JsonObject itemGuiDisplay,
+                                              String itemGuiLight) throws IOException {
         Path file = quadDir == null ? null : quadDir.resolve(hash + ".tsv");
         if (file == null || !java.nio.file.Files.isRegularFile(file)) {
             warnings.add("gallery: quad mesh missing: " + hash);
@@ -3572,6 +3622,18 @@ public final class GalleryPack {
             JsonObject display = new JsonObject();
             display.add("gui", gui);
             wrapper.add("display", display);
+            // THE 14-e303 GUI LIGHT LAW (the quad path): the wrapper carries
+            // the chain-resolved gui_light — vanilla item/generated resolves
+            // "front", block/block "side". The inherited side re-shaded the
+            // flat sprites by a uniform x0.52 in GUI (the measured truth/ours
+            // x1.92, MAD 0.004-0.011, on bop_icon/blood_bucket/clover/
+            // barnacles/burning_blossom/brimstone_cluster) while the same
+            // wrappers measured GREEN on the wall lane (ae 16-56k) — the
+            // world contexts ignore gui_light, the GUI does not. Null =
+            // no resolvable chain = today's inheritance, byte-identical.
+            if (itemGuiLight != null) {
+                wrapper.addProperty("gui_light", itemGuiLight);
+            }
         }
         JsonObject texObj = new JsonObject();
         for (Map.Entry<String, String> t : textures.entrySet()) {
