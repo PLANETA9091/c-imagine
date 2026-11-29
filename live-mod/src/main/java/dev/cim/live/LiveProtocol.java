@@ -36,7 +36,50 @@ public final class LiveProtocol {
     public static final String KEY = "cim.live";
 
     /** The block each session opened, to hand its block entity's data back on close. */
-    private static final java.util.Map<UUID, net.minecraft.core.BlockPos> BLOCKS = new java.util.HashMap<>();
+    private static final HeldBlocks BLOCKS = new HeldBlocks();
+
+    /**
+     * The held blocks by id, with a position index: {@link #holds} is a hash lookup (it was a containsValue
+     * scan, O(n), once per neighbour of every changed tick write). Only put and remove are used on it.
+     */
+    private static final class HeldBlocks extends java.util.HashMap<UUID, net.minecraft.core.BlockPos> {
+        private static final long serialVersionUID = 1L;
+        private final java.util.HashMap<net.minecraft.core.BlockPos, Integer> count = new java.util.HashMap<>();
+
+        @Override
+        public net.minecraft.core.BlockPos put(UUID id, net.minecraft.core.BlockPos pos) {
+            net.minecraft.core.BlockPos old = super.put(id, pos);
+            if (old != null) {
+                dec(old);
+            }
+            count.merge(pos, 1, Integer::sum);
+            return old;
+        }
+
+        @Override
+        public net.minecraft.core.BlockPos remove(Object id) {
+            net.minecraft.core.BlockPos old = super.remove(id);
+            if (old != null) {
+                dec(old);
+            }
+            return old;
+        }
+
+        @Override
+        public void clear() {
+            super.clear();
+            count.clear();
+        }
+
+        /** True when some held block sits at {@code p}. */
+        boolean holds(net.minecraft.core.BlockPos p) {
+            return count.containsKey(p);
+        }
+
+        private void dec(net.minecraft.core.BlockPos p) {
+            count.computeIfPresent(p, (k, v) -> v == 1 ? null : v - 1);
+        }
+    }
 
     private LiveProtocol() {
     }
@@ -1042,6 +1085,8 @@ public final class LiveProtocol {
     private static final net.minecraft.util.RandomSource RANDOM = net.minecraft.util.RandomSource.create(0L);
     /** The section keys (x>>4, y>>4, z>>4 packed) of the placed blocks, rebuilt when the ticking set changes. */
     private static long[] tickSections = new long[0];
+    /** The packed positions of the ticking blocks, sorted: the random-tick hit test without a BlockPos per draw. */
+    private static long[] tickKeys = new long[0];
 
     private static long sectionKey(net.minecraft.core.BlockPos p) {
         return ((long) (p.getX() >> 4) & 0x3FFFFFFL) | (((long) (p.getZ() >> 4) & 0x3FFFFFFL) << 26)
@@ -1059,6 +1104,13 @@ public final class LiveProtocol {
             out[i++] = k;
         }
         tickSections = out;
+        long[] ticking = new long[TICKING.size()];
+        int t = 0;
+        for (net.minecraft.core.BlockPos p : TICKING.keySet()) {
+            ticking[t++] = net.minecraft.core.BlockPos.asLong(p.getX(), p.getY(), p.getZ());
+        }
+        java.util.Arrays.sort(ticking);
+        tickKeys = ticking;
     }
 
     /**
@@ -1169,8 +1221,12 @@ public final class LiveProtocol {
             int n = RANDOM_CELLS.drawSection(randomTickSpeed, cells);
             for (int k = 0; k < n; k++) {
                 int c = cells[k];
-                net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x0 + (c & 15), y0 + (c >> 8), z0 + ((c >> 4) & 15));
-                if (TICKING.containsKey(pos)) {
+                int px = x0 + (c & 15);
+                int py = y0 + (c >> 8);
+                int pz = z0 + ((c >> 4) & 15);
+                // A primitive search over the ticking keys: a BlockPos is built only for a hit.
+                if (java.util.Arrays.binarySearch(tickKeys, net.minecraft.core.BlockPos.asLong(px, py, pz)) >= 0) {
+                    net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(px, py, pz);
                     net.minecraft.world.level.block.state.BlockState state = level.getBlockState(pos);
                     if (state.isRandomlyTicking()) {
                         try {
@@ -1210,17 +1266,29 @@ public final class LiveProtocol {
 
     /** True when {@code p} is a tracked block's cell or one of its 26 neighbours (the cells Paper is told about). */
     private static boolean nearTracked(net.minecraft.core.BlockPos p) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    net.minecraft.core.BlockPos q = p.offset(dx, dy, dz);
-                    if (TICKING.containsKey(q) || BLOCKS.containsValue(q)) {
-                        return true;
-                    }
-                }
+        for (int[] d : NEIGHBOURS) {
+            net.minecraft.core.BlockPos q = new net.minecraft.core.BlockPos(p.getX() + d[0], p.getY() + d[1], p.getZ() + d[2]);
+            if (TICKING.containsKey(q) || BLOCKS.holds(q)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /** The 27 offsets of a cell and its neighbours (dx, dy, dz in -1..1), built once. */
+    private static final int[][] NEIGHBOURS = neighbourOffsets();
+
+    private static int[][] neighbourOffsets() {
+        int[][] out = new int[27][];
+        int i = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    out[i++] = new int[] {dx, dy, dz};
+                }
+            }
+        }
+        return out;
     }
 
     /** What the tick spilled, reused across ticks: the common tick allocates no buffer. */
