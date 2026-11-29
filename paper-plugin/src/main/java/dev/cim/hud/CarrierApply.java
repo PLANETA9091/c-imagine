@@ -51,9 +51,12 @@ final class CarrierApply {
      */
     private static org.bukkit.inventory.ItemStack copyBack(Class<?> craft, Class<?> nmsStack,
                                                            Object nms) throws Exception {
+        // 26.3: CraftItemStack.asBukkitCopy takes the net.minecraft.world.item.ItemInstance interface
+        // (ItemStack implements it), not ItemStack; the one-arg ItemStack overload is gone.
         try {
+            Class<?> instance = Class.forName("net.minecraft.world.item.ItemInstance");
             return (org.bukkit.inventory.ItemStack) craft
-                    .getMethod("asBukkitCopy", nmsStack).invoke(null, nms);
+                    .getMethod("asBukkitCopy", instance).invoke(null, nms);
         } catch (NoSuchMethodException renamed) {
             java.util.List<String> names = new java.util.ArrayList<>();
             java.util.List<java.lang.reflect.Method> copies = new java.util.ArrayList<>();
@@ -62,7 +65,7 @@ final class CarrierApply {
                     continue;
                 }
                 Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0] == nmsStack
+                if (p.length == 1 && p[0].isAssignableFrom(nmsStack)
                         && org.bukkit.inventory.ItemStack.class.isAssignableFrom(m.getReturnType())) {
                     names.add(m.getName());
                     if (m.getName().toLowerCase(java.util.Locale.ROOT).contains("copy")) {
