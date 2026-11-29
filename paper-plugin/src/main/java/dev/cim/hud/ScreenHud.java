@@ -2655,6 +2655,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         // The walk recorded whether the mod wants a sneaking click, as Create's controller does.
         ScreenPack.Scene scene = opener == null ? null
                 : sceneForOpener((player.isSneaking() ? "sneak+" : "") + opener);
+        log.info("[cim-screen] item-open item=" + (opener == null ? "-" : opener) + " block=" + modded
+                + " sneak=" + player.isSneaking() + " scene=" + (scene == null ? "none" : scene.className()));
         if (scene != null) {
             event.setCancelled(true);
             pendingOpeners.put(player.getUniqueId(), opener);
