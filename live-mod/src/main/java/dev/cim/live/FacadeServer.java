@@ -86,6 +86,31 @@ public final class FacadeServer extends MinecraftServer {
         }
     }
 
+    /**
+     * The real server running in this process, or null. The facade is allocated without its
+     * constructor, so its own fields (worldData, fixerUpper) are null: a fake player's
+     * constructor reads them (ServerPlayer.adjustSpawnLocation reads the game type from
+     * getWorldData(); the advancement store reads getFixerUpper()). They are the real server's.
+     */
+    private MinecraftServer realServer() {
+        MinecraftServer real = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        return real != null && real != this ? real : null;
+    }
+
+    /** The real server's world data (game type, difficulty, spawn). Null only with no real server. */
+    @Override
+    public net.minecraft.world.level.storage.WorldData getWorldData() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getWorldData() : super.getWorldData();
+    }
+
+    /** The real server's data fixer (advancement and player-data upgrades). */
+    @Override
+    public com.mojang.datafixers.DataFixer getFixerUpper() {
+        MinecraftServer real = realServer();
+        return real != null ? real.getFixerUpper() : super.getFixerUpper();
+    }
+
     @Override
     public ServerLevel getLevel(ResourceKey<Level> key) {
         return level;
