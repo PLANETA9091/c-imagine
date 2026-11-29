@@ -2656,8 +2656,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             String opener = clickedId != null ? "block:" + clickedId
                     : "item:" + itemId(player.getInventory().getItemInMainHand());
             did |= openLive(player, result.state(), opener);
-        } else if (did || result.blockActed()) {
+        } else {
             // What the layer's use consumed or put down is the truth: the inventory follows it, after this event.
+            // A use that placed nothing and was not the block's own (hand crank on a plain block, bone meal on a
+            // sapling) still spends the held item in the layer; without this resync Paper kept the stack (hand-triage 32/38).
             applyLayerInventoryLater(player, bridge, result.state());
         }
         // A click the clicked mod block's own code took (a depot's item, a strip) is this click's
