@@ -14,6 +14,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The runtime side of the multipart look table ({@link F2vPack#BLOCK_PARTS}, S5): which parts of a
@@ -88,8 +90,16 @@ public final class BlockParts {
         if (when == null || when.isEmpty()) {
             return true;
         }
+        JsonObject o = WHEN_CACHE.computeIfAbsent(when, BlockParts::parseWhen).orElse(null);
+        return o != null && condition(o, state);
+    }
+
+    /** The parsed when conditions, keyed by their JSON text: the table is fixed per pack, so each parses once. */
+    private static final Map<String, Optional<JsonObject>> WHEN_CACHE = new ConcurrentHashMap<>();
+
+    private static Optional<JsonObject> parseWhen(String when) {
         JsonElement e = JsonParser.parseString(when);
-        return e.isJsonObject() && condition(e.getAsJsonObject(), state);
+        return e.isJsonObject() ? Optional.of(e.getAsJsonObject()) : Optional.empty();
     }
 
     private static boolean condition(JsonObject o, Map<String, String> state) {

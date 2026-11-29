@@ -324,6 +324,9 @@ final class DisplayCarriers {
             ItemDisplay display = displayOf(at.getWorld(), value);
             if (display != null) {
                 display.remove();
+                if (!isMultipart(idOf(value))) {
+                    return; // a single display the key names: no chunk entity scan (O(entities) per block)
+                }
             }
         }
         // a multipart block has one display per part: the position is swept whether or not the key's one was there
