@@ -8214,6 +8214,27 @@ public final class F2vPack {
                         "unlit sharing: unused textures/key names cannot duplicate an identical plane or transform");
                 expect(failures, entries.keySet().stream().filter(k -> k.contains("/gallery/unlit/")).count() == 1,
                         "unlit sharing: identical plane stored exactly once");
+                // THE 14-e305 GUI FLAT LAW: the composite item node carries
+                // gui_light=front and the shared unlit child carries it too —
+                // the inv lane renders the carrier models in GUI where the
+                // inherited side diffuse measured a uniform x0.519 dark on the
+                // flat fullbright captures (the #659 bop p0 slots; run
+                // 46264427529 collapsed 982 -> 261 red slots without the
+                // carrier-side fix).
+                JsonObject node0 = GalleryPack.itemNode(rows.get(0).modelRef());
+                expect(failures, node0.has("gui_light") && "front".equals(node0.get("gui_light").getAsString()),
+                        "gui light: the item composite node carries front for the inv lane");
+                Map.Entry<String, byte[]> unlitEntry = null;
+                for (var e : entries.entrySet()) {
+                    if (e.getKey().contains("/gallery/unlit/")) {
+                        unlitEntry = e;
+                        break;
+                    }
+                }
+                JsonObject unlit = JsonParser.parseString(new String(unlitEntry.getValue(),
+                        StandardCharsets.UTF_8)).getAsJsonObject();
+                expect(failures, unlit.has("gui_light") && "front".equals(unlit.get("gui_light").getAsString()),
+                        "gui light: the shared unlit model carries front for the inv lane");
             }
             validateDownloadSize(262_144_000L);
             boolean oversized = false;

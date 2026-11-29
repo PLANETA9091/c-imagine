@@ -4202,12 +4202,28 @@ public final class GalleryPack {
         }
         JsonObject composite = new JsonObject();
         composite.addProperty("type", "minecraft:composite");
+        // THE 14-e305 GUI FLAT LAW: the item channel's unlit models resolve as
+        // the CMD carriers' direct item-definition refs — the inv lane renders
+        // them in GUI where the inherited block/block "side" diffuse dims the
+        // flat fullbright captures by a uniform x0.519 (the measured per-pixel
+        // truth/ours x1.926, MAD <=0.025, all channels — the #659 bop p0 slots;
+        // run 46264427529 collapsed the lane 982 -> 261 red slots with only the
+        // wall wrappers' own chain-resolved lights — the carrier models kept
+        // the default). Vanilla item/generated resolves "front"; the captured
+        // planes must render flat-fullbright. gui_light is ignored outside GUI
+        // — the page/held contexts stay byte-identical.
+        composite.addProperty("gui_light", "front");
         composite.add("models", children);
         ITEM_NODES.put(ref, composite);
     }
 
     /** Share identical native planes without changing draw order or node transforms. */
     private static String sharedUnlitModel(JsonObject child, TreeMap<String, byte[]> entries) {
+        // THE 14-e305 GUI FLAT LAW: the flat captured planes render front-lit
+        // in GUI (the side diffuse measured x0.519 dark on the inv lane); the
+        // property rides the shared model BEFORE the content hash so the refs
+        // stay consistent.
+        child.addProperty("gui_light", "front");
         JsonObject oldTextures = child.getAsJsonObject("textures");
         JsonObject textures = new JsonObject();
         Map<String, String> keys = new LinkedHashMap<>();
