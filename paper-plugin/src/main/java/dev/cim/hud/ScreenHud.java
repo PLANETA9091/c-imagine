@@ -526,14 +526,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             log.warning("[c-imagine] live: display flush failed: " + e);
         }
         if (chunk.isEntitiesLoaded() || plugin == null) {
-            migrateChunk(chunk);
-            DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+            migrateChunk(chunk, () -> DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt));
             return;
         }
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
             if (chunk.isLoaded()) {
-                migrateChunk(chunk);
-                DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+                migrateChunk(chunk, () -> DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt));
             }
         });
     }
@@ -547,10 +545,42 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
      * a barrier whose placed state is known but whose display key is gone gets its display back. Only the chunk's
      * {@code bs_} keys are read (no block scan); the pass is idempotent (a converted block is no longer a note).
      */
-    private void migrateChunk(org.bukkit.Chunk chunk) {
+    /** Blocks migrated per tick on a chunk load ({@code -Dcim.hud.migrate.perTick}, default 32). */
+    private static final int MIGRATE_PER_TICK = Math.max(1, Integer.getInteger("cim.hud.migrate.perTick", 32));
+    /** Soft time cap per tick for the migration batch, in nanoseconds (at least one block always runs). */
+    private static final long MIGRATE_TICK_NANOS = 1_000_000L;
+    /** The running migration task per chunk ({@link #chunkKey}); cancelled when the chunk unloads. */
+    private final Map<String, org.bukkit.scheduler.BukkitTask> migrations = new HashMap<>();
+
+    /** One placed-state key of a chunk, read when the chunk loads; the block is looked at when it is processed. */
+    private record MigrateEntry(int x, int y, int z, String state) {
+    }
+
+    private static String migrateKey(org.bukkit.Chunk chunk) {
+        return chunk.getWorld().getName() + ":" + chunk.getX() + ":" + chunk.getZ();
+    }
+
+    /** Stops a chunk's pending migration (the chunk unloaded or a newer load replaced it). */
+    private void cancelMigration(org.bukkit.Chunk chunk) {
+        org.bukkit.scheduler.BukkitTask task = migrations.remove(migrateKey(chunk));
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    /**
+     * S3b: a chunk's placed blocks that moved to the display family convert on load. A note carrier standing where
+     * a display block was placed becomes a barrier with its per-state display (state from the placed-state key);
+     * a barrier whose placed state is known but whose display key is gone gets its display back. Only the chunk's
+     * {@code bs_} keys are read (no block scan); the pass is idempotent (a converted block is no longer a note).
+     *
+     * <p>The work is spread over ticks: the keys are collected now and processed in batches of at most
+     * {@link #MIGRATE_PER_TICK} blocks (or {@link #MIGRATE_TICK_NANOS}) per tick. {@code then} runs once the list is
+     * drained, and not at all if the chunk unloads first. Without a plugin (no scheduler) it runs at once.
+     */
+    private void migrateChunk(org.bukkit.Chunk chunk, Runnable then) {
         org.bukkit.persistence.PersistentDataContainer pdc = chunk.getPersistentDataContainer();
-        int converted = 0;
-        int respawned = 0;
+        List<MigrateEntry> work = new ArrayList<>();
         for (org.bukkit.NamespacedKey k : new ArrayList<>(pdc.getKeys())) {
             if (!k.getKey().startsWith("bs_")) {
                 continue;
@@ -559,26 +589,84 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (!m.matches()) {
                 continue;
             }
-            Block at = chunk.getWorld().getBlockAt(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
-                    Integer.parseInt(m.group(3)));
-            String state = pdc.get(k, org.bukkit.persistence.PersistentDataType.STRING);
-            StateMigration.Action action = StateMigration.decide(at.getType() == Material.NOTE_BLOCK,
-                    at.getType() == Material.BARRIER, DisplayCarriers.hasKey(at), state, this::knownDisplay);
-            if (action == StateMigration.Action.NONE) {
-                continue;
-            }
-            String id = StateMigration.stateId(state);
-            if (action == StateMigration.Action.NOTE_TO_DISPLAY) {
-                at.setType(Material.BARRIER, false);
-                converted++;
-            } else {
-                respawned++;
-            }
-            DisplayCarriers.place(at, id, state);
+            work.add(new MigrateEntry(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)), pdc.get(k, org.bukkit.persistence.PersistentDataType.STRING)));
         }
-        if (converted + respawned > 0) {
-            log.info("[c-imagine] live: chunk " + chunk.getX() + "," + chunk.getZ() + " migrated " + converted
-                    + " note carrier(s) to the display family, respawned " + respawned + " display(s)");
+        if (work.isEmpty()) {
+            then.run();
+            return;
+        }
+        if (plugin == null) {
+            int[] counts = new int[2];
+            for (MigrateEntry e : work) {
+                count(counts, migrateOne(chunk, e));
+            }
+            logMigration(chunk, counts);
+            then.run();
+            return;
+        }
+        cancelMigration(chunk);
+        String key = migrateKey(chunk);
+        final int[] counts = new int[2];
+        final int[] next = new int[1];
+        org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!chunk.isLoaded()) {
+                    cancel();
+                    migrations.remove(key);
+                    return;
+                }
+                long start = System.nanoTime();
+                int done = 0;
+                while (next[0] < work.size()) {
+                    if (done >= MIGRATE_PER_TICK || (done > 0 && System.nanoTime() - start > MIGRATE_TICK_NANOS)) {
+                        return;
+                    }
+                    count(counts, migrateOne(chunk, work.get(next[0]++)));
+                    done++;
+                }
+                cancel();
+                migrations.remove(key);
+                logMigration(chunk, counts);
+                then.run();
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+        migrations.put(key, task);
+    }
+
+    private static void count(int[] counts, int action) {
+        if (action == 1) {
+            counts[0]++;
+        } else if (action == 2) {
+            counts[1]++;
+        }
+    }
+
+    /** Processes one key against the live block: 1 = note converted, 2 = display respawned, 0 = nothing to do. */
+    private int migrateOne(org.bukkit.Chunk chunk, MigrateEntry e) {
+        Block at = chunk.getWorld().getBlockAt(e.x(), e.y(), e.z());
+        StateMigration.Action action = StateMigration.decide(at.getType() == Material.NOTE_BLOCK,
+                at.getType() == Material.BARRIER, DisplayCarriers.hasKey(at), e.state(), this::knownDisplay);
+        if (action == StateMigration.Action.NONE) {
+            return 0;
+        }
+        String id = StateMigration.stateId(e.state());
+        int result;
+        if (action == StateMigration.Action.NOTE_TO_DISPLAY) {
+            at.setType(Material.BARRIER, false);
+            result = 1;
+        } else {
+            result = 2;
+        }
+        DisplayCarriers.place(at, id, e.state());
+        return result;
+    }
+
+    private void logMigration(org.bukkit.Chunk chunk, int[] counts) {
+        if (counts[0] + counts[1] > 0) {
+            log.info("[c-imagine] live: chunk " + chunk.getX() + "," + chunk.getZ() + " migrated " + counts[0]
+                    + " note carrier(s) to the display family, respawned " + counts[1] + " display(s)");
         }
     }
 
@@ -646,6 +734,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkUnload(org.bukkit.event.world.ChunkUnloadEvent event) {
         var chunk = event.getChunk();
+        cancelMigration(chunk);
+        DisplayCarriers.chunkUnloaded(chunk);
         for (Block block : List.copyOf(doorCollision.keySet())) {
             if (block.getWorld().equals(chunk.getWorld()) && block.getX() >> 4 == chunk.getX()
                     && block.getZ() >> 4 == chunk.getZ()) {
