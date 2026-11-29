@@ -20,9 +20,10 @@ public final class CombatRollRules {
     public static final boolean ALLOW_AIRBORNE = false;
     public static final boolean ALLOW_WEAPON_COOLDOWN = false;
     /**
-     * Food at or above this lets a roll go. Truth (NeoForge + Combat Roll, runner scenario
-     * survival-cr-roll-forward, 2026-11-27) rolled at food 6 with saturation 0, so the bound is
-     * inclusive; the old "above 6" bound refused that roll on OURS.
+     * Food must be strictly ABOVE this to roll. MinecraftClientMixin.tryRolling (Combat Roll 2.0.6
+     * bytecode): {@code if ((float) foodLevel <= config.food_level_required) return;}, i.e. the
+     * compare is fcmpg + ifgt, so food 6 is refused and food 7 is the first allowed level. The
+     * config comment says the same ("the food level above which players can do a roll").
      */
     public static final float FOOD_LEVEL_REQUIRED = 6.0f;
     public static final float EXHAUST_ON_ROLL = 0.1f;
@@ -191,7 +192,7 @@ public final class CombatRollRules {
         if (!ALLOW_AIRBORNE && !body.onGround()) {
             return "airborne";
         }
-        if (!((float) body.food() >= FOOD_LEVEL_REQUIRED)) {
+        if (!((float) body.food() > FOOD_LEVEL_REQUIRED)) {
             return "food=" + body.food();
         }
         if (body.swimming() || body.inVehicle() || body.usingItemOrBlocking()) {
@@ -290,8 +291,10 @@ public final class CombatRollRules {
         bad += check(gatesPass(ready, 0.1, false, onGround), "gates: on ground, fed, ready -> roll");
         bad += check(!gatesPass(ready, 0.1, false, new Body(false, 20, false, false, false, 1.0)),
                 "gates: airborne refused (allow_rolling_while_airborn is false)");
-        bad += check(gatesPass(ready, 0.1, false, new Body(true, 6, false, false, false, 1.0)),
-                "gates: food 6 allowed (truth rolls at food 6)");
+        bad += check(!gatesPass(ready, 0.1, false, new Body(true, 6, false, false, false, 1.0)),
+                "gates: food 6 refused (tryRolling: food <= 6 returns)");
+        bad += check(gatesPass(ready, 0.1, false, new Body(true, 7, false, false, false, 1.0)),
+                "gates: food 7 allowed (first level strictly above 6)");
         bad += check(!gatesPass(ready, 0.1, false, new Body(true, 5, false, false, false, 1.0)),
                 "gates: food 5 refused");
         bad += check(refusal(ready, 0.1, false, new Body(true, 5, false, false, false, 1.0)) != null,
