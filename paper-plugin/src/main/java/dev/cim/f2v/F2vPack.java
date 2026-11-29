@@ -7531,7 +7531,9 @@ public final class F2vPack {
                     java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
             TreeMap<String, byte[]> jarEntries = new TreeMap<>();
             jarEntries.put("assets/minecraft/models/block/block.json",
-                    "{\"gui_light\": \"side\"}".getBytes(StandardCharsets.UTF_8));
+                    ("{\"gui_light\": \"side\", \"display\": {\"gui\": {\"rotation\": [30, 225, 0], "
+                    + "\"translation\": [0, 0, 0], \"scale\": [0.625, 0.625, 0.625]}}}")
+                            .getBytes(StandardCharsets.UTF_8));
             jarEntries.put("assets/minecraft/models/item/generated.json",
                     "{\"gui_light\": \"front\"}".getBytes(StandardCharsets.UTF_8));
             jarEntries.put("assets/fixture/textures/block/glass.png", png.toByteArray());
@@ -7601,6 +7603,31 @@ public final class F2vPack {
                 expect(failures, allLit,
                         "gui light: the wrapper elements ride light_emission=15 (the captured-colors identity) "
                                 + refs[i]);
+                // THE 14-e299 GUI DISPLAY LAW: the wrapper carries the
+                // chain-resolved display.gui — a block-model chain (cube_all
+                // -> block/block) inherits the vanilla iso pose, a flat
+                // chain (item/generated, no parent) falls back to the
+                // identity. The inv lane measured the flat-vs-iso disease on
+                // the identity-forced block items (bop black_sandstone ae
+                // 221242, edge energy 8617 vs the truth's 68987).
+                JsonObject disp = model.has("display") && model.getAsJsonObject("display").has("gui")
+                        ? model.getAsJsonObject("display").getAsJsonObject("gui") : null;
+                expect(failures, disp != null, "gui display: the wrapper carries a gui block " + refs[i]);
+                if (disp != null) {
+                    JsonArray erot = disp.has("rotation") ? disp.getAsJsonArray("rotation") : null;
+                    JsonArray escale = disp.has("scale") ? disp.getAsJsonArray("scale") : null;
+                    if (refs[i].endsWith("side_thing")) {
+                        expect(failures, erot != null && erot.get(0).getAsInt() == 30
+                                        && erot.get(1).getAsInt() == 225 && erot.get(2).getAsInt() == 0,
+                                "gui display: the block-model chain inherits the vanilla iso rotation " + refs[i]);
+                        expect(failures, escale != null && escale.get(0).getAsDouble() == 0.625,
+                                "gui display: the block-model chain inherits the vanilla 0.625 scale " + refs[i]);
+                    } else {
+                        expect(failures, erot != null && erot.get(0).getAsInt() == 0
+                                        && erot.get(1).getAsInt() == 0 && erot.get(2).getAsInt() == 0,
+                                "gui display: the display-less chain keeps the #302 identity " + refs[i]);
+                    }
+                }
             }
         } finally {
             GalleryPack.resetJarCache();
