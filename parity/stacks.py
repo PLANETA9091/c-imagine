@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -42,6 +43,7 @@ TRUTH_PLAYER = "TruthA"
 OURS_PLAYER = "Lane_B"
 # The client refuses a command with this chat line while the command reply still says ok (Easton r4).
 CHAT_REFUSAL = "Chat disabled in client options"
+TRUTH_SHOT_DIR = os.environ.get("PARITY_TRUTH_SHOT_DIR", os.path.join(HOME, "hud-work/truth/shots"))
 HZ_SH = os.environ.get("PARITY_HZ", os.path.join(HOME, "hud-work/horizon-play/hz.sh"))
 HZ_N = os.environ.get("PARITY_HZ_N", "3")
 OURS_SRV_DIR = os.environ.get("PARITY_OURS_LOG_DIR", os.path.join(HOME, "hud-work/horizon-play/srv"))
@@ -597,6 +599,26 @@ def parse_reply(out):
     return {"raw": obj if isinstance(obj, str) else out}
 
 
+def _hotbar_hit(slots, nid):
+    for s in slots:
+        if s["slot"] == "hotbar" and s["id"] == nid and s["count"]:
+            return s
+    return None
+
+
+def _main_hit(slots, nid):
+    for s in slots:
+        if s["slot"] == "main" and s["id"] == nid and s["count"]:
+            return s
+    return None
+
+
+def _inv_dump(slots):
+    """Non-empty server slots as 'group/index: id xN', so a miss shows where /give actually put the stack."""
+    parts = ["%s/%s: %s x%d" % (s.get("slot"), s.get("index"), s["id"], s["count"]) for s in slots if s.get("id")]
+    return "; ".join(parts) if parts else "(server inventory empty)"
+
+
 class Stack:
     _inv_raw = None
 
@@ -943,7 +965,11 @@ class TruthStack(Stack):
         return norm_held(self.call("state"))
 
     def screenshot(self, path):
-        self.call("screenshot", [path], timeout=60)
+        # truth-ctl writes under TRUTH_SHOT_DIR (it gets AccessDenied on /home/btw paths), then the file is copied
+        os.makedirs(TRUTH_SHOT_DIR, exist_ok=True)
+        tmp = os.path.join(TRUTH_SHOT_DIR, "%d-%s" % (os.getpid(), os.path.basename(path)))
+        self.call("screenshot", [tmp], timeout=60)
+        shutil.copyfile(tmp, path)
         return path
 
     def wait(self, ticks):
@@ -1314,14 +1340,37 @@ class OursStack(Stack):
             slots = self._server_inv()
             if slots is None:
                 raise RuntimeError("select %s needs /cim inspect (use_inspect)" % nid)
-            for s in slots:
-                if s["slot"] == "hotbar" and s["id"] == nid and s["count"]:
-                    self.ctl("select", s["index"] + 1)  # horizon-ctl select takes hotbar slot 1-9
-                    return {"item": nid}
-            raise RuntimeError("%s is not in the hotbar (server inventory)" % nid)
+            hit = _hotbar_hit(slots, nid)
+            if hit is None:
+                src = _main_hit(slots, nid)
+                if src is None:
+                    raise RuntimeError("%s is in neither the hotbar nor the main inventory (server inventory): %s"
+                                       % (nid, _inv_dump(slots)))
+                # move the stack from main into hotbar slot 8 with a swap (ours menu: hotbar 0-8, main 9-35)
+                self._swap_into_hotbar(src["index"], 8)
+                slots = self._server_inv()
+                hit = _hotbar_hit(slots or [], nid)
+                if hit is None:
+                    raise RuntimeError("%s was not in the hotbar after a main-to-hotbar swap from slot %s: %s"
+                                       % (nid, src["index"], _inv_dump(slots or [])))
+            self.ctl("select", hit["index"] + 1)  # horizon-ctl select takes hotbar slot 1-9
+            return {"item": nid}
         r = self.ctl("select", item)
         held = r.get("held")
         return {"item": norm_id(held.get("item")) if isinstance(held, dict) else norm_id(r.get("item"))}
+
+    def _swap_into_hotbar(self, main_index, hotbar_index):
+        """Swap an inventory-screen stack (main 9-35) with a hotbar slot (0-8) through click_slot: pick up the
+        main stack, place it on the hotbar (the old hotbar stack goes to the cursor), put the cursor back in
+        the main slot if one is carried. Closes the screen afterwards."""
+        self.open_inventory()
+        try:
+            self.click_slot(int(main_index), "left", "inventory")
+            r = self.click_slot(int(hotbar_index), "left", "inventory")
+            if r.get("carried"):
+                self.click_slot(int(main_index), "left", "inventory")
+        finally:
+            self.close()
 
     def break_(self, pos, timeout=20, holds=()):
         before = self._counts()

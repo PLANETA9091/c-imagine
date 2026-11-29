@@ -208,12 +208,14 @@ def main(argv=None):
             body.append("")
 
     clean = counts["different"] == 0 and counts["missing"] == 0 and len(ts) == len(os_)
-    if clean and counts["error"] == 0:
+    # an errored step on either side is never EQUAL, even when the compared results happen to match
+    any_error = any((r or {}).get("error") for r in list(ts) + list(os_))
+    if clean and counts["error"] == 0 and not any_error:
         verdict_word, code = "EQUAL", 0
     elif counts["different"] or counts["missing"] or len(ts) != len(os_):
         verdict_word, code = "DIFFERENT", 1
     else:
-        verdict_word, code = "ERROR", 2
+        verdict_word, code = "ERROR", 2  # no difference, but an observation or step errored
     head = [
         "# diff: %s" % T.get("scenario", "?"),
         "",

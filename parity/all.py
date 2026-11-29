@@ -167,6 +167,14 @@ def scenario_row(path, sid, d, stacks, shots_dir, lane=None, lanes_file=None):
             return {"scenario": sid, "verdict": "ERROR", "first_diff_step": "",
                     "reason": "%s (on %s)" % (why, st), "detail": ""}
     verdict, detail, first, reason = diff_pair(d, outs["truth"], outs["ours"])
+    if verdict == "EQUAL":  # belt and braces: a step error on either side is never EQUAL
+        for st in ("truth", "ours"):
+            with io.open(outs[st], encoding="utf-8") as f:
+                errs = [r for r in json.load(f).get("steps", []) if r.get("error")]
+            if errs:
+                return {"scenario": sid, "verdict": "ERROR", "first_diff_step": str(errs[0].get("i", "")),
+                        "reason": "step %s errored on %s: %s" % (errs[0].get("i"), st, short(errs[0]["error"], 120)),
+                        "detail": detail}
     return {"scenario": sid, "verdict": verdict, "first_diff_step": first, "reason": reason, "detail": detail}
 
 

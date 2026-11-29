@@ -269,11 +269,12 @@ def run_step(stack, step, shots_dir, idx, rec):
 
 
 def food_to(stack, value, max_ticks):
-    """Deterministic food prelude (vanilla commands only). Hunger amplifier 3 drains one food point per 200
-    ticks (saturation first), so a 20-tick poll cannot overshoot and the clear (command latency of a few
-    ticks) cannot add a drop: food is exactly `value` and saturation 0 when the effect is cleared.
-    max_ticks bounds the drain; the effect is cleared afterwards."""
-    stack.setup_command(sub("effect give {player} minecraft:hunger 300 3", stack.player))
+    """Deterministic food prelude (vanilla commands only). The hunger effect at amplifier 39 adds 0.2
+    exhaustion per tick, so one food point (or one saturation point, saturation drains first) goes every
+    20 ticks. The effect lasts 20000 ticks, so it outlives max_ticks (the old 300-tick duration expired
+    before a 4000-tick drain and food stayed at 20). Polls are 10 ticks, so a poll cannot overshoot.
+    The effect is cleared afterwards; food is then exactly `value`."""
+    stack.setup_command(sub("effect give {player} minecraft:hunger 20000 39", stack.player))
     ticks = 0
     try:
         p = stack.observe_player()
@@ -287,8 +288,8 @@ def food_to(stack, value, max_ticks):
             if p["food"] < value:
                 raise RuntimeError("food %s still below %s after saturation" % (p["food"], value))
         while p["food"] > value and ticks < max_ticks:
-            stack.wait(20)
-            ticks += 20
+            stack.wait(10)
+            ticks += 10
             p = stack.observe_player()
     finally:
         stack.setup_command(sub("effect clear {player} minecraft:hunger", stack.player))
