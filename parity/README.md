@@ -156,6 +156,14 @@ prelude and refills its own target cell.
 ```bash
 python3 -I gen_census.py --census ~/hud-work/horizon-play/census --mods ~/hud-work/horizon-play/mods   # rewrites scenarios/census
 python3 -I test_gen_census.py      # schema check against run.py (ast), synthetic + real census, batch mode on fake stacks
+
+Extension families (`--ext`): `use` (right-click on every placeable block), `smelt` (smelting, blasting, smoking in
+their vanilla furnace), `shapeless` (crafting_shapeless), `armor`, `bow`, `tool-name` (name-suffix tools). They are
+written to `scenarios/census-ext/` (gitignored, about 5 MB on disk, regenerate on demand; the committed index is
+`scenarios/census-ext-index.csv`). Every generated scenario is validated against run.py (verbs, keys, values) and its
+item and block ids are checked against the census registry dump before anything is written. Coverage table:
+`python3 -I gen_census.py --ext --coverage PATH.md` (roots: scenarios/*.json, census, census-ext, survival, kinetics).
+The validators live in `census_validate.py`.
 python3 -I all.py --dir scenarios/census/place-break --shard 2/8 --no-shots --csv results/pb-2of8.csv --resume
 ```
 

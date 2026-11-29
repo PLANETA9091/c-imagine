@@ -42,8 +42,16 @@ import re
 import sys
 import zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from census_validate import runpy_schema, validate_scenario  # noqa: E402  (run.py schema, see census_validate.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAMILIES = ("place-break", "interact", "item-use", "craft", "tool")
+# Extension families (--ext): generic from census rows and recipe rows, no per-mod lists. Output goes to
+# scenarios/census-ext (not committed as JSON; the index is committed instead).
+EXT_FAMILIES = ("use", "smelt", "shapeless", "armor", "bow", "tool-name")
+ALL_FAMILIES = FAMILIES + EXT_FAMILIES
+EXT_OUT = os.path.join("scenarios", "census-ext")
 
 STAND = [308.5, 121, 308.5]       # player stands here (facing +z)
 PB_POS = [308, 121, 311]          # place-break target, 3 blocks in front of the player
@@ -108,18 +116,30 @@ def ns_name(full_id):
 class Census(object):
     """Census rows keyed by full id ('ns:name'). Built from CSV directories, or from rows (tests)."""
 
-    def __init__(self, blocks, items, menus, recipes):
+    def __init__(self, blocks, items, menus, recipes, entities=None):
         self.blocks = {r["full_id"]: r for r in blocks}
         self.items = {r["full_id"]: r for r in items}
         self.menus = list(menus)
         self.recipes = list(recipes)
+        self.entities = {r["full_id"]: r for r in (entities or [])}
+
+    def registered_id(self, full_id):
+        """A vanilla id (not checked against a dump), or a census item/block that is in the server registry."""
+        if full_id.startswith("minecraft:"):
+            return True
+        for table in (self.items, self.blocks):
+            row = table.get(full_id)
+            if row is not None and row["in_server_registry"] == "yes":
+                return True
+        return False
 
     @classmethod
     def from_dir(cls, root):
         def rd(name):
             with io.open(os.path.join(root, name), encoding="utf-8", newline="") as f:
                 return list(csv.DictReader(f))
-        return cls(rd("blocks.csv"), rd("items.csv"), rd("menus.csv"), rd("recipes.csv"))
+        ents = rd("entities.csv") if os.path.isfile(os.path.join(root, "entities.csv")) else []
+        return cls(rd("blocks.csv"), rd("items.csv"), rd("menus.csv"), rd("recipes.csv"), ents)
 
     def registered_item(self, full_id):
         """A vanilla id, or a census item that is in the server registry."""
@@ -388,11 +408,408 @@ def sample_even(items, n):
     return [items[round(i * (len(items) - 1) / float(n - 1))] for i in range(n)]
 
 
+# ------------------------------------------------------------------ extension families (--ext)
+
+SMELT_FURNACE = {  # recipe type -> (vanilla furnace block item, ticks to wait for the output)
+    "minecraft:smelting": ("minecraft:furnace", 200),
+    "minecraft:blasting": ("minecraft:blast_furnace", 100),
+    "minecraft:smoking": ("minecraft:smoker", 100),
+}
+ARMOR_SUFFIX = ("helmet", "chestplate", "leggings", "boots")
+TOOL_SUFFIX = ("pickaxe", "axe", "shovel", "hoe", "sword")
+ID_RE = re.compile(r"(?<![A-Za-z0-9_:])([a-z0-9_.-]+):([a-z0-9_./-]+)")
+# Block family by name (grouping for the coverage table, not a gate): first matching token wins, else category.
+FAMILY_NAME_RULES = (
+    ("trapdoor", ("_trapdoor",)), ("slab", ("_slab",)), ("stairs", ("_stairs",)), ("fence_gate", ("_fence_gate",)),
+    ("fence", ("_fence",)), ("wall", ("_wall",)), ("door", ("_door",)), ("button", ("_button",)),
+    ("pressure_plate", ("_pressure_plate",)), ("sapling", ("_sapling",)), ("seed", ("_seed",)),
+    ("crop", ("wheat", "carrot", "potato", "beetroot", "_crop")),
+    ("container", ("chest", "barrel", "shulker", "drawer", "vault", "toolbox", "crate", "_box")),
+    ("log", ("_log", "_wood", "_stem", "_hyphae")), ("leaves", ("_leaves",)), ("planks", ("_planks",)),
+)
+
+
+def block_family(block):
+    name = block["id"]
+    for fam, toks in FAMILY_NAME_RULES:
+        if any(t in name for t in toks):
+            return fam
+    return block["category"] or "other"
+
+
+def norm_id(text):
+    """Census ids are ns:id; a bare vanilla id (no colon) is minecraft:<id>. A #tag stays as it is (never registered)."""
+    if not text or text.startswith("#") or ":" in text:
+        return text
+    return "minecraft:" + text
+
+
+def parse_result(text):
+    """recipes.csv result 'ns:id x<count>' -> (item, count)."""
+    m = re.match(r"^(.+?)x(\d+)$", text or "")
+    if m:
+        return norm_id(m.group(1)), int(m.group(2))
+    return norm_id(text or ""), 1
+
+
+def id_base(full_id):
+    return full_id.split("[")[0]
+
+
+def strings_of(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            for x in strings_of(v):
+                yield x
+    elif isinstance(obj, list):
+        for v in obj:
+            for x in strings_of(v):
+                yield x
+
+
+def scenario_ids(sc):
+    """Namespaced ids a scenario mentions in setup and steps (not in its notes)."""
+    found = set()
+    for part in (sc.get("setup", []), sc.get("steps", [])):
+        for s in strings_of(part):
+            for m in ID_RE.finditer(s):
+                found.add(m.group(1) + ":" + m.group(2))
+    return found
+
+
+def registry_problems(sc, census):
+    """Ids the scenario gives, places, fills or selects that are neither vanilla nor in the registry dump."""
+    ids = []
+    for s in sc["setup"]:
+        p = s.split()
+        if p[0] == "give" and len(p) >= 3:
+            ids.append(p[2])
+        elif p[0] == "setblock" and len(p) >= 5:
+            ids.append(p[4])
+        elif p[0] == "fill" and len(p) >= 8:
+            ids.append(p[7])
+    for step in sc["steps"]:
+        if isinstance(step, dict) and "item" in step:
+            ids.append(step["item"])
+    return sorted(set(i for i in (id_base(x) for x in ids) if not census.registered_id(i)))
+
+
+def gen_use(census, full_id):
+    block = census.blocks[full_id]
+    sid = "us-" + safe("%s-%s" % ns_name(full_id))
+    setup = ["fill 308 120 310 308 120 310 minecraft:stone",
+             "setblock 308 121 310 minecraft:air",
+             "give {player} %s 1" % full_id]
+    steps = [{"do": "tp", "pos": list(STAND), "yaw": 0.0, "pitch": 0.0},
+             {"do": "select", "item": full_id},
+             {"do": "place", "pos": list(MENU_POS)},
+             {"observe": "block", "pos": list(MENU_POS)},
+             {"do": "interact", "pos": list(MENU_POS)},
+             {"observe": "block", "pos": list(MENU_POS)},
+             {"observe": "screen"},
+             {"do": "close"}]
+    notes = ("use on block %s (family %s by name, category %s). Placed at 308 121 310, observed, one right-click, "
+             "observed again, then the screen (a container or menu opens here) and close. Expected effect not "
+             "verified: a toggle (door, lever, button) changes the block state in the second observe."
+             % (full_id, block_family(block), block["category"]))
+    return sid, {"id": sid, "notes": notes, "setup": setup, "steps": steps}
+
+
+def gen_smelt(census, rec):
+    """-> (sid, scenario, reason). One-ingredient smelting/blasting/smoking recipe in its vanilla furnace block."""
+    furnace, ticks = SMELT_FURNACE[rec["type"]]
+    ingr_ids = [norm_id(x) for x in (rec["ingredients"] or "").split("+") if x]
+    if len(ingr_ids) != 1:
+        return None, None, "%d ingredients (one needed)" % len(ingr_ids)
+    ingr = ingr_ids[0]
+    if not census.registered_item(ingr):
+        return None, None, "ingredient %s not a registry item (tag or unknown)" % ingr
+    out_item, out_n = parse_result(rec["result"])
+    if not census.registered_item(out_item):
+        return None, None, "result %s not a registry item" % out_item
+    sid = "sm-" + safe("%s-%s" % ns_name(rec["recipe_id"]))
+    setup = ["fill 308 120 310 308 120 310 minecraft:stone",
+             "setblock 308 121 310 minecraft:air",
+             "give {player} %s 1" % ingr,
+             "give {player} minecraft:coal 2",
+             "give {player} %s 1" % furnace]
+    steps = [{"do": "tp", "pos": list(STAND), "yaw": 0.0, "pitch": 0.0},
+             {"do": "place", "pos": list(MENU_POS), "item": furnace},
+             {"do": "interact", "pos": list(MENU_POS)},
+             {"observe": "screen"},
+             {"do": "click_slot", "in": "furnace", "slot": "hotbar:0", "mode": "left"},
+             {"do": "click_slot", "in": "furnace", "slot": "input", "mode": "left"},
+             {"do": "click_slot", "in": "furnace", "slot": "hotbar:1", "mode": "left"},
+             {"do": "click_slot", "in": "furnace", "slot": "fuel", "mode": "left"},
+             {"do": "wait", "ticks": ticks + 100},
+             {"observe": "screen"},
+             {"do": "close"}]
+    notes = ("%s recipe %s: %s -> %s x%d in %s (wait %d ticks). Input in the input slot, 2 coal in the fuel slot. "
+             "Observe screen shows the output slot. Furnace slot names and the hotbar:N pick are not verified."
+             % (rec["type"], rec["recipe_id"], ingr, out_item, out_n, furnace, ticks + 100))
+    return sid, {"id": sid, "notes": notes, "setup": setup, "steps": steps}, ""
+
+
+def gen_grid_craft(rid, ingr, result_item, count, kind):
+    """Crafting-table craft from (item, grid cells) pairs (shared by shapeless recipes)."""
+    sid = "cr-" + safe("%s-%s" % ns_name(rid))
+    lines = ", ".join("%s x%d (cells %s)" % (i, len(c), c) for i, c in ingr)
+    setup = ["fill 308 120 310 308 120 310 minecraft:stone",
+             "setblock 308 121 310 minecraft:air"]
+    for item, cells in ingr:
+        setup.append("give {player} %s %d" % (item, len(cells)))
+    setup.append("give {player} minecraft:crafting_table 1")
+    steps = [{"observe": "inventory"},
+             {"do": "tp", "pos": list(STAND), "yaw": 0.0, "pitch": 0.0},
+             {"do": "place", "pos": list(MENU_POS), "item": "minecraft:crafting_table"},
+             {"do": "interact", "pos": list(MENU_POS)},
+             {"observe": "screen"}]
+    for k, (item, cells) in enumerate(ingr):
+        steps.append({"do": "click_slot", "in": "crafting", "slot": "hotbar:%d" % k, "mode": "left"})
+        for c in cells:
+            steps.append({"do": "click_slot", "in": "crafting", "slot": "grid:%d" % c, "mode": "right"})
+    steps += [{"observe": "screen"}, {"do": "close"}]
+    notes = ("recipe %s (%s, result %s x%d). Ingredients from the census recipe row: %s. Give order = hotbar "
+             "order. Observe screen shows the result slot." % (rid, kind, result_item, count, lines))
+    return sid, {"id": sid, "notes": notes, "setup": setup, "steps": steps}
+
+
+def gen_shapeless(census, rec):
+    """-> (sid, scenario, reason). Shapeless recipe whose ingredients are all registry items, at most 9 cells."""
+    parts = [norm_id(x) for x in (rec["ingredients"] or "").split("+") if x]
+    if not parts or len(parts) > 9:
+        return None, None, "%d ingredients (1..9 needed)" % len(parts)
+    counts, order = {}, []
+    for p in parts:
+        if not census.registered_item(p):
+            return None, None, "ingredient %s not a registry item (tag or unknown)" % p
+        if p not in counts:
+            counts[p] = 0
+            order.append(p)
+        counts[p] += 1
+    result_item, count = parse_result(rec["result"])
+    if not census.registered_item(result_item):
+        return None, None, "result %s not a registry item" % result_item
+    ingr, cell = [], 0
+    for p in order:
+        ingr.append((p, list(range(cell, cell + counts[p]))))
+        cell += counts[p]
+    sid, sc = gen_grid_craft(rec["recipe_id"], ingr, result_item, count, "shapeless")
+    return sid, sc, ""
+
+
+def gen_armor(full_id):
+    sid = "ar-" + safe("%s-%s" % ns_name(full_id))
+    setup = ["give {player} %s 1" % full_id]
+    steps = [{"do": "tp", "pos": list(STAND), "yaw": 0.0, "pitch": 0.0},
+             {"do": "select", "item": full_id},
+             {"do": "use_item"},
+             {"do": "wait", "ticks": 20},
+             {"observe": "inventory"},
+             {"observe": "player"}]
+    notes = ("armor %s: right-click in the air equips it (vanilla armor rule, not verified for this item). "
+             "Inventory and player observed after the equip." % full_id)
+    return sid, {"id": sid, "notes": notes, "setup": setup, "steps": steps}
+
+
+def gen_bow(full_id):
+    sid = "bw-" + safe("%s-%s" % ns_name(full_id))
+    setup = ["give {player} %s 1" % full_id, "give {player} minecraft:arrow 16"]
+    steps = [{"do": "tp", "pos": list(STAND), "yaw": 0.0, "pitch": 0.0},
+             {"do": "select", "item": full_id},
+             {"do": "use_item", "hold": 1.0},
+             {"do": "wait", "ticks": 20},
+             {"observe": "inventory"}]
+    notes = ("bow-type %s: draw for 1 s then release (vanilla bow rule, not verified). Arrow count in the "
+             "inventory observe shows the shot." % full_id)
+    return sid, {"id": sid, "notes": notes, "setup": setup, "steps": steps}
+
+
+def is_armor_item(item):
+    return item.get("is_armor") == "yes" or item["full_id"].endswith(tuple("_" + s for s in ARMOR_SUFFIX))
+
+
+def is_bow_item(item):
+    name = item["full_id"].split(":", 1)[-1]
+    return name in ("bow", "crossbow") or name.endswith(("_bow", "_crossbow"))
+
+
+def tool_suffix_kind(item):
+    name = item["full_id"].split(":", 1)[-1]
+    for kind in TOOL_SUFFIX:
+        if name == kind or name.endswith("_" + kind):
+            return kind
+    return None
+
+
+def generate_ext(census, families, out, skipped):
+    """Extension families (census and recipe rows only, no jars). Fills out[fam] and skipped in place."""
+    def add(fam, sid, sc):
+        out[fam].append((sid, sc))
+
+    if "use" in families:
+        for full_id in sorted(census.items):
+            if census.items[full_id]["block_item"] != "yes":
+                continue
+            why = technical_reason(census, full_id)
+            if why:
+                skipped.append(("use", full_id, why))
+                continue
+            sid, sc = gen_use(census, full_id)
+            add("use", sid, sc)
+
+    if "smelt" in families:
+        for rec in sorted(census.recipes, key=lambda r: r["recipe_id"]):
+            if rec["type"] not in SMELT_FURNACE:
+                continue
+            sid, sc, why = gen_smelt(census, rec)
+            if why:
+                skipped.append(("smelt", rec["recipe_id"], why))
+                continue
+            add("smelt", sid, sc)
+
+    if "shapeless" in families:
+        for rec in sorted(census.recipes, key=lambda r: r["recipe_id"]):
+            if rec["type"] != "minecraft:crafting_shapeless":
+                continue
+            sid, sc, why = gen_shapeless(census, rec)
+            if why:
+                skipped.append(("shapeless", rec["recipe_id"], why))
+                continue
+            add("shapeless", sid, sc)
+
+    if "armor" in families:
+        for full_id in sorted(census.items):
+            item = census.items[full_id]
+            if item["in_server_registry"] != "yes" or item["block_item"] == "yes" or not is_armor_item(item):
+                continue
+            add("armor", *gen_armor(full_id))
+
+    if "bow" in families:
+        for full_id in sorted(census.items):
+            item = census.items[full_id]
+            if item["in_server_registry"] != "yes" or item["block_item"] == "yes" or not is_bow_item(item):
+                continue
+            add("bow", *gen_bow(full_id))
+
+    if "tool-name" in families:
+        for full_id in sorted(census.items):
+            item = census.items[full_id]
+            kind = tool_suffix_kind(item)
+            if kind is None or full_id in MODDED_TOOLS or item["block_item"] == "yes":
+                continue
+            spec = {"kind": kind, "evidence": "name suffix _%s (guess, no bytecode check)" % kind}
+            sid, sc, why = gen_tool(census, full_id, spec)
+            if why:
+                skipped.append(("tool-name", full_id, why))
+                continue
+            add("tool-name", sid, sc)
+    return out, skipped
+
+
+def scenario_files(paths):
+    """Scenario JSON files: a directory is walked (names starting with _ skipped), a file is taken as is."""
+    found = []
+    for p in paths:
+        if os.path.isdir(p):
+            for root, _, files in os.walk(p):
+                for f in files:
+                    if f.endswith(".json") and not f.startswith("_"):
+                        found.append(os.path.join(root, f))
+        elif os.path.isfile(p):
+            found.append(p)
+    return sorted(found)
+
+
+MOD_KEYWORDS = {"combat_roll": ("combat_roll", "combat roll")}  # mods with no census rows, matched in text
+
+
+def coverage(census, paths):
+    """Coverage of the census by the scenario files in paths.
+
+    -> dict with 'mods' (per mod: registered and exercised counts for blocks, items, menus, entities, and the
+    number of scenarios that mention the mod), 'families' (per scenario directory), 'block_families' (per block
+    family, registered vs exercised). Exercised = a registry id that appears in a scenario's setup or steps."""
+    files = scenario_files(paths)
+    seen_ids, by_dir, scen_mods = set(), {}, {}
+    census_ns = set(r["ns"] for r in list(census.blocks.values()) + list(census.items.values()))
+    for f in files:
+        with io.open(f, encoding="utf-8") as fh:
+            sc = json.load(fh)
+        ids = scenario_ids(sc)
+        seen_ids |= ids
+        text = " ".join(strings_of({"s": sc.get("setup", []), "t": sc.get("steps", [])})).lower()
+        mods = set(i.split(":", 1)[0] for i in ids if i.split(":", 1)[0] in census_ns)
+        for mod, words in MOD_KEYWORDS.items():
+            if any(w in text for w in words):
+                mods.add(mod)
+        for mod in mods:
+            scen_mods[mod] = scen_mods.get(mod, 0) + 1
+        key = os.path.basename(os.path.dirname(f)) or "."
+        by_dir[key] = by_dir.get(key, 0) + 1
+    all_ns = sorted(census_ns | set(MOD_KEYWORDS))
+    rows = {}
+    for ns in all_ns:
+        blocks = [k for k, r in census.blocks.items() if r["ns"] == ns and r["in_server_registry"] == "yes"]
+        items = [k for k, r in census.items.items() if r["ns"] == ns and r["in_server_registry"] == "yes"]
+        menus = [m["menu_id"] for m in census.menus if m["menu_full_id"].startswith(ns + ":")]
+        ents = [k for k, r in census.entities.items() if r["ns"] == ns and r["in_server_registry"] == "yes"]
+        menus_ex = [m["menu_id"] for m in census.menus if m["menu_full_id"].startswith(ns + ":")
+                    and id_base(m["opener_id"].split(" ")[0]) in seen_ids]
+        rows[ns] = {
+            "blocks": len(blocks), "blocks_ex": sum(1 for k in blocks if k in seen_ids),
+            "items": len(items), "items_ex": sum(1 for k in items if k in seen_ids),
+            "menus": len(menus), "menus_ex": len(menus_ex),
+            "entities": len(ents), "entities_ex": sum(1 for k in ents if k in seen_ids),
+            "scenarios": scen_mods.get(ns, 0),
+        }
+    rows["minecraft"] = {"blocks": 0, "blocks_ex": 0, "items": 0, "items_ex": 0, "menus": 0, "menus_ex": 0,
+                         "entities": 0, "entities_ex": 0, "scenarios": scen_mods.get("minecraft", 0)}
+    fams = {}
+    for ns_block in census.blocks.values():
+        if ns_block["in_server_registry"] != "yes":
+            continue
+        fam = block_family(ns_block)
+        ent = fams.setdefault(fam, [0, 0])
+        ent[0] += 1
+        if ns_block["full_id"] in seen_ids:
+            ent[1] += 1
+    return {"mods": rows, "dirs": by_dir, "block_families": fams, "files": len(files)}
+
+
+def coverage_markdown(cov):
+    lines = ["| mod | blocks reg | blocks exercised | items reg | items exercised | menus reg | menus exercised "
+             "| entities reg | entities exercised | scenarios mentioning mod |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    tot = dict.fromkeys(["blocks", "blocks_ex", "items", "items_ex", "menus", "menus_ex", "entities",
+                         "entities_ex", "scenarios"], 0)
+    for ns in sorted(cov["mods"]):
+        r = cov["mods"][ns]
+        for k in tot:
+            tot[k] += r[k]
+        lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d |" % (
+            ns, r["blocks"], r["blocks_ex"], r["items"], r["items_ex"], r["menus"], r["menus_ex"],
+            r["entities"], r["entities_ex"], r["scenarios"]))
+    lines.append("| total | %d | %d | %d | %d | %d | %d | %d | %d | - |" % (
+        tot["blocks"], tot["blocks_ex"], tot["items"], tot["items_ex"], tot["menus"], tot["menus_ex"],
+        tot["entities"], tot["entities_ex"]))
+    lines += ["", "| block family | registered | exercised |", "|---|---|---|"]
+    for fam in sorted(cov["block_families"], key=lambda f: -cov["block_families"][f][0]):
+        reg, ex = cov["block_families"][fam]
+        lines.append("| %s | %d | %d |" % (fam, reg, ex))
+    lines += ["", "| scenario directory | files |", "|---|---|"]
+    for d in sorted(cov["dirs"]):
+        lines.append("| %s | %d |" % (d, cov["dirs"][d]))
+    return "\n".join(lines) + "\n"
+
+
 # ------------------------------------------------------------------ generation
 
 def generate(census, families, craft_per_mod, recipe_json):
     """-> (scenarios {family: [(id, sc)]}, skipped [(family, source, reason)])"""
-    out = {f: [] for f in FAMILIES}
+    out = {f: [] for f in ALL_FAMILIES}
     skipped = []
     seen = {}
 
@@ -489,6 +906,7 @@ def generate(census, families, craft_per_mod, recipe_json):
                 add("craft", sid, sc)
             skipped.extend(rows)
 
+    generate_ext(census, families, out, skipped)
     return out, skipped
 
 
@@ -512,36 +930,97 @@ def write_skipped(out_dir, skipped):
             w.writerow(row)
 
 
+def scenario_mod(sc, census_ns):
+    """The mod a scenario is about: the first non-vanilla census namespace it mentions, else minecraft."""
+    for i in sorted(scenario_ids(sc)):
+        ns = i.split(":", 1)[0]
+        if ns in census_ns and ns != "minecraft":
+            return ns
+    return "minecraft"
+
+
+COVERAGE_ROOTS = ("scenarios/*.json", "scenarios/census", "scenarios/census-ext", "scenarios/survival",
+                  "scenarios/kinetics", "scenarios/hand")
+
+
+def validate_all(scenarios, families, census):
+    """-> list of problem strings. Every generated scenario: run.py schema (steps, verbs, keys) and registry ids."""
+    do_names, obs_names = runpy_schema(os.path.join(HERE, "run.py"))
+    problems = []
+    for fam in families:
+        for sid, sc in scenarios[fam]:
+            try:
+                validate_scenario(sc, do_names, obs_names, where="%s/%s" % (fam, sid))
+            except ValueError as e:
+                problems.append(str(e))
+            unknown = registry_problems(sc, census)
+            if unknown:
+                problems.append("%s/%s: ids not vanilla and not in the registry dump: %s" % (fam, sid, unknown))
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--census", default=os.environ.get("PARITY_CENSUS", os.path.expanduser("~/hud-work/horizon-play/census")))
     ap.add_argument("--mods", default=os.environ.get("PARITY_MODS", os.path.expanduser("~/hud-work/horizon-play/mods")))
-    ap.add_argument("--out", default=os.path.join(HERE, "scenarios", "census"))
+    ap.add_argument("--out", default=None,
+                    help="default scenarios/census, or scenarios/census-ext with --ext")
     ap.add_argument("--craft-per-mod", type=int, default=20)
-    ap.add_argument("--families", default=",".join(FAMILIES))
+    ap.add_argument("--families", default=None,
+                    help="comma list; default %s (with --ext: %s)" % (",".join(FAMILIES), ",".join(EXT_FAMILIES)))
+    ap.add_argument("--ext", action="store_true", help="the extension families into scenarios/census-ext")
+    ap.add_argument("--coverage", default=None, help="write the coverage table (markdown) to this path")
     args = ap.parse_args(argv)
-    families = [f for f in args.families.split(",") if f]
+    default = EXT_FAMILIES if args.ext else FAMILIES
+    families = [f for f in (args.families or ",".join(default)).split(",") if f]
     for f in families:
-        if f not in FAMILIES:
+        if f not in ALL_FAMILIES:
             ap.error("unknown family %s" % f)
     census = Census.from_dir(args.census)
     recipe_json = JarRecipes(args.mods)
     scenarios, skipped = generate(census, families, args.craft_per_mod, recipe_json)
-    os.makedirs(args.out, exist_ok=True)
+    problems = validate_all(scenarios, families, census)
+    if problems:
+        for p in problems[:30]:
+            print("INVALID: %s" % p)
+        print("validation failed: %d problem(s); nothing written" % len(problems))
+        return 1
+    out_dir = args.out or os.path.join(HERE, EXT_OUT if args.ext else os.path.join("scenarios", "census"))
+    os.makedirs(out_dir, exist_ok=True)
+    index = []
     for fam in families:
-        write_family(args.out, fam, scenarios[fam])
-    write_skipped(args.out, skipped)
-    print("out: %s" % args.out)
+        write_family(out_dir, fam, scenarios[fam])
+        index += [(fam, sid, scenario_mod(sc, census_namespaces(census))) for sid, sc in scenarios[fam]]
+    write_skipped(out_dir, skipped)
+    with io.open(os.path.join(out_dir, "_index.csv"), "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["family", "id", "mod"])
+        w.writerows(index)
+    print("out: %s (validated %d scenarios against run.py and the registry dump)" % (out_dir, len(index)))
     for fam in families:
         print("%-12s scenarios %5d" % (fam, len(scenarios[fam])))
     reasons = {}
     for fam, _, why in skipped:
         key = (fam, re.sub(r"\(.*", "", why).strip()[:70])
         reasons[key] = reasons.get(key, 0) + 1
-    print("skipped rows: %d (details in %s)" % (len(skipped), os.path.join(args.out, "_skipped.csv")))
+    print("skipped rows: %d (details in %s)" % (len(skipped), os.path.join(out_dir, "_skipped.csv")))
     for (fam, why), n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0])):
         print("  %-12s %5d  %s" % (fam, n, why))
+    if args.coverage:
+        roots = []
+        for p in COVERAGE_ROOTS:
+            roots += sorted(glob.glob(os.path.join(HERE, p)))
+        roots.append(out_dir)
+        roots = list(dict.fromkeys(os.path.realpath(p) for p in roots if os.path.exists(p)))
+        cov = coverage(census, roots)
+        with io.open(args.coverage, "w", encoding="utf-8") as f:
+            f.write(coverage_markdown(cov))
+        print("coverage: %d scenario files -> %s" % (cov["files"], args.coverage))
     return 0
+
+
+def census_namespaces(census):
+    return set(r["ns"] for r in list(census.blocks.values()) + list(census.items.values()))
 
 
 if __name__ == "__main__":
