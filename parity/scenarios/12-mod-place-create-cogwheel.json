@@ -1,0 +1,38 @@
+{
+ "id": "12-mod-place-create-cogwheel",
+ "setup": [
+  "give {player} create:cogwheel 1"
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "item": "create:cogwheel"
+  },
+  {
+   "do": "place",
+   "pos": [
+    308,
+    121,
+    310
+   ],
+   "face": "up",
+   "hit": [
+    0.5,
+    1.0,
+    0.5
+   ]
+  },
+  {
+   "observe": "block",
+   "pos": [
+    308,
+    121,
+    310
+   ]
+  },
+  {
+   "observe": "inventory"
+  }
+ ],
+ "notes": "Cogwheel clicked on the top face of the floor block (308 120 310), face centre: the face is pinned so the axis is defined on both stacks."
+}
