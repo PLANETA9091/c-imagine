@@ -87,3 +87,5 @@ paper-plugin/src/main/resources/assets/
 /srv-wall/
 /vtools/
 /*.log
+.build-cache/
+cache/

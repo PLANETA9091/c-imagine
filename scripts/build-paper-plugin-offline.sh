@@ -19,6 +19,13 @@ NETTY="$(find "$A/paper263/libraries" -name 'netty-transport-classes-4*.jar' -o 
 NETTY2="$(find "$A/paper263/libraries" -name 'netty-transport-4*.jar' | head -1)"
 ADV="$(find "$A/paper263/libraries" -name 'adventure-api-*.jar' | head -1)"
 ADVKEY="$(find "$A/paper263/libraries" -name 'adventure-key-*.jar' | head -1)"
+# 14-e303: adventure-api's Examinable supertypes ride examination-api/-string,
+# and the mod-set resolver imports org.apache.maven.artifact.versioning
+# (maven-artifact) — both compile-classpath members the find-based layout
+# must carry, same artifacts the Paper server runtime provides.
+EXAM="$(find "$A/paper263/libraries" -name 'examination-api-*.jar' | head -1)"
+EXAMS="$(find "$A/paper263/libraries" -name 'examination-string-*.jar' | head -1)"
+MAV="$(find "$A/paper263/libraries" -name 'maven-artifact-*.jar' | head -1)"
 ANN="$A/annotations.jar"
 BUNGEE="$A/bungee-chat.jar"
 GUAVA="$(find "$A/paper263/libraries" -name 'guava-3*.jar' | head -1)"
@@ -29,7 +36,7 @@ ASM="$(find "$A/paper263/libraries" "$A" -name 'asm*-9*.jar' -o -name 'maven-art
 ASM_ANALYSIS="$(find "$A/paper263/libraries" "$A" -name 'asm-analysis-9.9.1.jar' -print -quit)"
 [ -n "$ASM_ANALYSIS" ] || { echo "ERROR: asm-analysis-9.9.1.jar missing"; exit 2; }
 [ -f "$PAPER_API" ] || { echo "ERROR: paper-api jar missing: $PAPER_API"; exit 2; }
-for f in "$GSON" "$JOML" "$NETTY" "$NETTY2" "$ADV" "$ADVKEY" "$ANN" "$BUNGEE" "$GUAVA" "$BRIG"; do
+for f in "$GSON" "$JOML" "$NETTY" "$NETTY2" "$ADV" "$ADVKEY" "$ANN" "$BUNGEE" "$GUAVA" "$BRIG" "$EXAM" "$EXAMS" "$MAV"; do
   [ -n "$f" ] && [ -f "$f" ] || { echo "ERROR: dependency jar missing ($f)"; exit 2; }
 done
 
@@ -39,7 +46,7 @@ BUILD="$ROOT/paper-plugin/build/offline/classes"
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 
-CP="$PAPER_API:$GSON:$JOML:$NETTY:$NETTY2:$ADV:$ADVKEY:$ANN:$BUNGEE:$GUAVA:$BRIG:$ASM"
+CP="$PAPER_API:$GSON:$JOML:$NETTY:$NETTY2:$ADV:$ADVKEY:$ANN:$BUNGEE:$GUAVA:$BRIG:$ASM:$EXAM:$EXAMS:$MAV"
 echo "=== javac cim-paper-plugin (offline) ==="
 # JDK 25 reads Paper's v69 API, while plugin bytecode follows the Java 21
 # repository contract, exactly as in the Maven build.
