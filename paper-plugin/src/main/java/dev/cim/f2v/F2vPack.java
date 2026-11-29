@@ -138,6 +138,56 @@ public final class F2vPack {
     }
 
     /**
+     * Copy every modded namespace's sound definitions and audio into the
+     * pack: {@code assets/<ns>/sounds.json} and {@code assets/<ns>/sounds/**.ogg}.
+     * The client needs both to play a sound_id that carrier components
+     * reference (inline direct holders, no server registry entry). The
+     * minecraft namespace is skipped. First jar wins per path. Returns the
+     * number of files copied.
+     */
+    static int scanModSounds(List<Path> jars, TreeMap<String, byte[]> entries,
+                             List<String> warnings) throws IOException {
+        int copied = 0;
+        for (Path jar : jars) {
+            try (ZipFile zf = new ZipFile(jar.toFile())) {
+                java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    ZipEntry e = en.nextElement();
+                    String n = e.getName();
+                    if (e.isDirectory() || !n.startsWith("assets/")) {
+                        continue;
+                    }
+                    String rest = n.substring("assets/".length());
+                    int slash = rest.indexOf('/');
+                    if (slash <= 0) {
+                        continue;
+                    }
+                    String ns = rest.substring(0, slash);
+                    String file = rest.substring(slash + 1);
+                    if (ns.equals("minecraft")) {
+                        continue;
+                    }
+                    boolean isDefs = file.equals("sounds.json");
+                    boolean isAudio = file.startsWith("sounds/") && file.endsWith(".ogg");
+                    if (!isDefs && !isAudio) {
+                        continue;
+                    }
+                    if (entries.containsKey(n)) {
+                        continue;
+                    }
+                    try (InputStream in = zf.getInputStream(e)) {
+                        entries.put(n, in.readAllBytes());
+                        copied++;
+                    }
+                }
+            } catch (IOException bad) {
+                warnings.add("mod sounds: unreadable jar " + jar.getFileName() + ": " + bad.getMessage());
+            }
+        }
+        return copied;
+    }
+
+    /**
      * Scan the jars for still fluid textures and emit the synthesized
      * sprite models + the copied textures into the pack. Deterministic
      * (sorted keys, first jar wins per path). The minecraft namespace is
@@ -2776,6 +2826,10 @@ public final class F2vPack {
         // compares honestly, dyn class).
         List<FluidTexture> fluidTextures =
                 scanFluidTextures(jars, entries, warnings);
+        int modSoundFiles = scanModSounds(jars, entries, warnings);
+        if (modSoundFiles > 0) {
+            warnings.add("mod sounds: " + modSoundFiles + " sound file(s) copied");
+        }
         String spaces = System.getProperty("cim.f2v.paperSpaces", "all");
         if (!fluidTextures.isEmpty()) {
             // re-emit paper.json with items + gallery + fluid rows merged
