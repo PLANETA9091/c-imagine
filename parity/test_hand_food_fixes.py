@@ -101,10 +101,12 @@ class FoodToLiftTests(unittest.TestCase):
         self.assertEqual(run.food_to(f, 20, 600)["food"], 20)
         self.assertIn("effect give Tester minecraft:saturation 1 0", f.cmds)
 
-    def test_food_at_target_needs_no_lift(self):
-        f = _Fake(food=20)
-        run.food_to(f, 20, 600)
-        self.assertFalse(any("saturation" in c for c in f.cmds))
+    def test_food_at_target_is_renormalised_not_left_as_is(self):
+        # leftover saturation must not survive: a drain point, then a saturation amp 0 lift (sat 2.0 on both stacks)
+        f = _Fake(food=20, saturation=5.0)
+        out = run.food_to(f, 20, 600)
+        self.assertEqual(out["food"], 20)
+        self.assertIn("effect give Tester minecraft:saturation 1 0", f.cmds)
 
 
 class SurvivalScenarioShapeTests(unittest.TestCase):

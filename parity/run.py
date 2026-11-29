@@ -278,6 +278,17 @@ def food_to(stack, value, max_ticks):
     ticks = 0
     try:
         p = stack.observe_player()
+        if p["food"] == value:
+            # Leftover saturation is player state (a truth player kept 20, ours 5 from earlier scenes), so food at
+            # target is not enough: drain one point (saturation hits 0 first, then food drops), then lift it back
+            # with amplifier 0 (eat(1, 1.0): food +1, saturation +2) to a known saturation of 2.0 on both stacks.
+            while p["food"] >= value and ticks < max_ticks:
+                stack.wait(10)
+                ticks += 10
+                p = stack.observe_player()
+            stack.setup_command(sub("effect give {player} minecraft:saturation 1 0", stack.player))
+            stack.wait(4)
+            p = stack.observe_player()
         if p["food"] < value:
             # raise food with the instant saturation effect: amplifier a restores a+1 food points, so
             # amplifier value-food-1 lands food exactly on value (capped at 20); no drain needed then

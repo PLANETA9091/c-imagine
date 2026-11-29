@@ -9,6 +9,7 @@ census below always runs, so the test never depends on the stand.
 """
 import ast
 import importlib.util
+import io
 import json
 import os
 import re
@@ -31,166 +32,8 @@ def _load(name):
 
 batch = _load("all")
 
-# ------------------------------------------------------------------ schema from run.py
-
-
-def runpy_schema(path):
-    """-> (do_names, observe_names) that run.py dispatches on, from its AST."""
-    with open(path, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    do_names, obs_names = set(), set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Compare) or len(node.ops) != 1 or not isinstance(node.ops[0], ast.Eq):
-            continue
-        left, right = node.left, node.comparators[0]
-        if not (isinstance(right, ast.Constant) and isinstance(right.value, str)):
-            continue
-        if isinstance(left, ast.Name) and left.id == "do":
-            do_names.add(right.value)
-        elif isinstance(left, ast.Name) and left.id == "kind":
-            obs_names.add(right.value)
-    return do_names, obs_names
-
-
-# keys each step needs: a tuple alternative means "one of these"
-REQUIRED = {
-    "select": [("item", "slot")],
-    "break": [("pos",)],
-    "place": [("pos",)],
-    "interact": [("pos",)],
-    "use_item": [],
-    "use_at": [("point",)],
-    "key": [("key",)],
-    "click_slot": [("slot",)],
-    "collect": [("pos",)],
-    "open_inventory": [],
-    "close": [],
-    "tp": [("pos",)],
-    "wait": [("ticks", "seconds")],
-    "command": [("text",)],
-    "food_to": [("value",)],
-    "respawn": [],
-}
-OBSERVE_REQUIRED = {"block": [("pos",)], "be": [("pos",)], "inventory": [], "screen": [], "player": [], "motion": [],
-                    "blocks": [("box",)], "entities": [("pos",), ("radius",)]}
-HOLD_NAMES = ("sneak",)  # stacks.HOLD_KEYS: a do step may hold these down around its action
-HOLDABLE = ("place", "interact", "break", "use_item", "use_at")
-POS_KEYS = ("pos", "point")
-SLOT_RE = re.compile(r"^(result|input|fuel|output|offhand|(grid|hotbar|main|container|armor):\d+)$")
-SLOT_MAX = {"grid": 8, "hotbar": 8, "armor": 3}
-IN_KINDS = ("inventory", "crafting", "furnace", "chest")
-MODES = ("left", "right", "shift")
-SETUP_WORDS = ("give", "setblock", "fill", "effect", "tp", "gamemode", "clear", "kill", "forceload")
-
-
-def _is_num(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool)
-
-
-def _pos(x, key):
-    if not (isinstance(x, list) and len(x) == 3 and all(_is_num(v) for v in x)):
-        raise ValueError("%s must be [x, y, z] numbers, got %r" % (key, x))
-
-
-def _box(x):
-    if not (isinstance(x, list) and len(x) == 6 and all(_is_num(v) for v in x)):
-        raise ValueError("box must be [x1, y1, z1, x2, y2, z2] numbers, got %r" % (x,))
-
-
-def check_compare(spec):
-    """A compare spec: the rule diff.py applies (compare_rule). Imported lazily so this file stays stdlib."""
-    import diff  # noqa: E402  (parity/diff.py, same directory)
-    diff.check_compare_spec(spec)
-
-
-def validate_step(step, do_names, obs_names):
-    """Raise ValueError when run.py would reject or mis-read the step."""
-    if not isinstance(step, dict):
-        raise ValueError("step is not an object")
-    has_obs, has_do = "observe" in step, "do" in step
-    if has_obs == has_do:
-        raise ValueError("step needs exactly one of observe/do: %r" % step)
-    if "compare" in step:
-        check_compare(step["compare"])
-    if has_obs:
-        name = step["observe"]
-        if name not in obs_names:
-            raise ValueError("unknown observe %r (run.py: %s)" % (name, sorted(obs_names)))
-        for alts in OBSERVE_REQUIRED.get(name, [("__unknown__",)]):
-            if not any(k in step for k in alts):
-                raise ValueError("observe %s needs %s" % (name, alts))
-        if name in ("block", "be"):
-            _pos(step["pos"], "observe %s pos" % name)
-        if name == "inventory" and "fields" in step:
-            # the durability fields an inventory observe compares (run.py); other observes keep their own fields
-            if not (isinstance(step["fields"], list) and step["fields"] and all(
-                    f in ("damage", "max_damage") for f in step["fields"])):
-                raise ValueError("observe inventory: fields must be a non-empty list of damage/max_damage")
-        if name == "blocks":
-            _box(step["box"])
-        if name == "entities":
-            _pos(step["pos"], "observe entities pos")
-            if not _is_num(step["radius"]) or step["radius"] < 0:
-                raise ValueError("observe entities radius must be a number >= 0")
-        return
-    name = step["do"]
-    if name not in do_names:
-        raise ValueError("unknown do %r (run.py: %s)" % (name, sorted(do_names)))
-    if "sneak" in step and not isinstance(step["sneak"], bool):
-        raise ValueError("sneak must be true or false")
-    if isinstance(step.get("hold"), list):  # hold modifiers; a number is use_item's duration (checked below)
-        if not all(h in HOLD_NAMES for h in step["hold"]):
-            raise ValueError("hold modifiers must be among %s" % (HOLD_NAMES,))
-        if name not in HOLDABLE:
-            raise ValueError("hold modifiers are for %s only, not do %s" % (HOLDABLE, name))
-    if step.get("sneak") and name not in HOLDABLE:
-        raise ValueError("sneak is for %s only, not do %s" % (HOLDABLE, name))
-    for alts in REQUIRED.get(name, [("__unknown__",)]):
-        if not any(k in step for k in alts):
-            raise ValueError("do %s needs %s" % (name, " or ".join(alts)))
-    for key in POS_KEYS:
-        if key in step:
-            _pos(step[key], key)
-    if "slot" in step and name == "click_slot":
-        slot = step["slot"]
-        if not isinstance(slot, str) or not SLOT_RE.match(slot):
-            raise ValueError("bad slot %r" % (slot,))
-        m = re.match(r"^(grid|hotbar|main|container|armor):(\d+)$", slot)
-        if m and m.group(1) in SLOT_MAX and int(m.group(2)) > SLOT_MAX[m.group(1)]:
-            raise ValueError("slot %s out of range" % slot)
-        if "in" in step and step["in"] not in IN_KINDS:
-            raise ValueError("bad in %r" % (step["in"],))
-        if step.get("mode", "left") not in MODES:
-            raise ValueError("bad mode %r" % (step.get("mode"),))
-    if name == "food_to" and not isinstance(step["value"], int):
-        raise ValueError("food_to value must be an int")
-    if name == "use_item" and "hold" in step and not _is_num(step["hold"]):
-        raise ValueError("use_item hold must be a number")
-    if name == "break" and "timeout" in step and not _is_num(step["timeout"]):
-        raise ValueError("break timeout must be a number")
-
-
-def validate_scenario(sc, do_names, obs_names, where="scenario"):
-    if not isinstance(sc, dict):
-        raise ValueError("%s is not an object" % where)
-    for key in ("id", "setup", "steps"):
-        if key not in sc:
-            raise ValueError("%s: missing %s" % (where, key))
-    if not isinstance(sc["id"], str) or not sc["id"]:
-        raise ValueError("%s: bad id" % where)
-    if not isinstance(sc["setup"], list) or not all(isinstance(s, str) and s for s in sc["setup"]):
-        raise ValueError("%s: setup must be a list of non-empty strings" % where)
-    for s in sc["setup"]:
-        if s.split(" ", 1)[0] not in SETUP_WORDS:
-            raise ValueError("%s: setup command %r is not one the runner's reset uses" % (where, s))
-    if not isinstance(sc["steps"], list) or not sc["steps"]:
-        raise ValueError("%s: steps must be a non-empty list" % where)
-    for i, step in enumerate(sc["steps"]):
-        try:
-            validate_step(step, do_names, obs_names)
-        except ValueError as e:
-            raise ValueError("%s step %d: %s" % (where, i, e))
-
+from census_validate import *  # noqa: F401,F403  (schema + validators, see census_validate.py)
+from census_validate import runpy_schema, REQUIRED, validate_step, validate_scenario  # noqa: E402
 
 # ------------------------------------------------------------------ synthetic census
 
@@ -626,6 +469,176 @@ class TestBatch(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(results, "SUMMARY-1of2.md")))
         self._run(["--resume", "--csv", csv_path], results)            # nothing new to run
         self.assertEqual(len(self._rows(csv_path)), 6)
+
+
+class TestExtensionFamilies(unittest.TestCase):
+    """The --ext families: use (every placeable block), smelt, shapeless, armor, bow, tool-name, coverage."""
+
+    def _gen(self, census, families=None):
+        fams = families or list(g.EXT_FAMILIES)
+        scen, skipped = g.generate(census, fams, 20, synthetic_recipe_json)
+        do_names, obs_names = runpy_schema(os.path.join(HERE, "run.py"))
+        return scen, skipped, do_names, obs_names
+
+    def _census(self):
+        base = synthetic_census()
+        ext_recipes = [
+            {"recipe_id": "biomesoplenty:fir_smelt", "ns": "biomesoplenty", "type": "minecraft:smelting",
+             "result": "create:cogwheelx2", "ingredients": "biomesoplenty:fir_log", "jar": ""},
+            {"recipe_id": "create:blast_tag", "ns": "create", "type": "minecraft:blasting",
+             "result": "create:cogwheelx1", "ingredients": "#c:ores/zinc", "jar": ""},
+            {"recipe_id": "create:bare_smoke", "ns": "create", "type": "minecraft:smoking",
+             "result": "galosphere:silver_ingotx1", "ingredients": "create:cogwheel", "jar": ""},
+            {"recipe_id": "create:shapeless_bare", "ns": "create", "type": "minecraft:crafting_shapeless",
+             "result": "create:cogwheelx1", "ingredients": "cocoa_beans+create:cogwheel+create:cogwheel",
+             "jar": ""},
+            {"recipe_id": "create:shapeless_tag", "ns": "create", "type": "minecraft:crafting_shapeless",
+             "result": "create:cogwheelx1", "ingredients": "#c:plates/iron+create:cogwheel", "jar": ""},
+        ]
+        return g.Census(base.blocks.values(), base.items.values(), base.menus, list(base.recipes) + ext_recipes,
+                        [{"ns": "create", "id": "x", "full_id": "create:x", "in_server_registry": "yes"}])
+
+    def test_block_family_names_and_fallback(self):
+        self.assertEqual(g.block_family({"id": "oak_slab", "category": "decoration"}), "slab")
+        self.assertEqual(g.block_family({"id": "fir_trapdoor", "category": "decoration"}), "trapdoor")
+        self.assertEqual(g.block_family({"id": "fir_fence_gate", "category": "decoration"}), "fence_gate")
+        self.assertEqual(g.block_family({"id": "fir_door", "category": "decoration"}), "door")
+        self.assertEqual(g.block_family({"id": "mystery", "category": "machine"}), "machine")
+
+    def test_norm_id_and_parse_result(self):
+        self.assertEqual(g.norm_id("cocoa_beans"), "minecraft:cocoa_beans")
+        self.assertEqual(g.norm_id("#c:plates/iron"), "#c:plates/iron")
+        self.assertEqual(g.parse_result("create:cogwheelx2"), ("create:cogwheel", 2))
+        self.assertEqual(g.parse_result("biomesoplenty:boxx1"), ("biomesoplenty:box", 1))
+        self.assertEqual(g.parse_result("minecraft:stick"), ("minecraft:stick", 1))
+
+    def test_use_covers_every_placeable_block(self):
+        scen, skipped, do_names, obs_names = self._gen(self._census(), ["use"])
+        ids = [sid for sid, _ in scen["use"]]
+        self.assertIn("us-create-cogwheel", ids)
+        self.assertIn("us-create-zinc_ore", ids)
+        self.assertNotIn("us-create-fluid_x", ids)          # fluid: refused
+        self.assertNotIn("us-create-fake_controller", ids)  # technical name
+        sc = dict(scen["use"])["us-create-cogwheel"]
+        self.assertEqual([s.get("do", s.get("observe")) for s in sc["steps"]],
+                         ["tp", "select", "place", "block", "interact", "block", "screen", "close"])
+        for sid, sc in scen["use"]:
+            validate_scenario(sc, do_names, obs_names, where=sid)
+
+    def test_smelt_recipe_shape_and_skips(self):
+        scen, skipped, do_names, obs_names = self._gen(self._census(), ["smelt"])
+        sc = dict(scen["smelt"])["sm-biomesoplenty-fir_smelt"]
+        self.assertIn("give {player} minecraft:furnace 1", sc["setup"])
+        self.assertIn("minecraft:coal", " ".join(sc["setup"]))
+        self.assertEqual(sc["steps"][1]["item"], "minecraft:furnace")
+        self.assertTrue(any(s.get("do") == "wait" and s["ticks"] >= 300 for s in sc["steps"]))
+        self.assertNotIn("sm-create-blast_tag", dict(scen["smelt"]))  # tag ingredient: refused
+        reasons = {rid: why for fam, rid, why in skipped if fam == "smelt"}
+        self.assertIn("tag or unknown", reasons["create:blast_tag"])
+        self.assertIn("not a registry item", reasons["create:bare_smoke"])
+        for sid, s in scen["smelt"]:
+            validate_scenario(s, do_names, obs_names, where=sid)
+
+    def test_shapeless_bare_vanilla_and_tags(self):
+        scen, skipped, do_names, obs_names = self._gen(self._census(), ["shapeless"])
+        sc = dict(scen["shapeless"])["cr-create-shapeless_bare"]
+        gives = [s for s in sc["setup"] if s.startswith("give {player} minecraft:cocoa_beans")]
+        self.assertEqual(len(gives), 1)  # cocoa_beans normalised to minecraft: and given once
+        grid = [s["slot"] for s in sc["steps"] if s.get("do") == "click_slot" and s.get("mode") == "right"]
+        self.assertEqual(grid, ["grid:0", "grid:1", "grid:2"])  # 1 cocoa + 2 cogwheel, one cell each
+        self.assertNotIn("cr-create-shapeless_tag", dict(scen["shapeless"]))
+        for sid, s in scen["shapeless"]:
+            validate_scenario(s, do_names, obs_names, where=sid)
+
+    def test_armor_bow_tool_name_families(self):
+        base = self._census()
+        extra = [
+            {"ns": "create", "id": "cardboard_boots", "full_id": "create:cardboard_boots", "in_server_registry": "yes",
+             "block_item": "no", "is_armor": "no"},
+            {"ns": "create", "id": "rope_bow", "full_id": "create:rope_bow", "in_server_registry": "yes",
+             "block_item": "no", "is_armor": "no"},
+            {"ns": "create", "id": "iron_pickaxe", "full_id": "create:iron_pickaxe", "in_server_registry": "yes",
+             "block_item": "no", "is_armor": "no"},
+            {"ns": "create", "id": "brass_hammer", "full_id": "create:brass_hammer", "in_server_registry": "yes",
+             "block_item": "no", "is_armor": "no"},
+        ]
+        census = g.Census(base.blocks.values(), list(base.items.values()) + extra, base.menus, base.recipes)
+        scen, skipped, do_names, obs_names = self._gen(census, ["armor", "bow", "tool-name"])
+        self.assertEqual([sid for sid, _ in scen["armor"]], ["ar-create-cardboard_boots"])
+        self.assertEqual([sid for sid, _ in scen["bow"]], ["bw-create-rope_bow"])
+        self.assertEqual([sid for sid, _ in scen["tool-name"]], ["tl-create-iron_pickaxe"])
+        bow = dict(scen["bow"])["bw-create-rope_bow"]
+        self.assertEqual(bow["steps"][2], {"do": "use_item", "hold": 1.0})
+        for fam in ("armor", "bow", "tool-name"):
+            for sid, s in scen[fam]:
+                validate_scenario(s, do_names, obs_names, where=sid)
+
+    def test_registry_problems_flags_unknown_ids(self):
+        census = self._census()
+        ok = {"setup": ["give {player} create:cogwheel 1", "give {player} minecraft:stick 2",
+                        "setblock 1 2 3 minecraft:oak_log[axis=x]", "fill 1 2 3 4 5 6 create:cogwheel",
+                        "effect give {player} minecraft:speed 1 1"],
+              "steps": [{"do": "select", "item": "create:cogwheel"}, {"do": "place", "pos": [1, 2, 3]}]}
+        self.assertEqual(g.registry_problems(ok, census), [])
+        bad = {"setup": ["give {player} create:nope 1"], "steps": [{"do": "select", "item": "create:gone"},
+                                                                   {"do": "select", "item": "create:cogwheel"}]}
+        self.assertEqual(g.registry_problems(bad, census), ["create:gone", "create:nope"])
+
+    def test_scenario_mod_and_ids(self):
+        sc = {"id": "x", "notes": "create:notes_are_ignored", "setup": ["give {player} biomesoplenty:fir_log 1"],
+              "steps": [{"do": "select", "item": "create:cogwheel"}]}
+        self.assertEqual(g.scenario_ids(sc), {"biomesoplenty:fir_log", "create:cogwheel"})
+        self.assertEqual(g.scenario_mod(sc, {"create", "biomesoplenty"}), "biomesoplenty")
+        self.assertEqual(g.scenario_mod({"setup": [], "steps": []}, {"create"}), "minecraft")
+
+    def test_coverage_counts_exercised_ids_and_families(self):
+        census = self._census()
+        tmp = tempfile.mkdtemp(prefix="gencensus-cov-")
+        try:
+            scen, _, _, _ = self._gen(census, ["use", "armor"])
+            g.write_family(tmp, "use", scen["use"])
+            g.write_family(tmp, "armor", scen["armor"])
+            cov = g.coverage(census, [tmp])
+            self.assertEqual(cov["files"], len(scen["use"]) + len(scen["armor"]))
+            create = cov["mods"]["create"]
+            self.assertEqual(create["blocks"], len([r for r in census.blocks.values() if r["ns"] == "create"]))
+            self.assertGreaterEqual(create["blocks_ex"], 1)
+            self.assertGreaterEqual(create["items_ex"], 1)  # the use scenarios give block items
+            self.assertEqual(create["scenarios"], len([sid for sid, _ in scen["use"] if sid.startswith("us-create-")]))
+            md = g.coverage_markdown(cov)
+            self.assertIn("| create |", md)
+            self.assertIn("| block family | registered | exercised |", md)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_main_validates_and_writes_index(self):
+        tmp = tempfile.mkdtemp(prefix="gencensus-main-")
+        try:
+            if not os.path.isfile(os.path.expanduser("~/hud-work/horizon-play/census/blocks.csv")):
+                self.skipTest("no real census (main test needs one)")
+            rc = g.main(["--census", os.path.expanduser("~/hud-work/horizon-play/census"),
+                         "--mods", os.path.expanduser("~/hud-work/horizon-play/mods"), "--ext",
+                         "--families", "smelt,armor", "--out", tmp + "/out",
+                         "--coverage", tmp + "/cov.md"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.isfile(tmp + "/out/_index.csv"))
+            self.assertIn("| mod |", io.open(tmp + "/cov.md", encoding="utf-8").read())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+    def test_real_census_ext_validates(self):
+        root = os.path.expanduser("~/hud-work/horizon-play/census")
+        mods = os.path.expanduser("~/hud-work/horizon-play/mods")
+        if not os.path.isfile(os.path.join(root, "blocks.csv")):
+            self.skipTest("no census at %s" % root)
+        census = g.Census.from_dir(root)
+        scen, skipped = g.generate(census, list(g.EXT_FAMILIES), 20, g.JarRecipes(mods))
+        self.assertEqual(g.validate_all(scen, list(g.EXT_FAMILIES), census), [])
+        self.assertGreater(len(scen["use"]), 900)
+        self.assertGreater(len(scen["shapeless"]), 100)
+        self.assertGreater(len(scen["smelt"]), 0)
+        print("\nreal census ext: validated %s" % ", ".join("%s=%d" % (f, len(scen[f])) for f in g.EXT_FAMILIES))
 
 
 if __name__ == "__main__":
