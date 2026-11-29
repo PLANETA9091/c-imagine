@@ -2626,6 +2626,15 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return standsInRule(sneaking, target.getType().isInteractable());
     }
 
+    /**
+     * Whether vanilla keeps a right-click the layer left IDLE on a block with a held item: a non-block item (wrench,
+     * sheet) on an interactive block takes the click unless sneaking, so the block opens as in vanilla and no item
+     * walk scene is opened on top of it. A block item follows {@link #standsInRule}.
+     */
+    static boolean vanillaTakesItemClick(boolean heldBlockItem, boolean targetInteractable, boolean sneaking) {
+        return heldBlockItem ? !standsInRule(sneaking, targetInteractable) : targetInteractable && !sneaking;
+    }
+
     /** The decision table's last column for a block item in hand: sneaking places, a non-interactive target takes it. */
     static boolean standsInRule(boolean sneaking, boolean targetInteractable) {
         return sneaking || !targetInteractable;
@@ -2655,6 +2664,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         String opener = null;
         // The layer answered this click (idle or failed): a walk scene may still open; otherwise vanilla must not run it.
         boolean layerOwned = false;
+        // The layer was asked about a vanilla interactive target and stayed IDLE: vanilla takes the click (decision table).
+        boolean vanillaTakes = false;
         Block block = event.getClickedBlock();
         var face = event.getBlockFace();
         if (!player.isSneaking()) {
@@ -2712,9 +2723,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 }
                 // IDLE (or a layer error): vanilla keeps its click unless the held item would be placed as a stand-in.
                 layerOwned = used == Use.IDLE && standsIn(item, block, player.isSneaking());
+                vanillaTakes = used == Use.IDLE
+                        && vanillaTakesItemClick(false, block.getType().isInteractable(), player.isSneaking());
             }
         }
-        if (opener == null && item != null && !item.getType().isAir()) {
+        if (opener == null && item != null && !item.getType().isAir() && !vanillaTakes) {
             opener = "item:" + itemId(item);
             // The mod's own use() decides, when the layer is there: what opens is its menu.
             LiveBridge bridge = liveReady();
@@ -2731,6 +2744,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 : sceneForOpener((player.isSneaking() ? "sneak+" : "") + opener);
         log.info("[cim-screen] item-open item=" + (opener == null ? "-" : opener) + " block=" + modded
                 + " sneak=" + player.isSneaking() + " scene=" + (scene == null ? "none" : scene.className()));
+        boolean cancelled = scene != null || layerOwned;
+        String reason = scene != null ? "walk-scene" : layerOwned ? "layer-idle-stand-in"
+                : vanillaTakes ? "vanilla-interactive-target" : "vanilla";
+        log.info("[cim-screen] use-cancel item=" + (item == null ? "-" : itemId(item)) + " block="
+                + block.getType().getKey() + " acted=false cancelled=" + cancelled + " reason=" + reason);
         if (scene != null) {
             event.setCancelled(true);
             pendingOpeners.put(player.getUniqueId(), opener);
@@ -3709,6 +3727,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         bad += check(!standsInRule(false, true), "stand-in: an interactive target, not sneaking: vanilla takes the click");
         bad += check(standsInRule(true, true), "stand-in: sneaking places even on an interactive target");
         bad += check(standsInRule(true, false), "stand-in: sneaking on a non-interactive target places");
+        bad += check(vanillaTakesItemClick(false, true, false), "non-block modded item on a vanilla crafting table: vanilla takes the click");
+        bad += check(!vanillaTakesItemClick(false, true, true), "non-block modded item, sneaking: the walk may still open");
+        bad += check(!vanillaTakesItemClick(false, false, false), "non-block modded item on a plain block: no vanilla pass-through");
+        bad += check(!vanillaTakesItemClick(true, false, false), "block item on a non-interactive target: stand-in cancelled");
         // migrate batch budget: the count cap is hard, the time cap waits for one block.
         bad += check(!migrateBatchFull(0, 5_000_000L, 32, 1_000_000L), "migrate batch: an empty tick always takes one block");
         bad += check(!migrateBatchFull(31, 0, 32, 1_000_000L), "migrate batch: 31 of 32 with time to spare keeps going");
