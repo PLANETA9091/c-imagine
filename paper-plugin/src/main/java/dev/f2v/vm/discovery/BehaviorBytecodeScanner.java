@@ -1642,14 +1642,20 @@ public final class BehaviorBytecodeScanner {
         addInvocation(out, call, null, null, null, Map.of());
     }
 
+    /** Canonical copy of a high-cardinality class/member name. ASM hands out a fresh String per
+     * constant-pool reference, so a large modpack held one copy per call site; interning keeps one. */
+    static String shared(String value) {
+        return value == null ? null : value.intern();
+    }
+
     private static void addInvocation(MethodBehavior out, MethodInsnNode call,
                                       ClassNode owner, MethodNode method,
                                       BytecodeValueFlow flow, Map<String, ClassNode> nodes) {
         if (out == null || call == null) return;
         InvocationEdge edge = new InvocationEdge();
-        edge.owner = call.owner;
-        edge.method = call.name;
-        edge.descriptor = call.desc;
+        edge.owner = shared(call.owner);
+        edge.method = shared(call.name);
+        edge.descriptor = shared(call.desc);
         edge.opcode = call.getOpcode();
         if (owner != null && method != null && flow != null) {
             Integer receiverLocal = flow.receiverParameterLocal(owner, method, call);
@@ -1669,7 +1675,7 @@ public final class BehaviorBytecodeScanner {
             for (int index = 0; index < arguments.length; index++) {
                 InvocationArgument argument = new InvocationArgument();
                 argument.index = index;
-                argument.descriptor = arguments[index].getDescriptor();
+                argument.descriptor = shared(arguments[index].getDescriptor());
                 Integer parameterLocal = flow.argumentParameterLocal(owner, method, call, index);
                 int parameter = methodParameterIndex(method, parameterLocal);
                 if (parameter >= 0) {
@@ -1681,9 +1687,9 @@ public final class BehaviorBytecodeScanner {
                         FieldOrigin origin = invocationFieldOrigin(
                                 argument.descriptor, source, owner, method, flow, nodes);
                         if (origin != null) {
-                            argument.fieldOwner = origin.field().owner;
-                            argument.fieldName = origin.field().name;
-                            argument.fieldDesc = origin.field().desc;
+                            argument.fieldOwner = shared(origin.field().owner);
+                            argument.fieldName = shared(origin.field().name);
+                            argument.fieldDesc = shared(origin.field().desc);
                             if ((method.access & Opcodes.ACC_STATIC) == 0 && origin.receiverLocal() == 0) {
                                 argument.fieldReceiverIsThis = true;
                             } else {
@@ -1698,12 +1704,12 @@ public final class BehaviorBytecodeScanner {
                                 FieldOrigin key = invocationFieldOrigin(
                                         keyDesc, keySource, owner, method, flow, nodes);
                                 if (key != null) {
-                                    argument.lookupOwner = lookup.owner;
-                                    argument.lookupMethod = lookup.name;
-                                    argument.lookupDesc = lookup.desc;
-                                    argument.lookupKeyFieldOwner = key.field().owner;
-                                    argument.lookupKeyFieldName = key.field().name;
-                                    argument.lookupKeyFieldDesc = key.field().desc;
+                                    argument.lookupOwner = shared(lookup.owner);
+                                    argument.lookupMethod = shared(lookup.name);
+                                    argument.lookupDesc = shared(lookup.desc);
+                                    argument.lookupKeyFieldOwner = shared(key.field().owner);
+                                    argument.lookupKeyFieldName = shared(key.field().name);
+                                    argument.lookupKeyFieldDesc = shared(key.field().desc);
                                     if ((method.access & Opcodes.ACC_STATIC) == 0 && key.receiverLocal() == 0) {
                                         argument.lookupKeyFieldReceiverIsThis = true;
                                     } else {
