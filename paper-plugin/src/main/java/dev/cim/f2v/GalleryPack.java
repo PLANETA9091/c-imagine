@@ -474,7 +474,7 @@ public final class GalleryPack {
                     String quadRef = synthesizeQuadModel(jars, ctCtx.substring(1),
                             WRAPPER_PREFIX + compositeIdx + ".json", WRAPPER_REF_PREFIX + compositeIdx,
                             entries, warnings, true, tintTable, bareState, LIGHT_ALL, light,
-                            ringTable);
+                            ringTable, null);
                     if (quadRef == null) {
                         warnings.add("gallery: quad mesh failed for " + state + " — row dropped");
                         continue;
@@ -2934,7 +2934,30 @@ public final class GalleryPack {
             return null;
         }
         return synthesizeQuadModel(jars, hash, "assets/" + WRAPPER_NS + "/models/items/i" + itemNo + ".json",
-                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null);
+                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null,
+                LIGHT_ALL, null, Map.of(), itemGuiDisplay(jars, itemId, warnings));
+    }
+
+    /** The chain-resolved {@code display.gui} for one modded item id (the
+     *  14-e299 quad-path plumbing): the item model's location candidates
+     *  (models/item/<path>, then models/<path>), each resolved through the
+     *  chain walk. Null = no chain display (the identity fallback). */
+    static JsonObject itemGuiDisplay(List<Path> jars, String moddedId,
+                                     List<String> warnings) throws IOException {
+        int colon = moddedId.indexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        String ns = moddedId.substring(0, colon);
+        String path = moddedId.substring(colon + 1);
+        String[] candidates = {ns + ":item/" + path, ns + ":" + path};
+        for (String cand : candidates) {
+            ModelGraph mg = resolveModelGraph(jars, cand, warnings);
+            if (mg != null && mg.elements != null && mg.elements.size() > 0) {
+                return mg.guiDisplay();
+            }
+        }
+        return null;
     }
 
     private static Map<String, String> itemQuadMap;
@@ -2961,7 +2984,7 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, LIGHT_ALL, null, Map.of());
+                tintTable, stateKey, LIGHT_ALL, null, Map.of(), null);
     }
 
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
@@ -2970,16 +2993,26 @@ public final class GalleryPack {
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup) throws IOException {
         return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
-                tintTable, stateKey, lightGroup, null, Map.of());
+                tintTable, stateKey, lightGroup, null, Map.of(), null);
     }
 
     /** lightOut (nullable, length 3): [0]=lit block, [1]=lit sky, [2]=hasFullbright(0/1). */
+    /** {@code itemGuiDisplay} (nullable, item channel only): the item's
+     *  chain-resolved display.gui block — the 14-e299 quad-path fix. The
+     *  dump captures the mesh at ItemDisplayContext.NONE (the model-space
+     *  geometry — the code fact, whatever the #302 comment believed); the
+     *  identity display drew it FLAT while the truth's inventory applies the
+     *  chain's gui display (the block/block iso for block-model items) — the
+     *  same flat-vs-iso disease the composite path carried, the ae2 hotbar
+     *  slots' 270-354k ae today. The chain display over the model-space mesh
+     *  = the truth's pose. Null = the #302 identity fallback (the flat
+     *  classes). */
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
                                               Map<String, double[]> tintTable,
                                               String stateKey, int lightGroup, int[] lightOut,
-                                              Map<String, double[]> ringTable) throws IOException {
+                                              Map<String, double[]> ringTable, JsonObject itemGuiDisplay) throws IOException {
         Path file = quadDir == null ? null : quadDir.resolve(hash + ".tsv");
         if (file == null || !java.nio.file.Files.isRegularFile(file)) {
             warnings.add("gallery: quad mesh missing: " + hash);
@@ -3512,24 +3545,30 @@ public final class GalleryPack {
         // chunk cutout layer (binary), the alpha=0 holes discard on BOTH legs.
         wrapper.addProperty("render_type", "minecraft:" + material);
         if (!block) {
-            // THE GUI IDENTITY for the item-channel quad models (the #302
-            // gal-inv-ae20 measurement): the dump captured the item meshes
-            // already in the gui frame — the block/block parent's gui
-            // transform (30/225/0.625) re-rotated and enlarged them in the
-            // vanilla inventory (the oversized cable icons, the hotbar cube
-            // matching at ae 5585 because ITS captured frame already agreed).
-            // Identity = the vanilla inventory draws the captured mesh 1:1;
-            // the item PAGE renders ride display-entity contexts — untouched.
-            JsonObject gui = new JsonObject();
-            JsonArray rot = new JsonArray();
-            rot.add(0); rot.add(0); rot.add(0);
-            gui.add("rotation", rot);
-            JsonArray tr = new JsonArray();
-            tr.add(0.0); tr.add(0.0); tr.add(0.0);
-            gui.add("translation", tr);
-            JsonArray sc = new JsonArray();
-            sc.add(1.0); sc.add(1.0); sc.add(1.0);
-            gui.add("scale", sc);
+            // THE GUI DISPLAY, now CONDITIONAL (the 14-e299 quad-path fix):
+            // the #302 identity served the era the dump was believed gui-
+            // framed; the code fact is ItemDisplayContext.NONE (the model-
+            // space mesh). The block-model items carry their chain gui
+            // display (the vanilla block/block iso the truth inventory
+            // renders) — emit it; the display-less chains keep the identity.
+            // The item PAGE renders ride display-entity contexts (fixed) —
+            // the wrapper carries no fixed override, the parent's applies,
+            // unchanged.
+            JsonObject gui;
+            if (itemGuiDisplay != null) {
+                gui = itemGuiDisplay.deepCopy();
+            } else {
+                gui = new JsonObject();
+                JsonArray rot = new JsonArray();
+                rot.add(0); rot.add(0); rot.add(0);
+                gui.add("rotation", rot);
+                JsonArray tr = new JsonArray();
+                tr.add(0.0); tr.add(0.0); tr.add(0.0);
+                gui.add("translation", tr);
+                JsonArray sc = new JsonArray();
+                sc.add(1.0); sc.add(1.0); sc.add(1.0);
+                gui.add("scale", sc);
+            }
             JsonObject display = new JsonObject();
             display.add("gui", gui);
             wrapper.add("display", display);

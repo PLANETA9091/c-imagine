@@ -7629,6 +7629,17 @@ public final class F2vPack {
                     }
                 }
             }
+            // THE 14-e299 QUAD-PATH PLUMBING: itemGuiDisplay resolves the
+            // same chain law for the dump-mesh item models (the candidates:
+            // models/item/<path>, then models/<path>) — the block-model
+            // chain resolves the vanilla iso, the flat chain resolves null.
+            JsonObject sideDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:side_thing", warnings);
+            expect(failures, sideDisp != null && sideDisp.has("rotation")
+                            && sideDisp.getAsJsonArray("rotation").get(0).getAsInt() == 30,
+                    "gui display: itemGuiDisplay resolves the block-model chain for the quad path");
+            JsonObject flatDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:flat_thing", warnings);
+            expect(failures, flatDisp == null,
+                    "gui display: itemGuiDisplay resolves null for the display-less flat chain");
         } finally {
             GalleryPack.resetJarCache();
             ObjMesh.resetBaker();
