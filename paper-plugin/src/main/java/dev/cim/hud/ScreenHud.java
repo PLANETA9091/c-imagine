@@ -1388,6 +1388,45 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
     }
 
+    /**
+     * A Paper inventory click while the player has a live layer menu open. The layer owns that session: Paper's own
+     * swap is cancelled, and the click goes to the layer's menu at the menu index the captured slot maps to.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLayerClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        Session s = open.get(player.getUniqueId());
+        boolean liveSession = s != null && s.live && live != null && s.capture != null;
+        String type = event.getClick() == null ? null : event.getClick().name();
+        LayerClickRoute.Decision decision = LayerClickRoute.decide(liveSession, event.getRawSlot(),
+                liveSession ? s.capture.slots().size() : 0, type);
+        if (decision == LayerClickRoute.Decision.IGNORE) {
+            return;
+        }
+        event.setCancelled(true);
+        int raw = event.getRawSlot();
+        LiveBridge.Slot target = decision == LayerClickRoute.Decision.ROUTE ? liveSlotFor(s, raw) : null;
+        if (target == null) {
+            log.info("[cim-screen] click route=paper-event-drop slot=" + raw + " type=" + type);
+            player.updateInventory();
+            return;
+        }
+        ItemStack cursorBefore = s.cursor;
+        LiveBridge.State state = live.click(player, target.menuIndex(),
+                LayerClickRoute.pickupButton(type), "PICKUP");
+        if (state.error() != null) {
+            log.warning("[cim-screen] live click failed: " + state.error());
+            logClick(player, s, "paper-event-error", raw, cursorBefore, -1);
+            player.updateInventory();
+            return;
+        }
+        applyLive(player, s, state);
+        logClick(player, s, "paper-event", raw, cursorBefore,
+                s.capture.slots().get(raw).player() ? playerSlot(s, raw) : -1);
+    }
+
     private void click(Player player, String button) {
         Session s = open.get(player.getUniqueId());
         if (s == null) {
