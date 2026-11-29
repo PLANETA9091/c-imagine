@@ -539,12 +539,6 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     /** The chunk PDC key of a placed block's state text, as LiveBridge writes it ({@code bs_x_y_z}). */
     private static final java.util.regex.Pattern STATE_KEY = java.util.regex.Pattern.compile("bs_(-?\\d+)_(-?\\d+)_(-?\\d+)");
 
-    /**
-     * S3b: a chunk's placed blocks that moved to the display family convert on load. A note carrier standing where
-     * a display block was placed becomes a barrier with its per-state display (state from the placed-state key);
-     * a barrier whose placed state is known but whose display key is gone gets its display back. Only the chunk's
-     * {@code bs_} keys are read (no block scan); the pass is idempotent (a converted block is no longer a note).
-     */
     /** Blocks migrated per tick on a chunk load ({@code -Dcim.hud.migrate.perTick}, default 32). */
     private static final int MIGRATE_PER_TICK = Math.max(1, Integer.getInteger("cim.hud.migrate.perTick", 32));
     /** Soft time cap per tick for the migration batch, in nanoseconds (at least one block always runs). */
