@@ -132,7 +132,13 @@ public final class FacadeServer extends MinecraftServer {
     public java.nio.file.Path getWorldPath(net.minecraft.world.level.storage.LevelResource resource) {
         if (worldDir == null) {
             try {
-                worldDir = java.nio.file.Files.createTempDirectory("cimlive-world");
+                // Never the system temp dir (project rule): under cim.layer.tmp, default
+                // ./cache/layer-tmp relative to the server directory.
+                java.nio.file.Path root = java.nio.file.Paths
+                        .get(System.getProperty("cim.layer.tmp", "cache/layer-tmp"))
+                        .toAbsolutePath();
+                java.nio.file.Files.createDirectories(root);
+                worldDir = java.nio.file.Files.createTempDirectory(root, "cimlive-world");
                 worldDir.toFile().deleteOnExit();
             } catch (java.io.IOException e) {
                 throw new IllegalStateException("no world directory for the facade", e);
