@@ -509,6 +509,15 @@ def _vec3(v):
         return None
 
 
+# horizon-ctl commands that only read the client: a connection failure on them is safe to retry once.
+IDEMPOTENT_CTL = frozenset(["wait-ready", "state", "screen", "chat-log"])
+
+
+def is_connection_failure(rc, text):
+    """True for the mux/ssh connection failure (horizon-ctl rc=3 with kind "connection", e.g. a broken pipe)."""
+    return rc == 3 and ('"connection"' in text or "Broken pipe" in text or "Connection refused" in text)
+
+
 _FACE_DIRS = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1), "south": (0, 0, 1),
               "west": (-1, 0, 0), "east": (1, 0, 0)}
 
@@ -685,15 +694,21 @@ class Stack:
             if pressed:
                 self.wait(2)
             yield
-        finally:
-            errors = []
-            for name in reversed(pressed):
-                try:
-                    self.hold_up(name)
-                except Exception as e:  # keep releasing the rest
-                    errors.append("%s: %s" % (name, e))
-            if errors:
-                raise RuntimeError("hold release failed: " + "; ".join(errors))
+        except BaseException:
+            # The action's own error is the one that matters: release quietly and let it propagate.
+            self._release_holds(pressed, quiet=True)
+            raise
+        self._release_holds(pressed, quiet=False)
+
+    def _release_holds(self, pressed, quiet):
+        errors = []
+        for name in reversed(pressed):
+            try:
+                self.hold_up(name)
+            except Exception as e:  # keep releasing the rest
+                errors.append("%s: %s" % (name, e))
+        if errors and not quiet:
+            raise RuntimeError("hold release failed: " + "; ".join(errors))
 
     def motion(self):
         raise NotImplementedError
@@ -1063,14 +1078,22 @@ class OursStack(Stack):
         self.inspect_misses = 0
 
     def ctl(self, *args, timeout=300):
-        cmd = [HZ_SH, self.hz_n, "ctl"] + [str(a) for a in args]
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           timeout=timeout, stdin=subprocess.DEVNULL)
-        out = p.stdout.decode("utf-8", "replace").strip()
-        if p.returncode != 0:
-            raise RuntimeError("horizon-ctl %s rc=%d: %s" % (args[0], p.returncode,
-                                                            (p.stderr or p.stdout).decode("utf-8", "replace")[-400:]))
-        return parse_reply(out)
+        """One horizon-ctl call. A read-only command (IDEMPOTENT_CTL) that fails on the mux connection (rc=3,
+        "connection" kind: a broken pipe in the ssh mux) is retried once after a pause; a state-changing command
+        is never retried, its error goes up."""
+        attempts = 2 if args and args[0] in IDEMPOTENT_CTL else 1
+        for attempt in range(attempts):
+            cmd = [HZ_SH, self.hz_n, "ctl"] + [str(a) for a in args]
+            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=timeout, stdin=subprocess.DEVNULL)
+            out = p.stdout.decode("utf-8", "replace").strip()
+            if p.returncode == 0:
+                return parse_reply(out)
+            text = (p.stderr or p.stdout).decode("utf-8", "replace")
+            if attempt + 1 < attempts and is_connection_failure(p.returncode, text):
+                time.sleep(3)
+                continue
+            raise RuntimeError("horizon-ctl %s rc=%d: %s" % (args[0], p.returncode, text[-400:]))
 
     def _refusals(self):
         """Count of the client's 'Chat disabled in client options' lines among its newest 50 chat messages."""
@@ -1520,8 +1543,13 @@ class OursStack(Stack):
         if native:
             args.append("--sneak")
         # The shift key is held too (see interact): the server's sneak comes from the input packet.
-        with self.holding(tuple(holds)):
-            r = self.ctl(*args)
+        try:
+            with self.holding(tuple(holds)):
+                r = self.ctl(*args)
+        except BaseException:
+            if native:
+                self._release_sneak()
+            raise
         self._settle(6)
         bid = self._server_block_id(pos)
         if bid is None:
@@ -1529,6 +1557,20 @@ class OursStack(Stack):
             bid = norm_id(blk.get("block") if isinstance(blk, dict) else blk)
         after = self._counts()
         return {"block_after": bid, "inventory_change": self._delta(before, after)}
+
+    def _look_at_face(self, pos, face):
+        """Turn the view onto the centre of FACE of the block at pos, as truth-ctl does before its click: the
+        click hits the crosshair's block, so a view along the horizon misses a block below the eye."""
+        point = pinned_point(pos, face, None)
+        self.ctl("look-at", *[str(v) for v in point])
+        self.ctl("wait", 1)
+
+    def _release_sneak(self):
+        """Best-effort release of the shift key after a sneak action (never masks the action's own error)."""
+        try:
+            self.ctl("key", HOLD_KEYS["sneak"][1], "up")
+        except Exception:
+            pass
 
     def _place_pinned(self, pos, item, face, hit, holds=()):
         """horizon-ctl place has no face or hit point: look at the point on the clicked face of the
@@ -1553,8 +1595,16 @@ class OursStack(Stack):
             args.append("--sneak")  # horizon-ctl interact --sneak: the client flag for the packet
         # The server reads sneak from the client's input packet (player.isSneaking() in the plugin), which the
         # flag alone never sends: the key is also held down around the click so the server sees shift.
-        with self.holding(tuple(holds)):
-            self.ctl(*args)
+        try:
+            with self.holding(tuple(holds)):
+                if face:
+                    self._look_at_face(pos, face)
+                self.ctl(*args)
+        except BaseException:
+            # A failed click must not leave shift down for the next step (it would make later clicks sneak).
+            if "sneak" in holds:
+                self._release_sneak()
+            raise
         self._settle(5)  # truth-ctl reports the screen after 5 ticks; Horizon opens it late
         scr = self._screen_reply()
         return {"screen": norm_screen(scr, self.name)["kind"], "block_after": self._server_block_id(pos)}
