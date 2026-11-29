@@ -1,0 +1,11 @@
+# visual-tints-items.tsv — the ITEM TINT-BAKE channel (scripts/f2v/inv-tint-rows.py)
+# itemId	r	g	b	evidence — multiply the item's hosted sprites' RGB by (r,g,b) at pack build; alpha preserved.
+# 14-e308: solved from the #663 inv lane (run 46281497105). The flat route's x1.92 gui-light shade
+# (measured [1.9245,1.9229,1.9259] over the 20 uniform slots, mad<=0.008) is fixed by the wrapper's
+# chain-resolved gui_light in the same commit — these rows carry the RESIDUAL the shade cannot touch:
+# the sign's wood tint layer the raw sprite never applies. The pure-shade slots (memory_card, the
+# cannon_boats, the other way_signs = 20 slots) need no rows; the 0.988-deficit and the mad-wide
+# classes are refused (no measured tint / geometry).
+# the per-texture row wins over the per-item row (one multiply per pixel).
+supplementaries:biomesoplenty/way_sign_umbran	1.2619	1.263	0.8025	supplementaries:biomesoplenty/way_sign_umbran@diag-inv-supplementaries-p1:inventory.8|n=234|mad=0.0
+supplementaries:biomesoplenty/way_sign_fir	1.2619	1.263	0.8025	supplementaries:biomesoplenty/way_sign_fir@diag-inv-supplementaries-p1:hotbar.8|n=234|mad=0.0

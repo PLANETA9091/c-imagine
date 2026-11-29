@@ -2499,6 +2499,15 @@ public final class GalleryPack {
                                                 String file, TreeMap<String, byte[]> entries,
                                                 List<String> warnings, Map<String, double[]> itemTintTable,
                                                 String itemId, List<String> tintBakeLog) throws IOException {
+        return synthesizeSpriteFlatComposite(jars, sprite, key, file, entries, warnings,
+                itemTintTable, itemId, tintBakeLog, null);
+    }
+
+    static String synthesizeSpriteFlatComposite(List<Path> jars, String sprite, String key,
+                                                String file, TreeMap<String, byte[]> entries,
+                                                List<String> warnings, Map<String, double[]> itemTintTable,
+                                                String itemId, List<String> tintBakeLog,
+                                                String guiLight) throws IOException {
         String texRef = sprite.contains(":") ? sprite : "minecraft:" + sprite;
         String png = "assets/" + texRef.split(":", 2)[0] + "/textures/"
                 + texRef.split(":", 2)[1] + ".png";
@@ -2552,6 +2561,20 @@ public final class GalleryPack {
         JsonObject wrapper = new JsonObject();
         wrapper.addProperty("parent", "minecraft:block/block");
         wrapper.addProperty("render_type", "minecraft:cutout");
+        // 14-e308 THE FLAT ROUTE'S OWN GUI LIGHT LAW: the wrapper inherited
+        // block/block's "side" — the client shades the flat plane in the GUI
+        // by the side lighting and the measured truth/ours ratio lands at
+        // the UNIFORM x1.92 (mad <= 0.008, run 46281497105 = #663: the ae2
+        // memory_card, the 8 bop-wood cannon_boats, the 10 bop way_signs —
+        // 20 slots uniform + the 4 layered sign slots = 24 of the 104
+        // solved red slots) while the truth renders the item/generated
+        // chain at front fullbright. The chain-resolved value rides here
+        // exactly like the composite route's mg.guiLight() (14-e301) and
+        // the quad route's itemGuiLight (14-e303) already do. Null = no
+        // resolvable chain = today's inheritance (byte-identical).
+        if (guiLight != null) {
+            wrapper.addProperty("gui_light", guiLight);
+        }
         JsonObject texObj = new JsonObject();
         texObj.addProperty("p0", tex);
         wrapper.add("textures", texObj);

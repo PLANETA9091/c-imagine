@@ -3263,10 +3263,19 @@ public final class F2vPack {
             // synthesizeSpriteEmissive shape, no emissive): its sprite hosts
             // block-path = the blocks-atlas instances = the uniform tree.
             String sprite = GalleryPack.firstConcreteSprite(jars, found, warnings);
+            // 14-e308 THE FLAT ROUTE'S GUI LIGHT: the chain-resolved value
+            // (the same candidates walk the quad route's itemGuiLight
+            // carries) — the measured x1.92 uniform class (the #663 inv
+            // lane: memory_card, the bop cannon_boats/way_signs) dies when
+            // the wrapper carries the chain's own light instead of
+            // block/block's side inheritance. Null = no resolvable chain =
+            // byte-identical.
+            String chainLight = sprite != null
+                    ? GalleryPack.itemGuiLight(jars, moddedId, warnings) : null;
             String flat = sprite != null
                     ? GalleryPack.synthesizeSpriteFlatComposite(jars, sprite,
                             "flat_" + compositeNo[0], "i" + compositeNo[0], entries, warnings,
-                            itemTintTable, moddedId, itemTintBakeLog)
+                            itemTintTable, moddedId, itemTintBakeLog, chainLight)
                     : null;
             if (flat != null) {
                 compositeNo[0]++;
