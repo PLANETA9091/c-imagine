@@ -4364,6 +4364,10 @@ public final class F2vPack {
         return itemDef(hostPath, entries, null, Map.of());
     }
 
+    static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries, String fallbackRef) {
+        return itemDef(hostPath, entries, fallbackRef, Map.of());
+    }
+
     /** 14-e264: the fallback = a PACK composite (the host's vanilla sprite hosted
      *  block-path) when given — the vanilla item sprite = an item-path sprite = the
      *  items-atlas instance inside a tree whose other children carry the

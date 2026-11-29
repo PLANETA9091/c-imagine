@@ -4225,7 +4225,7 @@ public final class GalleryPack {
     }
 
     /** The item-definition node tint: one {@code minecraft:constant} ARGB multiply. */
-    private static void applyShadeTint(JsonObject node, double[] tint) {
+    static void applyShadeTint(JsonObject node, double[] tint) {
         int r = (int) Math.round(tint[0] * 255);
         int g = (int) Math.round(tint[1] * 255);
         int b = (int) Math.round(tint[2] * 255);
