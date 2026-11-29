@@ -844,7 +844,19 @@ public final class LiveProtocol {
      * nothing for it.
      */
     private static final java.util.Map<net.minecraft.core.BlockPos, String> TICKING = new java.util.HashMap<>();
-    private static final java.util.concurrent.atomic.AtomicBoolean TICK_FAILURE_LOGGED = new java.util.concurrent.atomic.AtomicBoolean();
+    /** Block-entity classes whose tick failure has been logged: once per class, not per process. */
+    private static final java.util.Set<String> TICK_FAILURE_LOGGED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The first frames of a failure: enough to name the failing member without a full dump. */
+    static String firstFrames(Throwable t, int max) {
+        StringBuilder sb = new StringBuilder(t.toString());
+        StackTraceElement[] st = t.getStackTrace();
+        for (int i = 0; i < Math.min(max, st.length); i++) {
+            sb.append("\n\tat ").append(st[i]);
+        }
+        return sb.toString();
+    }
     private static net.minecraft.core.BlockPos[] tickList = new net.minecraft.core.BlockPos[0];
 
     private static void refreshTickList() {
@@ -1347,10 +1359,11 @@ public final class LiveProtocol {
         } catch (Throwable t) {
             // A machine that cannot run here stops ticking; its menu stays as it is. The first
             // failure is logged with its stack, so a missing facade member shows where it is.
-            if (TICK_FAILURE_LOGGED.compareAndSet(false, true)) {
+            String cls = be.getClass().getName();
+            if (TICK_FAILURE_LOGGED.add(cls)) {
                 org.slf4j.LoggerFactory.getLogger("cimlive").warn(
-                        "[cimlive] tick failed at {} for {}; further tick failures are silent", pos,
-                        be.getClass().getName(), t);
+                        "[cimlive] tick failed at {} for {} (first failure of this class): {}", pos,
+                        cls, firstFrames(t, 8));
             }
             return false;
         }
