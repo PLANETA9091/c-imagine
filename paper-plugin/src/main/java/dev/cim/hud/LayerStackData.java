@@ -121,11 +121,121 @@ public final class LayerStackData {
         return obj.has(PROTOTYPE) && obj.get(PROTOTYPE).isJsonObject() ? obj.getAsJsonObject(PROTOTYPE) : null;
     }
 
+    /**
+     * One stack's JSON parsed once: the accessors read the same values as the static methods above, so
+     * {@code LiveBridge.toPaper} parses a modded stack a single time instead of once per field.
+     */
+    public static final class Parsed {
+        private final String json;
+        private final JsonObject obj;
+
+        Parsed(String json) {
+            this.json = json;
+            this.obj = object(json);
+        }
+
+        /** Same as {@link LayerStackData#damageOf}. */
+        public int damage() {
+            JsonObject comps = components(obj);
+            return comps != null && comps.has(DAMAGE) ? comps.get(DAMAGE).getAsInt() : 0;
+        }
+
+        /** Same as {@link LayerStackData#maxDamageOf}. */
+        public int maxDamage() {
+            return obj.has(MAX_DAMAGE) ? obj.get(MAX_DAMAGE).getAsInt() : 0;
+        }
+
+        /** Same as {@link LayerStackData#enchantableComponentOf}. */
+        public int enchantableComponent() {
+            Integer value = obj.has(ENCHANTABLE) ? obj.get(ENCHANTABLE).getAsInt() : null;
+            return value == null || value <= 0 ? 0 : value;
+        }
+
+        /** Same as {@link LayerStackData#enchantmentsOf}. */
+        public Map<String, Integer> enchantments() {
+            Map<String, Integer> out = new LinkedHashMap<>();
+            JsonObject comps = components(obj);
+            if (comps == null || !comps.has(ENCHANTMENTS) || !comps.get(ENCHANTMENTS).isJsonObject()) {
+                return out;
+            }
+            JsonObject component = comps.getAsJsonObject(ENCHANTMENTS);
+            if (component.has("levels") && component.get("levels").isJsonObject()) {
+                for (Map.Entry<String, JsonElement> e : component.getAsJsonObject("levels").entrySet()) {
+                    out.put(e.getKey(), e.getValue().getAsInt());
+                }
+            }
+            return out;
+        }
+
+        /**
+         * Same as {@link LayerStackData#stripPrototype}. Re-parses before removing keys, so the parsed view
+         * stays intact for the other accessors.
+         */
+        public String stripped() {
+            if (!obj.has(MAX_DAMAGE) && !obj.has(ENCHANTABLE) && !obj.has(PROTOTYPE)) {
+                return json;
+            }
+            JsonObject copy = object(json);
+            copy.remove(MAX_DAMAGE);
+            copy.remove(ENCHANTABLE);
+            copy.remove(PROTOTYPE);
+            return copy.toString();
+        }
+    }
+
+    /** Parses a stack's JSON once for the {@link Parsed} accessors. */
+    public static Parsed parse(String json) {
+        return new Parsed(json);
+    }
+
     // ---- selftest ----
 
     private static int check(boolean ok, String what) {
         System.out.println((ok ? "ok   " : "FAIL ") + what);
         return ok ? 0 : 1;
+    }
+
+    /** Stack JSON as the layer sends it: bare, damaged, enchanted, prototype-carrying, and not an object. */
+    static final String[] CORPUS = {
+        "{\"id\":\"create:cardboard_sword\",\"count\":1,\"components\":{\"minecraft:damage\":7},\"max_damage\":59}",
+        "{\"id\":\"a:b\",\"count\":1}",
+        "{\"id\":\"create:cardboard_sword\",\"count\":1,\"components\":{\"minecraft:enchantments\":"
+            + "{\"levels\":{\"create:capacity\":2,\"minecraft:sharpness\":3}}},\"enchantable\":15}",
+        "{\"id\":\"create:brass_gear\",\"count\":3,\"max_damage\":250,\"enchantable\":0,"
+            + "\"prototype\":{\"components\":{\"minecraft:food\":{\"nutrition\":4}}},"
+            + "\"components\":{\"minecraft:damage\":12,\"minecraft:enchantments\":{\"levels\":{\"minecraft:sharpness\":3}}}}",
+    };
+
+    /** The toPaper-style read set, the old per-field parses against one parse: {@code LayerStackData --selftest --bench}. */
+    private static void bench() {
+        int sink = 0;
+        String json = CORPUS[3];
+        int n = 1_000_000;
+        for (int w = 0; w < 200_000; w++) {
+            sink += oldReads(json);
+            sink += newReads(json);
+        }
+        long t0 = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            sink += oldReads(json);
+        }
+        long t1 = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            sink += newReads(json);
+        }
+        long t2 = System.nanoTime();
+        System.out.printf("bench per modded stack: per-field parses %.0f ns, parse-once %.0f ns (sink %d)%n",
+                (t1 - t0) / (double) n, (t2 - t1) / (double) n, sink);
+    }
+
+    private static int oldReads(String json) {
+        return maxDamageOf(json) + damageOf(json) + enchantmentsOf(json).size() + enchantableComponentOf(json)
+                + stripPrototype(json).length();
+    }
+
+    private static int newReads(String json) {
+        Parsed p = parse(json);
+        return p.maxDamage() + p.damage() + p.enchantments().size() + p.enchantableComponent() + p.stripped().length();
     }
 
     /** {@code LayerStackData --selftest}. */
@@ -163,6 +273,17 @@ public final class LayerStackData {
         bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1}") == 0, "absent enchantable is no component");
         bad += check(enchantableComponentOf("{\"id\":\"x:y\",\"count\":1,\"enchantable\":9}") == 9,
                 "positive enchantable is set");
+        // The parse-once view must read exactly what the static methods read, on every corpus stack.
+        for (String corpus : CORPUS) {
+            LayerStackData.Parsed p = parse(corpus);
+            bad += check(p.damage() == damageOf(corpus) && p.maxDamage() == maxDamageOf(corpus)
+                    && p.enchantableComponent() == enchantableComponentOf(corpus)
+                    && p.enchantments().equals(enchantmentsOf(corpus)) && p.stripped().equals(stripPrototype(corpus)),
+                    "Parsed equals the static methods: " + corpus);
+        }
+        if (java.util.Arrays.asList(args).contains("--bench")) {
+            bench();
+        }
         System.out.println(bad == 0 ? "LayerStackData selftest: ALL PASS" : "LayerStackData selftest: " + bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
     }

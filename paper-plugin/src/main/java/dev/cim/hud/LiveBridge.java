@@ -1247,15 +1247,17 @@ final class LiveBridge {
         }
         stack.setAmount(amount);
         boolean modded = !itemId.startsWith("minecraft:");
-        int maxDamage = LayerStackData.maxDamageOf(json);
-        int damage = LayerStackData.damageOf(json);
-        java.util.Map<String, Integer> enchants = LayerStackData.enchantmentsOf(json);
+        // One parse of the stack's JSON for every field below (was one Gson parse per field).
+        LayerStackData.Parsed parsed = LayerStackData.parse(json);
+        int maxDamage = parsed.maxDamage();
+        int damage = parsed.damage();
+        java.util.Map<String, Integer> enchants = parsed.enchantments();
         // Only a stack with data of its own needs its JSON: a bare one rebuilds from its id.
         boolean keep = standIn || json.contains("\"components\"") || maxDamage > 0;
         if (keep || modded || !enchants.isEmpty()) {
             org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
             if (keep) {
-                meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, LayerStackData.stripPrototype(json));
+                meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, parsed.stripped());
             }
             if (meta instanceof org.bukkit.inventory.meta.Damageable d) {
                 if (maxDamage > 0) {
@@ -1271,7 +1273,7 @@ final class LiveBridge {
             if (modded) {
                 // Paper (26.3) rejects enchantable <= 0 with IllegalArgumentException, which aborted
                 // applyInventory: a value of 0 or no value means no component at all.
-                int enchantable = LayerStackData.enchantableComponentOf(json);
+                int enchantable = parsed.enchantableComponent();
                 if (enchantable > 0) {
                     meta.setEnchantable(enchantable);
                 }
