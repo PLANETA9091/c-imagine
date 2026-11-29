@@ -3779,11 +3779,16 @@ public final class GalleryPack {
             // x1.92, MAD 0.004-0.011, on bop_icon/blood_bucket/clover/
             // barnacles/burning_blossom/brimstone_cluster) while the same
             // wrappers measured GREEN on the wall lane (ae 16-56k) — the
-            // world contexts ignore gui_light, the GUI does not. Null =
-            // no resolvable chain = today's inheritance, byte-identical.
-            if (itemGuiLight != null) {
-                wrapper.addProperty("gui_light", itemGuiLight);
-            }
+            // world contexts ignore gui_light, the GUI does not.
+            // 14-e308 THE FORCED-FRONT COMPLETION: the #663 inv lane measured
+            // the NULL-chain quads items (the ae2 memory_card, the
+            // supplementaries cannon_boats/way_signs — the chains parented to
+            // BLOCK models carry no gui_light anywhere, the wrapper inherited
+            // block/block's side) at the same UNIFORM x1.92 (20 slots, mad <=
+            // 0.008). The captured plane = the item context's own flat law —
+            // the vanilla item GUI renders front-fullbright regardless of the
+            // chain's parent model — so the null chain forces "front" too.
+            wrapper.addProperty("gui_light", itemGuiLight != null ? itemGuiLight : "front");
         }
         JsonObject texObj = new JsonObject();
         for (Map.Entry<String, String> t : textures.entrySet()) {
