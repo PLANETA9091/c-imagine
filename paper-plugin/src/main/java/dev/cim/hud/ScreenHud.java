@@ -114,6 +114,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         boolean pointerShown = true;
         /** The mod's own menu in the layer runs this screen's clicks (M6.3). */
         boolean live;
+        boolean routedOnce;
         /** The layer menu's slots, in the order the capture lists them. */
         List<LiveBridge.Slot> liveSlots = List.of();
         /** Per captured slot: whether the server's menu has a slot of that index (it draws that). */
@@ -240,6 +241,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     /** Mod block id to the note block that stands for it in Paper's world. */
     private final Map<String, F2vPack.VisualBlock> blockCarrierRows = new HashMap<>();
     private final Map<UUID, Session> open = new HashMap<>();
+    /** Bumped by each routed click: a next-tick layer apply from an earlier interact is dropped when it is behind. */
+    private final Map<UUID, Integer> layerGeneration = new HashMap<>();
     /** Vanilla client's rightClickDelay: no use from the client sooner than this many ticks after the last. */
     static final int RIGHT_CLICK_DELAY_TICKS = 4;
     /** Server tick of each player's last modded block or air use, for the follow-up guard in onUse. */
@@ -1386,6 +1389,53 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             drawItem(frame, s.pointer.x() - 8, s.pointer.y() - 8, s.cursor);
             frame.free(s.pointer.x(), s.pointer.y(), String.valueOf(HudPack.CURSOR), 9);
         }
+    }
+
+    /**
+     * A Paper inventory click while the player has a live layer menu open. The layer owns that session only while
+     * the open window is the player's own (the HUD draws the layer's menu over it); a vanilla chest, crafting table
+     * or furnace is another window type and is never routed. The click goes to the layer's menu as its vanilla
+     * ClickType, and Paper's own swap is cancelled.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLayerClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        Session s = open.get(player.getUniqueId());
+        boolean liveSession = s != null && s.live && live != null && s.capture != null;
+        boolean playerWindow = event.getView().getTopInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING;
+        String click = event.getClick() == null ? null : event.getClick().name();
+        LayerClickRoute.Route route = LayerClickRoute.route(liveSession, playerWindow, event.getRawSlot(),
+                liveSession ? s.capture.slots().size() : 0, click, event.getHotbarButton());
+        if (route.decision() == LayerClickRoute.Decision.IGNORE) {
+            return;
+        }
+        event.setCancelled(true);
+        int raw = event.getRawSlot();
+        if (!s.routedOnce) {
+            s.routedOnce = true;
+            log.info("[cim-screen] " + player.getName() + " live session routes Paper clicks to the layer");
+        }
+        // Any stale next-tick apply of an earlier interact is superseded by this click's fresh result.
+        layerGeneration.merge(player.getUniqueId(), 1, Integer::sum);
+        LiveBridge.Slot target = route.decision() == LayerClickRoute.Decision.ROUTE ? liveSlotFor(s, raw) : null;
+        if (target == null || route.vanillaType() == null) {
+            log.info("[cim-screen] click route=paper-event-drop slot=" + raw + " type=" + click);
+            player.updateInventory();
+            return;
+        }
+        ItemStack cursorBefore = s.cursor;
+        LiveBridge.State state = live.click(player, target.menuIndex(), route.button(), route.vanillaType());
+        if (state.error() != null) {
+            log.warning("[cim-screen] live click failed: " + state.error());
+            logClick(player, s, "paper-event-error", raw, cursorBefore, -1);
+            player.updateInventory();
+            return;
+        }
+        applyLive(player, s, state);
+        logClick(player, s, "paper-event", raw, cursorBefore,
+                s.capture.slots().get(raw).player() ? playerSlot(s, raw) : -1);
     }
 
     private void click(Player player, String button) {
@@ -2877,8 +2927,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
      */
     private void applyLayerInventoryLater(Player player, LiveBridge bridge, LiveBridge.State state,
                                           ItemStack[] before) {
+        int generation = layerGeneration.getOrDefault(player.getUniqueId(), 0);
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!player.isOnline()) {
+            if (!player.isOnline() || layerGeneration.getOrDefault(player.getUniqueId(), 0) != generation) {
                 return;
             }
             // Only the slots the layer changed are written: a vanilla pickup made this tick is not overwritten.
