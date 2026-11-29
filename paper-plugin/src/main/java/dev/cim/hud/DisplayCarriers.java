@@ -20,7 +20,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.logging.Logger;
 import java.util.HashMap;
 import java.util.List;
@@ -74,6 +73,9 @@ final class DisplayCarriers {
     /** The per-state look table of the running pack ({@link BlockLooks#load}); empty until set. */
     private static volatile Map<String, List<BlockLooks.Look>> looks = Map.of();
 
+    /** The display entities by block position, per chunk (see {@link DisplayIndex}); a chunk is indexed on first use. */
+    private static final DisplayIndex INDEX = new DisplayIndex();
+
     private DisplayCarriers() {
     }
 
@@ -83,11 +85,18 @@ final class DisplayCarriers {
     /** Installs the running pack's look table (called where the block rows are read at boot). */
     static void setLooks(Map<String, List<BlockLooks.Look>> table) {
         looks = table == null ? Map.of() : table;
+        BlockLooks.invalidateCache();
     }
 
     /** Installs the running pack's multipart part table (called where the look table is read at boot). */
     static void setParts(Map<String, List<BlockParts.Row>> table) {
         parts = table == null ? Map.of() : table;
+        BlockParts.invalidateCache();
+    }
+
+    /** A chunk unloads: its index goes (its entities go with it). Called from the chunk unload event. */
+    static void chunkUnloaded(Chunk chunk) {
+        INDEX.clearChunk(chunkKey(chunk));
     }
 
     /** True when the pack's part table names {@code moddedId} as a multipart block: one display per active part. */
@@ -200,13 +209,9 @@ final class DisplayCarriers {
         String value = chunk.getPersistentDataContainer().get(slot(at), PersistentDataType.STRING);
         ItemDisplay display = value == null ? null : displayOf(at.getWorld(), value);
         if (display == null) {
-            String where = where(at);
-            for (Entity e : chunk.getEntities()) {
-                if (e instanceof ItemDisplay d && where.equals(e.getPersistentDataContainer().get(ENTITY_AT,
-                        PersistentDataType.STRING))) {
-                    display = d;
-                    break;
-                }
+            List<ItemDisplay> here = displaysAt(chunk, at);
+            if (!here.isEmpty()) {
+                display = here.get(0);
             }
         }
         if (display == null) {
@@ -228,7 +233,9 @@ final class DisplayCarriers {
         World world = at.getWorld();
         Location centre = at.getLocation().add(0.5, 0.5, 0.5);
         String where = where(at);
-        return world.spawn(centre, ItemDisplay.class, e -> {
+        Chunk chunk = at.getChunk();
+        ensureIndexed(chunk);
+        ItemDisplay spawned = world.spawn(centre, ItemDisplay.class, e -> {
             e.setItemStack(stack(moddedId, look == null ? null : look.itemModel()));
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             e.setBillboard(Display.Billboard.FIXED);
@@ -241,6 +248,8 @@ final class DisplayCarriers {
                 pdc.set(ENTITY_SIG, PersistentDataType.STRING, sig);
             }
         });
+        INDEX.put(chunkKey(chunk), where, spawned.getUniqueId());
+        return spawned;
     }
 
     /**
@@ -253,55 +262,110 @@ final class DisplayCarriers {
 
     /**
      * Makes a multipart block's displays show the parts its placed state activates: one display per active part
-     * (the default one when none is active). Displays already showing exactly that set are kept; any other set
-     * is replaced. Returns the block's displays (never empty).
+     * (the default one when none is active). A display whose signature matches a wanted part is kept as it is; one
+     * whose part index matches is updated in place (item and transform); the rest are spawned or removed.
+     * Returns the block's displays (never empty).
      */
     private static List<ItemDisplay> syncParts(Block at, String moddedId, String state, List<ItemDisplay> existing) {
         List<BlockLooks.Look> active = BlockParts.active(parts, moddedId, state == null ? "" : state,
                 at.getX(), at.getY(), at.getZ());
-        List<String> want = new ArrayList<>();
+        List<BlockLooks.Look> wanted = new ArrayList<>();
         if (active.isEmpty()) {
-            want.add(partSig(null));
+            wanted.add(null);
         } else {
-            for (BlockLooks.Look l : active) {
-                want.add(partSig(l));
-            }
+            wanted.addAll(active);
+        }
+        List<String> want = new ArrayList<>();
+        for (BlockLooks.Look l : wanted) {
+            want.add(partSig(l));
         }
         List<String> have = new ArrayList<>();
         for (ItemDisplay d : existing) {
             String sig = d.getPersistentDataContainer().get(ENTITY_SIG, PersistentDataType.STRING);
             have.add(sig == null ? "" : sig);
         }
-        Collections.sort(want);
-        Collections.sort(have);
-        if (want.equals(have)) {
+        PartPlan.Plan plan = PartPlan.plan(want, have);
+        if (plan.unchanged()) {
             return new ArrayList<>(existing);
         }
-        for (ItemDisplay d : existing) {
-            d.remove();
+        for (int j : plan.removed()) {
+            kill(existing.get(j));
         }
         List<ItemDisplay> out = new ArrayList<>();
-        if (active.isEmpty()) {
-            out.add(spawnWith(at, moddedId, null, partSig(null)));
-        } else {
-            for (BlockLooks.Look l : active) {
-                out.add(spawnWith(at, moddedId, l, partSig(l)));
+        for (PartPlan.Step step : plan.steps()) {
+            BlockLooks.Look look = wanted.get(step.want());
+            if (step.from() < 0) {
+                out.add(spawnWith(at, moddedId, look, want.get(step.want())));
+            } else {
+                ItemDisplay d = existing.get(step.from());
+                if (step.changed()) {
+                    retune(d, moddedId, look, want.get(step.want()));
+                }
+                out.add(d);
             }
         }
         return out;
     }
 
-    /** The loaded displays standing at {@code at} (a chunk entity scan: a multipart block has several). */
+    /** A kept display takes another part's item, transform and signature in place (no spawn, no removal). */
+    private static void retune(ItemDisplay display, String moddedId, BlockLooks.Look look, String sig) {
+        display.setItemStack(stack(moddedId, look == null ? null : look.itemModel()));
+        display.setTransformation(rig(look == null ? new Quaternionf()
+                : BlockLooks.rotation(look.rotX(), look.rotY())));
+        display.getPersistentDataContainer().set(ENTITY_SIG, PersistentDataType.STRING, sig);
+    }
+
+    /** The loaded displays standing at {@code at}: the chunk's index (built once per chunk), no entity scan. */
     private static List<ItemDisplay> displaysAt(Chunk chunk, Block at) {
-        List<ItemDisplay> out = new ArrayList<>();
+        ensureIndexed(chunk);
+        String key = chunkKey(chunk);
         String where = where(at);
-        for (Entity e : chunk.getEntities()) {
-            if (e instanceof ItemDisplay d && where.equals(e.getPersistentDataContainer().get(ENTITY_AT,
-                    PersistentDataType.STRING))) {
+        List<ItemDisplay> out = new ArrayList<>();
+        for (UUID uuid : INDEX.get(key, where)) {
+            Entity e = chunk.getWorld().getEntity(uuid);
+            if (e instanceof ItemDisplay d && d.isValid()) {
                 out.add(d);
+            } else {
+                INDEX.drop(key, uuid); // gone outside the display family: forget it
             }
         }
         return out;
+    }
+
+    /** Indexes a chunk on first use: one scan of its entities (later calls are O(1)). */
+    private static void ensureIndexed(Chunk chunk) {
+        if (!INDEX.hasChunk(chunkKey(chunk))) {
+            indexChunk(chunk, null);
+        }
+    }
+
+    /** Rebuilds a chunk's index from its entities (on load and on first use); {@code found} receives the scan if given. */
+    private static Map<String, List<ItemDisplay>> indexChunk(Chunk chunk, Map<String, List<ItemDisplay>> found) {
+        String key = chunkKey(chunk);
+        INDEX.clearChunk(key);
+        INDEX.markChunk(key);
+        Map<String, List<ItemDisplay>> byPos = found != null ? found : new HashMap<>();
+        for (Entity e : chunk.getEntities()) {
+            if (e instanceof ItemDisplay d) {
+                String at = d.getPersistentDataContainer().get(ENTITY_AT, PersistentDataType.STRING);
+                if (at != null) {
+                    INDEX.put(key, at, d.getUniqueId());
+                    byPos.computeIfAbsent(at, k -> new ArrayList<>()).add(d);
+                }
+            }
+        }
+        return byPos;
+    }
+
+    /** The index key of a chunk: its world and its chunk coordinates. */
+    private static String chunkKey(Chunk chunk) {
+        return chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
+    }
+
+    /** A display goes: its index entry and its entity. */
+    private static void kill(ItemDisplay display) {
+        INDEX.drop(chunkKey(display.getChunk()), display.getUniqueId());
+        display.remove();
     }
 
     /** The chunk key of {@code at} names {@code display} (its uuid) and the mod id. */
@@ -323,7 +387,7 @@ final class DisplayCarriers {
         if (value != null) {
             ItemDisplay display = displayOf(at.getWorld(), value);
             if (display != null) {
-                display.remove();
+                kill(display);
                 if (!isMultipart(idOf(value))) {
                     return; // a single display the key names: no chunk entity scan (O(entities) per block)
                 }
@@ -331,7 +395,7 @@ final class DisplayCarriers {
         }
         // a multipart block has one display per part: the position is swept whether or not the key's one was there
         for (ItemDisplay d : displaysAt(chunk, at)) {
-            d.remove();
+            kill(d);
         }
     }
 
@@ -370,15 +434,7 @@ final class DisplayCarriers {
         }
         World world = chunk.getWorld();
         PersistentDataContainer pdc = chunk.getPersistentDataContainer();
-        Map<String, List<ItemDisplay>> byPos = new HashMap<>();
-        for (Entity e : chunk.getEntities()) {
-            if (e instanceof ItemDisplay d) {
-                String at = d.getPersistentDataContainer().get(ENTITY_AT, PersistentDataType.STRING);
-                if (at != null) {
-                    byPos.computeIfAbsent(at, k -> new ArrayList<>()).add(d);
-                }
-            }
-        }
+        Map<String, List<ItemDisplay>> byPos = indexChunk(chunk, new HashMap<>()); // the load's one scan rebuilds the index
         List<NamespacedKey> keys = new ArrayList<>(pdc.getKeys());
         for (NamespacedKey key : keys) {
             if (!NS.equals(key.getNamespace()) || !key.getKey().startsWith(KEY_PREFIX)) {
@@ -429,7 +485,7 @@ final class DisplayCarriers {
             }
             for (ItemDisplay d : here) {
                 if (d != keep) {
-                    d.remove();
+                    kill(d);
                 }
             }
             byPos.remove(where);
@@ -438,7 +494,7 @@ final class DisplayCarriers {
         // displays no key owns: stale
         for (Map.Entry<String, List<ItemDisplay>> stale : byPos.entrySet()) {
             for (ItemDisplay d : stale.getValue()) {
-                d.remove();
+                kill(d);
             }
         }
     }
