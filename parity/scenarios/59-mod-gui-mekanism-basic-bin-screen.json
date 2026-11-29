@@ -1,0 +1,36 @@
+{
+ "id": "59-mod-gui-mekanism-basic-bin-screen",
+ "notes": "W1 modded GUI lane (the 14-e301 queue): place a mekanism basic bin, interact, observe the opened menu's screen slot census on both stacks, close. Mekanism's bin menu = the side-configuration-free simple item menu — the shallowest mekanism GUI for the MenuType open-path parity. Screen-only: the bin's slot map waits for the stand triage.",
+ "setup": [
+  "give {player} mekanism:basic_bin 1"
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "item": "mekanism:basic_bin"
+  },
+  {
+   "do": "tp",
+   "pos": [308.5, 121, 308.5],
+   "yaw": 0.0,
+   "pitch": 0.0
+  },
+  {
+   "do": "place",
+   "pos": [308, 121, 310]
+  },
+  {
+   "do": "interact",
+   "pos": [308, 121, 310]
+  },
+  {
+   "observe": "screen"
+  },
+  {
+   "do": "close"
+  },
+  {
+   "observe": "screen"
+  }
+ ]
+}

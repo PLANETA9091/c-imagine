@@ -1,0 +1,37 @@
+{
+ "id": "57-mod-gui-create-depot-screen",
+ "notes": "W1 modded GUI lane (the 14-e301 queue): place a create depot, interact, observe the opened menu's screen slot census on both stacks, close. The depot rides the modded MenuType open path — the real modded screen on truth, the layer's vanilla openMenu mapping on ours. Screen-only: the click_slot interactions wait for the stand's slot-map triage (stacks.py needs the create:depot entries on both stacks measured against live replies).",
+ "setup": [
+  "give {player} create:depot 1",
+  "give {player} minecraft:cobblestone 3"
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "item": "create:depot"
+  },
+  {
+   "do": "tp",
+   "pos": [308.5, 121, 308.5],
+   "yaw": 0.0,
+   "pitch": 0.0
+  },
+  {
+   "do": "place",
+   "pos": [308, 121, 310]
+  },
+  {
+   "do": "interact",
+   "pos": [308, 121, 310]
+  },
+  {
+   "observe": "screen"
+  },
+  {
+   "do": "close"
+  },
+  {
+   "observe": "screen"
+  }
+ ]
+}

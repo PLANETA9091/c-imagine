@@ -1,0 +1,36 @@
+{
+ "id": "58-mod-gui-farmersdelight-cooking-pot-screen",
+ "notes": "W1 modded GUI lane (the 14-e301 queue): place a farmersdelight cooking pot, interact, observe the opened menu's screen slot census on both stacks, close. The pot's menu is the skill-menu shape the truth-screens artifact already shoots (farmersdelight_cooking_pot) — the scenario exercises the MenuType open path the gallery menu lane joins. Screen-only: the pot's slot map waits for the stand triage.",
+ "setup": [
+  "give {player} farmersdelight:cooking_pot 1"
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "item": "farmersdelight:cooking_pot"
+  },
+  {
+   "do": "tp",
+   "pos": [308.5, 121, 308.5],
+   "yaw": 0.0,
+   "pitch": 0.0
+  },
+  {
+   "do": "place",
+   "pos": [308, 121, 310]
+  },
+  {
+   "do": "interact",
+   "pos": [308, 121, 310]
+  },
+  {
+   "observe": "screen"
+  },
+  {
+   "do": "close"
+  },
+  {
+   "observe": "screen"
+  }
+ ]
+}
