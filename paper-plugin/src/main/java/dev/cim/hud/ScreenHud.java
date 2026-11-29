@@ -448,6 +448,40 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         neighbourEvent(event.getBlock());
     }
 
+    /**
+     * A piston extending moves blocks without a block event per cell: each moved block leaves its cell (air) and
+     * lands one cell along the piston's direction, and the piston head appears in front of the piston. Each
+     * changed cell is a neighbour change for the layer's tracked blocks next to it (the moved carriers
+     * themselves are cancelled by onDisplayPush, so only plain neighbours land here).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonPushNeighbour(org.bukkit.event.block.BlockPistonExtendEvent event) {
+        pistonNeighbours(event.getBlock(), event.getDirection(), event.getBlocks(), true);
+    }
+
+    /** A piston retracting: the pulled blocks move back toward the piston and its head goes. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonPullNeighbour(org.bukkit.event.block.BlockPistonRetractEvent event) {
+        pistonNeighbours(event.getBlock(), event.getDirection(), event.getBlocks(), false);
+    }
+
+    private void pistonNeighbours(Block piston, org.bukkit.block.BlockFace dir, List<Block> moved, boolean extend) {
+        LiveBridge bridge = this.live;
+        if (bridge == null) {
+            return;
+        }
+        org.bukkit.block.BlockFace landing = extend ? dir : dir.getOppositeFace();
+        pistonCell(bridge, piston.getRelative(dir), extend ? "minecraft:piston_head" : "minecraft:air");
+        for (Block b : moved) {
+            pistonCell(bridge, b, "minecraft:air");
+            pistonCell(bridge, b.getRelative(landing), b.getType().getKey().toString());
+        }
+    }
+
+    private static void pistonCell(LiveBridge bridge, Block cell, String id) {
+        bridge.neighbourChanged(cell.getWorld().getName(), cell.getX(), cell.getY(), cell.getZ(), id);
+    }
+
     private void neighbourEvent(org.bukkit.block.Block block) {
         LiveBridge bridge = this.live;
         if (bridge == null) {
