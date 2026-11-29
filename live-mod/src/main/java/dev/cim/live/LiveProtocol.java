@@ -394,6 +394,7 @@ public final class LiveProtocol {
                             hitAt, face, pos, false);
                     var store = level.store();
                     store.beginPlacement();
+                    firstTickBeforeUse(level, pos);
                     java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> writes;
                     // NeoForge's ServerPlayerGameMode.useItemOn order, for a mod block clicked with ANY
                     // held stack (empty included): unless sneaking with a stack in hand, the block's
@@ -654,6 +655,7 @@ public final class LiveProtocol {
                         net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(
                                 net.minecraft.world.phys.Vec3.atCenterOf(pos).relative(net.minecraft.core.Direction.UP, 0.5),
                                 net.minecraft.core.Direction.UP, pos, false);
+                        firstTickBeforeUse(level, pos);
                         net.minecraft.world.level.block.state.BlockState st = level.getBlockState(pos);
                         if (opener.startsWith("settle+")) {
                             // As the walk does it: the server's own right-click handling (NeoForge's
@@ -1276,6 +1278,26 @@ public final class LiveProtocol {
             }
             return false;
         }
+    }
+
+    /** Block entities whose first tick has run (see {@link FirstTickGate}). */
+    private static final FirstTickGate FIRST_TICKS = new FirstTickGate();
+
+    /**
+     * Before a player's interaction reaches a block entity: its first tick, once, when it has not had
+     * one. The first tick runs the block entity's own setup (Create's deployer builds its fake player in
+     * initialize, on the first tick), so a use right after placement finds it set up, as a real server
+     * does (the server ticks it before the next click). Generic: any block entity with a ticker.
+     */
+    private static void firstTickBeforeUse(FacadeServerLevel level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
+        if (be == null || !FIRST_TICKS.claim(be)) {
+            return;
+        }
+        boolean ran = tickAt(level, pos);
+        org.slf4j.LoggerFactory.getLogger("cimlive").info(
+                "[cimlive] first tick of {} at {} before its interaction (ticked={})",
+                be.getClass().getName(), pos, ran);
     }
 
     private static void readInventory(SessionServerPlayer player, String[] lines) {
