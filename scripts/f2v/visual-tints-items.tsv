@@ -1,11 +1,21 @@
 # visual-tints-items.tsv — the ITEM TINT-BAKE channel (scripts/f2v/inv-tint-rows.py)
 # itemId	r	g	b	evidence — multiply the item's hosted sprites' RGB by (r,g,b) at pack build; alpha preserved.
-# 14-e308: solved from the #663 inv lane (run 46281497105). The flat route's x1.92 gui-light shade
-# (measured [1.9245,1.9229,1.9259] over the 20 uniform slots, mad<=0.008) is fixed by the wrapper's
-# chain-resolved gui_light in the same commit — these rows carry the RESIDUAL the shade cannot touch:
-# the sign's wood tint layer the raw sprite never applies. The pure-shade slots (memory_card, the
-# cannon_boats, the other way_signs = 20 slots) need no rows; the 0.988-deficit and the mad-wide
-# classes are refused (no measured tint / geometry).
-# the per-texture row wins over the per-item row (one multiply per pixel).
+# 14-e309: the node-tint rows (the quads route's def-node constant multiply) measured from the #665
+# inv lane (run 46290801533, the post-forced-front pixels): the SCALAR class = the truth GUI's own
+# x0.988 lightmap (the 1.21.1 client's GUI light scalar on the captured colors) — uniform across the
+# brightness bands and the channels, mad <= 0.01. The sign rows (14-e307) ride: the residual the
+# x1.92 shade cannot touch = the tintindex color difference, now served by the node tint too.
+# the per-texture row wins over the per-item row for the flat/composite routes (one multiply per pixel).
+ae2:entropy_manipulator	0.9872	0.988	0.9882	ae2:entropy_manipulator@diag-inv-ae2-p2:inventory.26|n=493|mad=0.0006
+ae2:toggle_bus	0.9846	0.98	0.9851	ae2:toggle_bus@diag-inv-ae2-p9:inventory.7|n=122|mad=0.0025
+ae2:vibration_chamber	0.9873	0.9888	0.9851	ae2:vibration_chamber@diag-inv-ae2-p9:inventory.8|n=843|mad=0.0025
+create:cardboard_sword	0.9851	0.9863	0.9841	create:cardboard_sword@diag-inv-create-p2:hotbar.3|n=579|mad=0.0031
+create:copper_backtank	0.9868	0.9875	0.9907	create:copper_backtank@diag-inv-create-p2:inventory.13|n=334|mad=0.0025
+create:incomplete_track	0.9897	0.9893	0.9897	create:incomplete_track@diag-inv-create-p8:inventory.25|n=645|mad=0.0004
+create:repackager	0.9894	0.9881	0.9885	create:repackager@diag-inv-create-p14:inventory.12|n=678|mad=0.0016
+farmersdelight:light_gray_canvas_sign	0.9873	0.987	0.9889	farmersdelight:light_gray_canvas_sign@diag-inv-farmersdelight-p2:inventory.7|n=699|mad=0.004
+farmersdelight:milk_bottle	0.9864	0.986	0.9873	farmersdelight:milk_bottle@diag-inv-farmersdelight-p2:inventory.16|n=360|mad=0.0013
+mekanism:configuration_card	0.988	0.9874	0.9874	mekanism:configuration_card@diag-inv-mekanism-p2:inventory.7|n=981|mad=0.0017
+mekanism:crystal_gold	0.9863	0.987	0.9897	mekanism:crystal_gold@diag-inv-mekanism-p2:inventory.16|n=468|mad=0.0021
 supplementaries:biomesoplenty/way_sign_umbran	1.2619	1.263	0.8025	supplementaries:biomesoplenty/way_sign_umbran@diag-inv-supplementaries-p1:inventory.8|n=234|mad=0.0
 supplementaries:biomesoplenty/way_sign_fir	1.2619	1.263	0.8025	supplementaries:biomesoplenty/way_sign_fir@diag-inv-supplementaries-p1:hotbar.8|n=234|mad=0.0

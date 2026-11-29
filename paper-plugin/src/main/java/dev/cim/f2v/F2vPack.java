@@ -1362,8 +1362,27 @@ public final class F2vPack {
     }
 
     static String allocatedItemDef(String ref) {
+        return allocatedItemDef(ref, null);
+    }
+
+    /** 14-e309 THE NODE TINT, the allocated form: the item's def model node
+     *  carries the measured constant multiply — the quads route's honest
+     *  lever (the captured meshes' textures are the SHARED hosted copies,
+     *  the sprite multiply cannot touch them without corrupting every
+     *  other consumer; the node tint = per-item, per-context, the client
+     *  multiplies the node's rendering everywhere). The tintindex faces
+     *  (the captured sign meshes) receive the tint ON TOP of the client's
+     *  own tintindex resolution — the measured rows already carry the
+     *  residual. Null tint = byte-identical. */
+    static String allocatedItemDef(String ref, double[] nodeTint) {
         JsonObject node = GalleryPack.itemNode(ref);
-        return "{\n  \"model\": " + (node != null ? node : itemModelNode(ref)) + "\n}\n";
+        if (node == null) {
+            return "{\n  \"model\": " + itemModelNode(ref) + "\n}\n";
+        }
+        if (nodeTint != null && !node.has("tints")) {
+            GalleryPack.applyShadeTint(node, nodeTint);
+        }
+        return "{\n  \"model\": " + node + "\n}\n";
     }
 
     private static String allocatedText(List<String> ids) {
@@ -2581,10 +2600,12 @@ public final class F2vPack {
         // keyed by the MODDED ITEM ID (the state-keyed route, no [props]) or
         // the raw TEXTURE ref — the per-texture row wins over the item row
         // (one multiply per pixel, never two). The flat/composite routes
-        // multiply their hosted PRIVATE copies; the quads route never tints
-        // (the captured vertex colors ARE the truth's final colors — the
-        // identity law). Absent file = empty table = byte-identical (the
-        // mirror contract of visual-tints.tsv).
+        // multiply their hosted PRIVATE copies; the quads route carries the
+        // 14-e309 NODE TINT (the def's model node, the constant ARGB
+        // multiply — the captured meshes' textures are the SHARED hosted
+        // copies a sprite multiply cannot touch; the tint = per-item, the
+        // client applies it in every context). Absent file = empty table =
+        // byte-identical (the mirror contract of visual-tints.tsv).
         Map<String, double[]> itemTintTable =
                 readTintManifest(outDir.resolve("visual-tints-items.tsv"));
         List<String> itemTintBakeLog = new ArrayList<>();
@@ -2602,6 +2623,9 @@ public final class F2vPack {
             }
             List<Map.Entry<Float, String>> entriesForHost = new ArrayList<>();
             List<Map.Entry<String, String>> casesForHost = new ArrayList<>();
+            // 14-e309: the per-entry node tints (the quads route's rows — the
+            // captured meshes' shared textures cannot take a sprite multiply)
+            Map<Float, double[]> tintsForHost = new java.util.HashMap<>();
             for (VisualItem row : host.getValue()) {
                 String found = itemModelRef(row.moddedId(), jars, entries, warnings,
                         paletteByVariantId, emissiveTable, itemEmissiveBakeLog, compositeNo,
@@ -2626,6 +2650,10 @@ public final class F2vPack {
                 }
                 if (floatKind) {
                     entriesForHost.add(Map.entry(row.cmd(), found));
+                    double[] nodeTint = itemTintTable.get(row.moddedId());
+                    if (nodeTint != null) {
+                        tintsForHost.put(row.cmd(), nodeTint);
+                    }
                     if (hostItem.equals("minecraft:paper")) {
                         paperFloatEntries.add(Map.entry(row.cmd(), found));
                     }
@@ -2639,7 +2667,8 @@ public final class F2vPack {
                 if (!entriesForHost.isEmpty()) {
                     entries.put("assets/minecraft/items/" + hostPath + ".json",
                             itemDef(hostPath, entriesForHost,
-                                    fallbackComposite(hostPath, jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
+                                    fallbackComposite(hostPath, jars, entries, warnings),
+                                    tintsForHost).getBytes(StandardCharsets.UTF_8));
                 }
             } else {
                 casesForHost.sort(Map.Entry.comparingByKey());
@@ -2671,7 +2700,8 @@ public final class F2vPack {
                 allocFailed++;
                 continue;
             }
-            entries.put(allocatedItemDefPath(id), allocatedItemDef(found).getBytes(StandardCharsets.UTF_8));
+            entries.put(allocatedItemDefPath(id), allocatedItemDef(found,
+                    itemTintTable.get(id)).getBytes(StandardCharsets.UTF_8));
             allocatedIds.add(id);
         }
         ItemTally tally = new ItemTally(manifestResolved, allocatedIds.size(), manifestFailed + allocFailed);
@@ -4331,7 +4361,7 @@ public final class F2vPack {
     }
 
     static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries) {
-        return itemDef(hostPath, entries, null);
+        return itemDef(hostPath, entries, null, Map.of());
     }
 
     /** 14-e264: the fallback = a PACK composite (the host's vanilla sprite hosted
@@ -4340,8 +4370,19 @@ public final class F2vPack {
      *  blocks-atlas instances = the mixed tree the whole-def abort rides (the
      *  decompiled CuboidItemModelWrapper.validateAtlasUsage law: ONE atlas per
      *  tree). The fallback = the no-match render (cosmetic: every dispatched
-     *  stack matches a threshold) — the honest paper-look tile keeps it. */
-    static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries, String fallbackRef) {
+     *  stack matches a threshold) — the honest paper-look tile keeps it.
+     *
+     *  <p>14-e309 THE NODE TINT, the range-dispatch form: the entries whose
+     *  item carries a visual-tints-items.tsv row get the constant multiply on
+     *  their model node (the quads route's honest lever — the captured
+     *  textures are SHARED hosted copies the sprite multiply cannot touch
+     *  without corrupting every other consumer). The injection = TEXTUAL on
+     *  purpose (the e61 law: the seeded nodes ride byte-stable, a gson DOM
+     *  would reflow the 315 MB host); the nodes that already carry tints
+     *  (the seed's own tint nodes) are skipped verbatim — one tint source
+     *  per node, never two. Absent map = byte-identical. */
+    static String itemDef(String hostPath, List<Map.Entry<Float, String>> entries, String fallbackRef,
+                          Map<Float, double[]> nodeTints) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"model\": {\n")
           .append("    \"type\": \"minecraft:range_dispatch\",\n")
@@ -4349,13 +4390,19 @@ public final class F2vPack {
           .append("    \"entries\": [\n");
         for (int i = 0; i < entries.size(); i++) {
             Map.Entry<Float, String> e = entries.get(i);
+            double[] tint = nodeTints.get(e.getKey());
             sb.append("      {\"threshold\": ").append(e.getKey()).append(", \"model\": ");
             JsonObject override = GalleryPack.itemNode(e.getValue());
             if (override != null) {
+                if (tint != null && !override.has("tints")) {
+                    GalleryPack.applyShadeTint(override, tint);
+                }
                 sb.append(override).append('}');
             } else {
-                sb.append("{\"type\": \"minecraft:model\", \"model\": \"")
-                  .append(e.getValue()).append('"').append(scaleField(e.getValue())).append("}}");
+                String plain = "{\"type\": \"minecraft:model\", \"model\": \""
+                        + e.getValue() + '"' + scaleField(e.getValue()) + "}";
+                sb.append(tint != null ? injectNodeTintTextual(plain, tint) : plain);
+                sb.append('}');
             }
             sb.append(i + 1 < entries.size() ? ",\n" : "\n");
         }
@@ -4365,6 +4412,24 @@ public final class F2vPack {
           .append("\"}\n")
           .append("  }\n}\n");
         return sb.toString();
+    }
+
+    /** 14-e309: the textual tint injection for the emitted plain nodes —
+     *  one compact object, the tints array inserted before the node's own
+     *  closing brace (the emitter's byte-stable style, the e61 law). A
+     *  node that already carries tints = skipped (one tint source per
+     *  node). */
+    static String injectNodeTintTextual(String node, double[] tint) {
+        if (node.contains("\"tints\"")) {
+            return node;
+        }
+        int r = (int) Math.round(Math.min(1.0, Math.max(0.0, tint[0])) * 255);
+        int g = (int) Math.round(Math.min(1.0, Math.max(0.0, tint[1])) * 255);
+        int b = (int) Math.round(Math.min(1.0, Math.max(0.0, tint[2])) * 255);
+        int argb = (255 << 24) | (r << 16) | (g << 8) | b;
+        String tints = ", \"tints\": [{\"type\": \"minecraft:constant\", \"value\": " + argb + "}]";
+        int cut = node.lastIndexOf('}');
+        return node.substring(0, cut) + tints + "}";
     }
 
     /** 14-e264: the uniform-tree fallback for one host — the host's vanilla item
@@ -5957,6 +6022,31 @@ public final class F2vPack {
                 expect(failures, rawPx != decodePng(itemTintZip.get(hostedCopies.get(0))).getRGB(0, 0),
                         "item tint bake: the tabled copy differs from the raw copy");
             }
+
+            // -- 14-e309 NODE TINT unit asserts ---------------------------------------
+            // The range-dispatch textual injection: the plain emitted node gets
+            // the constant ARGB tints array before its closing brace; the nodes
+            // that already carry tints ride verbatim; the absent map =
+            // byte-identical; the clamps hold (2.0 -> 255).
+            String plainNode = itemDef("paper",
+                    List.of(Map.entry(300001.0f, "c-imagine:items/i0")),
+                    null, Map.of(300001.0f, new double[]{0.5, 1.0, 2.0}));
+            int wantArgb = (255 << 24) | (128 << 16) | (255 << 8) | 255;
+            expect(failures, plainNode.contains("\"tints\": [{\"type\": \"minecraft:constant\", \"value\": "
+                            + wantArgb + "}"),
+                    "node tint: the plain node carries the constant ARGB (got "
+                            + plainNode.substring(plainNode.indexOf("i0") > 0
+                                    ? plainNode.indexOf("minecraft:model") : 0,
+                                    Math.min(plainNode.length(), plainNode.indexOf("minecraft:model") + 180))
+                                    + ")");
+            String bareNode = itemDef("paper",
+                    List.of(Map.entry(300001.0f, "c-imagine:items/i0")), null, Map.of());
+            expect(failures, !bareNode.contains("\"tints\""),
+                    "node tint: absent map = byte-identical (no tints key)");
+            String preTintedNode = "{\"type\": \"minecraft:model\", \"model\": \"c-imagine:items/x\", \"tints\": []}";
+            expect(failures, F2vPack.injectNodeTintTextual(preTintedNode,
+                            new double[]{0.5, 1.0, 2.0}) == preTintedNode,
+                    "node tint: a node that already carries tints rides verbatim");
 
             // -- zip contents -------------------------------------------------------
             TreeMap<String, byte[]> entries = readZip(out.resolve("pack.zip"));
