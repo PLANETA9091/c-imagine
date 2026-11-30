@@ -624,9 +624,14 @@ public final class CimSceneMod {
      * Page 0 = the first {@value #GALLERY_CELLS} states in
      * (sorted-id, getPossibleStates) order; page N continues; an empty page
      * marker closes the sweep. Skips are honest and identical on both parity
-     * stacks: fluid states would flow (time-varying pixels), RenderShape.
-     * INVISIBLE states render nothing on ANY client (barrier, structure_void,
-     * air) — both are recorded in the page manifest, not silently dropped.
+     * stacks: fluid states would flow (time-varying pixels), and
+     * RenderShape.INVISIBLE states whose block carries NO BlockEntity render
+     * nothing on ANY client (the multiblock ghosts: barrier, structure_void,
+     * air, the bounding blocks, the wheel structures) — both are recorded in
+     * the page manifest, not silently dropped. 14-e323: an INVISIBLE shape
+     * on an EntityBlock = the BER families (the signs, the heads, the
+     * banners) render their whole look through the BlockEntityRenderer —
+     * those states PLACE and join under the dyn=1 report-only law.
      *
      * <p>Manifest per page: {@code c-imagine/scenes/gallery-<ns>-p<p>.tsv}
      * rows {@code cell|x|y|z|state} ({@code cell} = col,row on the wall) plus
@@ -720,7 +725,26 @@ public final class CimSceneMod {
                         namespace, page, from + i, stateStr);
                 continue;
             }
-            if (st.getRenderShape() == RenderShape.INVISIBLE) {
+            if (st.getRenderShape() == RenderShape.INVISIBLE
+                    && !(st.getBlock() instanceof EntityBlock)) {
+                // 14-e323 THE BER-CLASS COVERAGE (the invisible-skip law's own
+                // correction): RenderShape.INVISIBLE means the block MODEL
+                // renders nothing — but the BlockEntityRenderer families (the
+                // standing/wall/hanging signs, the heads, the banners, the
+                // beds) render their ENTIRE look through the BER, so a
+                // blanket skip hides real content: the #675-era census named
+                // 3061 unique states across 133 blocks unexercised by exactly
+                // this skip (every bop wood sign family, every farmersdelight
+                // canvas sign color, the supplementaries enderman/spider
+                // heads, the bop anomaly). An EntityBlock with an invisible
+                // shape renders through its BE — place it like any other
+                // state; the row's dyn=1 rides the existing law (the BE's
+                // picture is the BE's gate, report-only AE on the static
+                // surface). A plain Block with an invisible shape (the
+                // multiblock ghosts: mekanism bounding_block, create
+                // water_wheel_structure, dynamictrees trunk_shell, the
+                // supplementaries anchors) renders nothing on ANY client —
+                // the original skip law's own surface, still skipped.
                 skipInvisible++;
                 rowStr[i] = "skip\t-1\t-1\t-1\t" + stateStr;
                 LOGGER.info("[cimscene] gallery skip ns={} page={} index={} reason=invisible state={}",
