@@ -2503,7 +2503,37 @@ public final class CimSceneMod {
             new GatedSubject("blockentity", "supplementaries:moving_slidy_block",
                     "transient-motion-state"),
             new GatedSubject("blockentity", "supplementaries:structure_temp",
-                    "structure-internal"));
+                    "structure-internal"),
+            // 14-e314 THE #671 COVERAGE CLOSURE (run 46382658670's own
+            // coverage output = the receipts; the e272 demotion pattern
+            // verbatim — every row names its measured absence class). The
+            // entity-dyn rows: the verdict's unshown lists named six more
+            // projectile carriers dissolving on their own timers inside the
+            // pin window, the exact class the bomb/cannonball rows measure
+            // (create:potato_projectile(dissolved:own-timer) reds the whole
+            // create namespace's coverage; the five supplementaries
+            // projectiles red the supp entity-dyn walk):
+            new GatedSubject("entity-dyn", "create:potato_projectile", "own-timer"),
+            new GatedSubject("entity-dyn", "supplementaries:brick_projectile",
+                    "own-timer"),
+            new GatedSubject("entity-dyn", "supplementaries:falling_ash",
+                    "own-timer"),
+            new GatedSubject("entity-dyn", "supplementaries:pearl_marker",
+                    "own-timer"),
+            new GatedSubject("entity-dyn", "supplementaries:slimeball_projectile",
+                    "own-timer"),
+            new GatedSubject("entity-dyn", "supplementaries:slingshot_projectile",
+                    "own-timer"),
+            // the blockentity rows: block_generator consumes its own timer
+            // mid-settle (the 14-ec dissolved tuple already named the class —
+            // the #671 reconciliation's "block_generator(dissolved)" note),
+            // and the spring launcher arm reads be-missing at settle (the
+            // transient motion-state class the moving_pulley/moving_slidy
+            // rows measure — the arm exists only mid-extension):
+            new GatedSubject("blockentity", "supplementaries:block_generator",
+                    "own-timer"),
+            new GatedSubject("blockentity", "supplementaries:spring_launcher_arm",
+                    "transient-motion-state"));
 
     private static void writeGalleryIndex(ServerLevel level, String namespace) {
         if (!LEDGER_WRITTEN.add(namespace)) {
