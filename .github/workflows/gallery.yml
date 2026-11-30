@@ -1661,7 +1661,7 @@ jobs:
           # delimiter '#': $PWD is /-joined, a /-delimited sed program dies on it
           # (char 51: unknown option to `s' — all 8 truth shards died on exactly
           # this line in run 43189508798). '#' cannot appear in an absolute path.
-          LAUNCH=$(sed "s#^java #java -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
+          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           for i in $(seq 1 90); do
             L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
@@ -2318,7 +2318,7 @@ jobs:
               done < "$M"
               java -cp vtools Key E || true
               java -cp vtools Key MOUSEOFF || true   # the measured 14-e306 hover law: the cursor parks at the window center = inventory.4's box, the vanilla hover tint renders (192) there and 45.1% of the inv lane's red ae was that overlay (126/263 red slots on all 72 red pages of run 46272108423) — park the cursor at (1,1) off every slot on BOTH legs, exactly the menus lane's 477489e6 primitive
-              sleep 10   # 14-e319 THE TOAST QUIESCE (the fixed window, BOTH legs): the fill's item replaces fire the client's recipe-unlock + advancement toasts (the "Advancement Made!" / "New Recipes Unlocked!" banners — the run 46465591817 receipt: the fd p0 truth frame carries FIVE stacked toasts sitting exactly on the panel's right columns 7/8/16/17, 80 of the 174 red inv slots = 46% ride that overlay, farmersdelight 12/12, supplementaries 27/49, ae2 14/25); a toast lives ~5.6s from its grant and every grant lands inside the fill's <1s rcon window, so the shot at fill+10s catches the clean grid the same fixed window both legs ride (the old sleep 2 = shot inside the toast's life)
+              sleep 2   # 14-e322 THE WINDOW RESTORED (the e319 quiesce's successor): the sleep 10 measured 80 -> 22 toast reds (#675) but the residual named the QUEUE law — the vanilla ToastComponent queues the fill's ~36 recipe unlocks per page at ~1-2s per toast, a queue no fixed window outlives — so the suppress replaced the wait: the truth client boots with -Dcim.quietToasts (the ToastSuppressMixin cancels ToastComponent.addToast, the queue never forms) and the shot returns to the fill+2s window both legs rode in the #674 era (the toast-free slots' ae baseline restores byte-identical, the e321 P2 falsifier's 68 window-phase movements vanish); the ours frames stay clean either way
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
               bash scripts/visual/shot.sh "truth-shots/gal-inv-$NS$p.png" \
                 || echo "$NS inv page $p shot failed (diagnostic tolerated)"
@@ -3575,7 +3575,7 @@ jobs:
               ours_alive || { echo "ours client died on $NS inv page $p — the ours leg must never die"; exit 1; }
               java -cp vtools Key F1 E || true   # one JVM for the pair (14-bt; adjacent presses only)
               java -cp vtools Key MOUSEOFF || true   # the measured 14-e306 hover law (the mirror of the truth leg's park): the window-center park lands the cursor inside inventory.4, the hover tint (192) renders there — park at (1,1) before the shot
-              sleep 10   # 14-e319 the toast quiesce's mirror (the fixed window, BOTH legs): the truth leg waits out the fill's recipe/advancement toasts (~5.6s life, every grant inside the fill's <1s window) — the same pacing both legs ride, the ours frames stay clean either way
+              sleep 2   # 14-e322 the window restored on the mirror (the truth leg's ToastSuppressMixin makes the toasts a non-event; the e321 P2 lesson: the toast-free ae is NOT window-invariant, the #674's fill+2s window = the byte-identical baseline)
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
               bash scripts/visual/shot.sh "ours-shots/ours-gal-inv-$NS$p.png" \
                 || echo "$NS inv page $p shot failed (diagnostic tolerated)"
@@ -4588,7 +4588,7 @@ jobs:
           echo "modded server up: $R"
           mkdir -p truth-screens
           # delimiter '#': $PWD is /-joined, a /-delimited sed program dies on it
-          LAUNCH=$(sed "s#^java #java -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
+          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           # THE POLL BUDGET = 300 (measured 44925075330: 10/16 shards joined
           # inside the paper lane's 90s budget and 6 died at the poll's
