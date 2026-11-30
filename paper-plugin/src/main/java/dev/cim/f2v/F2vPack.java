@@ -2615,6 +2615,17 @@ public final class F2vPack {
         warnings.add("item tint table rows: " + itemTintTable.size()
                 + " (visual-tints-items.tsv)");
         List<Map.Entry<Float, String>> paperFloatEntries = new ArrayList<>();
+        // 14-e311 THE RE-EMIT TINT CARRIER: the #669 receipt (the pack's paper.json
+        // carried exactly the seed's own 267 tints while the build log printed 13
+        // "node tint on" lines) named the third falsifier branch the e310 split
+        // missed — the injection RAN and the FIRST itemDef write (the float host
+        // branch below) carried tintsForHost, but the gallery/fluid re-emits later
+        // in this method rebuild paper.json through the 3-arg itemDef overload,
+        // which defaults the tint map to Map.of() — the payload was written once
+        // and overwritten twice. The paper host's tint map rides every re-emit
+        // now; the map stays empty (= byte-identical output) when the tsv is
+        // absent, so the law holds: absent rows = the seed's own bytes only.
+        Map<Float, double[]> paperNodeTints = new java.util.HashMap<>();
         int[] compositeNo = {0};
         int manifestResolved = 0;
         int manifestFailed = 0;
@@ -2671,6 +2682,12 @@ public final class F2vPack {
             String hostPath = hostItem.substring("minecraft:".length());
             if (floatKind) {
                 entriesForHost.sort(Map.Entry.comparingByKey());
+                // 14-e311: capture the paper host's tint map BEFORE the later
+                // re-emits — the gallery/fluid/fluid-cube rebuilds of paper.json
+                // must carry the same per-entry tints the first write got.
+                if (hostItem.equals("minecraft:paper") && !tintsForHost.isEmpty()) {
+                    paperNodeTints.putAll(tintsForHost);
+                }
                 if (!entriesForHost.isEmpty()) {
                     entries.put("assets/minecraft/items/" + hostPath + ".json",
                             itemDef(hostPath, entriesForHost,
@@ -2815,7 +2832,8 @@ public final class F2vPack {
                     paperEntries.sort(Map.Entry.comparingByKey());
                     entries.put("assets/minecraft/items/paper.json",
                             itemDef("paper", paperEntries,
-                                    fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
+                                    fallbackComposite("paper", jars, entries, warnings),
+                                    paperNodeTints).getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
@@ -2850,7 +2868,8 @@ public final class F2vPack {
             paperEntries.sort(Map.Entry.comparingByKey());
             entries.put("assets/minecraft/items/paper.json",
                     itemDef("paper", paperEntries,
-                            fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
+                            fallbackComposite("paper", jars, entries, warnings),
+                            paperNodeTints).getBytes(StandardCharsets.UTF_8));
             StringBuilder fl = new StringBuilder();
             for (FluidTexture ft : fluidTextures) {
                 fl.append(ft.fluidId()).append('\t').append(ft.cmd()).append('\n');
@@ -2927,7 +2946,8 @@ public final class F2vPack {
             paperEntries.sort(Map.Entry.comparingByKey());
             entries.put("assets/minecraft/items/paper.json",
                     itemDef("paper", paperEntries,
-                            fallbackComposite("paper", jars, entries, warnings)).getBytes(StandardCharsets.UTF_8));
+                            fallbackComposite("paper", jars, entries, warnings),
+                            paperNodeTints).getBytes(StandardCharsets.UTF_8));
             StringBuilder cb = new StringBuilder();
             for (FluidCube fc : fluidCubes) {
                 cb.append(fc.fluidId()).append('\t').append(fc.cmd()).append('\n');
