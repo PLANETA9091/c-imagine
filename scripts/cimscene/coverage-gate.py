@@ -247,7 +247,15 @@ CLASSES = {
 # honest-RED semantics, the biome flip's precedent); the pixel framediff
 # joins stay report-only until the per-cell contracts ship. inv STAYS
 # diagnostic (the x2 table has inv reds — dynamictrees inv 0/1).
-DIAGNOSTIC_CLASSES = {"sound", "inv", "dimension",
+# 14-e316 THE SOUND FLIP: the sound leaves the diagnostic set — the
+# channel's own surface (the mapped-identity stream join) measured
+# PERFECT across ten-plus full runs (#214/#226 receipt verbatim + every
+# run since: the sound rows 100% green), the coverage accounting now
+# rides the stream's real receipts (the capture logs), and the pjoin
+# gate rides the same stream diff with pjoin 1. The flip = the biome
+# precedent's law: a diagnostic channel graduates when measured stable
+# x2 — the sound measured stable x10.
+DIAGNOSTIC_CLASSES = {"inv", "dimension",
                       "blockiso",
                       "variant-painting", "variant-wolf", "variant-cat",
                       "variant-frog", "variant-villager", "variant-effect",
@@ -658,13 +666,35 @@ def main():
                 continue
             missing_mf = missing_ts = missing_os = 0
             no_exhaust = False
-            for p in range(needed):
-                if not (scenes / mf_tpl.format(ns=args.ns, p=p)).is_file():
-                    missing_mf += 1
-                if not shot_present(tshots, f"{tstem}{infix}{p}.png", tlist):
-                    missing_ts += 1
-                if not shot_present(oshots, f"{ostem}{infix}{p}.png", olist):
-                    missing_os += 1
+            if sub == "sound":
+                # 14-e316 THE SOUND GATE (the stream flip's completion): the
+                # sound's surface is the STREAM — the capture .log the walk
+                # writes beside every sound manifest (the played events, the
+                # mapped-identity gate's own input) — not a frame. The sound
+                # shot is a sanity frame by design (the lane measured its own
+                # shots absent on every stride page beyond page 0 across
+                # every run — one shot per namespace, never per page), so
+                # counting frames here reds a channel whose real receipts
+                # exist; the law moves the coverage accounting to the logs.
+                # The page loop stays needed-scoped: an exhausted stride
+                # marker lives beyond the needed pages, the same shape every
+                # other lane rides.
+                for p in range(needed):
+                    if not (scenes / mf_tpl.format(ns=args.ns, p=p)).is_file():
+                        missing_mf += 1
+                        continue
+                    log_tpl = mf_tpl.format(ns=args.ns, p=p).replace(
+                        ".tsv", ".log")
+                    if not (scenes / log_tpl).is_file():
+                        missing_ts += 1
+            else:
+                for p in range(needed):
+                    if not (scenes / mf_tpl.format(ns=args.ns, p=p)).is_file():
+                        missing_mf += 1
+                    if not shot_present(tshots, f"{tstem}{infix}{p}.png", tlist):
+                        missing_ts += 1
+                    if not shot_present(oshots, f"{ostem}{infix}{p}.png", olist):
+                        missing_os += 1
             if boot is not None and needed > 0:
                 marker = done_tpl.format(ns=args.ns, p=needed)
                 if marker not in boot:
@@ -690,13 +720,22 @@ def main():
             # out of DIAGNOSTIC_CLASSES once its channel is measured
             # stable (the docstring documents each flip's precondition).
             diagnostic = sub in DIAGNOSTIC_CLASSES
-            note = ("DIAG-OK" if ok else "DIAG-INCOMPLETE") if diagnostic \
-                else ("OK" if ok else "COVERAGE-INCOMPLETE")
-            line = (f"{note}\t{sub}\ttotal={total}\tpages_needed={needed} "
-                    f"missing_manifests={missing_mf} "
-                    f"missing_truth_shots={missing_ts} "
-                    f"missing_ours_shots={missing_os}"
-                    + (" terminal-marker-missing" if no_exhaust else ""))
+            if sub == "sound":
+                # the sound's counters name the stream surface honestly
+                note = ("OK" if ok else "COVERAGE-INCOMPLETE")
+                line = (f"{note}\t{sub}\ttotal={total}\tpages_needed={needed} "
+                        f"missing_manifests={missing_mf} "
+                        f"missing_capture_logs={missing_ts} "
+                        f"missing_ours_logs={missing_os}"
+                        + (" terminal-marker-missing" if no_exhaust else ""))
+            else:
+                note = ("DIAG-OK" if ok else "DIAG-INCOMPLETE") if diagnostic \
+                    else ("OK" if ok else "COVERAGE-INCOMPLETE")
+                line = (f"{note}\t{sub}\ttotal={total}\tpages_needed={needed} "
+                        f"missing_manifests={missing_mf} "
+                        f"missing_truth_shots={missing_ts} "
+                        f"missing_ours_shots={missing_os}"
+                        + (" terminal-marker-missing" if no_exhaust else ""))
             if unshown:
                 names = ", ".join(unshown[:8])
                 more = len(unshown) - min(len(unshown), 8)

@@ -858,6 +858,86 @@ def main():
               "PASS" if ok else f"FAIL\n{r.stdout}{r.stderr}")
         failures += 0 if ok else 1
 
+    # SF1 (14-e316): the flipped sound gate — the coverage rides the stream's
+    # capture logs, not frames: manifests + logs present = OK (the coverage
+    # stays GREEN, the sound's shots absent = never counted).
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        build_fixture(root)
+        idx = (root / "scenes" / "gallery-create-index.tsv").read_text(
+            encoding="utf-8").replace("sound\t0\t77", "sound\t154\t77")
+        (root / "scenes" / "gallery-create-index.tsv").write_text(
+            idx, encoding="utf-8")
+        for p in (0, 1):
+            (root / "scenes" / f"gallery-sound-create-p{p}.tsv").write_text(
+                "cell\tx\ty\tz\tsound\tnote\n"
+                "cell\t-5\t-60\t9\tcreate:wrench_rotate\tok\n",
+                encoding="utf-8")
+            (root / "scenes" / f"gallery-sound-create-p{p}.log").write_text(
+                "create:wrench_rotate\n", encoding="utf-8")
+        boot = (root / "boot.log").read_text(encoding="utf-8")
+        boot += "gallery-sound done ns=create page=2 cells=0 failed=0 exhausted=1\n"
+        (root / "boot.log").write_text(boot, encoding="utf-8")
+        r = run_gate(root)
+        ok = r.returncode == 0 and "COVERAGE: GREEN" in r.stdout \
+            and "OK\tsound" in r.stdout and "missing_capture_logs=0" in r.stdout
+        print("SF1 sound stream coverage OK, shots ignored:",
+              "PASS" if ok else f"FAIL\n{r.stdout}{r.stderr}")
+        failures += 0 if ok else 1
+
+    # SF2 (14-e316): a missing capture log REDs the sound gate (the stream's
+    # own receipt channel — a walk that never captured cannot claim coverage).
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        build_fixture(root)
+        idx = (root / "scenes" / "gallery-create-index.tsv").read_text(
+            encoding="utf-8").replace("sound\t0\t77", "sound\t154\t77")
+        (root / "scenes" / "gallery-create-index.tsv").write_text(
+            idx, encoding="utf-8")
+        (root / "scenes" / "gallery-sound-create-p0.tsv").write_text(
+            "cell\tx\ty\tz\tsound\tnote\n"
+            "cell\t-5\t-60\t9\tcreate:wrench_rotate\tok\n", encoding="utf-8")
+        (root / "scenes" / "gallery-sound-create-p0.log").write_text(
+            "create:wrench_rotate\n", encoding="utf-8")
+        (root / "scenes" / "gallery-sound-create-p1.tsv").write_text(
+            "cell\tx\ty\tz\tsound\tnote\n"
+            "cell\t-5\t-60\t9\tcreate:wrench_sneak\tok\n", encoding="utf-8")
+        boot = (root / "boot.log").read_text(encoding="utf-8")
+        boot += "gallery-sound done ns=create page=2 cells=0 failed=0 exhausted=1\n"
+        (root / "boot.log").write_text(boot, encoding="utf-8")
+        r = run_gate(root)
+        ok = r.returncode == 1 and "COVERAGE: RED" in r.stdout \
+            and "COVERAGE-INCOMPLETE\tsound" in r.stdout \
+            and "missing_capture_logs=1" in r.stdout
+        print("SF2 missing sound capture log RED:",
+              "PASS" if ok else f"FAIL\n{r.stdout}{r.stderr}")
+        failures += 0 if ok else 1
+
+    # SF3 (14-e316): a missing sound manifest with the walked terminal marker
+    # = a walk that never reached that page — RED, the honest channel.
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        build_fixture(root)
+        idx = (root / "scenes" / "gallery-create-index.tsv").read_text(
+            encoding="utf-8").replace("sound\t0\t77", "sound\t154\t77")
+        (root / "scenes" / "gallery-create-index.tsv").write_text(
+            idx, encoding="utf-8")
+        (root / "scenes" / "gallery-sound-create-p0.tsv").write_text(
+            "cell\tx\ty\tz\tsound\tnote\n"
+            "cell\t-5\t-60\t9\tcreate:wrench_rotate\tok\n", encoding="utf-8")
+        (root / "scenes" / "gallery-sound-create-p0.log").write_text(
+            "create:wrench_rotate\n", encoding="utf-8")
+        boot = (root / "boot.log").read_text(encoding="utf-8")
+        boot += "gallery-sound done ns=create page=2 cells=0 failed=0 exhausted=1\n"
+        (root / "boot.log").write_text(boot, encoding="utf-8")
+        r = run_gate(root)
+        ok = r.returncode == 1 and "COVERAGE: RED" in r.stdout \
+            and "COVERAGE-INCOMPLETE\tsound" in r.stdout \
+            and "missing_manifests=1" in r.stdout
+        print("SF3 missing sound manifest RED:",
+              "PASS" if ok else f"FAIL\n{r.stdout}{r.stderr}")
+        failures += 0 if ok else 1
+
     print("SMOKE:", "ALL PASS" if failures == 0 else f"{failures} FAILURES")
     return 1 if failures else 0
 

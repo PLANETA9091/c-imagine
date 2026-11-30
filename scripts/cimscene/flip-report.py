@@ -57,7 +57,7 @@ def load_all(dirs, pattern):
 # `|| GATE=1` (the run reds on their failure) — block walls, item walls,
 # fluid walls and the mob pages. Every other class with content is
 # diagnostic-first (graduates only via a measured stable-x2 flip).
-GATED_CLASSES = {"block", "item", "fluid", "e"}
+GATED_CLASSES = {"block", "item", "fluid", "e", "sound"}
 
 
 def ns_of(name):

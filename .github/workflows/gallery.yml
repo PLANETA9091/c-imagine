@@ -4095,7 +4095,7 @@ jobs:
                 $ST $SO --pitch 2 --gate 240000
             done
           done
-          echo "=== SOUND pages: census-style stream join (DIAGNOSTIC — the flip law lives in coverage-gate.py) ==="
+          echo "=== SOUND pages: census-style stream join (14-e316 THE FLIPPED GATE: the mapped-identity stream diff hard-gates, the coverage rides the capture logs) ==="
           for NS in $LADDER_NS; do
             for M in $(find truth-meta -name "gallery-sound-$NS-p*.tsv" | sort -V); do
               B=$(basename "$M" .tsv); p=${B##*-p}
@@ -4114,9 +4114,12 @@ jobs:
                 # every diag; the #226 preview: ae2 1/1, bop 11/11, combat_roll 2/2,
                 # create 77/77, dynamictrees 11/11, mekanism 46/46) — the report-only
                 # preview had zero disagreements to show, the gate rides it now.
+                # 14-e316: the pjoin flag 0 -> 1 — the diagnostic join's rc
+                # becomes the gate law (the stream diff's own exit code), the
+                # last of the sound lane's report-only holdovers.
                 GATE_FLAG=""
                 [ "$SOUND_FLIP" = "on" ] && GATE_FLAG="--gate-mapped"
-                pjoin 0 python3 scripts/cimscene/sound-diff.py --truth "$TL" --ours "$OL" \
+                pjoin 1 python3 scripts/cimscene/sound-diff.py --truth "$TL" --ours "$OL" \
                   --ns "$NS" --page "$p" \
                   --map "srv-wall/c-imagine/f2v/visual-sounds.tsv" $GATE_FLAG \
                   --out "gallery-report/diag-sound-$NS-p$p.json"
@@ -4925,6 +4928,13 @@ jobs:
           # merge the fresh truth manifests (ANY shard's copy of the index /
           # reconciliation file is byte-identical — registry-derived)
           find truth-meta -name 'gallery-*.tsv' -exec cp {} scenes/ \;
+          # 14-e316 THE SOUND GATE's receipts: the sound coverage rides the
+          # capture .log streams, not frames — both legs' sound logs land in
+          # the merged scenes dir (the truth's = the walk receipts, the ours'
+          # = the replay receipts; the sound-diff gate reads its own copies
+          # inline at the shard, the verdict's gate reads these)
+          find truth-meta -name 'gallery-sound-*.log' -exec cp {} scenes/ \;
+          find ours-meta -name 'gallery-sound-*.log' -exec cp {} scenes/ \;
           # THE REGISTRY CENSUS (report-only first flight, the 14-e31
           # flip-law precedent): registered (the scene-mod census, 7
           # registries) vs exercised (the merged page manifests). Never
