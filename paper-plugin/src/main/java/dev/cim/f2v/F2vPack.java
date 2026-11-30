@@ -7881,6 +7881,19 @@ public final class F2vPack {
                     + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], "
                     + "\"faces\": {\"north\": {\"texture\": \"#all\", \"uv\": [0,0,16,16]}}}]}")
                             .getBytes(StandardCharsets.UTF_8));
+            // 14-e320 THE BEWLR CLASS: a display block with NO elements
+            // anywhere in the chain — the geometry lives in the custom
+            // renderer the vanilla item model never sees. The shape is the
+            // measured energy cube's own json (a display.gui on the item
+            // level, parent dead-ends fast). The old itemGuiDisplay guard
+            // dropped this display -> the #302 identity drew the captured
+            // mesh FLAT while the truth inventory renders the BEWLR
+            // geometry through the chain's gui display.
+            jarEntries.put("assets/fixture/models/item/bewlr_thing.json",
+                    ("{\"parent\": \"minecraft:item/generated\", "
+                    + "\"display\": {\"gui\": {\"rotation\": [30, 315, 0], "
+                    + "\"translation\": [0, 0, 0], \"scale\": [0.625, 0.625, 0.625]}}}")
+                            .getBytes(StandardCharsets.UTF_8));
             Path jar = root.resolve("fixture.jar");
             writeJar(jar, jarEntries);
             // the composite builder receives the ITEM MODEL ref (the item/
@@ -7954,6 +7967,21 @@ public final class F2vPack {
             JsonObject flatDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:flat_thing", dispWarnings);
             expect(failures, flatDisp == null,
                     "gui display: itemGuiDisplay resolves null for the display-less flat chain");
+            // THE 14-e320 DISPLAY-WITHOUT-ELEMENTS LAW: the BEWLR chain
+            // (display present, elements nowhere) resolves the display —
+            // the pose the truth inventory applies to the BEWLR geometry
+            // (the #674 inv census: ~60 of the 94 non-toast red slots rode
+            // this dropped display). The identity contract stays: a chain
+            // with no display block anywhere still resolves null.
+            JsonObject bewlrDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:bewlr_thing", dispWarnings);
+            expect(failures, bewlrDisp != null && bewlrDisp.has("rotation")
+                            && bewlrDisp.getAsJsonArray("rotation").get(0).getAsInt() == 30
+                            && bewlrDisp.getAsJsonArray("rotation").get(1).getAsInt() == 315
+                            && bewlrDisp.getAsJsonArray("scale").get(0).getAsDouble() == 0.625,
+                    "gui display: itemGuiDisplay resolves the display-without-elements chain (the BEWLR class)");
+            JsonObject absentDisp = GalleryPack.itemGuiDisplay(List.of(jar), "fixture:no_such_item", dispWarnings);
+            expect(failures, absentDisp == null,
+                    "gui display: itemGuiDisplay resolves null for an unresolvable id (today's identity)");
             // THE 14-e303 QUAD-PATH GUI LIGHT: itemGuiLight resolves the
             // chain-resolved gui_light on the same candidate walk — the flat
             // chain (item/generated) carries "front", the block-model chain
@@ -7981,7 +8009,8 @@ public final class F2vPack {
                 String face = "fixture:block/glass\t1\t-1"
                         + "\t0\t0\t0\t0\t0\t16\t0\t0\t16\t0"
                         + "\t16\t16\t0\t16\t16\t0\t16\t0\t0\t16";
-                for (String[] fix : new String[][]{{"flat_thing", "front"}, {"side_thing", "side"}}) {
+                for (String[] fix : new String[][]{{"flat_thing", "front"}, {"side_thing", "side"},
+                        {"bewlr_thing", "front"}}) {
                     ObjMesh.resetBaker();
                     GalleryPack.resetJarCache();
                     GalleryPack.resetModelScales();
@@ -8005,6 +8034,18 @@ public final class F2vPack {
                                     qmodel.get("gui_light").getAsString()),
                             "gui light: the quad wrapper carries the chain-resolved value "
                                     + fix[0] + " -> " + fix[1]);
+                    // THE 14-e320 WRAPPER EMISSION: the BEWLR fixture's
+                    // wrapper carries the chain display over the mesh — the
+                    // iso pose rides the GUI draw; the flat fixtures keep
+                    // the identity display (byte-identical today).
+                    JsonObject qdisp = qmodel.has("display") && qmodel.getAsJsonObject("display").has("gui")
+                            ? qmodel.getAsJsonObject("display").getAsJsonObject("gui") : null;
+                    if (fix[0].equals("bewlr_thing")) {
+                        expect(failures, qdisp != null && qdisp.has("rotation")
+                                        && qdisp.getAsJsonArray("rotation").get(0).getAsInt() == 30
+                                        && qdisp.getAsJsonArray("rotation").get(1).getAsInt() == 315,
+                                "gui display: the quad wrapper carries the BEWLR chain pose");
+                    }
                 }
             } finally {
                 GalleryPack.setQuadDir(null);

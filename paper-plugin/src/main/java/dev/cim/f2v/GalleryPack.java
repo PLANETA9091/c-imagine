@@ -3116,7 +3116,37 @@ public final class GalleryPack {
     /** The chain-resolved {@code display.gui} for one modded item id (the
      *  14-e299 quad-path plumbing): the item model's location candidates
      *  (models/item/<path>, then models/<path>), each resolved through the
-     *  chain walk. Null = no chain display (the identity fallback). */
+     *  chain walk. Null = no chain display (the identity fallback).
+     *
+     *  <p>14-e320 THE DISPLAY-WITHOUT-ELEMENTS CLASS (the BEWLR items): the
+     *  old walk required {@code elements > 0} at some chain level before it
+     *  returned the display — the guard assumed geometry proves the model
+     *  file exists. The measured jar receipts (Mekanism 10.7.19.85,
+     *  sophisticatedbackpacks 3.26.20.2244, supplementaries 4.0.2) break
+     *  that assumption: the BEWLR class carries its GUI pose in the json
+     *  chain while the GEOMETRY lives in the custom renderer the vanilla
+     *  item model never sees — the energy cube's {@code builtin/entity}
+     *  parent with its own display.gui [30,315,0] x 0.625, the transmitter
+     *  family's {@code block/transmitter/large/large} [30,225,0] x 1, the
+     *  flag family's [30,30,0] x 0.625 over gui_light=front, the backpack
+     *  family's [30,225,0] x 0.9 translation [0,1.25,0]. All of them
+     *  resolved elements=null and the guard dropped the display -> the
+     *  #302 identity drew the captured model-space mesh FLAT while the
+     *  truth inventory renders the BEWLR geometry through the chain's gui
+     *  display = the isometric pose (the #674 inv census: ~60 of the 94
+     *  non-toast red slots — every mekanism transmitter/cube/tank/gear
+     *  row, all six sbp backpack colors, all sixteen supp flag colors,
+     *  blackboard, cage). The fix = the itemGuiLight existence-probe
+     *  pattern: test the candidate FILE first (the graph resolver never
+     *  returns null on a missing chain — the walk breaks into the empty
+     *  graph with the side default), then return the resolved graph's
+     *  display regardless of elements. Null stays ONLY for the chains with
+     *  no display block anywhere (the flat classes — byte-identical), the
+     *  elements-bearing chains resolve exactly what they resolved before
+     *  (the composite path's own law since 14-e299). The wall lanes ride
+     *  the block callers that pass null and stay byte-identical by
+     *  construction; the item PAGE renders ride the FIXED context the gui
+     *  block never touches. */
     static JsonObject itemGuiDisplay(List<Path> jars, String moddedId,
                                      List<String> warnings) throws IOException {
         int colon = moddedId.indexOf(':');
@@ -3127,8 +3157,19 @@ public final class GalleryPack {
         String path = moddedId.substring(colon + 1);
         String[] candidates = {ns + ":item/" + path, ns + ":" + path};
         for (String cand : candidates) {
+            int hc = cand.indexOf(':');
+            String cns = cand.substring(0, hc);
+            String cpath = cand.substring(hc + 1);
+            // THE EXISTENCE PROBE (the itemGuiLight pattern): the graph
+            // resolver NEVER returns null on a missing chain, so the
+            // "no resolvable chain = today's identity" contract is kept by
+            // testing the candidate files directly and resolving only the
+            // first one that exists.
+            if (readJsonFromJars(jars, "assets/" + cns + "/models/" + cpath + ".json") == null) {
+                continue;
+            }
             ModelGraph mg = resolveModelGraph(jars, cand, warnings);
-            if (mg != null && mg.elements != null && mg.elements.size() > 0) {
+            if (mg != null) {
                 return mg.guiDisplay();
             }
         }
