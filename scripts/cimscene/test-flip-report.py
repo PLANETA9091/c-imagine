@@ -126,6 +126,35 @@ class FlipReportTest(unittest.TestCase):
         self.assertEqual(diag["state"], "GATED-GREEN (0 red)")
         self.assertNotIn("FLIP-CANDIDATE", diag["state"])
 
+    def test_particle_flip_law_gated_green_on_zero_red(self):
+        # 14-e318 THE PARTICLE GATE FLIP (the sound flip's own law): the
+        # stream's mapped-identity measured position_hits == expected with
+        # order_exact across three-plus consecutive full runs after the
+        # 14-dw viewer + the 14-dz resolved-target mapping (38/38 then
+        # 71/71, zero reds) — the class graduates to the gate set and a
+        # zero-red particle row reads GATED-GREEN the same law the sound
+        # rows ride; the FLIP-CANDIDATE label = the still-diagnostic
+        # channels only.
+        diag = self.report({"diag-pstream-create-p0.json": {
+            "verdict": "GREEN", "truth_count": 13, "ours_count": 13,
+            "mapped_preview": {"expected": 13, "position_hits": 13,
+                               "order_exact": True}}})[("particle", "create")]
+        self.assertEqual((diag["eff"], diag["green"], diag["red"]), (13, 13, 0))
+        self.assertEqual(diag["state"], "GATED-GREEN (0 red)")
+        self.assertNotIn("FLIP-CANDIDATE", diag["state"])
+
+    def test_particle_stream_mismatch_never_says_flip(self):
+        # the honest-RED law the flip exists to enforce: a stream mismatch
+        # (the mapped rc 2 under PARTICLE_FLIP=on) is a real red row — the
+        # gate catches it exactly like the block lane's, the label never
+        # says FLIP.
+        data = {"verdict": "RED", "truth_count": 5, "ours_count": 4,
+                "mapped_preview": {"expected": 5, "position_hits": 4,
+                                   "order_exact": False}}
+        r = self.report({"diag-pstream-create-p0.json": data})[("particle", "create")]
+        self.assertNotIn("FLIP", r["state"])
+        self.assertGreater(r["red"], 0)
+
     def test_missing_stream_artifact_is_broken(self):
         r = self.report({"diag-pstream-create-p0.json": {"verdict": "ARTIFACT-MISSING"}})[("particle", "create")]
         self.assertEqual(r["state"], "BROKEN (missing artifact)")
