@@ -211,6 +211,17 @@ env:
   # result (--gate-mapped in sound-diff.py). Flip after mapped-identity
   # measured stable on two consecutive full runs.
   SOUND_FLIP: "on"
+  # THE PARTICLE FLIP (one switch): off = the particle-stream join is a
+  # report-only mapped preview (pjoin 0 — the rc never reaches the gate);
+  # on = the join's own exit code is the gate law (pjoin 1 — the
+  # honest-RED semantics verbatim: 0 green / 2 red, exit 3 unreachable —
+  # the [ -f ] guards keep the missing-artifact case out of the diff).
+  # THE BAR = the sound flip's own law (position_hits == expected with
+  # order_exact, measured stable x2): the 14-dw live viewer + the 14-dz
+  # resolved-target mapping landed it (the mapped streams 38/38 then
+  # 71/71, zero reds, three-plus consecutive full runs), so the flip
+  # fires 2026-11-30 (14-e318) — the last report-only stream holdover.
+  PARTICLE_FLIP: "on"
   # 14-e179 THE SECOND-FRAME POLICY (one switch): widened = the R-c rung —
   # t0/t1 on EVERY walked block page, both legs (the policy lives in
   # scripts/cimscene/second-frames.py, the hashed lane: the wall-truth
@@ -4128,14 +4139,25 @@ jobs:
               fi
             done
           done
-          echo "=== PARTICLE-STREAM pages: census-style stream join (DIAGNOSTIC — the sound flip law, same shape) ==="
+          echo "=== PARTICLE-STREAM pages: census-style stream join (14-e318 THE PARTICLE FLIP — the rc is the gate law under PARTICLE_FLIP=on, the sound flip's own law verbatim) ==="
           for NS in $LADDER_NS; do
             for M in $(find truth-meta -name "gallery-particle-$NS-p*.tsv" | sort -V); do
               B=$(basename "$M" .tsv); p=${B##*-p}
               TL="truth-meta/srv-wall/c-imagine/scenes/gallery-particle-$NS-p$p.log"
               OL="srv-wall/c-imagine/scenes/gallery-particle-$NS-p$p.log"
               if [ -f "$TL" ] && [ -f "$OL" ]; then
-                pjoin 0 python3 scripts/cimscene/particle-diff.py --truth "$TL" --ours "$OL" \
+                # 14-e318: pjoin flag 0 -> 1 under PARTICLE_FLIP=on — the
+                # diagnostic join's rc becomes the gate law (the stream
+                # diff's own exit code, the honest-RED semantics verbatim;
+                # exit 3 stays unreachable — the [ -f ] guards above keep
+                # the missing-artifact case out of the diff). The bar was
+                # earned the sound way: the 14-dw viewer + the 14-dz
+                # resolved-target mapping, then position_hits == expected
+                # with order_exact across three-plus consecutive full runs
+                # (38/38, then 71/71 mapped, zero reds).
+                PFLAG=0
+                [ "$PARTICLE_FLIP" = "on" ] && PFLAG=1
+                pjoin $PFLAG python3 scripts/cimscene/particle-diff.py --truth "$TL" --ours "$OL" \
                   --ns "$NS" --page "$p" \
                   --map "srv-wall/c-imagine/f2v/visual-particles.tsv" \
                   --out "gallery-report/diag-pstream-$NS-p$p.json"

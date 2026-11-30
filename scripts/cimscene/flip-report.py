@@ -57,7 +57,13 @@ def load_all(dirs, pattern):
 # `|| GATE=1` (the run reds on their failure) — block walls, item walls,
 # fluid walls and the mob pages. Every other class with content is
 # diagnostic-first (graduates only via a measured stable-x2 flip).
-GATED_CLASSES = {"block", "item", "fluid", "e", "sound"}
+# 14-e316: the sound joined (the mapped-identity stream's rc = the gate
+# law, stable x10). 14-e318: the particle joins the same way — the
+# 14-dw viewer + the 14-dz resolved-target mapping earned the bar
+# (position_hits == expected with order_exact, stable across the runs
+# since: 38/38 then 71/71 mapped, zero reds, three-plus consecutive
+# flights), the pjoin flag rides PARTICLE_FLIP=on in gallery.yml.
+GATED_CLASSES = {"block", "item", "fluid", "e", "sound", "particle"}
 
 
 def ns_of(name):
