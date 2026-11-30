@@ -3293,7 +3293,12 @@ public final class F2vPack {
                                        List<String> itemTintBakeLog) throws IOException {
         // 14-dy: the placeholder ledger attributes item-model fallbacks to the modded item id
         GalleryPack.placeholderContext(moddedId);
-        String quadModel = GalleryPack.synthesizeItemQuads(jars, moddedId, compositeNo[0], entries, warnings);
+        // 14-e313 the quads route rides the same per-item tint table the
+        // composite route has carried since 14-e307 — the state-keyed bake
+        // re-hosts the item's captured mesh textures at their per-item
+        // siblings (absent row = byte-identical).
+        String quadModel = GalleryPack.synthesizeItemQuads(jars, moddedId, compositeNo[0], entries, warnings,
+                itemTintTable);
         if (quadModel != null) {
             compositeNo[0]++;
         }
@@ -7018,6 +7023,81 @@ public final class F2vPack {
                         "alpha capture: legacy opacity or texture-times-vertex opacity " + i);
                 expect(failures, (pixel & 0xFFFFFF) == 0xABCDEF,
                         "alpha capture: RGB stays unpremultiplied " + i);
+            }
+
+            // -- 14-e313 THE PER-ITEM TEXTURE-SIBLING ROUTE ----------------------
+            // A tabled item's quads wrapper re-hosts EVERY texture of its
+            // captured mesh at the per-item sibling (_cimtint_s<hash(itemId)>)
+            // and the baked PNG's pixels ride the multiply; the absent row =
+            // the raw sprite (byte-identical, the e61 law). The e310/#670 pair
+            // measured the def-node route dead both ways — the bake = the e23
+            // guaranteed route, now applied per item.
+            {
+                ObjMesh.resetBaker();
+                GalleryPack.resetJarCache();
+                GalleryPack.resetModelScales();
+                GalleryPack.setQuadDir(root);
+                Files.writeString(root.resolve("items.tsv"), "fixture:item\talpha\n");
+                Files.writeString(root.resolve("alpha.tsv"), face + rgb + "\n");
+                double[] scalar = {0.988, 0.988, 0.988};
+                Map<String, double[]> itemTints =
+                        Map.of("fixture:item", scalar);
+                TreeMap<String, byte[]> bareEntries = new TreeMap<>();
+                GalleryPack.synthesizeItemQuads(List.of(jar), "fixture:item", 0,
+                        bareEntries, new ArrayList<>());
+                ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, bareEntries);
+                TreeMap<String, byte[]> tintedEntries = new TreeMap<>();
+                GalleryPack.synthesizeItemQuads(List.of(jar), "fixture:item", 0,
+                        tintedEntries, new ArrayList<>(), itemTints);
+                ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, tintedEntries);
+                JsonObject bareModel = JsonParser.parseString(new String(bareEntries.get(
+                        "assets/c-imagine/models/items/i0.json"), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                JsonObject tintedModel = JsonParser.parseString(new String(tintedEntries.get(
+                        "assets/c-imagine/models/items/i0.json"), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                JsonObject bareFaces = bareModel.getAsJsonArray("elements").get(0)
+                        .getAsJsonObject().getAsJsonObject("faces");
+                String bareTex = bareModel.getAsJsonObject("textures")
+                        .get(bareFaces.entrySet().iterator().next().getValue()
+                                .getAsJsonObject().get("texture").getAsString().substring(1))
+                        .getAsString();
+                JsonObject tintedFaces = tintedModel.getAsJsonArray("elements").get(0)
+                        .getAsJsonObject().getAsJsonObject("faces");
+                String tintedTex = tintedModel.getAsJsonObject("textures")
+                        .get(tintedFaces.entrySet().iterator().next().getValue()
+                                .getAsJsonObject().get("texture").getAsString().substring(1))
+                        .getAsString();
+                expect(failures, !bareTex.contains("_cimtint"),
+                        "item tint sibling: absent row = the raw sprite rides (got " + bareTex + ")");
+                expect(failures, tintedTex.contains("_cimtint_s"),
+                        "item tint sibling: the tabled item re-hosts at the per-item sibling (got "
+                                + tintedTex + ")");
+                String tintedPng = "assets/" + tintedTex.replace(":", "/textures/") + ".png";
+                expect(failures, tintedEntries.containsKey(tintedPng),
+                        "item tint sibling: the baked PNG ships in the pack (missing " + tintedPng + ")");
+                if (tintedEntries.containsKey(tintedPng)) {
+                    var bakedSheet = decodePng(tintedEntries.get(tintedPng));
+                    int raw = 0xABCDEF;
+                    // the fixture's sprite pixels are uniform 0xABCDEF — any opaque
+                    // pixel must equal the per-channel multiply (the Math.round law)
+                    boolean allMul = true;
+                    for (int px = 0; px < bakedSheet.getWidth() && allMul; px++) {
+                        for (int py = 0; py < bakedSheet.getHeight() && allMul; py++) {
+                            int p = bakedSheet.getRGB(px, py);
+                            if ((p >>> 24) != 0) {
+                                int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                                if (r != (int) Math.round(((raw >> 16) & 255) * scalar[0])
+                                        || g != (int) Math.round(((raw >> 8) & 255) * scalar[1])
+                                        || b != (int) Math.round((raw & 255) * scalar[2])) {
+                                    allMul = false;
+                                }
+                            }
+                        }
+                    }
+                    expect(failures, allMul,
+                            "item tint sibling: the baked pixels = the per-channel multiply");
+                }
             }
             String rgba = face + rgb + "\t0.3".repeat(4);
             String zero = face + rgb + "\t0.0".repeat(4);
