@@ -2318,7 +2318,7 @@ jobs:
               done < "$M"
               java -cp vtools Key E || true
               java -cp vtools Key MOUSEOFF || true   # the measured 14-e306 hover law: the cursor parks at the window center = inventory.4's box, the vanilla hover tint renders (192) there and 45.1% of the inv lane's red ae was that overlay (126/263 red slots on all 72 red pages of run 46272108423) — park the cursor at (1,1) off every slot on BOTH legs, exactly the menus lane's 477489e6 primitive
-              sleep 2   # the inventory screen renders (fixed window, BOTH legs)
+              sleep 10   # 14-e319 THE TOAST QUIESCE (the fixed window, BOTH legs): the fill's item replaces fire the client's recipe-unlock + advancement toasts (the "Advancement Made!" / "New Recipes Unlocked!" banners — the run 46465591817 receipt: the fd p0 truth frame carries FIVE stacked toasts sitting exactly on the panel's right columns 7/8/16/17, 80 of the 174 red inv slots = 46% ride that overlay, farmersdelight 12/12, supplementaries 27/49, ae2 14/25); a toast lives ~5.6s from its grant and every grant lands inside the fill's <1s rcon window, so the shot at fill+10s catches the clean grid the same fixed window both legs ride (the old sleep 2 = shot inside the toast's life)
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
               bash scripts/visual/shot.sh "truth-shots/gal-inv-$NS$p.png" \
                 || echo "$NS inv page $p shot failed (diagnostic tolerated)"
@@ -3575,7 +3575,7 @@ jobs:
               ours_alive || { echo "ours client died on $NS inv page $p — the ours leg must never die"; exit 1; }
               java -cp vtools Key F1 E || true   # one JVM for the pair (14-bt; adjacent presses only)
               java -cp vtools Key MOUSEOFF || true   # the measured 14-e306 hover law (the mirror of the truth leg's park): the window-center park lands the cursor inside inventory.4, the hover tint (192) renders there — park at (1,1) before the shot
-              sleep 2   # the inventory screen renders (fixed window, BOTH legs)
+              sleep 10   # 14-e319 the toast quiesce's mirror (the fixed window, BOTH legs): the truth leg waits out the fill's recipe/advancement toasts (~5.6s life, every grant inside the fill's <1s window) — the same pacing both legs ride, the ours frames stay clean either way
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
               bash scripts/visual/shot.sh "ours-shots/ours-gal-inv-$NS$p.png" \
                 || echo "$NS inv page $p shot failed (diagnostic tolerated)"
