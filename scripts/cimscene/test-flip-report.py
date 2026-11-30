@@ -92,7 +92,9 @@ class FlipReportTest(unittest.TestCase):
         data = {"verdict": "RED", "truth_count": 2, "ours_count": 3,
                 "mapped_preview": {"expected": 2, "position_hits": 2, "order_exact": False}}
         r = self.report({"diag-sound-create-p0.json": data})[("sound", "create")]
-        self.assertNotIn("FLIP-CANDIDATE", r["state"])
+        # 14-e316: the sound is a GATED class now — a red row reds the gate
+        # exactly like the block lane's, the label never says FLIP
+        self.assertNotIn("FLIP", r["state"])
         self.assertGreater(r["red"], 0)
 
     def test_frame_presence_is_not_pixel_parity_and_inventory_uses_verdict(self):
@@ -113,12 +115,16 @@ class FlipReportTest(unittest.TestCase):
             "rows": [{"verdict": "GREEN", "ae": 25502}] * 3}})[("block", "dynamictrees")]
         self.assertEqual(gated["state"], "GATED-GREEN (0 red)")
         self.assertNotIn("FLIP-CANDIDATE", gated["state"])
-        # the diagnostic sibling keeps the recommendation label
+        # 14-e316: the sound joined the gated set — the mapped-identity
+        # stream's own rc is the gate law now (stable x10 measured), so a
+        # zero-red sound row = GATED-GREEN, the same law the block row rides;
+        # the FLIP-CANDIDATE label = the still-diagnostic channels only.
         diag = self.report({"diag-sound-dynamictrees-p0.json": {
             "verdict": "GREEN", "truth_count": 11, "ours_count": 11,
             "mapped_preview": {"expected": 11, "position_hits": 11,
                                "order_exact": True}}})[("sound", "dynamictrees")]
-        self.assertIn("FLIP-CANDIDATE", diag["state"])
+        self.assertEqual(diag["state"], "GATED-GREEN (0 red)")
+        self.assertNotIn("FLIP-CANDIDATE", diag["state"])
 
     def test_missing_stream_artifact_is_broken(self):
         r = self.report({"diag-pstream-create-p0.json": {"verdict": "ARTIFACT-MISSING"}})[("particle", "create")]
