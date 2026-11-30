@@ -6,6 +6,14 @@
 # stays the CI reference for the same runtime payload.
 #
 # Usage: build-paper-plugin-offline.sh [outJar]
+# 14-e311 the artifacts layout that WORKS for paper 26.3: paper-api jar at
+# $CIM_ARTIFACTS/paper-api-26.3-stable.jar + $CIM_ARTIFACTS/paper263/libraries/
+# carrying the SERVER jar's own bundled libraries (unzip the paper server jar's
+# META-INF/libraries — adventure 5.2.0, gson 2.14.0, netty 4.2.x, guava 33.x,
+# joml 1.10.x) PLUS the two pomm-only members brigadier 1.3.11 (the ONLY
+# version carrying SuggestionsBuilder#getRemainingLowerCase — the bundled
+# server libraries do NOT include brigadier at all) and maven-artifact 3.9.x,
+# plus annotations.jar / bungee-chat.jar at the artifacts root.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,6 +59,10 @@ echo "=== javac cim-paper-plugin (offline) ==="
 # JDK 25 reads Paper's v69 API, while plugin bytecode follows the Java 21
 # repository contract, exactly as in the Maven build.
 JAVAC_BIN="${CIM_JAVAC:-$A/jdk25/bin/javac}"
+# 14-e311: the jar tool = the SAME JDK's bin dir as javac (CIM_JDK bin),
+# never the javac binary itself — the pre-311 line reused CIM_JAVAC here,
+# which called javac with --create when the variable pointed at javac.
+JDK_BIN="$(dirname "$JAVAC_BIN")"
 "$JAVAC_BIN" --release 21 -nowarn -cp "$CP" -d "$BUILD" $(find "$SRC" -name '*.java')
 
 # Keep Maven's artifact shape: analysis classes are local; ASM core/tree stay provided.
@@ -58,7 +70,7 @@ unzip -qo "$ASM_ANALYSIS" 'org/objectweb/asm/tree/analysis/*' -d "$BUILD"
 
 echo "=== jar ==="
 mkdir -p "$(dirname "$OUT_JAR")"
-"${CIM_JAVAC:-$A/jdk25/bin/jar}" --create --file "$OUT_JAR" -C "$BUILD" . -C "$RES" .
+"$JDK_BIN/jar" --create --file "$OUT_JAR" -C "$BUILD" . -C "$RES" .
 echo "OK: $OUT_JAR"
 echo "CLI classpath for F2vPack --build (gson needed outside the server):"
 echo "  $OUT_JAR:$GSON"
