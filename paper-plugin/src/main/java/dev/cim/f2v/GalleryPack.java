@@ -3076,17 +3076,41 @@ public final class GalleryPack {
     static final int LIGHT_FULLBRIGHT = 2;
 
     /** The item's mesh from the real ItemRenderer, when the dump captured one. */
+    /** 14-e313 THE PER-ITEM TEXTURE-SIBLING ROUTE: the tint rows now reach
+     *  the item quad wrappers through the SAME state-keyed bake the block
+     *  channel rides — {@code stateKey = the item id}, the table = the
+     *  visual-tints-items.tsv rows. Every texture of the item's captured
+     *  mesh re-hosts at {@code ..._cimtint_s<hash(itemId)>} (one multiply
+     *  per pixel, the raw sprite keeps serving every untinted consumer).
+     *  The e310/#670 pair measured the def-node route dead BOTH ways (the
+     *  payload absent #669, the payload shipped and the render byte-identical
+     *  #670) — the client ignores node tints on both node forms; the bake =
+     *  the e23 guaranteed route (the wall lane's light rows measure green
+     *  on it since 14-e23). Absent row for the item = the bare table =
+     *  byte-identical output (the e61 law). The pre-registered falsifier:
+     *  the scalar slots' ratio -> 1.0 IF the x0.988 scalar is a texture-space
+     *  multiply; the same zero-movement receipt = the scalar rides the
+     *  client's own lightmap math (not a texture color) and the route closes
+     *  too — the inv residual demotes to the client-law class, report-only. */
     static String synthesizeItemQuads(List<Path> jars, String itemId, int itemNo,
                                       TreeMap<String, byte[]> entries,
-                                      List<String> warnings) throws IOException {
+                                      List<String> warnings,
+                                      Map<String, double[]> itemTints) throws IOException {
         String hash = itemQuads().get(itemId);
         if (hash == null) {
             return null;
         }
         return synthesizeQuadModel(jars, hash, "assets/" + WRAPPER_NS + "/models/items/i" + itemNo + ".json",
-                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false, null, null,
+                WRAPPER_NS + ":items/i" + itemNo, entries, warnings, false,
+                itemTints, itemId,
                 LIGHT_ALL, null, Map.of(), itemGuiDisplay(jars, itemId, warnings),
                 itemGuiLight(jars, itemId, warnings));
+    }
+
+    static String synthesizeItemQuads(List<Path> jars, String itemId, int itemNo,
+                                      TreeMap<String, byte[]> entries,
+                                      List<String> warnings) throws IOException {
+        return synthesizeItemQuads(jars, itemId, itemNo, entries, warnings, Map.of());
     }
 
     /** The chain-resolved {@code display.gui} for one modded item id (the
