@@ -90,3 +90,15 @@ guideme=21.1.22
 supplementaries=1.21.1-4.0.2
 moonlight=1.21.1-3.8.3
 farmers-delight=1.21.1-1.3.4
+# ECOLOGICS (entity-rig jar checks, owner decision "pin Ecologics"):
+# EntityRigPackSelftest and EntityRigGeometrySelftest assert rows of the
+# Ecologics PenguinModel read from the real jar (7 parts, bytecode binding).
+# ci.yml fetches this pin and runs those checks instead of skipping them.
+# Same jar build-cand20.sh uses locally. Modrinth project ecologics, version
+# id oXOFlN4S (version_number 2.3.3-NeoForge; game_versions 1.21.1; loader
+# neoforge), file ecologics-1.21.1-2.3.3.jar, sha1
+# 17669035e80666a964fbc8134d5216cc34698d30, sha512 starts 29c26030cb706d47.
+# Not a ladder row (LADDER_NS unchanged). NOTE: live.yml and menus.yml fetch
+# EVERY entry of this file and copy the jars into their server mods folder,
+# so they now load Ecologics too.
+ecologics=2.3.3-NeoForge

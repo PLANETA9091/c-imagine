@@ -178,15 +178,23 @@ jobs:
           for t in dev.cim.f2v.ParticleSprites dev.cim.particles.ParticleRelay dev.cim.particles.ClientOnlyEmitter dev.cim.particles.AnimateTickScanner; do
             java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "$t" --selftest
           done
+      - name: fetch Ecologics jar (pinned in scripts/cimscene/mods.lock)
+        # Own dir, not mods-ladder: the scan cache round trip below globs mods-ladder/*.jar.
+        # The sha1 is the one verified against the Modrinth file for the pinned version.
+        run: |
+          rm -rf entity-jar
+          bash scripts/cimscene/fetch-ladder.sh entity-jar ecologics
+          echo "17669035e80666a964fbc8134d5216cc34698d30  entity-jar/ecologics-1.21.1-2.3.3.jar" | sha1sum -c -
       - name: entity rig selftests (state, pose, animation, pack, geometry)
         working-directory: paper-plugin
-        # The jar-backed checks of EntityRigPackSelftest and EntityRigGeometrySelftest need an
-        # Ecologics jar, which scripts/cimscene/mods.lock does not pin, so CI runs their pure checks
-        # only (they print "jar checks SKIP"). build-cand20.sh runs the jar checks locally.
+        # The jar checks of EntityRigPackSelftest and EntityRigGeometrySelftest run against the pinned
+        # Ecologics jar (the same one build-cand20.sh uses locally). They assert the PenguinModel rows.
+        env:
+          ECO_JAR: ${{ github.workspace }}/entity-jar/ecologics-1.21.1-2.3.3.jar
         run: |
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.rig.RigSelftest
-          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.EntityRigPackSelftest
-          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.f2v.vm.discovery.EntityRigGeometrySelftest
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.EntityRigPackSelftest "$ECO_JAR"
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.f2v.vm.discovery.EntityRigGeometrySelftest "$ECO_JAR"
       - name: scan cache round trip (cold vs warm, real mod jar)
         run: |
           # The same pinned mod the ladder jobs fetch (scripts/cimscene/mods.lock). The work dir must be empty.
