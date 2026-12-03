@@ -166,6 +166,34 @@ jobs:
             java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "dev.cim.hud.$t" --selftest
           done
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.keys.CombatRollRules --selftest
+      - name: hud layer selftests (stack data, click route, held slots, carriers)
+        working-directory: paper-plugin
+        run: |
+          for t in LayerStackData LayerClickRoute HeldSlotMap CarrierComponents; do
+            java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "dev.cim.hud.$t" --selftest
+          done
+      - name: particle selftests (sprites, relay, client-only emitter, animateTick scan)
+        working-directory: paper-plugin
+        run: |
+          for t in dev.cim.f2v.ParticleSprites dev.cim.particles.ParticleRelay dev.cim.particles.ClientOnlyEmitter dev.cim.particles.AnimateTickScanner; do
+            java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "$t" --selftest
+          done
+      - name: entity rig selftests (state, pose, animation, pack, geometry)
+        working-directory: paper-plugin
+        # The jar-backed checks of EntityRigPackSelftest and EntityRigGeometrySelftest need an
+        # Ecologics jar, which scripts/cimscene/mods.lock does not pin, so CI runs their pure checks
+        # only (they print "jar checks SKIP"). build-cand20.sh runs the jar checks locally.
+        run: |
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.rig.RigSelftest
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.f2v.EntityRigPackSelftest
+          java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.f2v.vm.discovery.EntityRigGeometrySelftest
+      - name: scan cache round trip (cold vs warm, real mod jar)
+        run: |
+          # The same pinned mod the ladder jobs fetch (scripts/cimscene/mods.lock). The work dir must be empty.
+          bash scripts/cimscene/fetch-ladder.sh mods-ladder create
+          rm -rf scan-cache-work
+          java -cp "paper-plugin/target/cim-paper-plugin.jar:$(cat paper-plugin/target/selftest-cp.txt)" \
+            dev.f2v.vm.discovery.ScanCacheRoundTripSelftest scan-cache-work mods-ladder/*.jar
       - uses: actions/upload-artifact@v4
         with:
           name: cim-paper-plugin
