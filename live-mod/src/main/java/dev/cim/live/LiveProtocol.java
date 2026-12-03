@@ -108,6 +108,10 @@ public final class LiveProtocol {
                 net.minecraft.server.MinecraftServer real = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
                 return real == null || real instanceof FacadeServer || !real.isReady() ? "wait\n" : "ready\n";
             }
+            // block id TAB declaring class, for each block whose animateTick a class declares (client-only particles)
+            if (head[0].equals("animate-classes")) {
+                return animateClasses();
+            }
             if (head[0].equals("item-ids")) {
                 return "item-ids\n" + net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet().stream()
                         .map(Object::toString).sorted().collect(java.util.stream.Collectors.joining("\n"));
@@ -792,6 +796,32 @@ public final class LiveProtocol {
      * A message or frame text as one reply field: the reply is split on newlines and tabs, so
      * neither may survive into it.
      */
+    private static String animateClasses() {
+        StringBuilder out = new StringBuilder("animate-classes");
+        for (var entry : net.minecraft.core.registries.BuiltInRegistries.BLOCK.entrySet()) {
+            Class<?> declaring = declaringAnimateTick(entry.getValue().getClass());
+            if (declaring != null && declaring != net.minecraft.world.level.block.Block.class) {
+                out.append('\n').append(entry.getKey().location()).append('\t').append(declaring.getName());
+            }
+        }
+        return out.toString();
+    }
+
+    /** The class among c and its superclasses that declares animateTick(BlockState, Level, BlockPos, RandomSource), or null. */
+    private static Class<?> declaringAnimateTick(Class<?> c) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            try {
+                k.getDeclaredMethod("animateTick", net.minecraft.world.level.block.state.BlockState.class,
+                        net.minecraft.world.level.Level.class, net.minecraft.core.BlockPos.class,
+                        net.minecraft.util.RandomSource.class);
+                return k;
+            } catch (NoSuchMethodException none) {
+                // not declared on this class: the superclass may declare it
+            }
+        }
+        return null;
+    }
+
     private static String oneLine(String s) {
         return s == null ? "null" : s.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ');
     }
@@ -1183,6 +1213,8 @@ public final class LiveProtocol {
             store.endTickRecording();
         }
         appendTickChanges(spills, store);
+        // the server-side particles the ticks sent (Paper spawns their sprite carriers)
+        ParticleRelay.drainTo(spills);
         for (SessionServerPlayer p : LiveMenus.openSessions()) {
             if (p.opened() != null) {
                 p.opened().broadcastChanges();

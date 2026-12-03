@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import dev.cim.particles.AnimateTickScanner;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -2777,6 +2778,11 @@ public final class F2vPack {
             allocatedIds.add(id);
         }
         ItemTally tally = new ItemTally(manifestResolved, allocatedIds.size(), manifestFailed + allocFailed);
+        // mod particles: the route of each relayed particle (item carrier, or vanilla alias); carriers' textures go in the pack
+        Map<String, ParticleSprites.Route> particleCarriers = ParticleSprites.emit(jars, entries, warnings);
+        // mod blocks' client-only particles: the addParticle calls their animateTick makes (the emulation's table)
+        Map<String, List<AnimateTickScanner.Emission>> clientParticles = AnimateTickScanner.scanJars(
+                listJars(modsDir), AnimateTickScanner.supportJarsFromProperty());
 
         // equipment assets (M6 pull-forward): legacy armor textures -> the
         // 26.3 equipment surface, manifest-driven, zero vanilla overrides
@@ -3284,6 +3290,8 @@ public final class F2vPack {
         Files.writeString(outDir.resolve("pack.sha1"), sha1 + "\n", StandardCharsets.UTF_8);
         writeResolvedManifest(outDir.resolve("visual-items.resolved.tsv"), rows);
         writeIfChanged(outDir.resolve(ALLOCATED_ITEMS), allocatedText(allocatedIds));
+        writeIfChanged(outDir.resolve(ParticleSprites.INDEX), ParticleSprites.indexText(particleCarriers));
+        writeIfChanged(outDir.resolve(AnimateTickScanner.INDEX), AnimateTickScanner.indexText(clientParticles));
         // per-state visuals (S1): every modded block's blockstate looks, one TSV row per look.
         // Read-only over the jars and outside the zip, so the pack sha1 does not move.
         writeIfChanged(outDir.resolve(BLOCK_VARIANTS), blockVariantsText(blockLooks));
