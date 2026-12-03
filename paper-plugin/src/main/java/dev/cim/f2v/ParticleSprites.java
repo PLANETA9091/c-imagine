@@ -3,6 +3,9 @@ package dev.cim.f2v;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,6 +18,7 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import javax.imageio.ImageIO;
 
 /**
  * Mod particles on the vanilla 26.3 client: how each particle id the mods define is drawn.
@@ -51,6 +55,12 @@ public final class ParticleSprites {
             + "# VANILLA: target is a vanilla particle id; data is - or a tint (dust,RRGGBB,scale) — written by the pack build, do not edit\n";
     /** The data column when a route carries no tint. */
     public static final String NO_DATA = "-";
+    /**
+     * The lifetime, in ticks, an animated carrier spreads its frames over: the frame time is this divided by the
+     * frame count. The mod's own lifetime is not in the particle JSON and is not read (unverified per mod); 20 is
+     * the vanilla SpriteSet default this stands in for.
+     */
+    public static final int DEFAULT_LIFETIME_TICKS = 20;
 
     /** A plain particle id: {@code ns:path} with lowercase segments, as the item model key needs. */
     private static final Pattern PARTICLE_ID = Pattern.compile(
@@ -199,6 +209,65 @@ public final class ParticleSprites {
         return "assets/minecraft/textures/particle/" + name + ".png";
     }
 
+    /** Ticks per frame for an animated carrier of {@code frames} frames (at least 1). */
+    public static int frametime(int frames) {
+        return Math.max(1, (int) Math.round(DEFAULT_LIFETIME_TICKS / (double) Math.max(1, frames)));
+    }
+
+    /** The {@code .mcmeta} of a vertical strip of square-or-not frames: each frame is {@code width x height}. */
+    public static String stripMeta(int width, int height, int frametime) {
+        return "{\n  \"animation\": {\n    \"width\": " + width + ",\n    \"height\": " + height
+                + ",\n    \"frametime\": " + frametime + ",\n    \"interpolate\": false\n  }\n}\n";
+    }
+
+    /** A stacked strip: the PNG and its {@code .mcmeta}. */
+    public record Strip(byte[] png, String mcmeta) {
+    }
+
+    /**
+     * The frames stacked top to bottom, in order, as one strip. Null when a frame does not decode or the frames
+     * differ in size (a strip needs one frame size).
+     */
+    public static Strip strip(List<byte[]> framePngs) throws IOException {
+        List<BufferedImage> frames = new ArrayList<>();
+        for (byte[] png : framePngs) {
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
+            if (img == null) {
+                return null;
+            }
+            frames.add(img);
+        }
+        if (frames.isEmpty()) {
+            return null;
+        }
+        int w = frames.get(0).getWidth();
+        int h = frames.get(0).getHeight();
+        for (BufferedImage img : frames) {
+            if (img.getWidth() != w || img.getHeight() != h) {
+                return null;
+            }
+        }
+        BufferedImage out = new BufferedImage(w, h * frames.size(), BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < frames.size(); i++) {
+            int[] px = frames.get(i).getRGB(0, 0, w, h, null, 0, w);
+            out.setRGB(0, i * h, w, h, px, 0, w);
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(out, "png", bytes);
+        return new Strip(bytes.toByteArray(), stripMeta(w, h, frametime(frames.size())));
+    }
+
+    /** The mod's own frame refs of a particle (the vanilla ones are not carried), in order. */
+    static List<String> modFrameRefs(List<String> frames) {
+        List<String> out = new ArrayList<>();
+        for (String f : frames) {
+            if (frameTexturePath(f) != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
     /** The kind of a particle from its frame refs. */
     public static Kind classify(List<String> frames) {
         if (frames.isEmpty()) {
@@ -275,16 +344,50 @@ public final class ParticleSprites {
                         warnings.add("particle " + id + ": frame " + png + " is not in " + jar.getFileName());
                         continue;
                     }
-                    writeCarrier(entries, id, read(zip, frame));
                     ZipEntry meta = zip.getEntry(png + ".mcmeta");
                     if (meta != null) {
+                        // the mod already ships an animated strip (its own .mcmeta): carry it as it is
+                        writeCarrier(entries, id, read(zip, frame));
                         entries.put(texturePath(id) + ".mcmeta", read(zip, meta));
+                    } else {
+                        Strip strip = animatedStrip(zip, id, modFrameRefs(sprite.frames()), warnings);
+                        if (strip != null) {
+                            writeCarrier(entries, id, strip.png());
+                            entries.put(texturePath(id) + ".mcmeta", strip.mcmeta().getBytes(StandardCharsets.UTF_8));
+                        } else {
+                            writeCarrier(entries, id, read(zip, frame));
+                        }
                     }
                     out.put(id, new Route(Type.ITEM, itemModelKey(id), NO_DATA));
                 }
             }
         }
         return out;
+    }
+
+    /**
+     * All of a particle's frames from one jar as a strip, or null (a single frame, a missing frame, or frames
+     * that do not stack): the carrier then shows frame 0, and a warning says why when frames were lost.
+     */
+    private static Strip animatedStrip(ZipFile zip, String id, List<String> refs, List<String> warnings)
+            throws IOException {
+        if (refs.size() < 2) {
+            return null;
+        }
+        List<byte[]> pngs = new ArrayList<>();
+        for (String ref : refs) {
+            ZipEntry e = zip.getEntry(frameTexturePath(ref));
+            if (e == null) {
+                warnings.add("particle " + id + ": animated frame " + ref + " is missing; carrying frame 0");
+                return null;
+            }
+            pngs.add(read(zip, e));
+        }
+        Strip strip = strip(pngs);
+        if (strip == null) {
+            warnings.add("particle " + id + ": frames do not stack into one strip; carrying frame 0");
+        }
+        return strip;
     }
 
     /** The three files of one item carrier: the texture, the model and the items def. */
@@ -446,6 +549,10 @@ public final class ParticleSprites {
                 put(zos, "assets/fakemod/particles/spark.json", "{\"textures\":[\"fakemod:spark_0\",\"fakemod:spark_1\"]}");
                 put(zos, "assets/fakemod/textures/particle/spark_0.png", "PNG0");
                 put(zos, "assets/fakemod/textures/particle/spark_1.png", "PNG1");
+                put(zos, "assets/fakemod/particles/anim.json", "{\"textures\":[\"fakemod:anim_a\",\"fakemod:anim_b\",\"fakemod:anim_c\"]}");
+                put(zos, "assets/fakemod/textures/particle/anim_a.png", png2x2(0xFFFF0000));
+                put(zos, "assets/fakemod/textures/particle/anim_b.png", png2x2(0xFF00FF00));
+                put(zos, "assets/fakemod/textures/particle/anim_c.png", png2x2(0xFF0000FF));
                 put(zos, "assets/fakemod/particles/lost.json", "{\"textures\":[\"fakemod:missing\"]}");
                 put(zos, "assets/fakemod/particles/void.json", "{\"textures\":[]}");
                 put(zos, "assets/fakemod/particles/strip.json", "{\"textures\":[\"fakemod:strip\"]}");
@@ -462,8 +569,8 @@ public final class ParticleSprites {
             TreeMap<String, byte[]> entries = new TreeMap<>();
             List<String> warnings = new ArrayList<>();
             Map<String, Route> routes = emit(List.of(jar, vanilla), entries, warnings);
-            check(fails, routes.keySet().equals(java.util.Set.of("fakemod:spark", "fakemod:strip", "create:air",
-                    "ae2:lightning_fx")), "emit routes the mod sprites, the aliases and the carried vanilla sprite");
+            check(fails, routes.keySet().equals(java.util.Set.of("fakemod:spark", "fakemod:strip", "fakemod:anim",
+                    "create:air", "ae2:lightning_fx")), "emit routes the mod sprites, the aliases and the carried vanilla sprite");
             check(fails, routes.get("create:air").equals(new Route(Type.VANILLA, "minecraft:cloud", null)),
                     "an alias routes to its vanilla type");
             check(fails, routes.get("ae2:lightning_fx").type() == Type.ITEM
@@ -471,22 +578,56 @@ public final class ParticleSprites {
                     "a carried vanilla sprite is copied into the carrier texture");
             check(fails, entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark.png")
                     && !entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark_1.png"),
-                    "emit writes frame 0 only (frames are carried by the animated strip step)");
+                    "frames that do not decode fall back to frame 0 (no strip)");
+            check(fails, warnings.stream().anyMatch(w -> w.startsWith("particle fakemod:spark: frames do not stack")),
+                    "a non-decoding animation is warned about");
+            byte[] stripPng = entries.get("assets/c-imagine/textures/item/_particle/fakemod/anim.png");
+            check(fails, stripPng != null, "a decodable animation is carried as one strip");
+            try {
+                java.awt.image.BufferedImage img = stripPng == null ? null
+                        : ImageIO.read(new ByteArrayInputStream(stripPng));
+                check(fails, img != null && img.getWidth() == 2 && img.getHeight() == 6,
+                        "three 2x2 frames stack to a 2x6 strip");
+                check(fails, img != null && img.getRGB(0, 0) == img.getRGB(1, 1) && img.getRGB(0, 2) != img.getRGB(0, 0)
+                        && img.getRGB(0, 4) != img.getRGB(0, 2), "the frames stack in order, top to bottom");
+            } catch (IOException e) {
+                fails.add("strip does not decode: " + e);
+            }
+            check(fails, new String(entries.get("assets/c-imagine/textures/item/_particle/fakemod/anim.png.mcmeta"),
+                    StandardCharsets.UTF_8).contains("\"frametime\": " + frametime(3))
+                    && frametime(3) == 7, "the strip's mcmeta carries the frame time for three frames");
             check(fails, entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/strip.png.mcmeta"),
                     "emit copies the mcmeta of an animated strip");
             check(fails, entries.containsKey("assets/c-imagine/models/_particle/fakemod/strip.json")
                     && entries.containsKey("assets/c-imagine/items/_particle/fakemod/strip.json"),
                     "emit writes the model and the items def");
-            check(fails, warnings.size() == 1 && warnings.get(0).startsWith("particle fakemod:lost:"),
-                    "a missing frame is one warning");
+            check(fails, warnings.stream().anyMatch(w -> w.startsWith("particle fakemod:lost:")),
+                    "a missing frame is warned about");
+            check(fails, warnings.size() == 2, "the missing frame and the non-stacking spark are the two warnings");
         } finally {
             Files.walk(dir).sorted(Collections.reverseOrder()).forEach(p -> p.toFile().delete());
         }
     }
 
+    private static byte[] png2x2(int argb) throws IOException {
+        BufferedImage img = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 2; y++) {
+            for (int x = 0; x < 2; x++) {
+                img.setRGB(x, y, argb);
+            }
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", bytes);
+        return bytes.toByteArray();
+    }
+
     private static void put(java.util.zip.ZipOutputStream zos, String name, String body) throws IOException {
+        put(zos, name, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void put(java.util.zip.ZipOutputStream zos, String name, byte[] body) throws IOException {
         zos.putNextEntry(new ZipEntry(name));
-        zos.write(body.getBytes(StandardCharsets.UTF_8));
+        zos.write(body);
         zos.closeEntry();
     }
 
