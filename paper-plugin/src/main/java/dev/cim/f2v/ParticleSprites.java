@@ -1,7 +1,6 @@
 package dev.cim.f2v;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
@@ -18,26 +17,26 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Mod particle sprites as item models, so a vanilla 26.3 client can draw a mod particle.
+ * Mod particles on the vanilla 26.3 client: how each particle id the mods define is drawn.
  *
  * <p>A mod particle is {@code assets/<ns>/particles/<id>.json} (its frame list) plus
- * {@code assets/<ns>/textures/particle/<name>.png} (the frames). The vanilla client has no such
- * type, but its item particle ({@code Particle.ITEM}) draws the {@code particle} texture of the
- * item model its stack names. So each mod particle gets an item model under the pack's own
- * namespace, {@code c-imagine:_particle/<ns>/<path>}:
+ * {@code assets/<ns>/textures/particle/<name>.png} (the frames). The vanilla client has no such type, so each
+ * particle gets one of two routes ({@link Route}):
  * <ul>
- *   <li>{@code assets/c-imagine/items/_particle/<ns>/<path>.json} — the items/ definition;</li>
- *   <li>{@code assets/c-imagine/models/_particle/<ns>/<path>.json} — {@code item/generated} with
- *       {@code layer0} and {@code particle} both set to the sprite;</li>
- *   <li>{@code assets/c-imagine/textures/item/_particle/<ns>/<path>.png} — frame 0, plus its
- *       {@code .mcmeta} when the mod's PNG has one (an animated strip, e.g. AE2's energy). The
- *       items atlas auto-atlases {@code textures/item/} of any namespace, so no atlas edit.</li>
+ *   <li>{@link Type#VANILLA}: a vanilla particle type that draws the same sprite (the {@link #ALIASES} table),
+ *       spawned with the vanilla physics, with the tint the mod sets when it has one;</li>
+ *   <li>{@link Type#ITEM}: an item particle whose stack names an item model under the pack's namespace,
+ *       {@code c-imagine:_particle/<ns>/<path>}, whose {@code particle} texture is the sprite. Built here
+ *       for every MOD_SPRITE particle, and for the aliases no vanilla type draws (the vanilla sprite is copied
+ *       from the vanilla assets jar when the build has one).</li>
  * </ul>
- * Frames other than frame 0 are not carried (a vanilla item particle shows one icon); see
- * docs of the mod particles design.
+ * The item model files are an items def {@code assets/c-imagine/items/_particle/<ns>/<path>.json}, a model
+ * {@code assets/c-imagine/models/_particle/<ns>/<path>.json} ({@code item/generated}, layer0 and particle =
+ * the texture), and the texture {@code assets/c-imagine/textures/item/_particle/<ns>/<path>.png}. The items atlas
+ * auto-atlases {@code textures/item/} of any namespace, so no atlas edit is needed.
  *
- * <p>Pure apart from {@link #emit} (zip reads); {@link #selftest()} covers the pure parts and the emit
- * over a temporary jar.
+ * <p>Pure apart from {@link #emit} (zip reads); {@link #selftest()} covers the pure parts and the emit over
+ * temporary jars.
  */
 public final class ParticleSprites {
 
@@ -45,27 +44,70 @@ public final class ParticleSprites {
     public static final String NS = "c-imagine";
     /** The underscore path segment that keeps particle keys out of every mod's namespace (cf. {@code _display}). */
     public static final String DIR = "_particle";
-    /** The index the pack build writes: moddedId TAB item_model, one row per carried particle. */
+    /** The index the pack build writes: one row per particle the server relay can spawn. */
     public static final String INDEX = "visual-particles.sprites.tsv";
-    private static final String INDEX_HEADER = "# c-imagine F2V mod particle sprites (carrier item_model per particle)\n"
-            + "# moddedId <TAB> item_model (c-imagine:_particle/<ns>/<path>) — written by the pack build, do not edit\n";
+    private static final String INDEX_HEADER = "# c-imagine F2V mod particle routes (one row per relayed particle id)\n"
+            + "# moddedId <TAB> ITEM|VANILLA <TAB> target <TAB> data — ITEM: target is the carrier item_model;\n"
+            + "# VANILLA: target is a vanilla particle id; data is - or a tint (dust,RRGGBB,scale) — written by the pack build, do not edit\n";
+    /** The data column when a route carries no tint. */
+    public static final String NO_DATA = "-";
 
     /** A plain particle id: {@code ns:path} with lowercase segments, as the item model key needs. */
     private static final Pattern PARTICLE_ID = Pattern.compile(
             "[a-z0-9_.-]+:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*");
 
     /**
-     * What a particle carries: {@link #VANILLA_ALIAS} when every frame is a vanilla sprite (the vanilla type
-     * already draws it), {@link #MOD_SPRITE} when a mod texture is a frame, {@link #NO_SPRITE} when the
-     * particle has no frames at all (the mod draws it with its own renderer).
+     * What a particle's frames are: {@link #VANILLA_ALIAS} when every frame is a vanilla sprite,
+     * {@link #MOD_SPRITE} when a mod texture is a frame, {@link #NO_SPRITE} when the particle has no frames
+     * (the mod draws it with its own renderer).
      */
     public enum Kind { VANILLA_ALIAS, MOD_SPRITE, NO_SPRITE }
 
+    /** How a route is spawned on Paper: a vanilla particle type, or an item particle naming an item model. */
+    public enum Type { ITEM, VANILLA }
+
     /**
-     * One particle definition: its kind and frame refs ({@code ns:name}, in JSON order), and the mod
-     * texture the carrier draws (frame 0 when it is a mod texture, else null).
+     * One particle definition: its kind, its frame refs ({@code ns:name}, in JSON order), and the mod texture an
+     * item carrier draws (frame 0 when it is a mod texture, else null).
      */
-    public record Sprite(String moddedId, Kind kind, List<String> frames, String carrierTexture) {}
+    public record Sprite(String moddedId, Kind kind, List<String> frames, String carrierTexture) {
+    }
+
+    /**
+     * A vanilla alias: the vanilla particle id that draws the same sprite, and the data it needs (a dust tint,
+     * or null). A null {@code vanilla} means no vanilla type draws this sprite: the vanilla sprite is carried
+     * as an item model instead.
+     */
+    public record Alias(String vanilla, String data) {
+    }
+
+    /** One route: how Paper spawns the particle. ITEM: target is the item_model key. VANILLA: the particle id. */
+    public record Route(Type type, String target, String data) {
+    }
+
+    /**
+     * The vanilla aliases, verified against the 26.3 client jar: each mod sprite list is the vanilla
+     * particle's list (the exact-list matches), except where noted. Several vanilla types share one sprite set;
+     * the choice is the closest by look. {@code create:air}, {@code create:air_flow}: cloud (generic sprites).
+     * {@code mekanism:radiation}: dust with the tint Mekanism's RadiationParticle sets (setColor 0.2, 0.66, 0.32
+     * read from the bytecode); its scale 1.0 is not verified. The three ae2 lightning/vibrant types use the single
+     * vanilla sprite generic_0, which no vanilla particle type draws alone: they are carried as item models.
+     */
+    public static final Map<String, Alias> ALIASES = Map.ofEntries(
+            Map.entry("biomesoplenty:landing_blood", new Alias("minecraft:landing_lava", null)),
+            Map.entry("biomesoplenty:dripping_blood", new Alias("minecraft:dripping_lava", null)),
+            Map.entry("biomesoplenty:falling_blood", new Alias("minecraft:falling_lava", null)),
+            Map.entry("mekanism:jetpack_flame", new Alias("minecraft:flame", null)),
+            Map.entry("mekanism:jetpack_smoke", new Alias("minecraft:large_smoke", null)),
+            Map.entry("mekanism:radiation", new Alias("minecraft:dust", "dust,33a852,1.0")),
+            Map.entry("mekanism:scuba_bubble", new Alias("minecraft:bubble", null)),
+            Map.entry("create:air", new Alias("minecraft:cloud", null)),
+            Map.entry("create:air_flow", new Alias("minecraft:cloud", null)),
+            Map.entry("create:rotation_indicator", new Alias("minecraft:end_rod", null)),
+            Map.entry("sophisticatedcore:jukebox_note", new Alias("minecraft:note", null)),
+            Map.entry("ae2:lightning_arc_fx", new Alias(null, null)),
+            Map.entry("ae2:lightning_fx", new Alias(null, null)),
+            Map.entry("ae2:vibrant_fx", new Alias(null, null)));
 
     private ParticleSprites() {
     }
@@ -139,7 +181,7 @@ public final class ParticleSprites {
 
     /**
      * The jar path of a mod frame texture: {@code ns:name} -> {@code assets/ns/textures/particle/name.png}.
-     * Null for a vanilla ({@code minecraft:}) frame: the vanilla client already has it.
+     * Null for a vanilla ({@code minecraft:}) frame: see {@link #vanillaTexturePath}.
      */
     public static String frameTexturePath(String ref) {
         int colon = ref.indexOf(':');
@@ -149,6 +191,12 @@ public final class ParticleSprites {
             return null;
         }
         return "assets/" + ns + "/textures/particle/" + name + ".png";
+    }
+
+    /** The assets path of a vanilla frame texture ({@code minecraft:name} -> {@code assets/minecraft/textures/particle/name.png}). */
+    public static String vanillaTexturePath(String ref) {
+        String name = ref.startsWith("minecraft:") ? ref.substring("minecraft:".length()) : ref;
+        return "assets/minecraft/textures/particle/" + name + ".png";
     }
 
     /** The kind of a particle from its frame refs. */
@@ -181,28 +229,43 @@ public final class ParticleSprites {
     }
 
     /**
-     * Emit the carriers of every MOD_SPRITE particle the jars define into {@code entries} (the pack's
-     * path -> bytes map). Returns moddedId -> item_model key for the index. A jar that defines a particle
-     * id already seen keeps the first one (jars sorted by file name, so the build is deterministic).
-     * A frame texture missing from its jar is a warning and the particle is left out.
+     * The routes of every particle the jars define, written into {@code entries} (the pack's path -> bytes map)
+     * for the item carriers. A jar that defines a particle id already seen keeps the first one (jars sorted by file
+     * name, so the build is deterministic). A frame texture missing from its jar is a warning and the particle has
+     * no route. Particles with no route (no sprite, or an alias that cannot be drawn) are not in the result.
      */
-    public static Map<String, String> emit(List<Path> jars, TreeMap<String, byte[]> entries, List<String> warnings)
+    public static Map<String, Route> emit(List<Path> jars, TreeMap<String, byte[]> entries, List<String> warnings)
             throws IOException {
-        TreeMap<String, String> out = new TreeMap<>();
-        List<Path> sorted = new ArrayList<>(jars);
-        Collections.sort(sorted, (a, b) -> a.getFileName().toString().compareTo(b.getFileName().toString()));
+        TreeMap<String, Route> out = new TreeMap<>();
+        List<Path> sorted = sortedJars(jars);
         for (Path jar : sorted) {
             if (!Files.isRegularFile(jar)) {
                 continue;
             }
             try (ZipFile zip = new ZipFile(jar.toFile())) {
-                var names = zip.stream().map(ZipEntry::getName).sorted().toList();
-                for (String name : names) {
+                for (String name : zip.stream().map(ZipEntry::getName).sorted().toList()) {
                     String id = particleIdOf(name);
                     if (id == null || out.containsKey(id)) {
                         continue;
                     }
                     Sprite sprite = describe(id, new String(read(zip, zip.getEntry(name)), StandardCharsets.UTF_8));
+                    Alias alias = ALIASES.get(id);
+                    if (alias != null && alias.vanilla() != null) {
+                        out.put(id, new Route(Type.VANILLA, alias.vanilla(), alias.data()));
+                        continue;
+                    }
+                    if (alias != null) {
+                        // an alias no vanilla type draws: the vanilla sprite it names is carried as an item model
+                        byte[] png = sprite.frames().isEmpty() ? null
+                                : findInJars(sorted, vanillaTexturePath(sprite.frames().get(0)));
+                        if (png == null) {
+                            warnings.add("particle " + id + ": no vanilla sprite to carry (the build has no assets jar)");
+                            continue;
+                        }
+                        writeCarrier(entries, id, png);
+                        out.put(id, new Route(Type.ITEM, itemModelKey(id), NO_DATA));
+                        continue;
+                    }
                     if (sprite.kind() != Kind.MOD_SPRITE) {
                         continue;
                     }
@@ -212,18 +275,45 @@ public final class ParticleSprites {
                         warnings.add("particle " + id + ": frame " + png + " is not in " + jar.getFileName());
                         continue;
                     }
-                    entries.put(texturePath(id), read(zip, frame));
+                    writeCarrier(entries, id, read(zip, frame));
                     ZipEntry meta = zip.getEntry(png + ".mcmeta");
                     if (meta != null) {
                         entries.put(texturePath(id) + ".mcmeta", read(zip, meta));
                     }
-                    entries.put(modelPath(id), modelJson(id).getBytes(StandardCharsets.UTF_8));
-                    entries.put(itemDefPath(id), itemDef(id).getBytes(StandardCharsets.UTF_8));
-                    out.put(id, itemModelKey(id));
+                    out.put(id, new Route(Type.ITEM, itemModelKey(id), NO_DATA));
                 }
             }
         }
         return out;
+    }
+
+    /** The three files of one item carrier: the texture, the model and the items def. */
+    private static void writeCarrier(TreeMap<String, byte[]> entries, String id, byte[] texture) {
+        entries.put(texturePath(id), texture);
+        entries.put(modelPath(id), modelJson(id).getBytes(StandardCharsets.UTF_8));
+        entries.put(itemDefPath(id), itemDef(id).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static List<Path> sortedJars(List<Path> jars) {
+        List<Path> sorted = new ArrayList<>(jars);
+        Collections.sort(sorted, (a, b) -> a.getFileName().toString().compareTo(b.getFileName().toString()));
+        return sorted;
+    }
+
+    /** The bytes of an entry in the first jar (in the given order) that has it, or null. */
+    private static byte[] findInJars(List<Path> jars, String name) throws IOException {
+        for (Path jar : jars) {
+            if (!Files.isRegularFile(jar)) {
+                continue;
+            }
+            try (ZipFile zip = new ZipFile(jar.toFile())) {
+                ZipEntry e = zip.getEntry(name);
+                if (e != null) {
+                    return read(zip, e);
+                }
+            }
+        }
+        return null;
     }
 
     private static byte[] read(ZipFile zip, ZipEntry entry) throws IOException {
@@ -250,33 +340,40 @@ public final class ParticleSprites {
         return isParticleId(id) ? id : null;
     }
 
-    /** The index text: a header, then one {@code moddedId TAB item_model} row per carried particle, sorted. */
-    public static String indexText(Map<String, String> carriers) {
+    /** The index text: a header, then one {@code moddedId TAB type TAB target TAB data} row per route, sorted. */
+    public static String indexText(Map<String, Route> routes) {
         StringBuilder sb = new StringBuilder(INDEX_HEADER);
-        for (Map.Entry<String, String> e : new TreeMap<>(carriers).entrySet()) {
-            sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        for (Map.Entry<String, Route> e : new TreeMap<>(routes).entrySet()) {
+            Route r = e.getValue();
+            sb.append(e.getKey()).append('\t').append(r.type()).append('\t').append(r.target()).append('\t')
+                    .append(r.data() == null ? NO_DATA : r.data()).append('\n');
         }
         return sb.toString();
     }
 
-    /** The index read back: moddedId -> item_model key; a comment or malformed row is skipped. */
-    public static Map<String, String> parseIndex(String text) {
-        TreeMap<String, String> out = new TreeMap<>();
+    /** The index read back; a comment or a malformed row is skipped. */
+    public static Map<String, Route> parseIndex(String text) {
+        TreeMap<String, Route> out = new TreeMap<>();
         for (String line : text.split("\n")) {
             String t = line.trim();
             if (t.isEmpty() || t.startsWith("#")) {
                 continue;
             }
             String[] cols = t.split("\t", -1);
-            if (cols.length == 2 && isParticleId(cols[0]) && cols[1].equals(itemModelKey(cols[0]))) {
-                out.put(cols[0], cols[1]);
+            if (cols.length != 4 || !isParticleId(cols[0])) {
+                continue;
+            }
+            if (cols[1].equals("ITEM") && cols[2].equals(itemModelKey(cols[0]))) {
+                out.put(cols[0], new Route(Type.ITEM, cols[2], NO_DATA));
+            } else if (cols[1].equals("VANILLA") && cols[2].startsWith("minecraft:") && !cols[3].isEmpty()) {
+                out.put(cols[0], new Route(Type.VANILLA, cols[2], cols[3].equals(NO_DATA) ? null : cols[3]));
             }
         }
         return out;
     }
 
     /** The index the last pack build wrote, or an empty map when the file is absent. */
-    public static Map<String, String> readIndex(Path f2vDir) throws IOException {
+    public static Map<String, Route> readIndex(Path f2vDir) throws IOException {
         Path file = f2vDir.resolve(INDEX);
         if (!Files.isRegularFile(file)) {
             return Map.of();
@@ -284,7 +381,7 @@ public final class ParticleSprites {
         return parseIndex(Files.readString(file, StandardCharsets.UTF_8));
     }
 
-    /** Self-test of the pure parts and of {@link #emit} over a temporary jar. Returns true when all pass. */
+    /** Self-test of the pure parts and of {@link #emit} over temporary jars. Returns true when all pass. */
     public static boolean selftest() {
         List<String> fails = new ArrayList<>();
         check(fails, itemModelKey("create:steam_jet").equals("c-imagine:_particle/create/steam_jet"), "item model key");
@@ -306,7 +403,9 @@ public final class ParticleSprites {
                 "malformed or non-array textures give no frames");
         check(fails, "assets/create/textures/particle/steam_jet_0.png".equals(frameTexturePath("create:steam_jet_0")),
                 "mod frame texture path");
-        check(fails, frameTexturePath("minecraft:flame") == null, "vanilla frame has no jar texture");
+        check(fails, frameTexturePath("minecraft:flame") == null, "vanilla frame has no mod texture path");
+        check(fails, "assets/minecraft/textures/particle/generic_0.png".equals(vanillaTexturePath("minecraft:generic_0")),
+                "vanilla frame texture path");
         check(fails, classify(List.of("minecraft:flame")) == Kind.VANILLA_ALIAS, "all vanilla frames: alias");
         check(fails, classify(List.of()) == Kind.NO_SPRITE, "no frames: no sprite");
         check(fails, classify(List.of("minecraft:generic_0", "ae2:energy")) == Kind.MOD_SPRITE, "one mod frame: sprite");
@@ -316,10 +415,15 @@ public final class ParticleSprites {
         check(fails, particleIdOf("assets/create/textures/particle/steam_jet_0.png") == null, "a texture is no particle");
         check(fails, particleIdOf("assets/create/particles/sub/dir.json").equals("create:sub/dir"), "nested particle path");
         check(fails, !isParticleId("Create:Steam") && isParticleId("create:steam_jet"), "particle id shape");
-        String index = indexText(Map.of("create:steam_jet", itemModelKey("create:steam_jet")));
-        check(fails, parseIndex(index).equals(Map.of("create:steam_jet", "c-imagine:_particle/create/steam_jet")),
-                "index round trip");
-        check(fails, parseIndex("create:x\tvanilla:thing\n").isEmpty(), "a row naming a foreign key is skipped");
+        check(fails, ALIASES.size() == 14, "fourteen vanilla aliases");
+        check(fails, ALIASES.values().stream().allMatch(a -> a.vanilla() == null || a.vanilla().startsWith("minecraft:")),
+                "alias targets are vanilla ids");
+        Map<String, Route> routes = Map.of(
+                "create:steam_jet", new Route(Type.ITEM, itemModelKey("create:steam_jet"), NO_DATA),
+                "mekanism:radiation", new Route(Type.VANILLA, "minecraft:dust", "dust,33a852,1.0"));
+        check(fails, parseIndex(indexText(routes)).equals(routes), "index round trip");
+        check(fails, parseIndex("create:x\tITEM\tvanilla:thing\t-\n").isEmpty(), "an ITEM row with a foreign key is skipped");
+        check(fails, parseIndex("create:x\tVANILLA\tminecraft:flame\n").isEmpty(), "a short row is skipped");
         try {
             selftestEmit(fails);
         } catch (IOException e) {
@@ -342,22 +446,32 @@ public final class ParticleSprites {
                 put(zos, "assets/fakemod/particles/spark.json", "{\"textures\":[\"fakemod:spark_0\",\"fakemod:spark_1\"]}");
                 put(zos, "assets/fakemod/textures/particle/spark_0.png", "PNG0");
                 put(zos, "assets/fakemod/textures/particle/spark_1.png", "PNG1");
-                put(zos, "assets/fakemod/particles/glow.json", "{\"textures\":[\"minecraft:flame\"]}");
-                put(zos, "assets/fakemod/particles/void.json", "{\"textures\":[]}");
                 put(zos, "assets/fakemod/particles/lost.json", "{\"textures\":[\"fakemod:missing\"]}");
+                put(zos, "assets/fakemod/particles/void.json", "{\"textures\":[]}");
                 put(zos, "assets/fakemod/particles/strip.json", "{\"textures\":[\"fakemod:strip\"]}");
                 put(zos, "assets/fakemod/textures/particle/strip.png", "STRIP");
                 put(zos, "assets/fakemod/textures/particle/strip.png.mcmeta", "{\"animation\":{}}");
+                // real ids the alias table names: a vanilla type (create:air), and a carried vanilla sprite (ae2)
+                put(zos, "assets/create/particles/air.json", "{\"textures\":[\"minecraft:generic_7\",\"minecraft:generic_6\"]}");
+                put(zos, "assets/ae2/particles/lightning_fx.json", "{\"textures\":[\"minecraft:generic_0\"]}");
+            }
+            Path vanilla = dir.resolve("client.jar");
+            try (var zos = new java.util.zip.ZipOutputStream(Files.newOutputStream(vanilla))) {
+                put(zos, "assets/minecraft/textures/particle/generic_0.png", "GENERIC0");
             }
             TreeMap<String, byte[]> entries = new TreeMap<>();
             List<String> warnings = new ArrayList<>();
-            Map<String, String> carriers = emit(List.of(jar), entries, warnings);
-            check(fails, carriers.keySet().equals(java.util.Set.of("fakemod:spark", "fakemod:strip")),
-                    "emit carries the mod-sprite particles only");
-            check(fails, entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark.png"),
-                    "emit writes frame 0 texture");
-            check(fails, !entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark_1.png"),
-                    "emit does not carry frame 1 as its own texture");
+            Map<String, Route> routes = emit(List.of(jar, vanilla), entries, warnings);
+            check(fails, routes.keySet().equals(java.util.Set.of("fakemod:spark", "fakemod:strip", "create:air",
+                    "ae2:lightning_fx")), "emit routes the mod sprites, the aliases and the carried vanilla sprite");
+            check(fails, routes.get("create:air").equals(new Route(Type.VANILLA, "minecraft:cloud", null)),
+                    "an alias routes to its vanilla type");
+            check(fails, routes.get("ae2:lightning_fx").type() == Type.ITEM
+                    && new String(entries.get(texturePath("ae2:lightning_fx")), StandardCharsets.UTF_8).equals("GENERIC0"),
+                    "a carried vanilla sprite is copied into the carrier texture");
+            check(fails, entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark.png")
+                    && !entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/spark_1.png"),
+                    "emit writes frame 0 only (frames are carried by the animated strip step)");
             check(fails, entries.containsKey("assets/c-imagine/textures/item/_particle/fakemod/strip.png.mcmeta"),
                     "emit copies the mcmeta of an animated strip");
             check(fails, entries.containsKey("assets/c-imagine/models/_particle/fakemod/strip.json")

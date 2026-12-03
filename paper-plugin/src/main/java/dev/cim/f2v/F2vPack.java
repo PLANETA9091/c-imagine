@@ -2777,8 +2777,8 @@ public final class F2vPack {
             allocatedIds.add(id);
         }
         ItemTally tally = new ItemTally(manifestResolved, allocatedIds.size(), manifestFailed + allocFailed);
-        // mod particles: frame 0 of every mod-sprite particle as an item model (the server relay's vanilla carrier)
-        Map<String, String> particleCarriers = ParticleSprites.emit(jars, entries, warnings);
+        // mod particles: the route of each relayed particle (item carrier, or vanilla alias); carriers' textures go in the pack
+        Map<String, ParticleSprites.Route> particleCarriers = ParticleSprites.emit(jars, entries, warnings);
 
         // equipment assets (M6 pull-forward): legacy armor textures -> the
         // 26.3 equipment surface, manifest-driven, zero vanilla overrides
