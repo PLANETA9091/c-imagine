@@ -289,6 +289,11 @@ public final class FacadeLevel extends Level {
         return placed.values();
     }
 
+    /** Drops a placed entity that has left the world (removed on its own tick or by its mod). */
+    void removePlaced(Entity entity) {
+        placed.remove(entity.getId());
+    }
+
     LevelEntityGetter<Entity> entities() {
         return PLACED;
     }
