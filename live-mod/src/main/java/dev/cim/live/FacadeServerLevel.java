@@ -378,6 +378,19 @@ public final class FacadeServerLevel extends ServerLevel {
     public void blockEvent(BlockPos pos, net.minecraft.world.level.block.Block block, int type, int data) {
     }
 
+    /**
+     * A mod's server-side particle (a block tick or a block entity of a placed mod block). Vanilla sends it to
+     * the players in range, and the facade has none: ServerLevel's own loop would read the null player list. It
+     * is relayed to Paper instead, which spawns the sprite carrier of the particle's id on the next layer tick.
+     * Returns 0: no player was sent the packet.
+     */
+    @Override
+    public <T extends net.minecraft.core.particles.ParticleOptions> int sendParticles(T options, double x, double y,
+            double z, int count, double dx, double dy, double dz, double speed) {
+        ParticleRelay.offer(options, x, y, z, count, dx, dy, dz, speed);
+        return 0;
+    }
+
     @Override
     public MapItemSavedData getMapData(MapId id) {
         return null;

@@ -2777,6 +2777,8 @@ public final class F2vPack {
             allocatedIds.add(id);
         }
         ItemTally tally = new ItemTally(manifestResolved, allocatedIds.size(), manifestFailed + allocFailed);
+        // mod particles: frame 0 of every mod-sprite particle as an item model (the server relay's vanilla carrier)
+        Map<String, String> particleCarriers = ParticleSprites.emit(jars, entries, warnings);
 
         // equipment assets (M6 pull-forward): legacy armor textures -> the
         // 26.3 equipment surface, manifest-driven, zero vanilla overrides
@@ -3284,6 +3286,7 @@ public final class F2vPack {
         Files.writeString(outDir.resolve("pack.sha1"), sha1 + "\n", StandardCharsets.UTF_8);
         writeResolvedManifest(outDir.resolve("visual-items.resolved.tsv"), rows);
         writeIfChanged(outDir.resolve(ALLOCATED_ITEMS), allocatedText(allocatedIds));
+        writeIfChanged(outDir.resolve(ParticleSprites.INDEX), ParticleSprites.indexText(particleCarriers));
         // per-state visuals (S1): every modded block's blockstate looks, one TSV row per look.
         // Read-only over the jars and outside the zip, so the pack sha1 does not move.
         writeIfChanged(outDir.resolve(BLOCK_VARIANTS), blockVariantsText(blockLooks));

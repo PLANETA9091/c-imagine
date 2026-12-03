@@ -1183,6 +1183,8 @@ public final class LiveProtocol {
             store.endTickRecording();
         }
         appendTickChanges(spills, store);
+        // the server-side particles the ticks sent (Paper spawns their sprite carriers)
+        ParticleRelay.drainTo(spills);
         for (SessionServerPlayer p : LiveMenus.openSessions()) {
             if (p.opened() != null) {
                 p.opened().broadcastChanges();

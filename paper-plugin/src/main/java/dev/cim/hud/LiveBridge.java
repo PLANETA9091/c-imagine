@@ -1,5 +1,7 @@
 package dev.cim.hud;
 
+import dev.cim.particles.ModParticles;
+import dev.cim.particles.ParticleRelay;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -939,6 +941,8 @@ final class LiveBridge {
         for (String line : answer.split("\n")) {
             if (line.startsWith("spill\t")) {
                 drop(line);
+            } else if (line.startsWith(ParticleRelay.PREFIX)) {
+                ModParticles.forward(line);
             } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 if (changed == null) {

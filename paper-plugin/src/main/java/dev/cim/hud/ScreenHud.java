@@ -1,6 +1,8 @@
 package dev.cim.hud;
 
 import dev.cim.f2v.F2vPack;
+import dev.cim.f2v.ParticleSprites;
+import dev.cim.particles.ModParticles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -325,6 +327,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         allocatedItems.clear();
         allocatedItems.addAll(F2vPack.readAllocatedItems(f2v));
+        // mod particles the pack carries as item particles (the layer's relay lines are spawned from this index)
+        ModParticles.install(ParticleSprites.readIndex(f2v));
         // the rows the pack was built from: the manifest plus the boot-time allocation
         for (F2vPack.VisualBlock row : F2vPack.readEffectiveBlocks(f2v)) {
             blockCarriers.put(row.key(), row.moddedBlockId());
