@@ -939,6 +939,11 @@ final class LiveBridge {
         for (String line : answer.split("\n")) {
             if (line.startsWith("spill\t")) {
                 drop(line);
+            } else if (line.startsWith("entity\t")) {
+                // The layer's own mod entities, one line each after the tick: their rigs follow (plan step 4).
+                if (dev.cim.rig.RigManager.enabled()) {
+                    dev.cim.rig.RigManager.accept(line, trackedWorld());
+                }
             } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 if (changed == null) {
@@ -952,6 +957,17 @@ final class LiveBridge {
     }
 
     /** The world a tracked (ticking or menu-held) block stands at {@code x,y,z} in, or null (the layer keys by position). */
+    /** The world the layer's tracked blocks stand in (the layer's entities share it), else the first world. */
+    org.bukkit.World trackedWorld() {
+        for (Tracked t : ticking.values()) {
+            org.bukkit.World world = org.bukkit.Bukkit.getWorld(t.world());
+            if (world != null) {
+                return world;
+            }
+        }
+        return org.bukkit.Bukkit.getWorlds().isEmpty() ? null : org.bukkit.Bukkit.getWorlds().get(0);
+    }
+
     org.bukkit.World worldAt(int x, int y, int z) {
         for (Tracked t : ticking.values()) {
             if (t.x() == x && t.y() == y && t.z() == z) {

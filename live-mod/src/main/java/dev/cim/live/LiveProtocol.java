@@ -880,13 +880,58 @@ public final class LiveProtocol {
                 }
             };
 
-    /** Ticks the layer-only mod entities once and drops the ones that have left the world. */
-    private static void tickPlacedEntities(FacadeLevel store) {
+    /**
+     * Ticks the layer-only mod entities once and drops the ones that have left the world. Returns those
+     * entities, so the tick response can report their removal.
+     */
+    private static java.util.List<net.minecraft.world.entity.Entity> tickPlacedEntities(FacadeLevel store) {
         EntityTickPass.Result<net.minecraft.world.entity.Entity> result =
                 ENTITY_TICKS.run(java.util.List.copyOf(store.placedEntities()), ENTITY_HOOKS);
         for (net.minecraft.world.entity.Entity gone : result.removed()) {
             store.removePlaced(gone);
         }
+        return result.removed();
+    }
+
+    /**
+     * One {@code entity} line per placed mod entity, after this tick (the mirror Paper's rigs follow): uuid,
+     * registry key, x y z, yRot, xRot, headYRot, bodyYRot, walk position and speed, health, bounding box width
+     * and height, removed (0/1), custom name. A removed entity gets one line with removed=1 and leaves the store.
+     */
+    static void appendPlacedStates(StringBuilder out, FacadeLevel store,
+                                   java.util.List<net.minecraft.world.entity.Entity> left) {
+        for (net.minecraft.world.entity.Entity gone : left) {
+            appendEntityLine(out, gone, true);
+        }
+        for (net.minecraft.world.entity.Entity e : java.util.List.copyOf(store.placedEntities())) {
+            if (e.isRemoved()) {
+                store.removePlaced(e);
+                appendEntityLine(out, e, true);
+            } else {
+                appendEntityLine(out, e, false);
+            }
+        }
+    }
+
+    private static void appendEntityLine(StringBuilder out, net.minecraft.world.entity.Entity e, boolean removed) {
+        float body = e.getYRot();
+        float walkPos = 0f;
+        float walkSpeed = 0f;
+        float health = 0f;
+        if (e instanceof net.minecraft.world.entity.LivingEntity living) {
+            body = living.yBodyRot;
+            walkPos = living.walkAnimation.position();
+            walkSpeed = living.walkAnimation.speed();
+            health = living.getHealth();
+        }
+        String name = e.hasCustomName() ? e.getCustomName().getString().replaceAll("[\\t\\n\\r]", " ") : "";
+        out.append("\nentity\t").append(e.getUUID()).append('\t')
+                .append(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType())).append('\t')
+                .append(e.getX()).append('\t').append(e.getY()).append('\t').append(e.getZ()).append('\t')
+                .append(e.getYRot()).append('\t').append(e.getXRot()).append('\t').append(e.getYHeadRot()).append('\t')
+                .append(body).append('\t').append(walkPos).append('\t').append(walkSpeed).append('\t')
+                .append(health).append('\t').append(e.getBbWidth()).append('\t').append(e.getBbHeight()).append('\t')
+                .append(removed ? 1 : 0).append('\t').append(name);
     }
 
     /** The first frames of a failure: enough to name the failing member without a full dump. */
@@ -1196,6 +1241,7 @@ public final class LiveProtocol {
         // S3c: the cells this tick changes are recorded (reused buffer) and reported when they are near a tracked block
         FacadeLevel store = level.store();
         store.beginTickRecording();
+        java.util.List<net.minecraft.world.entity.Entity> left = java.util.List.of();
         try {
             for (net.minecraft.core.BlockPos pos : BLOCKS.values()) {
                 if (!earlierHolder(pos, held++)) {
@@ -1219,7 +1265,7 @@ public final class LiveProtocol {
                 }
             }
             if (TICK_ENTITIES) {
-                tickPlacedEntities(store);
+                left = tickPlacedEntities(store);
             }
             scheduledTicks(level);
             randomTicks(level);
@@ -1227,6 +1273,7 @@ public final class LiveProtocol {
             store.endTickRecording();
         }
         appendTickChanges(spills, store);
+        appendPlacedStates(spills, store, left);
         for (SessionServerPlayer p : LiveMenus.openSessions()) {
             if (p.opened() != null) {
                 p.opened().broadcastChanges();

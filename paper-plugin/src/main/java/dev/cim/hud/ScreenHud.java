@@ -335,6 +335,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
         // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
         DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
+        // Plan step 4: the entity rig table (one item_model per model part); absent before the rig pack: no rigs
+        dev.cim.rig.RigManager.setTable(dev.cim.rig.RigTable.load(f2v));
     }
 
     /** The placed state text Paper keeps at {@code block} (chunk PDC {@code bs_x_y_z}), or null. */
