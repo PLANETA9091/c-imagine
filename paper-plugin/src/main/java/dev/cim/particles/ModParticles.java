@@ -1,6 +1,8 @@
 package dev.cim.particles;
 
 import dev.cim.f2v.ParticleSprites;
+import dev.cim.particles.AnimateTickScanner;
+import dev.cim.particles.ClientOnlyEmitter;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
@@ -13,6 +15,7 @@ import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -139,6 +142,56 @@ public final class ModParticles {
                 return stack;
             });
         }
+    }
+
+    private static final java.util.Random CLIENT_RANDOM = new java.util.Random();
+
+    /**
+     * One client-only tick for a player: the planned particles around them, each sent to that player only. The
+     * velocity is the spawn's offsets with count 0 (the vanilla velocity form). Returns the number sent.
+     */
+    public static int emitAround(org.bukkit.entity.Player player, ClientOnlyEmitter.BlockIds blocks) {
+        Map<String, List<AnimateTickScanner.Emission>> byBlock = ClientOnlyEmitter.byBlockId();
+        if (byBlock.isEmpty()) {
+            return 0;
+        }
+        org.bukkit.Location at = player.getLocation();
+        int sent = 0;
+        for (ClientOnlyEmitter.Spawn s : ClientOnlyEmitter.plan(CLIENT_RANDOM, at.getBlockX(), at.getBlockY(),
+                at.getBlockZ(), blocks, byBlock, ClientOnlyEmitter.MAX_PARTICLES_PER_PLAYER_TICK)) {
+            if (spawnFor(player, s)) {
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    /** Send one planned particle to one player through its route; false when it has no drawable route. */
+    static boolean spawnFor(org.bukkit.entity.Player player, ClientOnlyEmitter.Spawn s) {
+        ParticleSprites.Route route = routes.get(s.particleId());
+        if (route == null) {
+            return false;
+        }
+        if (route.type() == ParticleSprites.Type.ITEM) {
+            player.spawnParticle(Particle.ITEM, s.x(), s.y(), s.z(), 0, s.dx(), s.dy(), s.dz(), 1.0,
+                    stackFor(route.target()));
+            return true;
+        }
+        Particle particle = vanillaParticle(route.target());
+        if (particle == null) {
+            return false;
+        }
+        Class<?> need = particle.getDataType();
+        if (need == Void.class) {
+            player.spawnParticle(particle, s.x(), s.y(), s.z(), 0, s.dx(), s.dy(), s.dz(), 1.0);
+            return true;
+        }
+        Object value = dataFor(need, ParticleRelay.parseTint(route.data()));
+        if (value == null) {
+            return false;
+        }
+        player.spawnParticle(particle, s.x(), s.y(), s.z(), 0, s.dx(), s.dy(), s.dz(), 1.0, value);
+        return true;
     }
 
     /** Lifetime counters: relay rows spawned, and rows dropped (malformed, no route, or no data for the type). */

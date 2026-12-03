@@ -2,6 +2,8 @@ package dev.cim.hud;
 
 import dev.cim.f2v.F2vPack;
 import dev.cim.f2v.ParticleSprites;
+import dev.cim.particles.AnimateTickScanner;
+import dev.cim.particles.ClientOnlyEmitter;
 import dev.cim.particles.ModParticles;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -327,6 +329,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         allocatedItems.clear();
         allocatedItems.addAll(F2vPack.readAllocatedItems(f2v));
+        // client-only particles of mod blocks: the scan of their animateTick, joined to block ids at the first ticks
+        Path animate = f2v.resolve(AnimateTickScanner.INDEX);
+        ClientOnlyEmitter.install(java.nio.file.Files.isRegularFile(animate)
+                ? AnimateTickScanner.parseIndex(Files.readString(animate, java.nio.charset.StandardCharsets.UTF_8))
+                : java.util.Map.of());
         // mod particles the pack carries as item particles (the layer's relay lines are spawned from this index)
         ModParticles.install(ParticleSprites.readIndex(f2v));
         // the rows the pack was built from: the manifest plus the boot-time allocation
@@ -781,6 +788,31 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
 
     private boolean ticking;
     private long liveTicks;
+    /** True once the layer's block classes joined the client-only scan (they are asked for every 100 ticks until then). */
+    private boolean clientOnlyWired;
+
+    /** The client-only particles of mod blocks: each online player's planned picks, sent to that player only. */
+    private void emitClientOnly() {
+        LiveBridge bridge = live;
+        if (bridge == null || !bridge.hasTicking()) {
+            return; // no placed mod block is tracked: no block for a pick to land on
+        }
+        if (!clientOnlyWired) {
+            if (org.bukkit.Bukkit.getCurrentTick() % 100 != 0) {
+                return;
+            }
+            java.util.Map<String, String> classes = bridge.animateClasses();
+            if (classes.isEmpty()) {
+                return;
+            }
+            ClientOnlyEmitter.blockClasses(classes);
+            clientOnlyWired = true;
+        }
+        for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
+            ModParticles.emitAround(player,
+                    (x, y, z) -> bridge.trackedBlockId(player.getWorld().getName(), x, y, z));
+        }
+    }
 
     /** Paper's tick drives the open live menus' block entities; refreshes the screens that moved. */
     private void startLiveTick() {
@@ -792,6 +824,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (live == null) {
                 return;
             }
+            emitClientOnly();
             if (org.bukkit.Bukkit.getCurrentTick() % 5 == 0) {
                 refreshDoorCollision();
                 for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {

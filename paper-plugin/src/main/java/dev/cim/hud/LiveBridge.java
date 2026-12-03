@@ -955,6 +955,28 @@ final class LiveBridge {
         return changed == null ? NO_CHANGES : changed;
     }
 
+    /** The id of the tracked (placed) mod block at x y z in the world, or null: the client-only emulation's lookup. */
+    String trackedBlockId(String world, int x, int y, int z) {
+        Tracked t = ticking.get(where(world, x, y, z));
+        return t == null ? null : t.blockId();
+    }
+
+    /** Block id -> declaring class of its animateTick, as the layer reports them ("animate-classes"); empty when none. */
+    java.util.Map<String, String> animateClasses() {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        Function<String, String> fn = entry();
+        if (fn == null) {
+            return out;
+        }
+        for (String line : fn.apply("animate-classes").split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab > 0) {
+                out.put(line.substring(0, tab), line.substring(tab + 1));
+            }
+        }
+        return out;
+    }
+
     /** The world a tracked (ticking or menu-held) block stands at {@code x,y,z} in, or null (the layer keys by position). */
     org.bukkit.World worldAt(int x, int y, int z) {
         for (Tracked t : ticking.values()) {
