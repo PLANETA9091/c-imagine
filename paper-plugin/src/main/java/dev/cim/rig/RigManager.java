@@ -18,19 +18,26 @@ import org.joml.Matrix4f;
 
 /**
  * The Paper side of the entity rigs (plan step 4): one invisible {@link Interaction} per layer-only mod
- * entity, sized to its bounding box (clicks land on it), with one {@link ItemDisplay} per model part. The
- * displays show the part's item_model at its rest pose, turned by the body yaw ({@link RigPose}).
+ * entity, sized to its bounding box (clicks land on it), with one {@link ItemDisplay} per model part.
  *
- * <p>Input: the layer's {@code entity} lines, once per Paper tick ({@link RigState}). A line moves the rig,
- * a removed line drops it, and a rig whose base was removed by Paper (chunk unload) is rebuilt on the next
- * line. Main thread only. The mirror is one line per entity per tick; a rig is only touched when its
- * position or body yaw moved, so a standing entity costs no packets.
+ * <p>The parts ride the base as passengers, so a move is one teleport of the base and the server carries the
+ * parts with it. Passenger placement is tried on the base first, then on the previous part (a single-passenger
+ * base gives a chain); a part that cannot be mounted is teleported with the base instead. A riding display sits
+ * at the attachment point of its vehicle, so its offset from the base is measured once, two ticks after
+ * mounting, and folded into its transform ({@link RigPose#compensate}). A part's transform is sent only when
+ * it changed ({@link RigPose#same}).
+ *
+ * <p>Input: the layer's {@code entity} lines, once per Paper tick ({@link RigState}). A removed line drops the
+ * rig; a rig whose base was removed by Paper (chunk unload) is rebuilt on the next line. Main thread only.
  */
 public final class RigManager {
 
-    /** Body yaw change (degrees) that re-poses the parts; smaller changes are not sent. */
+    /** Body yaw change (degrees) that re-poses the parts; smaller changes are not applied. */
     static final float YAW_EPS = 0.5f;
     private static final float POS_EPS = 1e-4f;
+    private static final float MATRIX_EPS = 1e-5f;
+    /** Ticks after mounting before the riding offset is measured (the server settles the riders first). */
+    static final int CALIBRATE_AFTER = 2;
     private static final Logger LOG = Logger.getLogger("cim.rig");
 
     private static volatile Map<String, List<RigTable.Part>> table = Map.of();
@@ -39,16 +46,26 @@ public final class RigManager {
     private RigManager() {
     }
 
-    /** One tracked entity: its base, its part displays (parallel to the table's parts) and the last pose. */
+    /** One tracked entity: its base, its part displays (parallel to the table's parts) and what was last sent. */
     private static final class Rig {
         final Interaction base;
         final List<ItemDisplay> parts;
-        double x, y, z;
+        final boolean[] mounted;
+        final float[][] sent;
+        final double[][] offset;
+        double x;
+        double y;
+        double z;
         float bodyYaw;
+        int ticksSinceMount;
+        boolean calibrated;
 
-        Rig(Interaction base, List<ItemDisplay> parts, RigState s) {
+        Rig(Interaction base, List<ItemDisplay> parts, boolean[] mounted, RigState s) {
             this.base = base;
             this.parts = parts;
+            this.mounted = mounted;
+            this.sent = new float[parts.size()][];
+            this.offset = new double[parts.size()][3];
             this.x = s.x();
             this.y = s.y();
             this.z = s.z();
@@ -114,41 +131,84 @@ public final class RigManager {
         });
         List<ItemDisplay> displays = new ArrayList<>(parts.size());
         for (RigTable.Part part : parts) {
-            Matrix4f pose = pose(part, s.bodyYaw());
             ItemDisplay display = world.spawn(at, ItemDisplay.class, d -> {
                 d.setItemStack(stack(part.itemModel()));
                 d.setBillboard(Display.Billboard.FIXED);
                 d.setInterpolationDuration(1);
                 d.setTeleportDuration(1);
                 d.setPersistent(false);
-                d.setTransformationMatrix(pose);
             });
             displays.add(display);
         }
-        LOG.fine("[cim-rig] spawned " + s.type() + " " + s.uuid() + " with " + displays.size() + " parts");
-        return new Rig(base, displays, s);
+        boolean[] mounted = mount(base, displays);
+        int riders = 0;
+        for (boolean m : mounted) {
+            riders += m ? 1 : 0;
+        }
+        LOG.fine("[cim-rig] spawned " + s.type() + " " + s.uuid() + " with " + displays.size() + " parts, "
+                + riders + " mounted");
+        return new Rig(base, displays, mounted, s);
+    }
+
+    /** Mounts each part on the base, or on the part mounted before it when the base takes no more passengers. */
+    private static boolean[] mount(Interaction base, List<ItemDisplay> displays) {
+        boolean[] mounted = new boolean[displays.size()];
+        ItemDisplay previous = null;
+        for (int i = 0; i < displays.size(); i++) {
+            ItemDisplay display = displays.get(i);
+            if (base.addPassenger(display) || (previous != null && previous.addPassenger(display))) {
+                mounted[i] = true;
+                previous = display;
+            }
+        }
+        return mounted;
     }
 
     private static void update(Rig rig, RigState s, List<RigTable.Part> parts) {
+        rig.ticksSinceMount++;
         boolean moved = Math.abs(rig.x - s.x()) > POS_EPS || Math.abs(rig.y - s.y()) > POS_EPS
                 || Math.abs(rig.z - s.z()) > POS_EPS;
-        boolean turned = Math.abs(rig.bodyYaw - s.bodyYaw()) > YAW_EPS;
+        if (Math.abs(rig.bodyYaw - s.bodyYaw()) > YAW_EPS) {
+            rig.bodyYaw = s.bodyYaw();
+        }
         if (moved) {
             Location at = new Location(rig.base.getWorld(), s.x(), s.y(), s.z());
             rig.base.teleport(at);
-            for (ItemDisplay display : rig.parts) {
-                display.teleport(at);
+            for (int i = 0; i < rig.parts.size(); i++) {
+                if (!rig.mounted[i]) {
+                    rig.parts.get(i).teleport(at);
+                }
             }
             rig.x = s.x();
             rig.y = s.y();
             rig.z = s.z();
         }
-        if (turned) {
-            for (int i = 0; i < rig.parts.size(); i++) {
-                rig.parts.get(i).setTransformationMatrix(pose(parts.get(i), s.bodyYaw()));
-            }
-            rig.bodyYaw = s.bodyYaw();
+        if (!rig.calibrated && rig.ticksSinceMount >= CALIBRATE_AFTER) {
+            calibrate(rig);
         }
+        for (int i = 0; i < rig.parts.size(); i++) {
+            float[] pose = pose(parts.get(i), rig.bodyYaw, rig.offset[i]);
+            if (!RigPose.same(pose, rig.sent[i], MATRIX_EPS)) {
+                rig.parts.get(i).setTransformationMatrix(new Matrix4f().set(pose));
+                rig.sent[i] = pose;
+            }
+        }
+    }
+
+    /** Measures each mounted part's offset from the base: the server's attachment point for riders. */
+    private static void calibrate(Rig rig) {
+        Location base = rig.base.getLocation();
+        for (int i = 0; i < rig.parts.size(); i++) {
+            if (!rig.mounted[i]) {
+                continue;
+            }
+            Location at = rig.parts.get(i).getLocation();
+            rig.offset[i][0] = at.getX() - base.getX();
+            rig.offset[i][1] = at.getY() - base.getY();
+            rig.offset[i][2] = at.getZ() - base.getZ();
+        }
+        rig.calibrated = true;
+        LOG.fine("[cim-rig] calibrated riding offsets at " + base);
     }
 
     private static void remove(UUID id) {
@@ -166,9 +226,10 @@ public final class RigManager {
         }
     }
 
-    /** The part's display transformation for a body yaw (see {@link RigPose#displayMatrix}). */
-    private static Matrix4f pose(RigTable.Part part, float bodyYaw) {
-        return new Matrix4f().set(RigPose.displayMatrix(part.rest(), bodyYaw, RigPose.MOB_FEET_OFFSET));
+    /** The part's display transformation for a body yaw, moved by its riding offset (see {@link RigPose}). */
+    private static float[] pose(RigTable.Part part, float bodyYaw, double[] offset) {
+        float[] display = RigPose.displayMatrix(part.rest(), bodyYaw, RigPose.MOB_FEET_OFFSET);
+        return RigPose.compensate(display, offset);
     }
 
     /** The part's stack: paper with the part's item_model, as the display family builds its items. */

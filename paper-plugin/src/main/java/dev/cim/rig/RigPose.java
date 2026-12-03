@@ -38,6 +38,31 @@ public final class RigPose {
         return mul(yaw, mul(flip, mul(feet, m)));
     }
 
+    /**
+     * The display matrix with its translation moved by {@code -offset} (blocks): the display sits at the entity
+     * plus the offset the server gave a riding passenger, so the model is pulled back to the entity origin.
+     */
+    public static float[] compensate(float[] display, double[] offset) {
+        float[] out = display.clone();
+        out[12] -= (float) offset[0];
+        out[13] -= (float) offset[1];
+        out[14] -= (float) offset[2];
+        return out;
+    }
+
+    /** Whether two column-major matrices agree within {@code eps} on every element. */
+    public static boolean same(float[] a, float[] b, float eps) {
+        if (a == null || b == null || a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > eps) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static float[] translation(float x, float y, float z) {
         return new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
     }

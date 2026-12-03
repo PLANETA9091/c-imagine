@@ -94,6 +94,14 @@ public final class RigSelftest {
         bad += check(near(turned[1], 0, GROUND) && near(Math.abs(turned[0]), 5f / 16f) && near(turned[2], 0),
                 "body yaw 90 turns the front onto the x axis");
 
+        // Passenger calibration: a display that sits 1.5 blocks above its entity is pulled back by -1.5.
+        float[] raw = RigPose.displayMatrix(identity, 0f, RigPose.MOB_FEET_OFFSET);
+        float[] fixed = RigPose.compensate(raw, new double[] {0.25, 1.5, 0.0});
+        bad += check(near(fixed[12], raw[12] - 0.25f) && near(fixed[13], raw[13] - 1.5f) && near(fixed[14], raw[14]),
+                "compensation moves the translation by -offset and nothing else");
+        bad += check(RigPose.same(raw, raw.clone(), EPS) && !RigPose.same(raw, fixed, EPS),
+                "same() tells equal matrices from moved ones");
+
         System.out.println("pose checks: " + (bad == 0 ? "ok" : bad + " failed"));
         return bad;
     }
