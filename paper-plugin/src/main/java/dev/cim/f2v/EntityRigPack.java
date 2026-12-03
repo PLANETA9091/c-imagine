@@ -1,10 +1,9 @@
 package dev.cim.f2v;
 
 import dev.cim.rig.RigTable;
-import dev.f2v.vm.discovery.ArmorVisualBytecodeScanner;
 import dev.f2v.vm.discovery.EntityRigGeometry;
-import dev.f2v.vm.discovery.ModScanner;
-import dev.f2v.vm.discovery.RendererBytecodeScanner;
+import org.objectweb.asm.tree.ClassNode;
+import dev.f2v.vm.discovery.EntityRendererBindings;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -55,8 +54,10 @@ public final class EntityRigPack {
     }
 
     /**
-     * Builds the rigs of the mods in {@code jars} and writes their models, items definitions and textures into
-     * {@code entries}. A failure in one entity is logged in the result and never fails the pack.
+     * Builds the rigs of the entity renderers the mods register in their client code (bytecode bindings, see
+     * {@link EntityRendererBindings}) and writes their models, items definitions and textures into
+     * {@code entries}. An entity that does not resolve or cannot be packed is logged in the result; it never
+     * fails the pack.
      */
     public static Result build(List<Path> jars, TreeMap<String, byte[]> entries, List<String> warnings)
             throws IOException {
@@ -65,30 +66,27 @@ public final class EntityRigPack {
         if (jars == null || jars.isEmpty()) {
             return new Result(table, skipped);
         }
-        List<ModScanner.Profile> profiles = ModScanner.scanEach(jars);
-        Map<String, Boolean> seen = new LinkedHashMap<>();
-        for (ModScanner.Profile profile : profiles) {
-            if (profile == null || profile.modId == null || profile.modId.equals("?")) {
+        for (Path jar : jars) {
+            Map<String, ClassNode> nodes;
+            try {
+                nodes = EntityRigGeometry.readClasses(jar);
+            } catch (IOException | RuntimeException ex) {
+                skipped.add(jar.getFileName() + " (unreadable: " + ex.getClass().getSimpleName() + ")");
                 continue;
             }
-            List<String> classes = new ArrayList<>();
-            for (ModScanner.EntityInfo info : profile.entities) {
-                classes.add(info.clazz);
+            EntityRendererBindings.Result found = EntityRendererBindings.scan(nodes);
+            for (String reason : found.unresolved()) {
+                warnings.add("entity renderer not bound: " + reason);
             }
-            for (RendererBytecodeScanner.Surface surface : profile.rendererSurfaces) {
-                if (surface.layerModel != null && !surface.layerModel.cubes.isEmpty()) {
-                    classes.addAll(surface.entityTypes);
-                }
-            }
-            for (String clazz : classes) {
-                String path = modEntityPath(clazz);
-                if (path == null || seen.put(profile.modId + ":" + path, Boolean.TRUE) != null) {
-                    continue;
-                }
+            for (EntityRendererBindings.Binding binding : found.bindings()) {
                 try {
-                    rig(profiles, jars, profile.modId, path, entries, table, skipped, warnings);
-                } catch (RuntimeException ex) {
-                    skipped.add(profile.modId + ":" + path + " (" + ex.getClass().getSimpleName() + ")");
+                    if (table.containsKey(binding.key())) {
+                        skipped.add(binding.key() + " (bound twice)");
+                        continue;
+                    }
+                    rig(jar, nodes, binding, entries, table, skipped, warnings);
+                } catch (IOException | RuntimeException ex) {
+                    skipped.add(binding.key() + " (" + ex.getClass().getSimpleName() + ")");
                 }
             }
         }
@@ -111,36 +109,35 @@ public final class EntityRigPack {
         return sb.toString();
     }
 
-    private static void rig(List<ModScanner.Profile> profiles, List<Path> jars, String ns, String path,
+    private static void rig(Path jar, Map<String, ClassNode> nodes, EntityRendererBindings.Binding binding,
                             Map<String, byte[]> entries, Map<String, List<RigTable.Part>> table,
                             List<String> skipped, List<String> warnings) throws IOException {
-        RendererBytecodeScanner.Surface surface = RendererBytecodeScanner.entitySurfaceForEntity(profiles, ns, path);
-        if (surface == null || surface.layerModel == null || surface.layerModel.cubes.isEmpty()) {
-            return;
-        }
-        String key = ns + ":" + path;
-        EntityRigGeometry.Rig rig = EntityRigGeometry.fromLayer(surface.clazz, true, surface.layerModel);
+        String key = binding.key();
+        ClassNode model = nodes.get(binding.modelClass());
+        EntityRigGeometry.Rig rig = model == null ? null : EntityRigGeometry.rig(model, nodes);
         if (rig == null) {
+            skipped.add(key + " (no model geometry for " + binding.modelClass() + ")");
             return;
         }
-        long renderedParts = rig.parts().stream().filter(p -> rig.boxes().stream().anyMatch(b -> b.part().equals(p.name())))
-                .count();
+        long renderedParts = rig.parts().stream()
+                .filter(p -> rig.boxes().stream().anyMatch(b -> b.part().equals(p.name()))).count();
         if (renderedParts > MAX_PARTS) {
             skipped.add(key + " (" + renderedParts + " parts > " + MAX_PARTS + ")");
             return;
         }
-        // The renderer's own texture reference when its scan found one; else the entity texture convention.
-        String texture = textureOf(surface.textureRefs);
-        byte[] png = texture == null ? null : readEntry(jars, profiles, ns, texture);
-        if (png == null) {
-            texture = "entity/" + path + ".png";
-            png = readEntry(jars, profiles, ns, texture);
-        }
-        if (png == null) {
-            skipped.add(key + " (no texture " + texture + ")");
+        if (binding.texturePath() == null || binding.textureNamespace() == null) {
+            skipped.add(key + " (no texture reference in " + binding.rendererClass() + ")");
             return;
         }
-        String entity = sanitize(path);
+        byte[] png = readEntry(jar, binding.textureNamespace(), binding.texturePath());
+        if (png == null) {
+            skipped.add(key + " (texture " + binding.textureNamespace() + ":" + binding.texturePath()
+                    + " not in the jar)");
+            return;
+        }
+        int colon = key.indexOf(':');
+        String ns = key.substring(0, colon);
+        String entity = sanitize(key.substring(colon + 1));
         String textureRef = NAMESPACE + ":item/" + ROOT + "/" + ns + "/" + entity;
         entries.put("assets/" + NAMESPACE + "/textures/item/" + ROOT + "/" + ns + "/" + entity + ".png", png);
         List<RigTable.Part> parts = new ArrayList<>();
@@ -173,10 +170,11 @@ public final class EntityRigPack {
             parts.add(new RigTable.Part(partName, parent, modelRef, scaled(rest, scale)));
         }
         if (parts.isEmpty()) {
+            skipped.add(key + " (no part packable)");
             return;
         }
         table.put(key, parts);
-        warnings.add("entity rig " + key + ": " + parts.size() + " parts");
+        warnings.add("entity rig " + key + ": " + parts.size() + " parts from " + binding.rendererClass());
     }
 
     /** The smallest scale (1, 2 or 4) that fits every box in the element window, or 0 when none does. */
@@ -270,72 +268,15 @@ public final class EntityRigPack {
         return String.format(Locale.ROOT, "%.4f", v).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
-    /** A mod's own entity class as a registry-style path, or null for vanilla and library classes. */
-    static String modEntityPath(String clazz) {
-        if (clazz == null || clazz.startsWith("net/minecraft/") || clazz.startsWith("java/")
-                || clazz.startsWith("com/mojang/") || clazz.startsWith("net/neoforged/")) {
-            return null;
-        }
-        return registryPath(clazz);
-    }
-
-    /** The registry-style path of an entity class: its simple name in snake_case ("PotatoProjectile" -> potato_projectile). */
-    static String registryPath(String clazz) {
-        if (clazz == null || clazz.isBlank()) {
-            return null;
-        }
-        String simple = clazz.substring(Math.max(clazz.lastIndexOf('/'), clazz.lastIndexOf('$')) + 1);
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < simple.length(); i++) {
-            char c = simple.charAt(i);
-            if (Character.isUpperCase(c)) {
-                if (i > 0 && Character.isLowerCase(simple.charAt(i - 1))) {
-                    sb.append('_');
-                }
-                sb.append(Character.toLowerCase(c));
-            } else if (Character.isLetterOrDigit(c) || c == '_') {
-                sb.append(c);
-            } else {
-                return null;
-            }
-        }
-        return sb.length() == 0 ? null : sb.toString();
-    }
-
     private static String sanitize(String name) {
         String s = name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
         return s.isEmpty() ? "_" : s;
     }
 
-    /** The first texture reference of a renderer, as its path under {@code textures/} (e.g. {@code entity/x.png}). */
-    static String textureOf(java.util.Collection<String> refs) {
-        if (refs == null) {
-            return null;
+    private static byte[] readEntry(Path jar, String ns, String texturePath) throws IOException {
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            var entry = zip.getEntry("assets/" + ns + "/" + texturePath);
+            return entry == null ? null : zip.getInputStream(entry).readAllBytes();
         }
-        for (String ref : refs) {
-            if (ref != null && ref.startsWith("textures/") && ref.endsWith(".png")) {
-                return ref.substring("textures/".length());
-            }
-        }
-        return null;
-    }
-
-    private static byte[] readEntry(List<Path> jars, List<ModScanner.Profile> profiles, String ns, String texturePath)
-            throws IOException {
-        for (ModScanner.Profile profile : profiles) {
-            if (!ns.equals(profile.modId) || profile.jarFile == null || profile.jarFile.isEmpty()) {
-                continue;
-            }
-            for (Path jar : jars) {
-                if (!jar.getFileName().toString().equals(profile.jarFile)) {
-                    continue;
-                }
-                try (ZipFile zip = new ZipFile(jar.toFile())) {
-                    var entry = zip.getEntry("assets/" + ns + "/textures/" + texturePath);
-                    return entry == null ? null : zip.getInputStream(entry).readAllBytes();
-                }
-            }
-        }
-        return null;
     }
 }

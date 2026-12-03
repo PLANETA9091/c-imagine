@@ -43,18 +43,12 @@ public final class EntityRigPackSelftest {
         var mid = new EntityRigGeometry.Box("p", -24, 0, 0, 60, 16, 16, 0, 0, 0, false);
         var big = new EntityRigGeometry.Box("p", -80, 0, 0, 96, 16, 16, 0, 0, 0, false);
         var huge = new EntityRigGeometry.Box("p", -200, 0, 0, 400, 16, 16, 0, 0, 0, false);
-        bad += check(EntityRigPack.scaleFor(List.of(small)) == 1, "a box inside the window keeps scale 1");
         bad += check(EntityRigPack.scaleFor(List.of(mid)) == 2, "a box reaching 36 px needs scale 2");
         bad += check(EntityRigPack.scaleFor(List.of(big)) == 4, "a box from -80 to 16 needs scale 4");
         bad += check(EntityRigPack.scaleFor(List.of(huge)) == 0, "a box beyond 4x is refused");
         bad += check(EntityRigPack.scaleFor(List.of(small, big)) == 4, "one scale covers every box of the part");
 
-        bad += check("potato_projectile".equals(EntityRigPack.registryPath("create/PotatoProjectile")),
-                "CamelCase class -> snake_case registry path");
-        bad += check("penguin".equals(EntityRigPack.registryPath("samebutdifferent/ecologics/entity/Penguin")),
-                "a single-word class -> its lowercase name");
-        bad += check("tiny_blaze".equals(EntityRigPack.registryPath("a/b/TinyBlaze")), "TinyBlaze -> tiny_blaze");
-        bad += check(EntityRigPack.registryPath("a/Bad-Name") == null, "a name with a dash is refused");
+        bad += check(EntityRigPack.scaleFor(List.of(small)) == 1, "a box inside the window keeps scale 1");
 
         // Cube layout: box (u,v)=(0,16), size (6,5,6), texture 64x64. East = +x region [u+D+W, v+D, u+2D+W, v+D+H]
         // = [12, 22, 18, 27] px, which is [3, 5.5, 4.5, 6.75] in block UV units (x 16/64).
@@ -99,8 +93,21 @@ public final class EntityRigPackSelftest {
         List<String> warnings = new java.util.ArrayList<>();
         EntityRigPack.Result result = EntityRigPack.build(List.of(jar), entries, warnings);
         System.out.println("pack scan: rigs=" + result.table().keySet() + " skipped=" + result.skipped());
+        // The binding is read from the client bytecode: the registerEntityRenderer call, the ModEntityTypes
+        // helper that stores the field, and the renderer's model and texture.
+        var bindings = dev.f2v.vm.discovery.EntityRendererBindings.scan(
+                dev.f2v.vm.discovery.EntityRigGeometry.readClasses(jar)).bindings();
+        var penguinBinding = bindings.stream().filter(b -> b.key().equals("ecologics:penguin")).findFirst().orElse(null);
+        bad += check(penguinBinding != null
+                        && penguinBinding.rendererClass().endsWith("client/renderer/entity/PenguinRenderer")
+                        && penguinBinding.modelClass().endsWith("client/model/PenguinModel")
+                        && penguinBinding.textureNamespace().equals("ecologics")
+                        && penguinBinding.texturePath().equals("textures/entity/penguin.png"),
+                "penguin binding from bytecode: PenguinRenderer, PenguinModel, ecologics textures/entity/penguin.png");
         List<RigTable.Part> penguin = result.table().get("ecologics:penguin");
         bad += check(penguin != null && penguin.size() == 7, "ecologics:penguin has the 7 rendered parts");
+        bad += check(result.table().keySet().stream().allMatch(k -> bindings.stream().anyMatch(b -> b.key().equals(k))),
+                "every rig key is a bytecode binding (no naming guesses)");
         if (penguin == null) {
             return bad;
         }

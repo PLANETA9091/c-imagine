@@ -4697,13 +4697,6 @@ public final class RendererBytecodeScanner {
      * is preferred; semantic matching is retained only for erased Entity bridge methods. */
     public static ArmorVisualBytecodeScanner.LayerModel layerModelForEntity(
             Collection<ModScanner.Profile> profiles, String namespace, String entityPath) {
-        Surface surface = entitySurfaceForEntity(profiles, namespace, entityPath);
-        return surface == null ? null : surface.layerModel;
-    }
-
-    /** The renderer surface that owns an entity's LayerDefinition geometry and texture refs, or null. */
-    public static Surface entitySurfaceForEntity(
-            Collection<ModScanner.Profile> profiles, String namespace, String entityPath) {
         if (profiles == null || namespace == null || entityPath == null) return null;
         List<Surface> surfaces = new ArrayList<>();
         for (ModScanner.Profile profile : profiles) collectSurfaces(profile, namespace, surfaces);
@@ -4713,12 +4706,12 @@ public final class RendererBytecodeScanner {
         for (Surface surface : surfaces) {
             if (surface.layerModel != null && !surface.layerModel.cubes.isEmpty()
                     && primaryRegisteredEntity(surface, entityPath)) {
-                return surface;
+                return surface.layerModel;
             }
         }
         for (Surface surface : surfaces) {
             if (surface.layerModel == null || surface.layerModel.cubes.isEmpty()) continue;
-            if (registeredEntity(surface, entityPath)) return surface;
+            if (registeredEntity(surface, entityPath)) return surface.layerModel;
             boolean descriptorMatch = surface.entityTypes.stream().anyMatch(type -> {
                 String candidate = leaf(type).toLowerCase(Locale.ROOT)
                         .replace("entity", "").replace("mob", "")
@@ -4735,7 +4728,7 @@ public final class RendererBytecodeScanner {
                 bestScore = score;
             }
         }
-        return best;
+        return best == null ? null : best.layerModel;
     }
 
     /** Exact model refs selected by the scanner-owned block render plan. */
