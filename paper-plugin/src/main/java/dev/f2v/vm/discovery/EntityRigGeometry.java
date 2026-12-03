@@ -160,6 +160,12 @@ public final class EntityRigGeometry {
     public static Rig rig(ClassNode model, Map<String, ClassNode> classes) {
         ArmorVisualBytecodeScanner.LayerModel layer = ArmorVisualBytecodeScanner.parseLayerModel(model, classes);
         if (layer == null || layer.cubes.isEmpty()) return null;
+        return fromLayer(model.name, extendsEntityModel(model, classes), layer);
+    }
+
+    /** A rig from an already recovered layer (the renderer surface's geometry), or null without cubes. */
+    public static Rig fromLayer(String modelClass, boolean entityModel, ArmorVisualBytecodeScanner.LayerModel layer) {
+        if (layer == null || layer.cubes.isEmpty()) return null;
         List<Part> parts = new ArrayList<>();
         for (ArmorVisualBytecodeScanner.PartPose pose : layer.parts) {
             parts.add(new Part(pose.name, pose.parent == null ? "" : pose.parent,
@@ -170,7 +176,7 @@ public final class EntityRigGeometry {
             boxes.add(new Box(cube.part, cube.x, cube.y, cube.z, cube.dx, cube.dy, cube.dz,
                     cube.inflate, cube.texU, cube.texV, cube.mirror));
         }
-        return new Rig(model.name, extendsEntityModel(model, classes), layer.textureWidth, layer.textureHeight,
+        return new Rig(modelClass, entityModel, layer.textureWidth, layer.textureHeight,
                 List.copyOf(parts), List.copyOf(boxes), layer.animation);
     }
 

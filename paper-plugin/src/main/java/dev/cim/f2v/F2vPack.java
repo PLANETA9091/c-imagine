@@ -3277,6 +3277,16 @@ public final class F2vPack {
         // enchantment.<ns>.<id> and death.attack.<message_id> from the pack's lang (the
         // mod jar is not on the client's classpath).
         putEnchantmentLang(jars, entries, warnings);
+        // Plan step 3, entity rigs: the per-part item models of the layer-only mod entities go into the zip,
+        // and their rig table beside the other visual tables (Paper's RigManager reads it at boot). Mods only:
+        // the asset jars (client) are not scanned for entities.
+        if (EntityRigPack.ENABLED) {
+            EntityRigPack.Result rigs = EntityRigPack.build(listJars(modsDir), entries, warnings);
+            writeIfChanged(outDir.resolve(dev.cim.rig.RigTable.FILE), EntityRigPack.tableText(rigs));
+            for (String skip : rigs.skipped()) {
+                warnings.add("entity rig skipped: " + skip);
+            }
+        }
         byte[] zip = zip(entries);
         validateDownloadSize(zip.length);
         String sha1 = sha1Hex(zip);
