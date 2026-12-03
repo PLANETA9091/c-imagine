@@ -2,8 +2,10 @@ package dev.cim.rig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.Location;
@@ -53,6 +55,7 @@ public final class RigManager {
         final boolean[] mounted;
         final float[][] sent;
         final double[][] offset;
+        final Set<String> names;
         double x;
         double y;
         double z;
@@ -60,10 +63,11 @@ public final class RigManager {
         int ticksSinceMount;
         boolean calibrated;
 
-        Rig(Interaction base, List<ItemDisplay> parts, boolean[] mounted, RigState s) {
+        Rig(Interaction base, List<ItemDisplay> parts, boolean[] mounted, Set<String> names, RigState s) {
             this.base = base;
             this.parts = parts;
             this.mounted = mounted;
+            this.names = names;
             this.sent = new float[parts.size()][];
             this.offset = new double[parts.size()][3];
             this.x = s.x();
@@ -141,13 +145,19 @@ public final class RigManager {
             displays.add(display);
         }
         boolean[] mounted = mount(base, displays);
+        Set<String> names = new HashSet<>();
+        for (RigTable.Part part : parts) {
+            for (RigTable.Link link : part.chain()) {
+                names.add(link.name());
+            }
+        }
         int riders = 0;
         for (boolean m : mounted) {
             riders += m ? 1 : 0;
         }
         LOG.fine("[cim-rig] spawned " + s.type() + " " + s.uuid() + " with " + displays.size() + " parts, "
                 + riders + " mounted");
-        return new Rig(base, displays, mounted, s);
+        return new Rig(base, displays, mounted, names, s);
     }
 
     /** Mounts each part on the base, or on the part mounted before it when the base takes no more passengers. */
@@ -186,8 +196,10 @@ public final class RigManager {
         if (!rig.calibrated && rig.ticksSinceMount >= CALIBRATE_AFTER) {
             calibrate(rig);
         }
+        Map<String, float[]> animation = RigAnimation.overrides(rig.names, s.walkPos(), s.walkSpeed(),
+                RigAnimation.wrapDegrees(s.headYaw() - s.bodyYaw()), s.pitch());
         for (int i = 0; i < rig.parts.size(); i++) {
-            float[] pose = pose(parts.get(i), rig.bodyYaw, rig.offset[i]);
+            float[] pose = pose(parts.get(i), rig.bodyYaw, rig.offset[i], animation);
             if (!RigPose.same(pose, rig.sent[i], MATRIX_EPS)) {
                 rig.parts.get(i).setTransformationMatrix(new Matrix4f().set(pose));
                 rig.sent[i] = pose;
@@ -226,9 +238,13 @@ public final class RigManager {
         }
     }
 
-    /** The part's display transformation for a body yaw, moved by its riding offset (see {@link RigPose}). */
-    private static float[] pose(RigTable.Part part, float bodyYaw, double[] offset) {
-        float[] display = RigPose.displayMatrix(part.rest(), bodyYaw, RigPose.MOB_FEET_OFFSET);
+    /**
+     * The part's display transformation: its chain with the animated rotations, shrunk by its scale, placed for the
+     * body yaw, and moved by its riding offset (see {@link RigPose}).
+     */
+    private static float[] pose(RigTable.Part part, float bodyYaw, double[] offset, Map<String, float[]> animation) {
+        float[] rest = RigPose.scaledLinear(RigPose.chainMatrix(part.chain(), animation), part.scale());
+        float[] display = RigPose.displayMatrix(rest, bodyYaw, RigPose.MOB_FEET_OFFSET);
         return RigPose.compensate(display, offset);
     }
 

@@ -1,5 +1,8 @@
 package dev.cim.rig;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * The display transformation of one rig part, from its rest matrix and the entity's body yaw. Pure matrix
  * math on column-major float[16] (element (row r, column c) at {@code m[c * 4 + r]}).
@@ -69,6 +72,52 @@ public final class RigPose {
 
     static float[] scale(float x, float y, float z) {
         return new float[] {x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1};
+    }
+
+    static float[] rotX(float a) {
+        float c = (float) Math.cos(a);
+        float s = (float) Math.sin(a);
+        return new float[] {1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1};
+    }
+
+    static float[] rotZ(float a) {
+        float c = (float) Math.cos(a);
+        float s = (float) Math.sin(a);
+        return new float[] {c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    }
+
+    /**
+     * The model-root matrix of a part from its chain, in pixels: for each link, translate(pivot) then rotate Z, Y,
+     * X (vanilla {@code ModelPart.translateAndRotate}). A link whose name is in {@code overrides} uses its animated
+     * rotation; NaN elements keep the rest value.
+     */
+    public static float[] chainMatrix(List<RigTable.Link> chain, Map<String, float[]> overrides) {
+        float[] m = new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        for (RigTable.Link link : chain) {
+            float rx = link.rx();
+            float ry = link.ry();
+            float rz = link.rz();
+            float[] animated = overrides == null ? null : overrides.get(link.name());
+            if (animated != null) {
+                rx = Float.isNaN(animated[0]) ? rx : animated[0];
+                ry = Float.isNaN(animated[1]) ? ry : animated[1];
+                rz = Float.isNaN(animated[2]) ? rz : animated[2];
+            }
+            float[] local = mul(translation(link.px(), link.py(), link.pz()), mul(rotZ(rz), mul(rotY(ry), rotX(rx))));
+            m = mul(m, local);
+        }
+        return m;
+    }
+
+    /** The matrix with its rotation columns multiplied by the shrink scale (translation unchanged). */
+    public static float[] scaledLinear(float[] m, int scale) {
+        float[] out = m.clone();
+        for (int c = 0; c < 3; c++) {
+            for (int r = 0; r < 3; r++) {
+                out[c * 4 + r] *= scale;
+            }
+        }
+        return out;
     }
 
     static float[] rotY(float a) {

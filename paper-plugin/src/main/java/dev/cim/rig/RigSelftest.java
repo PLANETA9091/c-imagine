@@ -21,6 +21,7 @@ public final class RigSelftest {
         bad += states();
         bad += table();
         bad += pose();
+        bad += animation();
         System.out.println(bad == 0 ? "RigSelftest: ALL PASS" : "RigSelftest: " + bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
     }
@@ -46,23 +47,22 @@ public final class RigSelftest {
 
     private static int table() {
         int bad = 0;
-        StringBuilder rest = new StringBuilder();
-        for (int i = 0; i < 16; i++) {
-            rest.append(i == 12 ? "8" : "0").append(i < 15 ? "\t" : "");
-        }
+        String chain = "head,0.0,15.0,0.0,0.0,0.0,0.0";
         String text = RigTable.HEADER
-                + "samebutdifferent:penguin\thead\t\tc-imagine:_rig/samebutdifferent/penguin/head\t" + rest + "\n"
-                + "samebutdifferent:penguin\tbody\t\tc-imagine:_rig/samebutdifferent/penguin/body\t" + rest + "\n"
-                + "samebutdifferent:penguin\tbroken\t\tc-imagine:_rig/x\t1\t2\n"
-                + "other:mob\tarm\thead\tc-imagine:_rig/other/mob/arm\t" + rest.toString().replace("0", "0.5") + "\n";
+                + "samebutdifferent:penguin\thead\t\tc-imagine:_rig/samebutdifferent/penguin/head\t1\t" + chain + "\n"
+                + "samebutdifferent:penguin\tleftfoot\tbody\tc-imagine:_rig/samebutdifferent/penguin/leftfoot\t2\t"
+                + "body,0.0,17.0,0.0,0.0,0.0,0.0;leftFoot,2.0,7.0,-3.0,0.0,0.0,0.0\n"
+                + "samebutdifferent:penguin\tbroken\t\tc-imagine:_rig/x\t3\t" + chain + "\n"
+                + "samebutdifferent:penguin\tbad\t\tc-imagine:_rig/x\t1\tnope\n"
+                + "other:mob\tarm\thead\tc-imagine:_rig/other/mob/arm\t1\t" + chain + "\n";
         Map<String, List<RigTable.Part>> t = RigTable.parse(text);
         bad += check(t.keySet().equals(java.util.Set.of("samebutdifferent:penguin", "other:mob")),
-                "two entity types, the short row dropped");
+                "two entity types; the scale-3 and malformed-chain rows dropped");
         List<RigTable.Part> penguin = t.get("samebutdifferent:penguin");
         bad += check(penguin != null && penguin.size() == 2 && penguin.get(0).name().equals("head")
-                && penguin.get(1).name().equals("body"), "parts keep table order");
-        bad += check(penguin != null && penguin.get(0).rest()[12] == 8f && penguin.get(0).rest().length == 16,
-                "rest matrix read column-major, 16 values");
+                && penguin.get(1).name().equals("leftfoot"), "parts keep table order");
+        bad += check(penguin != null && penguin.get(1).scale() == 2 && penguin.get(1).chain().size() == 2
+                && penguin.get(1).chain().get(1).px() == 2f, "scale and two-link chain are read");
         bad += check(t.get("other:mob") != null && t.get("other:mob").get(0).parent().equals("head"),
                 "a parent name is kept");
         bad += check(RigTable.parse("").isEmpty(), "empty text gives an empty table");
@@ -102,7 +102,45 @@ public final class RigSelftest {
         bad += check(RigPose.same(raw, raw.clone(), EPS) && !RigPose.same(raw, fixed, EPS),
                 "same() tells equal matrices from moved ones");
 
+        // Chain: a body pivot (0,17,0) then a foot pivot (2,7,-3) puts the foot at (2,24,-3) at rest.
+        List<RigTable.Link> chain = List.of(new RigTable.Link("body", 0, 17, 0, 0, 0, 0),
+                new RigTable.Link("leftFoot", 2, 7, -3, 0, 0, 0));
+        float[] foot = RigPose.chainMatrix(chain, Map.of());
+        bad += check(near(foot[12], 2) && near(foot[13], 24) && near(foot[14], -3),
+                "chain composes pivots parent-first: foot at (2,24,-3)");
+        // A Z quarter turn of the body moves the foot's pivot: (0,17,0) + Rz(90)*(2,7,-3) = (-7,19,-3).
+        float[] turnedBody = RigPose.chainMatrix(chain, Map.of("body", new float[] {Float.NaN, Float.NaN,
+                (float) (Math.PI / 2)}));
+        bad += check(near(turnedBody[12], -7) && near(turnedBody[13], 19) && near(turnedBody[14], -3),
+                "a body turn about Z moves the foot to (-7,19,-3)");
+        float[] legSwing = RigPose.chainMatrix(List.of(new RigTable.Link("leg0", 0, 0, 0, 0, 0, 0)),
+                Map.of("leg0", new float[] {0.5f, Float.NaN, Float.NaN}));
+        bad += check(legSwing[0] == 1f && near(legSwing[5], (float) Math.cos(0.5)),
+                "an x override on a link rotates it about X (NaN keeps the rest)");
+
         System.out.println("pose checks: " + (bad == 0 ? "ok" : bad + " failed"));
+        return bad;
+    }
+
+    private static int animation() {
+        int bad = 0;
+        // Walk position 0, speed 1: front legs at cos(0) * 1.4, back legs at cos(pi) * 1.4.
+        Map<String, float[]> a = RigAnimation.overrides(java.util.Set.of("leg0", "leg1", "leg2", "leg3",
+                "right_leg", "left_leg", "right_arm", "left_arm", "head", "tail", "wing0"), 0f, 1f, 30f, -10f);
+        bad += check(near(a.get("leg0")[0], 1.4f) && near(a.get("leg3")[0], 1.4f), "leg0 and leg3 swing forward at rest");
+        bad += check(near(a.get("leg1")[0], -1.4f) && near(a.get("leg2")[0], -1.4f), "leg1 and leg2 swing back");
+        bad += check(near(a.get("right_leg")[0], 1.4f) && near(a.get("left_leg")[0], -1.4f),
+                "humanoid legs use the same pair");
+        bad += check(near(a.get("right_arm")[0], -1f) && near(a.get("left_arm")[0], 1f),
+                "arms swing opposite to their legs (2 * speed * 0.5)");
+        bad += check(near(a.get("head")[1], 30f * 0.017453292f) && near(a.get("head")[0], -10f * 0.017453292f)
+                        && Float.isNaN(a.get("head")[2]), "head: yaw and pitch in radians, roll kept");
+        bad += check(!a.containsKey("tail") && !a.containsKey("wing0"), "tails and wings are not animated");
+        float[] standing = RigAnimation.overrides(java.util.Set.of("leg0"), 2f, 0f, 0f, 0f).get("leg0");
+        bad += check(near(standing[0], 0f), "a standing entity (speed 0) keeps its legs at rest");
+        bad += check(near(RigAnimation.wrapDegrees(190f), -170f) && near(RigAnimation.wrapDegrees(-190f), 170f)
+                        && near(RigAnimation.wrapDegrees(45f), 45f), "head yaw wraps into (-180, 180]");
+        System.out.println("animation checks: " + (bad == 0 ? "ok" : bad + " failed"));
         return bad;
     }
 

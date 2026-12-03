@@ -11,23 +11,27 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The rig table of the running pack: for each mod entity type, its parts in model order, each with the
- * item_model its display shows and its rest transform (the 4x4 column-major matrix from the model root,
- * model pixels, as {@code EntityRigGeometry.Rig.restTransform} gives it). Written by the pack build
+ * The rig table of the running pack: for each entity type registered by its client renderer, its parts in
+ * model order. Each part has the item_model its display shows, its scale (1, 2 or 4: the shrink of
+ * {@code EntityRigPack}) and its chain: the ModelPart links from the model root to the part, each with its
+ * name, pivot (model pixels, parent-relative) and rest rotation (radians). Written by the pack build
  * ({@link #FILE}), read at boot. Pure: no Bukkit types.
  */
 public final class RigTable {
 
     /** The pack's file name, next to the other visual TSVs in the f2v directory. */
     public static final String FILE = "visual-entity-rigs.tsv";
-    /** Header row: the entity type, the part, its parent part ("" for a root), the item_model, then the 16 matrix values. */
-    public static final String HEADER = "entity_type\tpart\tparent\titem_model\t"
-            + "m0\tm1\tm2\tm3\tm4\tm5\tm6\tm7\tm8\tm9\tm10\tm11\tm12\tm13\tm14\tm15\n";
+    /** Header row: entity type, part, parent, item_model, scale, chain (links root to part, ';'-separated). */
+    public static final String HEADER = "entity_type\tpart\tparent\titem_model\tscale\tchain\n";
 
-    private static final int COLUMNS = 4 + 16;
+    private static final int COLUMNS = 6;
 
-    /** One part of a rig: its name, parent name ("" for a root), item_model key and column-major rest matrix. */
-    public record Part(String name, String parent, String itemModel, float[] rest) {
+    /** One ModelPart on the way from the root: name, pivot (px, parent-relative) and rest rotation (radians). */
+    public record Link(String name, float px, float py, float pz, float rx, float ry, float rz) {
+    }
+
+    /** One rendered part: its name, parent name ("" for a root), item_model, shrink scale and chain. */
+    public record Part(String name, String parent, String itemModel, int scale, List<Link> chain) {
     }
 
     private RigTable() {
@@ -42,7 +46,7 @@ public final class RigTable {
         return parse(Files.readString(file, StandardCharsets.UTF_8));
     }
 
-    /** Parses the table text; a malformed row is skipped and a header row is ignored. */
+    /** Parses the table text; a malformed row is skipped and the header row is ignored. */
     public static Map<String, List<Part>> parse(String text) {
         Map<String, List<Part>> out = new LinkedHashMap<>();
         boolean first = true;
@@ -55,20 +59,42 @@ public final class RigTable {
             if (c.length != COLUMNS || c[0].isEmpty() || c[1].isEmpty() || c[3].isEmpty()) {
                 continue;
             }
-            float[] rest = new float[16];
-            boolean ok = true;
-            for (int i = 0; i < 16 && ok; i++) {
-                try {
-                    rest[i] = Float.parseFloat(c[4 + i]);
-                } catch (NumberFormatException ex) {
-                    ok = false;
-                }
-            }
-            if (ok) {
-                out.computeIfAbsent(c[0], k -> new ArrayList<>()).add(new Part(c[1], c[2], c[3], rest));
+            Part part = part(c[1], c[2], c[3], c[4], c[5]);
+            if (part != null) {
+                out.computeIfAbsent(c[0], k -> new ArrayList<>()).add(part);
             }
         }
         out.replaceAll((type, parts) -> List.copyOf(parts));
         return Collections.unmodifiableMap(out);
+    }
+
+    /** One table row's part, or null when a column is malformed. */
+    static Part part(String name, String parent, String itemModel, String scale, String chain) {
+        int s;
+        try {
+            s = Integer.parseInt(scale);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        if (s != 1 && s != 2 && s != 4) {
+            return null;
+        }
+        List<Link> links = new ArrayList<>();
+        for (String link : chain.split(";", -1)) {
+            String[] v = link.split(",", -1);
+            if (v.length != 7 || v[0].isEmpty()) {
+                return null;
+            }
+            try {
+                links.add(new Link(v[0], Float.parseFloat(v[1]), Float.parseFloat(v[2]), Float.parseFloat(v[3]),
+                        Float.parseFloat(v[4]), Float.parseFloat(v[5]), Float.parseFloat(v[6])));
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        if (links.isEmpty()) {
+            return null;
+        }
+        return new Part(name, parent, itemModel, s, List.copyOf(links));
     }
 }

@@ -76,7 +76,7 @@ public final class EntityRigPackSelftest {
 
         // Shrink: the rest rotation columns scale, the translation does not.
         float[] rest = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 24, -3, 1};
-        float[] scaled = EntityRigPack.scaled(rest, 2);
+        float[] scaled = dev.cim.rig.RigPose.scaledLinear(rest, 2);
         bad += check(near(scaled[0], 2) && near(scaled[5], 2) && near(scaled[10], 2) && near(scaled[12], 2)
                         && near(scaled[13], 24) && near(scaled[14], -3) && near(scaled[15], 1),
                 "scaled rest: linear part x2, translation unchanged");
@@ -106,13 +106,18 @@ public final class EntityRigPackSelftest {
                 "penguin binding from bytecode: PenguinRenderer, PenguinModel, ecologics textures/entity/penguin.png");
         List<RigTable.Part> penguin = result.table().get("ecologics:penguin");
         bad += check(penguin != null && penguin.size() == 7, "ecologics:penguin has the 7 rendered parts");
+        Map<String, List<RigTable.Part>> parsed = RigTable.parse(EntityRigPack.tableText(result));
+        bad += check(parsed.keySet().equals(result.table().keySet()) && parsed.get("ecologics:penguin").size() == 7
+                        && parsed.get("ecologics:penguin").stream().anyMatch(p -> p.name().equals("leftfoot")
+                        && p.chain().size() == 2),
+                "the table text parses back into the same parts and chains (round trip)");
         bad += check(result.table().keySet().stream().allMatch(k -> bindings.stream().anyMatch(b -> b.key().equals(k))),
                 "every rig key is a bytecode binding (no naming guesses)");
         if (penguin == null) {
             return bad;
         }
         RigTable.Part head = penguin.stream().filter(p -> p.name().equals("head")).findFirst().orElse(null);
-        bad += check(head != null && near(head.rest()[13], 15) && head.itemModel()
+        bad += check(head != null && head.chain().size() == 1 && near(head.chain().get(0).py(), 15) && head.itemModel()
                         .equals("c-imagine:_rig/ecologics/penguin/head"),
                 "head row: pivot (0,15,0), item_model c-imagine:_rig/ecologics/penguin/head");
         byte[] modelBytes = entries.get("assets/c-imagine/models/_rig/ecologics/penguin/head.json");
@@ -121,6 +126,11 @@ public final class EntityRigPackSelftest {
             JsonObject model = JsonParser.parseString(new String(modelBytes, StandardCharsets.UTF_8)).getAsJsonObject();
             bad += check(model.getAsJsonArray("elements").size() == 2, "head model has its 2 cubes as elements");
         }
+        RigTable.Part foot = penguin.stream().filter(p -> p.name().equals("leftfoot")).findFirst().orElse(null);
+        bad += check(foot != null && foot.chain().size() == 2 && foot.chain().get(0).name().equals("body")
+                        && near(foot.chain().get(0).py(), 17) && near(foot.chain().get(1).px(), 2)
+                        && near(foot.chain().get(1).py(), 7) && near(foot.chain().get(1).pz(), -3),
+                "leftFoot chain: body (0,17,0) then the foot pivot (2,7,-3)");
         bad += check(entries.containsKey("assets/c-imagine/items/_rig/ecologics/penguin/head.json"),
                 "head items definition in the pack");
         bad += check(entries.containsKey("assets/c-imagine/textures/item/_rig/ecologics/penguin.png"),

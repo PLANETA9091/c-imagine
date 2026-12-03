@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -99,9 +100,15 @@ public final class EntityRigPack {
         for (Map.Entry<String, List<RigTable.Part>> entity : result.table().entrySet()) {
             for (RigTable.Part part : entity.getValue()) {
                 sb.append(entity.getKey()).append('\t').append(part.name()).append('\t').append(part.parent())
-                        .append('\t').append(part.itemModel());
-                for (float v : part.rest()) {
-                    sb.append('\t').append(v);
+                        .append('\t').append(part.itemModel()).append('\t').append(part.scale()).append('\t');
+                for (int i = 0; i < part.chain().size(); i++) {
+                    RigTable.Link link = part.chain().get(i);
+                    if (i > 0) {
+                        sb.append(';');
+                    }
+                    sb.append(link.name()).append(',').append(link.px()).append(',').append(link.py()).append(',')
+                            .append(link.pz()).append(',').append(link.rx()).append(',').append(link.ry()).append(',')
+                            .append(link.rz());
                 }
                 sb.append('\n');
             }
@@ -162,12 +169,12 @@ public final class EntityRigPack {
                     model(boxes, scale, rig.textureWidth(), rig.textureHeight(), textureRef).getBytes(StandardCharsets.UTF_8));
             entries.put("assets/" + NAMESPACE + "/items/" + ROOT + "/" + ns + "/" + entity + "/" + partName + ".json",
                     F2vPack.allocatedItemDef(modelRef).getBytes(StandardCharsets.UTF_8));
-            float[] rest = rig.restTransform(part.name());
-            if (rest == null) {
+            List<RigTable.Link> chain = chainOf(rig, part.name());
+            if (chain.isEmpty()) {
                 continue;
             }
             String parent = part.parent() == null || part.parent().isEmpty() ? "" : sanitize(part.parent());
-            parts.add(new RigTable.Part(partName, parent, modelRef, scaled(rest, scale)));
+            parts.add(new RigTable.Part(partName, parent, modelRef, scale, chain));
         }
         if (parts.isEmpty()) {
             skipped.add(key + " (no part packable)");
@@ -253,15 +260,20 @@ public final class EntityRigPack {
                 .append(num(u1)).append(',').append(num(v1)).append("],\"texture\":\"#0\"},");
     }
 
-    /** Rest matrix with its rotation columns multiplied by the shrink scale (see the class comment). */
-    static float[] scaled(float[] rest, int scale) {
-        float[] out = rest.clone();
-        for (int c = 0; c < 3; c++) {
-            for (int r = 0; r < 3; r++) {
-                out[c * 4 + r] *= scale;
-            }
+    /** The chain of a part: its ModelPart links from the model root to the part (raw names, pivots, rest rotations). */
+    static List<RigTable.Link> chainOf(EntityRigGeometry.Rig rig, String part) {
+        Map<String, EntityRigGeometry.Part> byName = new HashMap<>();
+        for (EntityRigGeometry.Part p : rig.parts()) {
+            byName.put(p.name(), p);
         }
-        return out;
+        List<RigTable.Link> chain = new ArrayList<>();
+        EntityRigGeometry.Part current = byName.get(part);
+        for (int depth = 0; current != null && depth < 64; depth++) {
+            chain.add(0, new RigTable.Link(current.name(), current.pivotX(), current.pivotY(), current.pivotZ(),
+                    current.rotX(), current.rotY(), current.rotZ()));
+            current = current.parent() == null || current.parent().isEmpty() ? null : byName.get(current.parent());
+        }
+        return chain;
     }
 
     private static String num(float v) {
