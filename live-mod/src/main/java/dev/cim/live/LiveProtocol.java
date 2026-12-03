@@ -848,6 +848,47 @@ public final class LiveProtocol {
     private static final java.util.Set<String> TICK_FAILURE_LOGGED =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /**
+     * The layer ticks the mod entities its placements made (the layer-only store), as a server ticks its
+     * entities. {@code -Dcim.layer.tickEntities=false} turns the pass off for an A/B run; default on.
+     */
+    static final boolean TICK_ENTITIES = Boolean.parseBoolean(System.getProperty("cim.layer.tickEntities", "true"));
+    private static final EntityTickPass<net.minecraft.world.entity.Entity> ENTITY_TICKS =
+            new EntityTickPass<>(java.util.concurrent.ConcurrentHashMap.newKeySet());
+    private static final EntityTickPass.Hooks<net.minecraft.world.entity.Entity> ENTITY_HOOKS =
+            new EntityTickPass.Hooks<>() {
+                @Override
+                public boolean removed(net.minecraft.world.entity.Entity entity) {
+                    return entity.isRemoved();
+                }
+
+                @Override
+                public void tick(net.minecraft.world.entity.Entity entity) {
+                    entity.tick();
+                }
+
+                @Override
+                public String classOf(net.minecraft.world.entity.Entity entity) {
+                    return entity.getClass().getName();
+                }
+
+                @Override
+                public void firstFailure(String className, Throwable cause) {
+                    org.slf4j.LoggerFactory.getLogger("cimlive").warn(
+                            "[cimlive] entity tick failed for {} (first failure of this class): {}", className,
+                            firstFrames(cause, 8));
+                }
+            };
+
+    /** Ticks the layer-only mod entities once and drops the ones that have left the world. */
+    private static void tickPlacedEntities(FacadeLevel store) {
+        EntityTickPass.Result<net.minecraft.world.entity.Entity> result =
+                ENTITY_TICKS.run(java.util.List.copyOf(store.placedEntities()), ENTITY_HOOKS);
+        for (net.minecraft.world.entity.Entity gone : result.removed()) {
+            store.removePlaced(gone);
+        }
+    }
+
     /** The first frames of a failure: enough to name the failing member without a full dump. */
     static String firstFrames(Throwable t, int max) {
         StringBuilder sb = new StringBuilder(t.toString());
@@ -1176,6 +1217,9 @@ public final class LiveProtocol {
                 if (lines[i].startsWith("neighbour\t")) {
                     neighbour(level, lines[i].split("\t", 5));
                 }
+            }
+            if (TICK_ENTITIES) {
+                tickPlacedEntities(store);
             }
             scheduledTicks(level);
             randomTicks(level);
