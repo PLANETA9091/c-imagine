@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/PLANETA9091/c-imagine/issues"
+
+[[mods]]
+modId = "cimcapture"
+version = "0.1.0"
+displayName = "c-imagine render capture (client probe)"
+authors = "PLANETA9091"
+description = '''
+Client-side probe: after the real client boots with all mods, captures block-model quads, one Create kinetic
+block-entity render and one Ecologics entity model render into JSON. Not a product mod.
+'''
+
+[[dependencies.cimcapture]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.cimcapture]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,)"
+ordering = "NONE"
+side = "CLIENT"
