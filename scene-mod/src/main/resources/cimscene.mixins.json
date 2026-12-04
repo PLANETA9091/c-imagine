@@ -16,6 +16,7 @@
     "EditBoxBlinkMixin",
     "SlotRenderMixin",
     "PayloadSendMixin",
-    "DisplayAoLightMixin"
+    "DisplayAoLightMixin",
+    "ToastSuppressMixin"
   ]
 }
