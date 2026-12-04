@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.renderer.RenderType;
@@ -39,22 +40,32 @@ public final class CapturePoc {
     /** Local quads of one cube, plus the cube's cumulative model-space transform. */
     record CubeGroup(String path, int index, Matrix4f model, CaptureVertexConsumer local) {}
 
+    /**
+     * Usage: {@code poc <modelClass> <textureId>}. The texture id is required and is taken as supplied: it is
+     * not derived from the model or the mod (see README). The RenderType is built from it, so reading it back
+     * from the RenderType only shows that the RenderType carries the id that was passed in.
+     */
     public static void main(String[] args) throws Exception {
-        String modelClass = args.length > 0 ? args[0] : "samebutdifferent.ecologics.client.model.SquirrelModel";
-        String texture = args.length > 1 ? args[1] : "ecologics:textures/entity/squirrel.png";
+        if (args.length < 2) {
+            System.err.println("usage: poc <modelClass> <textureId>   (texture is supplied, not derived)");
+            System.exit(2);
+        }
+        String modelClass = args[0];
+        String texture = args[1];
         Locale.setDefault(Locale.ROOT);
         boolean dump = Boolean.getBoolean("capture.dump");
 
         HeadlessBoot.boot();
         ModelPart root = bakeRoot(modelClass);
-        System.out.println("model=" + modelClass + " parts=" + root.getAllParts().count());
+        System.out.println("model=" + modelClass + " partsInTree=" + root.getAllParts().count()
+                + " geometryParts=" + geometryParts(root));
 
         // 1. Whole-model capture, grouped by RenderType (texture + state).
         RenderType rt = RenderType.entityCutoutNoCull(ResourceLocation.parse(texture));
         CaptureBufferSource buffers = new CaptureBufferSource();
         root.render(new PoseStack(), buffers.getBuffer(rt), FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         CaptureVertexConsumer whole = buffers.buffers().get(rt);
-        System.out.println("renderType=" + rt + " textureRefs=" + textureRefs(rt));
+        System.out.println("renderType=" + rt + " textureRefsInRenderType(round trip of the supplied id)=" + textureRefs(rt));
         System.out.println("whole-model: vertices=" + whole.vertexCount()
                 + " quads=" + whole.quads().size() + " trailing=" + whole.trailingVertexCount());
         printQuads(whole, dump ? Integer.MAX_VALUE : 2);
@@ -72,9 +83,19 @@ public final class CapturePoc {
         // 3. Self-check: local quads transformed by the cube pose must match the whole render.
         selfCheck(groups, whole);
 
-        // 4. Costs: one-time capture (offline or lazy), then runtime pose-only update.
+        // 4. Oracle: the capture of the model's cubes must equal the cubes' own geometry (see CubeOracleTest for the
+        // independent oracle; the squirrel uses the self-check above, since its child rotations are outside the oracle).
+
+        // 5. Costs: one-time capture (offline or lazy), then runtime pose-only update.
         benchCapture(root, rt);
         benchPoseUpdate(root, groups.size());
+    }
+
+    /** Parts that carry at least one cube, counted from the visit (a part with no cubes emits nothing). */
+    static int geometryParts(ModelPart root) {
+        Set<String> paths = new LinkedHashSet<>();
+        root.visit(new PoseStack(), (pose, path, index, cube) -> paths.add(path));
+        return paths.size();
     }
 
     static ModelPart bakeRoot(String modelClass) throws ReflectiveOperationException {
@@ -127,17 +148,28 @@ public final class CapturePoc {
         }
     }
 
+    /** Percentile of a sorted array, nearest-rank. */
+    static double percentile(long[] sorted, double p) {
+        int idx = (int) Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1);
+        return sorted[Math.max(0, idx)];
+    }
+
     static void benchCapture(ModelPart root, RenderType rt) {
-        long[] ns = new long[30];
-        for (int i = 0; i < ns.length; i++) {
+        int warmup = 300;
+        int runs = 2000;
+        for (int i = 0; i < warmup; i++) {
+            root.render(new PoseStack(), new CaptureBufferSource().getBuffer(rt), FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        }
+        long[] ns = new long[runs];
+        for (int i = 0; i < runs; i++) {
             CaptureBufferSource b = new CaptureBufferSource();
             long t = System.nanoTime();
             root.render(new PoseStack(), b.getBuffer(rt), FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             ns[i] = System.nanoTime() - t;
         }
         Arrays.sort(ns);
-        System.out.printf("BUDGET capture_whole_model_us_median=%.1f (30 warm runs, one-time per type)%n",
-                ns[ns.length / 2] / 1000.0);
+        System.out.printf("BUDGET capture_whole_model_us median=%.1f p95=%.1f (warmup=%d runs=%d, steady state, per model)%n",
+                ns[ns.length / 2] / 1000.0, percentile(ns, 0.95) / 1000.0, warmup, runs);
     }
 
     static void benchPoseUpdate(ModelPart root, int cubeCount) {
@@ -151,8 +183,11 @@ public final class CapturePoc {
         };
         int instances = 100;
         int ticks = 2000;
+        int warmBatches = 5;
+        int batches = 30;
         long checksum = 0;
-        for (int warm = 0; warm < 2; warm++) {
+        long[] batchNs = new long[batches];
+        for (int b = 0; b < warmBatches + batches; b++) {
             long t0 = System.nanoTime();
             for (int tick = 0; tick < ticks; tick++) {
                 for (int i = 0; i < instances; i++) {
@@ -163,18 +198,22 @@ public final class CapturePoc {
                 }
             }
             long elapsed = System.nanoTime() - t0;
-            if (warm == 1) {
-                double nsPerInstanceTick = (double) elapsed / ((double) ticks * instances);
-                double usPer100 = nsPerInstanceTick * 100 / 1000.0;
-                int parts = (int) root.getAllParts().count();
-                System.out.printf("BUDGET pose_update_ns_per_instance_tick=%.0f cubes=%d usPerTick_per100=%.2f%n",
-                        nsPerInstanceTick, cubeCount, usPer100);
-                System.out.printf("BUDGET wire_bytes_per_instance_tick_all_parts=%d changed_1_part=%d%n",
-                        parts * BYTES_PER_PART_UPDATE, BYTES_PER_PART_UPDATE);
-                System.out.printf("BUDGET wire_bytes_per_tick_100_instances_1_changed_part=%d (checksum %d)%n",
-                        100 * BYTES_PER_PART_UPDATE, checksum);
+            if (b >= warmBatches) {
+                batchNs[b - warmBatches] = elapsed;
             }
         }
+        long[] sorted = batchNs.clone();
+        Arrays.sort(sorted);
+        double medNs = sorted[sorted.length / 2] / ((double) ticks * instances);
+        double p95Ns = percentile(sorted, 0.95) / ((double) ticks * instances);
+        int parts = geometryParts(root);
+        System.out.printf("BUDGET pose_update_ns_per_instance_tick median=%.0f p95=%.0f cubes=%d geometryParts=%d "
+                + "(%d batches of %d ticks x %d instances, after %d warm batches)%n",
+                medNs, p95Ns, cubeCount, parts, batches, ticks, instances, warmBatches);
+        System.out.printf("BUDGET wire_bytes_per_instance_tick_all_parts=%d changed_1_part=%d%n",
+                parts * BYTES_PER_PART_UPDATE, BYTES_PER_PART_UPDATE);
+        System.out.printf("BUDGET wire_bytes_per_tick_100_instances_1_changed_part=%d (checksum %d)%n",
+                100 * BYTES_PER_PART_UPDATE, checksum);
     }
 
     static void printQuads(CaptureVertexConsumer c, int max) {
