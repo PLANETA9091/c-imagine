@@ -1,0 +1,9 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "cimtest:item/spin_x_rod",
+    "tints": [
+      {"type": "minecraft:constant", "value": 15049506}
+    ]
+  }
+}

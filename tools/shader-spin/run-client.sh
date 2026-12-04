@@ -23,7 +23,8 @@ RUN=$GAME/xdg-runtime
 mkdir -p "$GAME/natives" "$GAME/resourcepacks" "$RUN"
 chmod 700 "$RUN"
 rm -rf "$GAME/resourcepacks/cimtest"
-cp -r "$HERE/pack" "$GAME/resourcepacks/cimtest"
+# PACK_SRC selects the pack (default: production pack/; test: negctl-pack/).
+cp -r "${PACK_SRC:-$HERE/pack}" "$GAME/resourcepacks/cimtest"
 
 if [ ! -f "$GAME/options.txt" ]; then
   cat > "$GAME/options.txt" <<'EOF'

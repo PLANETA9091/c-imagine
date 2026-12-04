@@ -12,7 +12,8 @@ import java.util.List;
  * Tint encoding. Each element (box) gets its own tint, and its faces use tintindex = element index,
  * so the item definition needs one "minecraft:constant" tint per element. The 24-bit RGB value is:
  *
- *   R[7:0]  marker byte: 0xE5 = spin, 0xE6 = negative control (test only: corner map shifted by one)
+ *   R[7:0]  marker byte: 0xE5 = spin (production shader). 0xE6 = negative control: the production
+ *           shader does not decode it; only the test pack (negctl-pack, gen-negctl-pack.sh) does.
  *   G[7:4]  0xA, the second half of the 12-bit marker (R and G[7:4] together)
  *   G[3:2]  spin axis: 0 = X, 1 = Y, 2 = Z (3 is invalid, treated as unmarked)
  *   G[1:0]  RPM index into RPM_TABLE (the shader holds the same table)
@@ -23,9 +24,16 @@ import java.util.List;
  * element is its own centre, so all elements of one item must share the same spin line (equal
  * centre on both perpendicular axes). Element sizes along those axes must be even in 1/16 units.
  *
+ * Display rule. A spin item must be shown by a display with identity rotation and scale (translation
+ * only); the shader assumes the pose is translation plus the PI flip about Y, nothing else. Facing
+ * and size are therefore baked into the model with --rot-y (quarter turns about the model centre
+ * (8,8,8), applied first) and --scale (factor about the model centre, applied second; the result
+ * must be whole 1/16 units). Each variant is a separate generated model.
+ *
  * Usage:
  *   java SpinModelGen.java --pack DIR --name NAME --axis x|y|z --rpm INDEX [--variant spin|negative]
- *        --box x0,y0,z0,x1,y1,z1 [--tex north=minecraft:block/red_wool,...] [--box ...]
+ *        [--rot-y 0..3] [--scale F] --box x0,y0,z0,x1,y1,z1 [--tex north=minecraft:block/red_wool,...]
+ *        [--box ...]
  *   java SpinModelGen.java --pack DIR --name NAME --unmarked --box ... [--tex ...]
  *   java SpinModelGen.java --print-glsl-sign-table
  * Coordinates are in 1/16 block (model units). --tex applies to the box given just before it;
@@ -94,6 +102,69 @@ public final class SpinModelGen {
             return null;
         }
         return new Tint(r == MARKER_NEGATIVE, axis, g & 3, b >> 4, b & 15);
+    }
+
+    /**
+     * Rotates a box by quarter turns about Y through the model centre (8,8,8), with the same
+     * right-handed sense as the spin. Faces keep their names (a face is named by its new side).
+     */
+    public static Element rotateY(Element e, int quarterTurns) {
+        int q = ((quarterTurns % 4) + 4) % 4;
+        if (q == 0) {
+            return e;
+        }
+        int[] mn = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+        int[] mx = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (int cx : new int[]{e.from()[0], e.to()[0]}) {
+            for (int cy : new int[]{e.from()[1], e.to()[1]}) {
+                for (int cz : new int[]{e.from()[2], e.to()[2]}) {
+                    int x = cx - 8;
+                    int z = cz - 8;
+                    int xr;
+                    int zr;
+                    switch (q) {
+                        case 1 -> {
+                            xr = z;
+                            zr = -x;
+                        }
+                        case 2 -> {
+                            xr = -x;
+                            zr = -z;
+                        }
+                        default -> {
+                            xr = -z;
+                            zr = x;
+                        }
+                    }
+                    int[] p = {xr + 8, cy, zr + 8};
+                    for (int i = 0; i < 3; i++) {
+                        mn[i] = Math.min(mn[i], p[i]);
+                        mx[i] = Math.max(mx[i], p[i]);
+                    }
+                }
+            }
+        }
+        return new Element(mn, mx, e.faceTextures());
+    }
+
+    /**
+     * Scales a box by a factor about the model centre (8,8,8), the point the display centres on, so
+     * the scaled item stays centred like the original. The result must be whole 1/16 units, so the
+     * factor has to fit the geometry (for example 0.5 for coordinates that are even about 8).
+     */
+    public static Element scale(Element e, double factor) {
+        int[] from = new int[3];
+        int[] to = new int[3];
+        for (int i = 0; i < 3; i++) {
+            double a = 8 + (e.from()[i] - 8) * factor;
+            double b = 8 + (e.to()[i] - 8) * factor;
+            if (a != Math.rint(a) || b != Math.rint(b)) {
+                throw new IllegalArgumentException("scale " + factor + " gives non-integer 1/16 coordinates");
+            }
+            from[i] = (int) a;
+            to[i] = (int) b;
+        }
+        return new Element(from, to, e.faceTextures());
     }
 
     /** The two axes perpendicular to the spin axis, lower index first. */
@@ -281,6 +352,8 @@ public final class SpinModelGen {
         int rpm = 0;
         boolean negative = false;
         boolean unmarked = false;
+        int rotQuarters = 0;
+        double scaleFactor = 1.0;
         List<String[]> boxes = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -296,6 +369,8 @@ public final class SpinModelGen {
                     negative = v.equals("negative");
                 }
                 case "--unmarked" -> unmarked = true;
+                case "--rot-y" -> rotQuarters = Integer.parseInt(args[++i]);
+                case "--scale" -> scaleFactor = Double.parseDouble(args[++i]);
                 case "--box" -> boxes.add(new String[]{args[++i], null});
                 case "--tex" -> {
                     if (boxes.isEmpty()) {
@@ -311,7 +386,9 @@ public final class SpinModelGen {
         }
         List<Element> elements = new ArrayList<>();
         for (String[] b : boxes) {
-            elements.add(parseBox(b[0], b[1]));
+            // Display rule: orientation and size are baked into the model (rotation first, then scale).
+            Element e = rotateY(parseBox(b[0], b[1]), rotQuarters);
+            elements.add(scale(e, scaleFactor));
         }
         List<Integer> tints = unmarked ? null : tintsFor(elements, axis, rpm, negative);
         Path root = Path.of(pack);

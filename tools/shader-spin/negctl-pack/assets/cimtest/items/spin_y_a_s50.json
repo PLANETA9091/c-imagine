@@ -1,0 +1,9 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "cimtest:item/spin_y_a_s50",
+    "tints": [
+      {"type": "minecraft:constant", "value": 15049777}
+    ]
+  }
+}

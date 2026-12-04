@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "cimtest: stage 3 GameTime spin test (universal-render)",
+    "min_format": 97,
+    "max_format": 97
+  }
+}

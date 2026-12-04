@@ -1,4 +1,5 @@
 import java.io.IOException;
+import java.util.Arrays;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -105,6 +106,24 @@ public final class SpinModelGenTest {
         expectThrows(() -> SpinModelGen.tintsFor(List.of(box(2, 0, 6, 13, 16, 10)), 1, 0, false), "odd size");
         expectThrows(() -> SpinModelGen.tintsFor(List.of(box(-16, 0, -16, 16, 16, 16)), 1, 0, false),
                 "half 16 is not representable");
+
+        // 7b. Display rule: orientation and size are baked into the geometry (no display transform).
+        SpinModelGen.Element base = box(2, 0, 6, 14, 16, 10);
+        SpinModelGen.Element r1 = SpinModelGen.rotateY(base, 1);
+        check(Arrays.equals(r1.from(), new int[]{6, 0, 2}) && Arrays.equals(r1.to(), new int[]{10, 16, 14}),
+                "rotate 90 about Y through (8,8,8)");
+        check(Arrays.equals(SpinModelGen.rotateY(base, 2).from(), new int[]{2, 0, 6})
+                && Arrays.equals(SpinModelGen.rotateY(base, 2).to(), new int[]{14, 16, 10}), "rotate 180 keeps this box");
+        check(SpinModelGen.rotateY(base, 4) == base, "rotate 360 is the identity");
+        check(Arrays.equals(SpinModelGen.rotateY(base, -3).from(), r1.from()), "negative quarter turns wrap");
+        SpinModelGen.Tint rot = SpinModelGen.decodeTint(SpinModelGen.tintsFor(List.of(r1), 1, 0, false).get(0));
+        check(rot.halfP() == 2 && rot.halfQ() == 6, "rotated box: X half 2, Z half 6 (1/16)");
+        SpinModelGen.Element half = SpinModelGen.scale(base, 0.5);
+        check(Arrays.equals(half.from(), new int[]{5, 4, 7}) && Arrays.equals(half.to(), new int[]{11, 12, 9}),
+                "scale 0.5 about the model centre (8,8,8)");
+        SpinModelGen.Tint sc = SpinModelGen.decodeTint(SpinModelGen.tintsFor(List.of(half), 1, 0, false).get(0));
+        check(sc.halfP() == 3 && sc.halfQ() == 1, "scaled box: X half 3, Z half 1 (1/16)");
+        expectThrows(() -> SpinModelGen.scale(base, 0.3), "scale that leaves whole 1/16 units is rejected");
 
         // 8. Model JSON: six tinted faces per element when marked, none when unmarked.
         List<SpinModelGen.Element> two = List.of(box(2, 0, 6, 14, 16, 10), box(4, 4, 7, 12, 12, 9));

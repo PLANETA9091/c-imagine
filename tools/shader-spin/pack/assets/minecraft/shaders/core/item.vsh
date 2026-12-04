@@ -10,8 +10,9 @@
 
 // cimtest (universal-render stage 3, live check 3): general spin shader for items built by
 // tools/shader-spin/SpinModelGen.java. The tint of each element (24-bit RGB) carries its spin
-// parameters; see SpinModelGen's header for the bit layout. The marker is R = 0xE5 (spin) or
-// R = 0xE6 (negative control, test only: corner map shifted by one), with G[7:4] = 0xA.
+// parameters; see SpinModelGen's header for the bit layout. The marker is R = 0xE5 with
+// G[7:4] = 0xA. Other colours are untouched (vanilla path). The negative control (a wrong corner
+// map) lives only in the test pack, tools/shader-spin/negctl-pack.
 //
 // Facts this relies on (javap of the 26.3 client jar, see the design doc):
 // - Position is CPU-posed (VertexConsumer.putBakedQuad). ModelOffset is zero for item draws.
@@ -22,9 +23,11 @@
 // - Positive RPM = right-handed rotation about the positive axis (same sense as Create's
 //   rotateCentered(+angle, +axis) for kinetic shafts; see the design doc).
 //
-// Assumptions that are NOT handled (see the design doc, live check 3): the display's pose is
-// assumed to be the PI flip only (no scale, no extra rotation); the box pivot is the element
-// centre; element half extents are at most 15/16 block.
+// Display rule (design doc, live check 4): a spin item is shown by a display with identity
+// rotation and scale (translation only). The shader assumes the pose is that translation plus the
+// PI flip about Y, nothing else. Orientation and size are baked into the generated model
+// (SpinModelGen --rot-y, --scale). The box pivot is the element centre; half extents are at most
+// 15/16 block.
 
 // RPM of each index in the tint (SpinModelGen.RPM_TABLE).
 const float CIM_RPM[4] = float[4](32.0, -32.0, 64.0, 16.0);
@@ -77,7 +80,7 @@ void main() {
     int cimG = int(Color.g * 255.0 + 0.5);
     int cimB = int(Color.b * 255.0 + 0.5);
     int cimAxis = (cimG >> 2) & 3;
-    if ((cimR == 0xE5 || cimR == 0xE6) && (cimG >> 4) == 0xA && cimAxis != 3) {
+    if (cimR == 0xE5 && (cimG >> 4) == 0xA && cimAxis != 3) {
         // Face direction from the baked normal, undoing the PI flip about Y.
         vec3 cimNModel = vec3(-Normal.x, Normal.y, -Normal.z);
         int cimFace;
@@ -89,9 +92,6 @@ void main() {
             cimFace = cimNModel.x < 0.0 ? 4 : 5;
         }
         int cimCorner = gl_VertexIndex & 3;
-        if (cimR == 0xE6) {
-            cimCorner = (cimCorner + 1) & 3;
-        }
         // Model offset from the element centre: half extents on the two perpendicular axes.
         float cimHp = float(cimB >> 4) / 16.0;
         float cimHq = float(cimB & 15) / 16.0;
