@@ -87,3 +87,6 @@ paper-plugin/src/main/resources/assets/
 /srv-wall/
 /vtools/
 /*.log
+
+# render-capture harness build output
+tools/render-capture/build/
