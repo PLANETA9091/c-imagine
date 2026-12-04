@@ -579,6 +579,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         dev.cim.hud.HudBootstrap.disable();
+        dev.cim.group.MovingGroupRenderer.clear();
         log().info(LOG_PREFIX + "paper plugin disabled");
     }
 

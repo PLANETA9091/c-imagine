@@ -1306,6 +1306,8 @@ public final class LiveProtocol {
         // the server-side particles the ticks sent (Paper spawns their sprite carriers)
         ParticleRelay.drainTo(spills);
         appendPlacedStates(spills, store, left);
+        // moving block groups (Sable ships): pose and cell lines for Paper's group renderer (dev.cim.group)
+        dev.cim.group.MovingGroups.appendTick(spills, ticks);
         for (SessionServerPlayer p : LiveMenus.openSessions()) {
             if (p.opened() != null) {
                 p.opened().broadcastChanges();

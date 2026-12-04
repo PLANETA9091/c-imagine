@@ -948,6 +948,12 @@ final class LiveBridge {
                 if (dev.cim.rig.RigManager.enabled()) {
                     dev.cim.rig.RigManager.accept(line, trackedWorld());
                 }
+            } else if (line.startsWith(dev.cim.group.GroupLine.POSE_PREFIX)
+                    || line.startsWith(dev.cim.group.GroupLine.CELL_PREFIX)) {
+                // Moving block groups (Sable ships): pose and cells; their displays ride one root (dev.cim.group).
+                if (dev.cim.group.MovingGroupRenderer.enabled()) {
+                    dev.cim.group.MovingGroupRenderer.accept(line);
+                }
             } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 if (changed == null) {
