@@ -1,0 +1,13 @@
+block models (capture vs R1 headless counts, R1 not re-run here):
+  biomesoplenty:fir_planks: states 1 (R1 1), quads 6 (R1 6) -> OK
+  biomesoplenty:fir_fence: states 32 (R1 32), quads 832 (R1 832) -> OK
+  create:shaft: states 6 (R1 6), quads 36 (R1 36) -> OK
+BER shaft: speed 32.0, Create getAngleForBe 0.7808 deg (before) / 0.7808 (after), 0 quads vs baked 6 quads
+  rotation: no UV match
+  baked rotated by getAngleForBe + (+0.7808 deg): matched 0/0 quads
+  baked rotated by getAngleForBe - (-0.7808 deg): matched 0/0 quads
+  baked rotated by zero (control) (+0.0000 deg): matched 0/0 quads
+  BER == baked under solved rotation: 0/0 quads
+  -> DIFF
+squirrel: 72 quads, 288 vertices (R1 PoC 72/288; inputs differ, count check only) -> OK
+RESULT: FAIL
