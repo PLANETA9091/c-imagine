@@ -35,3 +35,36 @@ Nothing is downloaded or hardcoded. Set these environment variables:
 - The texture id is recoverable from the RenderType state (reflection over `net.minecraft.*` fields).
 
 It does not verify a live entity renderer, the model bakery (block models), Flywheel, Sable, or shaders.
+
+## Stage 2: the real `setupAnim` pose path (Ecologics squirrel)
+
+Sources: `src-pose/` (compiled only by the `pose*` modes, which need `MOD_JAR`), `oracle/`. The existing
+`test` and `poc` modes do not compile `src-pose/` and do not need the Ecologics jar.
+
+- `SquirrelStub.java`: a minimal entity. `SquirrelModel.setupAnim` reads only `isBaby()` from the entity
+  (javap: two `invokevirtual Squirrel.isBaby` sites and no other entity member), so the stub overrides
+  that one method. It is allocated with `Unsafe.allocateInstance`, so no Level or registry is needed.
+- `PoseMath.java`: a ModelPart's local transform (translate `(x, y, z) / 16`, then `rotationZYX(zRot, yRot, xRot)`,
+  as vanilla `ModelPart.translateAndRotate` does) and composition down the hierarchy as (translation, quaternion).
+- `SquirrelPoseCheck.java`: runs the real `setupAnim` per case, writes every part's pose and its display transform
+  to CSV, and checks each display transform against vanilla's own matrices (`translateAndRotate` chained root to part).
+  It also runs a negative control that composes X, Y, Z instead of Z, Y, X, which must disagree with vanilla.
+- `SquirrelPoseBench.java`: cost of `setupAnim` and of pose extraction per instance (see the stage 2 result doc).
+- `oracle/squirrel_setupanim_oracle.py`: an oracle that shares no code with the Java side. Every formula is
+  transcribed by hand from `javap -c` of `SquirrelModel.setupAnim`, and the rest pose from `createBodyLayer`, with
+  byte offsets in the comments. It also emulates `Mth.cos`, which is a 65536-entry table in 1.21.1, not `math.cos`.
+  It composes the world transform with explicit `Rz * Ry * Rx` matrices and compares it with the Java quaternions.
+- `oracle/cases.tsv`: the inputs. One row is a negative case: the harness gets a limbSwingAmount 0.05 larger than
+  the oracle's, and the oracle must report mismatches for it.
+
+Usage (Java 21, the NeoForge target, is found at `JDK21`, default `/usr/lib/jvm/java-21-openjdk`):
+
+    MC_CP=... MOD_JAR=/path/to/ecologics-1.21.1-2.3.3.jar ./run.sh pose
+    MC_CP=... MOD_JAR=... ./run.sh pose-bench [runs]
+    MC_CP=... MOD_JAR=... ./run.sh guard-selftest
+
+Guard: every stage 2 run writes a `-Xlog:class+load` log and fails if any `org.lwjgl.*`,
+`com.mojang.blaze3d.systems.*` (this includes `RenderSystem`), `com.mojang.blaze3d.platform.*` or
+`net.minecraft.client.Minecraft` class is loaded. `guard-selftest` loads `RenderSystem` on purpose and
+checks that the guard rejects it. `pose` runs without `-Dorg.lwjgl.librarypath`, so the path needs no natives.
+`pose` also writes `client-classes-loaded.txt` and `client-classes-initialized.txt`.
