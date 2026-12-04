@@ -1,0 +1,14 @@
+{
+  "textures": {
+    "e0_down": "minecraft:block/oak_planks",
+    "e0_up": "minecraft:block/oak_planks",
+    "e0_north": "minecraft:block/red_wool",
+    "e0_south": "minecraft:block/green_wool",
+    "e0_west": "minecraft:block/yellow_wool",
+    "e0_east": "minecraft:block/blue_wool",
+    "particle": "minecraft:block/oak_planks"
+  },
+  "elements": [
+    {"from": [2, 0, 6], "to": [14, 16, 10], "faces": {"down": {"texture": "#e0_down", "tintindex": 0}, "up": {"texture": "#e0_up", "tintindex": 0}, "north": {"texture": "#e0_north", "tintindex": 0}, "south": {"texture": "#e0_south", "tintindex": 0}, "west": {"texture": "#e0_west", "tintindex": 0}, "east": {"texture": "#e0_east", "tintindex": 0}}}
+  ]
+}

@@ -107,7 +107,7 @@ def main():
 
     for entry in ver["arguments"]["jvm"]:
         add(entry)
-    argv.extend(["-Xmx2G", "-Xms512M"])
+    argv.extend(["-Xmx2G", "-Xms512M", "-XX:-UsePerfData"])
     argv.append(ver["mainClass"])
     for entry in ver["arguments"]["game"]:
         add(entry)
