@@ -90,3 +90,5 @@ paper-plugin/src/main/resources/assets/
 
 # render-capture harness build output
 tools/render-capture/build/
+# render-flywheel harness build output
+tools/render-flywheel/build/
