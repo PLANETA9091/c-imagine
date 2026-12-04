@@ -331,9 +331,52 @@ public final class CatalogPack {
         if (!atlas.equals(BLOCKS_ATLAS)) {
             return new Converted(Outcome.NON_BLOCK_ATLAS, null, null);
         }
+        Plane pl = new Plane();
+        Outcome fail = planeOf(pos, pl);
+        if (fail != null) {
+            return new Converted(fail, null, null);
+        }
+        double umin = Double.MAX_VALUE, umax = -Double.MAX_VALUE, vmin = Double.MAX_VALUE, vmax = -Double.MAX_VALUE;
+        for (double[] t : uv) {
+            umin = Math.min(umin, t[0]);
+            umax = Math.max(umax, t[0]);
+            vmin = Math.min(vmin, t[1]);
+            vmax = Math.max(vmax, t[1]);
+        }
+        Resolved r = index.resolve(umin, vmin, umax, vmax);
+        if (r == null) {
+            return new Converted(Outcome.NO_SPRITE, null, null);
+        }
+        // sprite-local texel coordinates of each vertex: the texel offset from the resolved origin
+        double[][] local = new double[4][2];
+        for (int i = 0; i < 4; i++) {
+            local[i][0] = uv[i][0] * ATLAS_TEXELS - r.ou();
+            local[i][1] = uv[i][1] * ATLAS_TEXELS - r.ov();
+        }
+        Converted c = elementOf(pos, pl, local, r.name());
+        return c.element() == null ? c : new Converted(c.outcome(), c.element(), r);
+    }
+
+    /** An axis-plane rectangle: its axis, the in-plane axes b < c, the bounds, and the corner index of each vertex. */
+    static final class Plane {
+        int axis;
+        int b;
+        int c;
+        double bMin;
+        double bMax;
+        double cMin;
+        double cMax;
+        int[] vk = new int[4];
+    }
+
+    /**
+     * Geometry of a quad, shared by both conversion paths: null when it is an axis-aligned rectangle in an axis plane
+     * (filled into {@code out}), else the reason it is not.
+     */
+    static Outcome planeOf(double[][] pos, Plane out) {
         int axis = planeAxis(pos);
         if (axis < 0) {
-            return new Converted(degenerateOrRotated(pos), null, null);
+            return degenerateOrRotated(pos);
         }
         int b = (axis + 1) % 3;
         int c = (axis + 2) % 3;
@@ -350,35 +393,37 @@ public final class CatalogPack {
             cMax = Math.max(cMax, p[c]);
         }
         if (bMax - bMin < POS_EPS || cMax - cMin < POS_EPS) {
-            return new Converted(Outcome.DEGENERATE, null, null);
+            return Outcome.DEGENERATE;
         }
-        int[] vk = new int[4];
         boolean[] seen = new boolean[4];
         for (int i = 0; i < 4; i++) {
             int k = cornerOf(pos[i][b], pos[i][c], bMin, bMax, cMin, cMax);
             if (k < 0 || seen[k]) {
-                return new Converted(isInPlaneRectangle(pos, b, c) ? Outcome.IN_PLANE_ROTATED : Outcome.NOT_RECTANGLE,
-                        null, null);
+                return isInPlaneRectangle(pos, b, c) ? Outcome.IN_PLANE_ROTATED : Outcome.NOT_RECTANGLE;
             }
             seen[k] = true;
-            vk[i] = k;
+            out.vk[i] = k;
         }
-        double umin = Double.MAX_VALUE, umax = -Double.MAX_VALUE, vmin = Double.MAX_VALUE, vmax = -Double.MAX_VALUE;
-        for (double[] t : uv) {
-            umin = Math.min(umin, t[0]);
-            umax = Math.max(umax, t[0]);
-            vmin = Math.min(vmin, t[1]);
-            vmax = Math.max(vmax, t[1]);
-        }
-        Resolved r = index.resolve(umin, vmin, umax, vmax);
-        if (r == null) {
-            return new Converted(Outcome.NO_SPRITE, null, null);
-        }
-        // Local texel coordinates of each element corner (k), from the vertex that sits on it.
+        out.axis = axis;
+        out.b = b;
+        out.c = c;
+        out.bMin = bMin;
+        out.bMax = bMax;
+        out.cMin = cMin;
+        out.cMax = cMax;
+        return null;
+    }
+
+    /**
+     * The element of a planed quad whose vertices carry sprite-local UV (units 0..16 per sprite side). Null outcome
+     * fields are not used: the result is EXACT or UV_OUTSIDE_SPRITE with an element, or a reason without one.
+     */
+    static Converted elementOf(double[][] pos, Plane pl, double[][] local, String sprite) {
+        // local texture coordinates of each element corner (k), from the vertex that sits on it
         double[][] target = new double[4][2];
         for (int i = 0; i < 4; i++) {
-            target[vk[i]][0] = uv[i][0] * ATLAS_TEXELS - r.ou();
-            target[vk[i]][1] = uv[i][1] * ATLAS_TEXELS - r.ov();
+            target[pl.vk[i]][0] = local[i][0];
+            target[pl.vk[i]][1] = local[i][1];
         }
         double[] face = matchFace(target);
         if (face == null) {
@@ -386,11 +431,11 @@ public final class CatalogPack {
         }
         double[] from = new double[3];
         double[] to = new double[3];
-        from[axis] = to[axis] = pos[0][axis] * UNITS;
-        from[b] = bMin * UNITS;
-        to[b] = bMax * UNITS;
-        from[c] = cMin * UNITS;
-        to[c] = cMax * UNITS;
+        from[pl.axis] = to[pl.axis] = pos[0][pl.axis] * UNITS;
+        from[pl.b] = pl.bMin * UNITS;
+        to[pl.b] = pl.bMax * UNITS;
+        from[pl.c] = pl.cMin * UNITS;
+        to[pl.c] = pl.cMax * UNITS;
         for (int a = 0; a < 3; a++) {
             if (from[a] < ELEMENT_MIN - POS_EPS || to[a] > ELEMENT_MAX + POS_EPS) {
                 return new Converted(Outcome.OUT_OF_RANGE, null, null);
@@ -405,9 +450,8 @@ public final class CatalogPack {
         }
         Outcome out = inside ? Outcome.EXACT : Outcome.UV_OUTSIDE_SPRITE;
         double[] uvOut = {face[0], face[1], face[2], face[3]};
-        int rot = (int) face[4];
-        Element el = new Element(axis, from, to, r.name(), uvOut, rot);
-        return new Converted(out, el, r);
+        Element el = new Element(pl.axis, from, to, sprite, uvOut, (int) face[4]);
+        return new Converted(out, el, null);
     }
 
     /** True when the four (B,C) points form a rectangle that is not axis-aligned (parallelogram with a right angle). */
@@ -667,6 +711,20 @@ public final class CatalogPack {
      * texture origin is given in texels ({@code ouTexel}, {@code ovTexel}).
      */
     public static double[][][] expandFace(JsonObject element, String faceName, double ouTexel, double ovTexel) {
+        double[][][] local = expandLocal(element, faceName);
+        double[][] tex = new double[4][2];
+        for (int k = 0; k < 4; k++) {
+            tex[k][0] = (ouTexel + local[1][k][0]) / ATLAS_TEXELS;
+            tex[k][1] = (ovTexel + local[1][k][1]) / ATLAS_TEXELS;
+        }
+        return new double[][][] {local[0], tex};
+    }
+
+    /**
+     * Expands one face of an element from its JSON: {@code [0]} block-space positions and {@code [1]} sprite-local
+     * UV (units 0..16 per sprite side), corners in order k = 0..3.
+     */
+    public static double[][][] expandLocal(JsonObject element, String faceName) {
         double[] from = toArr(element.getAsJsonArray("from"));
         double[] to = toArr(element.getAsJsonArray("to"));
         JsonObject face = element.getAsJsonObject("faces").getAsJsonObject(faceName);
@@ -688,8 +746,8 @@ public final class CatalogPack {
             pos[k][b] = kk[k][0] / UNITS;
             pos[k][c] = kk[k][1] / UNITS;
             double[] t = corner(uv[0], uv[1], uv[2], uv[3], rot, k);
-            tex[k][0] = (ouTexel + t[0]) / ATLAS_TEXELS;
-            tex[k][1] = (ovTexel + t[1]) / ATLAS_TEXELS;
+            tex[k][0] = t[0];
+            tex[k][1] = t[1];
         }
         return new double[][][] {pos, tex};
     }
