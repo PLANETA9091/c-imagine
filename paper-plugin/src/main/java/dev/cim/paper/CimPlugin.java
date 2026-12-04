@@ -236,6 +236,41 @@ public final class CimPlugin extends JavaPlugin implements Listener {
     }
 
     /**
+     * 14-e325 THE ITEM BAR TABLE ({@code visual-bars-items.tsv}): the modded
+     * items whose truth inventory render carries the vanilla durability-bar
+     * BACKGROUND sprite with no fill (the uncharged energy-item law — the
+     * #676 run's slot crops measured ~190 dark px at gui y 13-15 across
+     * mekanism/ae2/create). The inv/held fill gives the carrier
+     * {@code max_damage == damage} ({@link #ITEM_BAR_DAMAGE}) so the vanilla
+     * bar law renders the same background sprite at width 0 — pixel-exact,
+     * zero pack bytes. Read from the f2v dir (the seed-pack layout); a
+     * missing file = no bars (the fill stays byte-identical).
+     */
+    private static final int ITEM_BAR_DAMAGE = 100;
+
+    private volatile java.util.Set<String> itemBars;
+
+    private java.util.Set<String> itemBars() {
+        java.util.Set<String> bars = itemBars;
+        if (bars == null) {
+            Path f = Path.of(System.getProperty("user.dir"), "c-imagine", "f2v",
+                    "visual-bars-items.tsv");
+            java.util.Set<String> parsed = java.util.Set.of();
+            if (Files.isRegularFile(f)) {
+                try {
+                    parsed = dev.cim.f2v.F2vPack.readBarManifest(f);
+                } catch (IOException ioe) {
+                    log().warning(LOG_PREFIX + "f2v item bar manifest read failed "
+                            + f + ": " + ioe + " — no bars (the honest absent contract)");
+                }
+            }
+            bars = parsed;
+            itemBars = bars;
+        }
+        return bars;
+    }
+
+    /**
      * The fluid-CUBE manifest (14-cd): fluidId -> pack CMD, written by the
      * F2vPack build (visual-fluid-cubes.tsv, the 410000+i space). Read from
      * the f2v dir in BOTH resolution paths (fast boot and full rebuild). A
@@ -5098,10 +5133,17 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 return "no-viewer";
             }
             ItemStack stack = new ItemStack(Material.matchMaterial("paper"));
+            final boolean heldBarItem = itemBars().contains(fid);
             stack.editMeta(meta -> {
                 CustomModelDataComponent c = meta.getCustomModelDataComponent();
                 c.setFloats(List.of(fcmd));
                 meta.setCustomModelDataComponent(c);
+                if (heldBarItem && meta instanceof org.bukkit.inventory.meta.Damageable d) {
+                    // 14-e325 the held lane's mirror of the inv fill's bar route:
+                    // the same width-0 background sprite the truth's hand view renders.
+                    d.setMaxDamage(ITEM_BAR_DAMAGE);
+                    d.setDamage(ITEM_BAR_DAMAGE);
+                }
             });
             viewer.getInventory().setItem(0, stack);
             return fid;
@@ -5228,10 +5270,22 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 }
                 ItemStack stack = new ItemStack(Material.matchMaterial("paper"));
                 final float fcmd = cmd;
+                final boolean barItem = itemBars().contains(itemId);
                 stack.editMeta(meta -> {
                     CustomModelDataComponent c = meta.getCustomModelDataComponent();
                     c.setFloats(List.of(fcmd));
                     meta.setCustomModelDataComponent(c);
+                    if (barItem && meta instanceof org.bukkit.inventory.meta.Damageable d) {
+                        // 14-e325 THE ITEM BAR ROUTE: the truth renders the vanilla
+                        // durability-bar BACKGROUND sprite (width 0, no fill) for the
+                        // uncharged energy items — damage == max_damage rides the same
+                        // law (isBarVisible: damage > 0; width round(13 - damage*13/max)
+                        // = 0), the same sprite from the same vanilla atlas, pixel-exact,
+                        // no pack bytes. The bar table = the measured rows
+                        // (visual-bars-items.tsv); an absent file = no bars.
+                        d.setMaxDamage(ITEM_BAR_DAMAGE);
+                        d.setDamage(ITEM_BAR_DAMAGE);
+                    }
                 });
                 viewer.getInventory().setItem(bukkitSlot, stack);
                 placed++;
