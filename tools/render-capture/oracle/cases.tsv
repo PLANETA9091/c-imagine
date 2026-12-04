@@ -1,0 +1,5 @@
+name	limbSwing	limbSwingAmount	ageInTicks	netHeadYaw	headPitch	baby	harness_limbSwingAmount	expect
+A	0.5	0.7	12.3	20.0	-10.0	0	0.7	match
+B	2.1	0.3	3.7	-45.0	30.0	0	0.3	match
+C	1.0	0.5	7.0	10.0	-5.0	1	0.5	match
+D-wrongA	2.1	0.3	3.7	-45.0	30.0	0	0.35	mismatch
