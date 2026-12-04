@@ -453,11 +453,14 @@ final class CatalogWalker {
         }
         boolean fwBackend = BackendManager.isBackendOn();
         List<List<QuadRec>> samples = new ArrayList<>();
+        List<List<DrawRecorder.Draw>> drawSamples = new ArrayList<>();
         for (int s = 0; s < K; s++) {
             setTime(TIMES[s]);
             CaptureBufferSource bs = new CaptureBufferSource();
-            ber.render(be, frac(TIMES[s]), new PoseStack(), bs, FULL_BRIGHT, NO_OVERLAY);
+            DrawRecorder rec = new DrawRecorder();
+            ber.render(be, frac(TIMES[s]), new PoseStack(), rec.wrap(bs), FULL_BRIGHT, NO_OVERLAY);
             samples.add(quadsOf(mod, bs));
+            drawSamples.add(rec.draws);
         }
         Cls cls = classify(samples, TIMES);
         JsonObject bj = new JsonObject();
@@ -465,6 +468,11 @@ final class CatalogWalker {
         bj.addProperty("host_block", BuiltInRegistries.BLOCK.getKey(host).toString());
         bj.addProperty("class", cls.name);
         bj.add("quad_classes", cls.countsJson());
+        // structure: the baked-quad draws (model-space quad + pose), recorded in call order
+        bj.add("draws", DrawRecorder.json(drawSamples.get(0)));
+        bj.addProperty("draws_n", drawSamples.get(0).size());
+        bj.addProperty("quads_raw", samples.get(0).size() - drawSamples.get(0).size());
+        bj.addProperty("draws_static", DrawRecorder.sameDraws(drawSamples));
         bj.addProperty("samples", K);
         bj.addProperty("quads_sample0", samples.get(0).size());
         bj.addProperty("flywheel_level_supports", fwLevel);
