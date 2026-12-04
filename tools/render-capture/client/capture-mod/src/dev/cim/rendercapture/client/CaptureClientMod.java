@@ -133,6 +133,7 @@ public final class CaptureClientMod {
                 }
                 case CAPTURE -> {
                     capture(mc);
+                    runCatalog(mc);
                     finish();
                 }
                 default -> { }
@@ -282,6 +283,23 @@ public final class CaptureClientMod {
         Runtime rt = Runtime.getRuntime();
         out.addProperty("heap_used_mb", (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024));
         phase = Phase.DONE;
+    }
+
+    /** Registry walk after the probe: per-mod geometry catalog (see CatalogWalker). Failures never lose the probe. */
+    private void runCatalog(Minecraft mc) {
+        if (!Boolean.parseBoolean(System.getProperty("cim.catalog", "true"))) {
+            return;
+        }
+        Path dir = Path.of(System.getProperty("cim.catalog.out", outDir.resolve("catalog").toString()));
+        long budget = Long.parseLong(System.getProperty("cim.catalog.budget_ms", "480000"));
+        try {
+            BlockPos base = mc.player.blockPosition().offset(6, 0, 6);
+            new CatalogWalker(mc, mc.level, dir, budget, base).run();
+            out.addProperty("catalog_dir", dir.toString());
+        } catch (Throwable t) {
+            out.addProperty("catalog_error", t.toString());
+            System.out.println(LOG + " catalog failed: " + t);
+        }
     }
 
     private static JsonObject quadJson(BakedQuad q) {

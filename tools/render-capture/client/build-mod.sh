@@ -26,7 +26,7 @@ NF=$TRUTH/nfc/libraries/net/neoforged/neoforge/21.1.265
 SRC=$REPO/tools/render-capture/src/dev/cim/rendercapture
 javac -d "$B/classes" --release 21 -nowarn -cp "$(cat "$B/cp.txt")" \
   "$SRC/CaptureVertexConsumer.java" "$SRC/CaptureBufferSource.java" \
-  "$HERE/capture-mod/src/dev/cim/rendercapture/client/CaptureClientMod.java"
+  $(find "$HERE/capture-mod/src" -name '*.java')
 cp -r "$HERE/capture-mod/resources/META-INF" "$B/classes/"
 jar --create --file "$B/cimcapture-0.1.0.jar" -C "$B/classes" .
 echo "built $B/cimcapture-0.1.0.jar"

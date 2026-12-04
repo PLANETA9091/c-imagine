@@ -3,13 +3,15 @@
 # private Xvfb with Mesa llvmpipe. No window on any real display; WAYLAND_DISPLAY unset.
 # The launch line is the truth client's launch.txt with only these changes: username, gameDir, natives,
 # no quick-join. Optional capture mod: CAPTURE_JAR (linked into the private mods dir).
-# Usage: run-client.sh            (env: CIM_WORK, DISP, OUT, CAPTURE_JAR, MEM_MAX, TIMEOUT_S)
+# Usage: run-client.sh            (env: CIM_WORK, DISP, RUN, OUT, CATALOG, CATALOG_BUDGET_MS, CAPTURE_JAR, MEM_MAX, TIMEOUT_S)
 set -eu
 CIM_WORK=${CIM_WORK:-/run/media/btw/cim-extra/work}
 TRUTH=${TRUTH:-/home/btw/hud-work/truth/client}
 DISP=${DISP:-:97}
 RUN=${RUN:-$CIM_WORK/capture-client/run}
 OUT=${OUT:-$CIM_WORK/capture-client/out}
+CATALOG=${CATALOG:-$CIM_WORK/capture-client/catalog}
+CATALOG_BUDGET_MS=${CATALOG_BUDGET_MS:-480000}
 MEM_MAX=${MEM_MAX:-4G}
 TIMEOUT_S=${TIMEOUT_S:-420}
 mkdir -p "$RUN/mods" "$RUN/logs" "$RUN/xdg" "$RUN/tmp" "$OUT"; chmod 700 "$RUN/xdg"
@@ -31,7 +33,7 @@ fi
 MOD_EXCLUDE=${MOD_EXCLUDE:-'^(sable-|create-aeronautics-|cimlive-)'}
 for j in "$CIM_WORK"/local-server/mods/*.jar; do n=$(basename "$j"); if echo "$n" | grep -Eq "$MOD_EXCLUDE"; then rm -f "$RUN/mods/$n"; else ln -sfn "$j" "$RUN/mods/$n"; fi; done
 if [ -n "${CAPTURE_JAR:-}" ]; then ln -sfn "$CAPTURE_JAR" "$RUN/mods/$(basename "$CAPTURE_JAR")"; fi
-LINE=$(sed -e 's|^java |java -Xmx2500M -Djava.io.tmpdir='"$RUN"'/tmp -XX:-UsePerfData -Dcim.capture.out='"$OUT"' |' \
+LINE=$(sed -e 's|^java |java -Xmx2500M -Djava.io.tmpdir='"$RUN"'/tmp -XX:-UsePerfData -Dcim.capture.out='"$OUT"' -Dcim.catalog.out='"$CATALOG"' -Dcim.catalog.budget_ms='"$CATALOG_BUDGET_MS"' |' \
   -e 's/--username cimviewer/--username CimCapture/' \
   -e 's#--gameDir [^ ]*#--gameDir '"$RUN"'#' \
   -e 's#--quickPlayMultiplayer [^ ]*##' \
