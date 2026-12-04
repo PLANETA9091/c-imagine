@@ -1,0 +1,20 @@
+{
+  "textures": {
+    "tex": "minecraft:block/oak_planks",
+    "particle": "minecraft:block/oak_planks"
+  },
+  "elements": [
+    {
+      "from": [2, 0, 6],
+      "to": [14, 16, 10],
+      "faces": {
+        "down":  {"texture": "#tex", "tintindex": 0},
+        "up":    {"texture": "#tex", "tintindex": 0},
+        "north": {"texture": "#tex", "tintindex": 0},
+        "south": {"texture": "#tex", "tintindex": 0},
+        "west":  {"texture": "#tex", "tintindex": 0},
+        "east":  {"texture": "#tex", "tintindex": 0}
+      }
+    }
+  ]
+}
