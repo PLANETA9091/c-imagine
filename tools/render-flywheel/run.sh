@@ -58,5 +58,5 @@ for pfx in com.simibubi.create dev.engine_room.flywheel com.simibubi.create.foun
   printf '  %-28s %s\n' "$pfx" "$(grep ' source: ' "$log" | sed -E 's/^\[[^]]*\] ([^ ]+) source: .*/\1/' | grep -c "^$pfx\.")"
 done
 echo "class-load summary (top packages, all loaded classes):"
-grep ' source: ' "$log" | sed -E 's/^\[[^]]*\] ([^ ]+) source: .*/\1/' | awk -F. '{print $1"."$2"."$3}' | sort | uniq -c | sort -rn | head -25
+grep ' source: ' "$log" | sed -E 's/^\[[^]]*\] ([^ ]+) source: .*/\1/' | awk -F. '{print $1"."$2"."$3}' | sort | uniq -c | sort -rn | head -25 || true
 exit $rc
