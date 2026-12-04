@@ -1,0 +1,45 @@
+# THE ITEM BAR TABLE (14-e325, the wear-gear/charge-bar class): the modded
+# items whose truth inventory render carries the vanilla durability-bar
+# BACKGROUND sprite — a full-width dark bar at the slot bottom (gui y 13-15,
+# gui x 2-15, ~190 dark px per slot) with NO fill, while ours renders nothing
+# there. The measured law (the #676 run 46489872560's truth frames, the slot
+# crops, one law across three mods): the truth walk fills the gear UNCHARGED
+# (every energy system's item = 0 charge), so the client renders
+# isBarVisible=true with width 0 = the background sprite only, no fill —
+# mekanism's gear, ae2's charged tools and create's backtanks all measure the
+# same 190 dark px at rows 39-43 of the 48-px slot crop (cols 10-47 = the
+# 13-gui bar span; the row-44+ darks = the item's own sprite).
+# The route: the carrier stack gains max_damage=100 + damage=100 — the
+# vanilla law renders isBarVisible (damage>0, the item damageable) with
+# width round(13 - 100*13/100) = 0 = the SAME background sprite from the
+# same vanilla atlas, pixel-exact, no fill, zero pack bytes. The bar's
+# residual arithmetic receipt: free_runners ae 97364 - the bar mass
+# (234 px x 417/px = 97578) ~= 0 (the class closes inside the gate 91752);
+# jetpack 115856 - 97578 = 18278 (the armored plating's own shading, under
+# the gate); meka_tool keeps 128453 outside the bar (the mesh shading class,
+# measured separately).
+# Absent file = no bars (the fill stays byte-identical). Measured additions
+# ride the census falsifier: a TSV item whose truth crop loses the bar rows
+# = the fill changed charge state — the row renames or drops.
+# moddedId
+mekanism:atomic_disassembler
+mekanism:electric_bow
+mekanism:energy_tablet
+mekanism:flamethrower
+mekanism:free_runners
+mekanism:free_runners_armored
+mekanism:gauge_dropper
+mekanism:jetpack
+mekanism:jetpack_armored
+mekanism:meka_tool
+mekanism:mekasuit_boots
+mekanism:mekasuit_helmet
+mekanism:scuba_tank
+ae2:charged_staff
+ae2:color_applicator
+ae2:matter_cannon
+ae2:portable_item_cell_16k
+ae2:portable_item_cell_4k
+ae2:portable_item_cell_64k
+create:copper_backtank
+create:netherite_backtank

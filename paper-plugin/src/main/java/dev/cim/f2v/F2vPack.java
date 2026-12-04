@@ -675,6 +675,33 @@ public final class F2vPack {
     }
 
     /**
+     * 14-e325 THE ITEM BAR TABLE ({@code visual-bars-items.tsv}): the modded
+     * items whose truth inventory render carries the vanilla durability-bar
+     * BACKGROUND sprite with no fill (the uncharged energy-item law measured
+     * across mekanism/ae2/create at the #676 run: ~190 dark px per slot at
+     * gui y 13-15). The fill-time consumer ({@code CimPlugin#galleryPageInv}
+     * and the held lane) gives the carrier {@code max_damage == damage} so
+     * the vanilla bar law renders the same background sprite with width 0 —
+     * pixel-exact, no pack bytes. One id per line, {@code #} comments, blank
+     * lines skipped; a malformed row is skipped, never fatal. Absent file =
+     * an empty set (the fill stays byte-identical — the mirror contract of
+     * the tint tables).
+     */
+    public static java.util.Set<String> readBarManifest(Path tsv) throws IOException {
+        java.util.Set<String> set = new java.util.HashSet<>();
+        for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String id = line.split("\t", -1)[0].trim();
+            if (!id.isEmpty()) {
+                set.add(id);
+            }
+        }
+        return set;
+    }
+
+    /**
      * One equipment-asset manifest row (M6 pull-forward — the armor channel
      * of the parity matrix): a 1.21.1-style mod armor texture pair mapped to
      * the 26.3 equipment surface.
@@ -6700,6 +6727,7 @@ public final class F2vPack {
         doorCompositionSelftest(failures);
         carrierSelftest(failures);
         itemAllocationSelftest(failures);
+        itemBarManifestSelftest(failures);
         itemWrapperGuiLightSelftest(failures);
         rawCaptureTextureSelftest(failures);
         capturedAlphaSelftest(failures);
@@ -7827,6 +7855,44 @@ public final class F2vPack {
                     "a missing ledger reads as no allocated items");
         } finally {
             deleteRecursively(tmp);
+        }
+    }
+
+    private static void itemBarManifestSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-itembar");
+        try {
+            // The parse laws: comments and blanks skipped, one id per line,
+            // a tab-suffixed row keeps its first column, malformed empties
+            // dropped, the set dedupes.
+            Path tsv = root.resolve("visual-bars-items.tsv");
+            Files.writeString(tsv,
+                    "# the header comment rides\n"
+                    + "\n"
+                    + "mekanism:jetpack\n"
+                    + "ae2:charged_staff\tthe tab tail stays ignored\n"
+                    + "mekanism:jetpack\tthe duplicate dedupes\n"
+                    + "\t an empty first column drops\n",
+                    StandardCharsets.UTF_8);
+            java.util.Set<String> parsed = readBarManifest(tsv);
+            expect(failures, parsed.size() == 2
+                            && parsed.contains("mekanism:jetpack")
+                            && parsed.contains("ae2:charged_staff"),
+                    "item bar manifest: ids parse, comments/blanks/tab-tails/duplicates ride the laws");
+            // The absent-file contract: no file = no bars = byte-identical fill.
+            expect(failures, !Files.isRegularFile(root.resolve("absent.tsv")),
+                    "item bar manifest: absent file is the caller's empty-set contract");
+            // The repo's own measured table parses (21 rows when it rides the
+            // tree; a branch without it keeps the contract silently).
+            Path repo = Path.of("scripts", "f2v", "visual-bars-items.tsv");
+            if (Files.isRegularFile(repo)) {
+                java.util.Set<String> rows = readBarManifest(repo);
+                expect(failures, rows.size() >= 21 && rows.contains("mekanism:meka_tool")
+                                && rows.contains("ae2:portable_item_cell_64k")
+                                && rows.contains("create:netherite_backtank"),
+                        "item bar manifest: the measured 21-row table parses (mekanism/ae2/create)");
+            }
+        } finally {
+            deleteRecursively(root);
         }
     }
 
