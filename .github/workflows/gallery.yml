@@ -3914,12 +3914,19 @@ jobs:
             [ -f "$T" ] || { echo "no truth night shot for $NS page $SI (the truth shard skipped it)"; continue; }
             M="srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
             [ -f "$M" ] || { echo "no manifest for $NS night page $SI"; continue; }
-            V0D=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.done" 2>/dev/null || echo 0)
-            V0E=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.exhausted" 2>/dev/null || echo 0)
             rcon "gamerule advance_time false" "time set night" >/dev/null
-            rcon "kill @e[type=!player]" "cim galleryclear" "cim gallerypage $NS $SI" >/dev/null
-            RC=0; wait_done "gallery-$NS-p$SI" "$V0D" "$V0E" || RC=$?
-            [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
+            # 14-e352 THE RESPONSE CHANNEL (the ours walks' own law, mirror of the wall walk):
+            # the plugin's gallerypage answers on the RCON response ("gallerypage <ns> p<page>
+            # -> placed=") and writes NO nonce file — the .done marker channel is the scene-mod's
+            # (the truth side only). The first non-cancelled night run (the a1d7a8b flight)
+            # measured the copied truth-side wait_done starving on the ours side: the page replay
+            # placed every cell (the f2v gallery receipts rode the boot.log tail) while the file
+            # the wait polled never moved. The wall walk's response contract, byte-for-byte.
+            OUT=$(rcon "kill @e[type=!player]" "cim galleryclear" \
+              "cim gallerypage $NS $SI")
+            echo "$OUT" | tee "ours-rcon-night-$NS-p$SI.log"
+            echo "$OUT" | grep -q "gallerypage $NS p$SI -> placed=" \
+              || { echo "$NS night page $SI no placed marker in the RCON response"; tail -10 srv-wall/boot.log; exit 1; }
             sleep 3
             rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
             bash scripts/visual/shot.sh "ours-shots/ours-gal-night-$NS$SI.png" \
