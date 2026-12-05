@@ -63,6 +63,28 @@ final class PartPlan {
                 }
             }
         }
+        // pass 2.5 — 14-e337 THE SMOOTH-UPDATE LAW (docs/bugs.md #11): a
+        // connecting fence or a wall growing an arm changes EVERY part's
+        // variant key at once, so pass 1 and pass 2 match nothing and the
+        // plan removed-and-respawned the whole block — the client despawned
+        // and re-spawned every display and the block blinked. ANY leftover
+        // display is reused in place: the retune swaps the item and the
+        // transform on the live entity (the client never despawns), so the
+        // update is smooth whatever the count delta. The removals shrink to
+        // the true leftovers (the have displays nothing claims — the want
+        // count dropped) and the spawns to the wants beyond the have count.
+        for (int i = 0; i < want.size(); i++) {
+            if (from[i] >= 0) {
+                continue;
+            }
+            for (int j = 0; j < have.size(); j++) {
+                if (!used[j]) {
+                    used[j] = true;
+                    from[i] = j;
+                    break;
+                }
+            }
+        }
         List<Step> steps = new ArrayList<>();
         for (int i = 0; i < want.size(); i++) {
             steps.add(new Step(i, from[i], from[i] >= 0 && !same[i]));
@@ -103,10 +125,22 @@ final class PartPlan {
         Plan model = plan(List.of("0|m/post2|0,0"), List.of("0|m/post|0,0"));
         check(fails, "changed model updates in place", model.steps().get(0).from() == 0 && model.steps().get(0).changed()
                 && model.removed().isEmpty());
-        // a part index the state no longer activates is removed; a new one spawns
-        Plan swap = plan(List.of("3|m/x|0,0"), List.of("1|m/s|0,90"));
-        check(fails, "other part index: remove and spawn", swap.removed().equals(List.of(0))
-                && swap.steps().get(0).from() == -1);
+        // 14-e337 THE SMOOTH-UPDATE LAW (docs/bugs.md #11): the same part
+        // COUNT with every signature changed reuses every display in place —
+        // a connecting fence changes all its variant keys at once and must
+        // retune, never blink
+        Plan smooth = plan(List.of("0|m/n|0,0", "1|m/e|90,0"), List.of("0|m/none|0,0", "2|m/s|0,90"));
+        check(fails, "same count: all reuse in place (no blink)",
+                smooth.removed().isEmpty() && smooth.steps().stream().allMatch(s -> s.from() >= 0 && s.changed()));
+        // a part index the state no longer activates with a COUNT CHANGE goes:
+        // one display spawns or removes, never a wholesale respawn
+        Plan swap = plan(List.of("3|m/x|0,0", "4|m/y|0,0"), List.of("1|m/s|0,90"));
+        check(fails, "count change: one spawns, none removed", swap.removed().isEmpty()
+                && swap.steps().stream().filter(s -> s.from() == -1).count() == 1
+                && swap.steps().stream().filter(s -> s.from() >= 0).count() == 1);
+        Plan shrink = plan(List.of("3|m/x|0,0"), List.of("1|m/s|0,90", "2|m/t|0,180"));
+        check(fails, "count shrink: one removes, one keeps", shrink.removed().size() == 1
+                && shrink.steps().stream().filter(s -> s.from() >= 0).count() == 1);
         // duplicates in have are each claimed once
         Plan dup = plan(List.of("1|m/s|0,90", "1|m/s|0,90"), List.of("1|m/s|0,90"));
         check(fails, "a display is claimed once", dup.steps().get(1).from() == -1 && dup.removed().isEmpty());
