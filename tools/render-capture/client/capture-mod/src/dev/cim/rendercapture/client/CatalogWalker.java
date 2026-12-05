@@ -462,8 +462,10 @@ final class CatalogWalker {
         for (int s = 0; s < K; s++) {
             setTime(TIMES[s]);
             CaptureBufferSource bs = new CaptureBufferSource();
-            DrawRecorder rec = new DrawRecorder();
-            ber.render(be, frac(TIMES[s]), new PoseStack(), rec.wrap(bs), FULL_BRIGHT, NO_OVERLAY);
+            PoseStack ms = new PoseStack();
+            DrawRecorder rec = new DrawRecorder(ms);
+            ber.render(be, frac(TIMES[s]), ms, rec.wrap(bs), FULL_BRIGHT, NO_OVERLAY);
+            rec.finish();
             samples.add(quadsOf(mod, bs));
             drawSamples.add(rec.draws);
         }

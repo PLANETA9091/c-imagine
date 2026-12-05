@@ -125,6 +125,7 @@ final class FlywheelLinks {
     static <T extends BlockEntity> JsonObject record(T be, BlockState state) {
         JsonObject out = new JsonObject();
         out.addProperty("block_state", state.toString());
+        out.add("block_pos", vecOf(be.getBlockPos().getX(), be.getBlockPos().getY(), be.getBlockPos().getZ()));
         BlockEntityVisualizer<? super T> vis = VisualizerRegistry.getVisualizer((BlockEntityType<T>) be.getType());
         if (vis == null) {
             return null;
@@ -153,6 +154,14 @@ final class FlywheelLinks {
         }
         out.add("instancers", arr);
         return out;
+    }
+
+    private static JsonArray vecOf(double x, double y, double z) {
+        JsonArray a = new JsonArray();
+        a.add(x);
+        a.add(y);
+        a.add(z);
+        return a;
     }
 
     /** Model identities known at record time: PartialModels by resource id (the registry is read by reflection). */
