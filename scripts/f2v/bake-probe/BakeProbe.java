@@ -1,6 +1,5 @@
 package net.cim.probe;
 
-import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,24 +10,22 @@ import java.util.regex.Pattern;
  * client's per-model cuboid bake, counted. The 26.3 client is unobfuscated,
  * so the agent weaves {@code UnbakedCuboidGeometry.bake(...)} directly and
  * this probe receives (result, elements, name) in the bytecode's push order.
- * The reflective read keeps the agent compile-time-free of client classes:
- * {@code QuadCollection.all} = the baked quad list, {@code ModelDebugName
- * .debugName()} = the model ref. The filter (-Dcim.bakeProbe.regex, default
- * {@code c-imagine:gallery/}) keeps the 73k-wrapper boot log sane; every
- * internal error is swallowed — the probe never breaks the boot.
+ * The client API rides DIRECTLY (the agent compiles against the client jar
+ * and runs inside the client JVM): {@code QuadCollection.getAll()} = the
+ * baked quad list, {@code ModelDebugName.debugName()} = the model ref.
+ * 14-e334: the name read comes BEFORE the filter — the #683 run's receipt
+ * matched the lambda's toString and zero lines landed; 14-e335: the
+ * reflective reads died on the PRIVATE ModelDiscovery$ModelWrapper class
+ * (the invoke throws without setAccessible) — the direct interface cast is
+ * the honest instrument. The filter (-Dcim.bakeProbe.regex, default
+ * {@code c-imagine:gallery/}) keeps the 73k-wrapper boot log sane; the
+ * first three names always print (the spelling receipt); every internal
+ * error is swallowed — the probe never breaks the boot.
  */
 public final class BakeProbe {
     private static final long START = System.currentTimeMillis();
-    private static volatile Field allField;
-    private static volatile boolean allFieldResolved;
-    private static volatile java.lang.reflect.Method debugNameMethod;
-    private static volatile boolean debugNameResolved;
     private static volatile Pattern filter;
-    /** 14-e334 THE NAME-DIAGNOSTIC RECEIPT: the first few model names print
-     *  REGARDLESS of the filter — the actual debugName spelling lands in the
-     *  client.out and the filter's correctness becomes measurable (the #683
-     *  run's receipt: the filter matched against String.valueOf(the lambda)
-     *  and zero lines landed — the debugName() read must come FIRST). */
+    /** The name-diagnostic receipt (see the class javadoc). */
     private static volatile int diagnosticPrinted;
     private static final Map<String, long[]> BAKES = new ConcurrentHashMap<>();
     /** The baked models whose quad count differs between two bake calls, or
@@ -38,25 +35,13 @@ public final class BakeProbe {
     private BakeProbe() {
     }
 
-    /** The model's debug name: the ModelDebugName functional interface's
-     *  debugName() when the object carries it, the toString fallback when
-     *  not. Cached — the read runs once per class shape. */
+    /** The model's debug name: the direct interface cast (the bake's own
+     *  signature guarantees the ModelDebugName instance), the toString
+     *  fallback for anything the drift hands over. */
     static String nameOf(Object name) {
-        if (name == null) {
-            return "null";
-        }
-        if (!debugNameResolved) {
+        if (name instanceof net.minecraft.client.resources.model.ModelDebugName d) {
             try {
-                debugNameMethod = name.getClass().getMethod("debugName");
-            } catch (Throwable ignore) {
-                debugNameMethod = null;
-            }
-            debugNameResolved = true;
-        }
-        java.lang.reflect.Method m = debugNameMethod;
-        if (m != null) {
-            try {
-                return String.valueOf(m.invoke(name));
+                return d.debugName();
             } catch (Throwable ignore) {
                 // fall through to the toString
             }
@@ -77,28 +62,8 @@ public final class BakeProbe {
                 filter = Pattern.compile(regex);
             }
             long elementCount = elements instanceof List<?> l ? l.size() : -1;
-            long quadCount = -1;
-            if (!allFieldResolved) {
-                try {
-                    Class<?> qc = Class.forName(
-                            "net.minecraft.client.resources.model.geometry.QuadCollection");
-                    Field f = qc.getDeclaredField("all");
-                    f.setAccessible(true);
-                    allField = f;
-                } catch (Throwable ignore) {
-                    // the client shape drifted: the probe degrades to name-only lines
-                }
-                allFieldResolved = true;
-            }
-            Field f = allField;
-            if (f != null && quads != null) {
-                try {
-                    Object list = f.get(quads);
-                    quadCount = list instanceof List<?> l ? l.size() : -1;
-                } catch (Throwable ignore) {
-                    quadCount = -1;
-                }
-            }
+            long quadCount = quads instanceof net.minecraft.client.resources.model.geometry.QuadCollection q
+                    ? q.getAll().size() : -1;
             if (!filter.matcher(ref).find()) {
                 return;
             }
