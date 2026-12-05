@@ -335,7 +335,7 @@ public class CimMixinService extends MixinServiceAbstract {
             // Class names arrive binary-dotted from the processor; the loader
             // indexes binary names directly. Typed call is valid under the
             // single-definition contract (dev.cim.** delegates to the host).
-            byte[] bytes = ShadowClassLoader.get().classBytesFor(name);
+            byte[] bytes = ShadowClassLoader.get().classBytesForMixinRead(name);
             ClassNode node = new ClassNode();
             new org.objectweb.asm.ClassReader(bytes).accept(node, readerFlags);
             if (isMixin(node)) {

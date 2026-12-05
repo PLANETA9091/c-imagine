@@ -2,6 +2,7 @@ package dev.cim.bootstrap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 /**
  * Regression: the mod list must exist before the mixin gate's first
@@ -65,7 +66,39 @@ public final class MixinLoadingListTest {
                 "sun.misc.Unsafe resolves through the shadow loader");
         expect(ShadowClassLoader.get().classBytesFor("sun.misc.Unsafe").length > 0,
                 "mixin can read sun.misc.Unsafe bytes");
+        // Mixin configs carry their owning mod ("fabric-modId"): handleMixinError looks
+        // the owner up in the ModList, and "(unknown)" NPEs there.
+        ClassLoader shadow = ShadowClassLoader.get();
+        Object decorated = Class.forName("dev.cim.layer.MixinGate", false, shadow)
+                .getMethod("decoratedOwners").invoke(null);
+        String sableOwner = String.valueOf(((Map<?, ?>) decorated).get("sable-neoforge.mixins.json"));
+        expect("sable".equals(sableOwner), "sable-neoforge.mixins.json is decorated with its mod id (was: " + sableOwner + ")");
+        System.out.println("MixinLoadingListTest: sable owner = " + sableOwner);
+
+        // Create's StickerBlockEntity carries Sable's mixin: the merged @Unique method is
+        // in the defined bytes, and the mixin-read view still has the CLIENT member that
+        // the @Shadow playSound(Z)V resolves against (dist strip runs AFTER mixin).
+        String sticker = "com.simibubi.create.content.contraptions.chassis.StickerBlockEntity";
+        byte[] defined = ShadowClassLoader.get().classBytesFor(sticker);
+        expect(contains(defined, "sable$tickConstraint"), "Sable's sticker mixin is merged into Create's class");
+        byte[] mixinRead = ShadowClassLoader.get().classBytesForMixinRead(sticker);
+        expect(contains(mixinRead, "playSound"), "mixin reads the CLIENT shadow target before the dist strip");
+        System.out.println("MixinLoadingListTest: sticker mixin merged, playSound shadow resolvable");
         System.out.println("MixinLoadingListTest: ALL OK");
+    }
+
+    private static boolean contains(byte[] hay, String needle) {
+        byte[] n = needle.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        outer:
+        for (int i = 0; i + n.length <= hay.length; i++) {
+            for (int j = 0; j < n.length; j++) {
+                if (hay[i + j] != n[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     private static void expect(boolean condition, String label) {

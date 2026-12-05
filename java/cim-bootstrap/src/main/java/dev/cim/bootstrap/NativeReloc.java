@@ -118,7 +118,8 @@ public final class NativeReloc {
         // host loader), so this static IS the armed one. Kept tolerant of a
         // missing library for M0-style boots (-1 = not loaded).
         try {
-            return clientMembersStripped0();
+            // Post-mixin strips (DistPhase) are counted on the Java side.
+            return clientMembersStripped0() + ShadowClassLoader.deferredStrippedCount();
         } catch (UnsatisfiedLinkError e) {
             return -1;
         }

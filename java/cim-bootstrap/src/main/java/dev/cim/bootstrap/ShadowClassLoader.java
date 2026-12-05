@@ -77,6 +77,11 @@ public final class ShadowClassLoader extends ClassLoader {
      *  class here: this class is host-defined and dev.cim.layer.** stays
      *  shadow-defined, so a static reference would NCDFE on the host). */
     private static volatile ClassBytecodeHook bytecodeHook;
+    /** Dist strip ordered after mixin (see {@link DistPhase}); null = early native strip. */
+    private static volatile DistPhase distPhase;
+    /** Members removed by {@link DistPhase#finish} (diagnostics; added to the strip count). */
+    private static final java.util.concurrent.atomic.AtomicLong deferredStripCount =
+            new java.util.concurrent.atomic.AtomicLong();
     /** Per-jar manifests: package implementation metadata carried into
      *  definePackage (the real server's SecureJarHandler exposes each jar's
      *  Implementation-Version through the package of every class it defines;
@@ -304,6 +309,21 @@ public final class ShadowClassLoader extends ClassLoader {
         bytecodeHook = hook;
     }
 
+    /** Install the post-mixin dist strip; must precede the first class definition. */
+    public static void setDistPhase(DistPhase phase) {
+        distPhase = phase;
+    }
+
+    /** Client-only members removed by the post-mixin dist phase (process-wide). */
+    public static long deferredStrippedCount() {
+        return deferredStripCount.get();
+    }
+
+    /** Diagnostics hook for {@link DistPhase} implementations. */
+    public static void addDeferredStripped(long n) {
+        deferredStripCount.addAndGet(n);
+    }
+
     /**
      * Root {@code *.mixins.json} resource names across the MOD-SPACE jars
      * (mods + jarjar classpath libraries, {@code jarIdx >= modJarStart}).
@@ -391,6 +411,19 @@ public final class ShadowClassLoader extends ClassLoader {
      * consumes the same path (§8: provider bytes = defined bytes).
      */
     public byte[] classBytesFor(String name) throws ClassNotFoundException {
+        return classBytesFor(name, false);
+    }
+
+    /**
+     * The mixin subsystem's read of a target: the same pipeline, but the
+     * post-mixin dist strip is NOT applied (mixin reads raw target members,
+     * as it does against the real pre-RuntimeDistCleaner class).
+     */
+    public byte[] classBytesForMixinRead(String name) throws ClassNotFoundException {
+        return classBytesFor(name, true);
+    }
+
+    private byte[] classBytesFor(String name, boolean mixinRead) throws ClassNotFoundException {
         String path = name.replace('.', '/') + ".class";
         IndexEntry source = locate(path);
         if (source == null) {
@@ -435,13 +468,16 @@ public final class ShadowClassLoader extends ClassLoader {
         // native stage would passthrough it (the guard against double
         // relocation would skip the rewrite entirely).
         byte[] relocated;
+        DistPhase dist = distPhase;
+        DistPhase.Pending pending = dist == null ? null : dist.defer(name, bytes);
         try {
+            byte[] toRelocate = pending == null ? bytes : pending.relocatable;
             if (source.jarIdx() >= modJarStart) {
                 // M2 mod class: keep the original binary name; rewrite only
                 // the references into the layer namespaces.
-                relocated = NativeReloc.relocateMod(source.internalName(), bytes);
+                relocated = NativeReloc.relocateMod(source.internalName(), toRelocate);
             } else {
-                relocated = NativeReloc.relocate(source.internalName(), bytes);
+                relocated = NativeReloc.relocate(source.internalName(), toRelocate);
             }
         } catch (Throwable t) {
             throw new ClassNotFoundException(name + " (relocation failed: " + t + ")", t);
@@ -456,6 +492,11 @@ public final class ShadowClassLoader extends ClassLoader {
         ClassBytecodeHook hook = bytecodeHook;
         if (hook != null) {
             relocated = hook.transform(name, relocated);
+        }
+        if (dist != null && !mixinRead) {
+            // Every defined class, not only those with deferred members: a mixin can
+            // merge a CLIENT-annotated method into a server class.
+            relocated = dist.finish(name, pending == null ? null : pending.token, relocated);
         }
         return relocated;
     }

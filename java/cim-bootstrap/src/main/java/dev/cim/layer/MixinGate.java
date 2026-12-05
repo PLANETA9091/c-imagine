@@ -63,6 +63,13 @@ public final class MixinGate {
      *
      * @param manifestJson the cim-modscan manifest (mods[].mixin_configs)
      */
+    /** Config file -> owning mod id, as decorated at init (diagnostics; the gate's record). */
+    private static final Map<String, String> decoratedOwners = new java.util.TreeMap<>();
+
+    public static synchronized Map<String, String> decoratedOwners() {
+        return java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(decoratedOwners));
+    }
+
     public static synchronized void init(String manifestJson) {
         if (initialized) {
             return;
@@ -109,10 +116,19 @@ public final class MixinGate {
             //    manifest mod's mixin_configs + the layer's neoforge config +
             //    every MOD-SPACE root *.mixins.json (library bootstrap
             //    configs — discovered universally, no library is named).
+            // Dist strip after mixin (RuntimeDistCleaner is Phase.AFTER in real
+            // ModLauncher): installed before any class is defined through the shadow loader.
+            ShadowClassLoader.setDistPhase(new DistStripPhase());
             IMixinTransformer t = factory.createTransformer();
             MixinEnvironment.getCurrentEnvironment().setActiveTransformer(t);
             transformer = t;
 
+            // Config -> owning mod id. Real NeoForge registers each config through
+            // DeferredMixinConfigRegistration, which decorates it with "fabric-modId";
+            // sponge-mixin reads that decoration for every mixin error, and
+            // FMLModContainer.handleMixinError looks the id up in the ModList. An
+            // undecorated config reports "(unknown)" and that lookup NPEs.
+            java.util.Map<String, String> owners = new java.util.HashMap<>();
             List<String> configs = new ArrayList<>();
             if (manifestJson != null && !manifestJson.isEmpty()) {
                 Map<String, Object> manifest = MiniJson.parseObject(manifestJson);
@@ -124,6 +140,10 @@ public final class MixinGate {
                         for (Object c : l) {
                             if (c != null && !String.valueOf(c).isEmpty()) {
                                 configs.add(String.valueOf(c));
+                                Object id = mod.get("id");
+                                if (id != null) {
+                                    owners.putIfAbsent(String.valueOf(c), String.valueOf(id));
+                                }
                             }
                         }
                     }
@@ -138,9 +158,21 @@ public final class MixinGate {
                     configs.add(discovered);
                 }
             }
+            // Layer-owned config (NeoForge's own mixins belong to the "neoforge" mod).
+            owners.putIfAbsent("neoforge.mixins.json", "neoforge");
             for (String config : configs) {
                 Mixins.addConfiguration(config);
             }
+            int decorated = 0;
+            for (org.spongepowered.asm.mixin.transformer.Config c : Mixins.getConfigs()) {
+                String owner = owners.get(c.getName());
+                if (owner != null) {
+                    c.getConfig().decorate("fabric-modId", owner);
+                    decoratedOwners.put(c.getName(), owner);
+                    decorated++;
+                }
+            }
+            System.out.println(LOG + " mixin gate: " + decorated + " config(s) decorated with fabric-modId");
 
             System.out.println(LOG + " mixin gate: transformer armed, "
                     + configs.size() + " config(s) registered " + configs);
