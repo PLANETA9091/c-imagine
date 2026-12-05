@@ -69,7 +69,7 @@ public final class SpinPackSelftest {
             System.out.println("FAIL rotate Y->Z");
         }
         // Files: 3 models and 3 * (rpmMax - rpmMin + 1) item definitions; tints decode back.
-        Map<String, byte[]> files = SpinPack.files("create/shaft", shaft, 1, new int[] {8, 8, 8}, new String[] {"t", "t", "t", "t", "t", "t"}, -256, 256);
+        Map<String, byte[]> files = SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {8, 8, 8}, -256, 256);
         checks++;
         if (files.size() != 3 + 3 * 513) {
             fail++;
@@ -102,7 +102,7 @@ public final class SpinPackSelftest {
             System.out.println("FAIL accepted a skewed quad");
         }
         checks++;
-        if (!refused(() -> SpinPack.files("create/shaft", shaft, 1, new int[] {7, 8, 8}, new String[] {"t", "t", "t", "t", "t", "t"}, 0, 0))) {
+        if (!refused(() -> SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {7, 8, 8}, 0, 0))) {
             fail++;
             System.out.println("FAIL accepted off-centre pivot");
         }
@@ -111,8 +111,49 @@ public final class SpinPackSelftest {
             fail++;
             System.out.println("FAIL accepted non-1/16 coordinate");
         }
+        // Two boxes on one spin line (a shaft and a wider disc, both centred on (8,8)): partition finds both,
+        // and files() gives two elements with their own tints.
+        List<double[][]> two = new ArrayList<>(quads(0.375, 0, 0.375, 0.625, 1, 0.625));
+        two.addAll(quads(0.25, 0.4375, 0.25, 0.75, 0.5625, 0.75));
+        SpinPack.Partition pt = SpinPack.partition(two);
+        checks++;
+        if (pt.refusal() != null || pt.boxes().size() != 2) {
+            fail++;
+            System.out.println("FAIL two-box partition " + pt.refusal());
+        } else {
+            Map<String, byte[]> multi = SpinPack.files("create/disc", pt.boxes(),
+                    List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}, new String[] {"t", "t", "t", "t", "t", "t"}),
+                    1, new int[] {8, 8, 8}, 8, 8);
+            String disc = new String(multi.get("assets/c-imagine/items/_spin/create/disc/y/8.json"), java.nio.charset.StandardCharsets.UTF_8);
+            checks++;
+            if (countOf(disc, "\"minecraft:constant\"") != 2) {
+                fail++;
+                System.out.println("FAIL two elements need two tints");
+            }
+            checks++;
+            String model = new String(multi.get("assets/c-imagine/models/item/_spin/create/disc/y.json"), java.nio.charset.StandardCharsets.UTF_8);
+            if (countOf(model, "\"tintindex\": 1") != 6) {
+                fail++;
+                System.out.println("FAIL second element tintindex");
+            }
+        }
+        // A quad with no opposite face is refused as a partition, not a box.
+        checks++;
+        List<double[][]> lone = new ArrayList<>(quads(0.375, 0, 0.375, 0.625, 1, 0.625).subList(0, 1));
+        if (SpinPack.partition(lone).refusal() == null) {
+            fail++;
+            System.out.println("FAIL lone quad accepted");
+        }
         System.out.println("SpinPackSelftest checks: " + checks);
         return fail;
+    }
+
+    private static int countOf(String text, String needle) {
+        int n = 0;
+        for (int i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+            n++;
+        }
+        return n;
     }
 
     private static int det(int[][] m) {

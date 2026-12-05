@@ -55,6 +55,21 @@ public final class SpinManager {
         return blockId.substring(0, colon) + "/" + blockId.substring(colon + 1);
     }
 
+    /** Registers every part listed in a parts file written by the pack build (one namespace/path per line). */
+    public static int loadParts(java.nio.file.Path file) throws java.io.IOException {
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return 0;
+        }
+        int n = 0;
+        for (String line : java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8)) {
+            if (!line.isBlank()) {
+                registerPart(line.trim());
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Parses a "kinetic" or "kinetic-gone" reply line, or returns null for any other line. */
     public static Line parse(String line) {
         String[] p = line.split("\t");
