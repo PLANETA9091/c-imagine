@@ -550,7 +550,8 @@ def main(argv=None):
     with open(os.path.join(args.out, "assets", "minecraft", "shaders", "core", "item.fsh"), "w", encoding="utf-8") as fh:
         fh.write(fsh)
     with open(os.path.join(args.out, "pack.mcmeta"), "w", encoding="utf-8") as fh:
-        json.dump({"pack": {"pack_format": 88, "description": "cimport shader port test pack"}}, fh, indent=1)
+        json.dump({"pack": {"description": "cimport: shader port test pack (test only)",
+                            "min_format": 97, "max_format": 97}}, fh, indent=1)
     names = write_test_items(args.out, ok)
     report["tints"] = [{"id": i, "variant": v, "item": n, "tint": t} for i, v, n, t in names]
     with open(args.registry, "w", encoding="utf-8") as fh:
