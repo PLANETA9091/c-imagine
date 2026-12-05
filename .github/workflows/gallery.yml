@@ -2377,7 +2377,14 @@ jobs:
             V0D=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.done" 2>/dev/null || echo 0)
             V0E=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.exhausted" 2>/dev/null || echo 0)
             rcon "gamerule doDaylightCycle false" "time set night" >/dev/null
-            rcon "kill @e[type=!player]" "cim galleryclear" "cim gallerypage $NS $SI" >/dev/null
+            # 14-e351 THE HARNESS SPELLING LAW: the truth side's harness command is "cimscene"
+            # (the wall/entity/item walks all send "cimscene gallery page $NS $p"), the "cim ..."
+            # spellings are the OURS plugin's own — the first non-cancelled night run (the b98ed48
+            # flight) measured it: the cim* commands were unknown on the truth server, the page
+            # re-walk never started, the nonce marker never moved, wait_done timed out rc2 and the
+            # shard exited 1 (16/16 truth shards). The scene-mod carries no galleryclear — its
+            # between-pages clear is "cimscene cleanup-assemblies" + the kill, the wall walk's own.
+            rcon "kill @e[type=!player]" "cimscene cleanup-assemblies" "cimscene gallery page $NS $SI" >/dev/null
             RC=0; wait_done "gallery-$NS-p$SI" "$V0D" "$V0E" || RC=$?
             [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
             sleep 3   # the settled-frame window (the walk's own law)
