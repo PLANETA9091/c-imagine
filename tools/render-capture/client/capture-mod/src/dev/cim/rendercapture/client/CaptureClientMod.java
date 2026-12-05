@@ -66,7 +66,8 @@ import java.util.function.Function;
 public final class CaptureClientMod {
 
     private static final String LOG = "[cimcapture]";
-    private static final long LIMIT_MS = 900_000L;
+    /** Whole-run limit from JVM start; -Dcim.capture.limit_ms overrides (the title phase needs client ticks, which are slow under host load). */
+    private static final long LIMIT_MS = Long.getLong("cim.capture.limit_ms", 1_800_000L);
     private static final float SHAFT_SPEED = 32f;
     private static final float LIMB_SWING = 1.3f;
     private static final float LIMB_AMOUNT = 0.6f;
@@ -99,7 +100,9 @@ public final class CaptureClientMod {
         long now = System.currentTimeMillis();
         try {
             if (jvmStartMs > 0 && now - jvmStartMs > LIMIT_MS) {
-                fail("timeout waiting for phase " + phase);
+                Minecraft st = Minecraft.getInstance();
+                fail("timeout waiting for phase " + phase + " screen=" + (st == null ? null : st.screen)
+                        + " overlay=" + (st == null ? null : st.getOverlay()));
                 return;
             }
             Minecraft mc = Minecraft.getInstance();

@@ -385,6 +385,7 @@ final class CatalogWalker {
         }
         for (String mod : mods) {
             JsonObject out = new JsonObject();
+            JsonObject links = new JsonObject();
             int withRenderer = 0;
             Cls agg = null;
             for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE) {
@@ -400,6 +401,9 @@ final class CatalogWalker {
                     Object[] res = captureBlockEntity(mod, id, type, allBlocks);
                     if (res != null) {
                         out.add(id.toString(), (JsonObject) res[0]);
+                        if (((JsonObject) res[0]).has("flywheel_visual")) {
+                            links.add(id.toString(), ((JsonObject) res[0]).get("flywheel_visual"));
+                        }
                         withRenderer++;
                         count(mod, "block_entities.class." + ((Cls) res[1]).name, 1);
                     }
@@ -410,6 +414,7 @@ final class CatalogWalker {
                 }
             }
             write(mod, "block_entities.json", out);
+            write(mod, "flywheel_links.json", links);
             count(mod, "block_entities.with_renderer", withRenderer);
             System.out.println(LOG + " catalog block_entities " + mod + ": " + withRenderer + " with renderer");
         }
@@ -464,6 +469,13 @@ final class CatalogWalker {
         }
         Cls cls = classify(samples, TIMES);
         JsonObject bj = new JsonObject();
+        if (fwLevel) {
+            // Flywheel takes this block entity's visual: record the instancers it draws (FlywheelLinks)
+            JsonObject link = FlywheelLinks.record(be, st);
+            if (link != null) {
+                bj.add("flywheel_visual", link);
+            }
+        }
         bj.addProperty("renderer", ber.getClass().getName());
         bj.addProperty("host_block", BuiltInRegistries.BLOCK.getKey(host).toString());
         bj.addProperty("class", cls.name);
