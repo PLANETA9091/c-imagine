@@ -2,6 +2,7 @@ package dev.cim.spin;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
@@ -35,6 +37,9 @@ public final class SpinManager {
     }
 
     private static final Map<String, UUID> DISPLAYS = new HashMap<>();
+    /** The general path: one chain display per kinetic block that has no shader part (round 5). */
+    private static final SpinChainManager CHAINS = new SpinChainManager();
+    private static final Map<String, List<HandoffTable.Instance>> HANDOFF = new HashMap<>();
     private static final Set<String> PARTS = new HashSet<>();
     private static double maxError;
 
@@ -53,6 +58,21 @@ public final class SpinManager {
             throw new IllegalArgumentException("block id needs a namespace: " + blockId);
         }
         return blockId.substring(0, colon) + "/" + blockId.substring(colon + 1);
+    }
+
+    /** Loads the Flywheel handoff table (block entity id to its rotating instances), if the file exists. */
+    public static int loadHandoff(java.nio.file.Path file) throws java.io.IOException {
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return 0;
+        }
+        HANDOFF.clear();
+        HANDOFF.putAll(HandoffTable.read(file, new HandoffTable.Counts()));
+        return HANDOFF.size();
+    }
+
+    /** Runs the chains once per server tick (call from a 1-tick task). */
+    public static void tick(java.util.Collection<? extends Player> players) {
+        CHAINS.tick(new java.util.ArrayList<>(players));
     }
 
     /** Registers every part listed in a parts file written by the pack build (one namespace/path per line). */
@@ -119,6 +139,10 @@ public final class SpinManager {
         }
         String key = world.getName() + "|" + l.x() + "|" + l.y() + "|" + l.z();
         if (l.gone()) {
+            UUID chain = CHAIN_BY_POS.remove(key);
+            if (chain != null) {
+                CHAINS.remove(chain);
+            }
             UUID id = DISPLAYS.remove(key);
             Entity e = id == null ? null : world.getEntity(id);
             if (e != null) {
@@ -128,6 +152,7 @@ public final class SpinManager {
         }
         String itemId = itemIdFor(l.blockId(), l.axis(), l.speed());
         if (itemId == null) {
+            acceptChain(l, world, key);
             return true;
         }
         double err = Math.abs(l.speed() - SpinTint.quantize(l.speed()).rpm());
@@ -148,6 +173,42 @@ public final class SpinManager {
         });
         DISPLAYS.put(key, display.getUniqueId());
         return true;
+    }
+
+    private static final Map<String, UUID> CHAIN_BY_POS = new HashMap<>();
+
+    /**
+     * The general path for a kinetic block with no shader part: a chain display per rotating instance the handoff table
+     * lists for its block id, at the layer's speed. The display shows the instance's own model (the item id
+     * {@code c-imagine:_chain/<model path>}), so the pack must serve that item definition.
+     */
+    private static void acceptChain(Line l, World world, String key) {
+        List<HandoffTable.Instance> instances = HANDOFF.get(l.blockId());
+        if (instances == null) {
+            return;
+        }
+        for (HandoffTable.Instance in : instances) {
+            if (!in.speedDriven()) {
+                continue;
+            }
+            UUID existing = CHAIN_BY_POS.get(key);
+            if (existing != null && CHAINS.has(existing)) {
+                CHAINS.setSpeed(existing, l.speed());
+                return;
+            }
+            double[] pivot = {l.x() + in.pivot()[0], l.y() + in.pivot()[1], l.z() + in.pivot()[2]};
+            double[] d = {in.pivot()[0] - 0.5, in.pivot()[1] - 0.5, in.pivot()[2] - 0.5};
+            ItemStack stack = modelStack(chainItemId(in.model()));
+            UUID id = CHAINS.spawn(world, pivot, in.axis(), d, l.speed(), in.offsetDeg(), stack);
+            CHAIN_BY_POS.put(key, id);
+            return;
+        }
+    }
+
+    /** The item id that serves an instance's model: {@code c-imagine:_chain/<ns>/<path>}. */
+    static String chainItemId(String model) {
+        int colon = model.indexOf(':');
+        return SpinPack.NAMESPACE + ":_chain/" + model.substring(0, colon) + "/" + model.substring(colon + 1);
     }
 
     /** The stack that shows a spin item: a base item whose item_model is the spin model. */

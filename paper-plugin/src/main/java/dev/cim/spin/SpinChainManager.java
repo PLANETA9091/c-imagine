@@ -12,6 +12,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -64,9 +65,11 @@ public final class SpinChainManager {
     private int updatesLastSecond;
 
     /** Spawns the display of a chain at the world pivot and starts it at the phase for the current tick. */
-    public UUID spawn(World world, double[] worldPivot, double[] axis, double[] d, double rpm, double offsetDeg) {
+    public UUID spawn(World world, double[] worldPivot, double[] axis, double[] d, double rpm, double offsetDeg,
+            ItemStack stack) {
         double[] loc = SpinChain.entityLocation(worldPivot, d);
         ItemDisplay display = world.spawn(new Location(world, loc[0], loc[1], loc[2]), ItemDisplay.class, e -> {
+            e.setItemStack(stack);
             e.setInterpolationDuration(0);
         });
         Chain c = new Chain(display.getUniqueId(), world, axis, d, worldPivot, rpm, offsetDeg, tick);
@@ -88,6 +91,11 @@ public final class SpinChainManager {
         if (e instanceof ItemDisplay display) {
             apply(display, c, phase, 0);
         }
+    }
+
+    /** Whether a chain with this display id exists. */
+    public boolean has(UUID id) {
+        return chains.containsKey(id);
     }
 
     public void remove(UUID id) {

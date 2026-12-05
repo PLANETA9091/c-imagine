@@ -145,6 +145,8 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         log().info(LOG_PREFIX + "paper plugin enabled (bridge lifecycle owner)");
         log().info(LOG_PREFIX + "status: module=native (CRUSSTY), layer=mini NeoForge 1.21.1");
         getServer().getPluginManager().registerEvents(this, this);
+        // spin runtime: the general-path chains advance once per server tick (LOD inside)
+        getServer().getScheduler().runTaskTimer(this, () -> dev.cim.spin.SpinManager.tick(getServer().getOnlinePlayers()), 1L, 1L);
         netWatch = new NetWatch(this);
         // Modded biomes as REAL server registry entries (definitions built by
         // the Rust module). Runs before the world loads, so chunks can carry
@@ -439,6 +441,15 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 }
             } catch (java.io.IOException e) {
                 log().warning(LOG_PREFIX + "spin parts not loaded: " + e.getMessage());
+            }
+            // spin runtime, general path: the Flywheel handoff table (block-relative pivots and axes), if the operator placed it
+            try {
+                int handoff = dev.cim.spin.SpinManager.loadHandoff(base.resolve("flywheel_handoff.json"));
+                if (handoff > 0) {
+                    log().info(LOG_PREFIX + "spin handoff: " + handoff + " block entit(ies) with rotating instances");
+                }
+            } catch (java.io.IOException e) {
+                log().warning(LOG_PREFIX + "spin handoff not loaded: " + e.getMessage());
             }
             // the item channel's tally (manifest rows + allocated mod items), one line per build
             dev.cim.f2v.F2vPack.ItemTally tally = result.tally();
