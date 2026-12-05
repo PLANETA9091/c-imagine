@@ -81,6 +81,11 @@ public final class HudBootstrap {
         return screens == null ? null : screens.freshCarrier(moddedId);
     }
 
+    /** The allocated mod item ids (empty while the HUD layer is not up). For the {@code /cim give} completion. */
+    public static java.util.Set<String> allocatedItemIds() {
+        return screens == null ? java.util.Set.of() : screens.allocatedItemIds();
+    }
+
     public static org.bukkit.inventory.ItemStack carrierStack(String moddedId) {
         return screens == null ? null : screens.carrier(moddedId);
     }

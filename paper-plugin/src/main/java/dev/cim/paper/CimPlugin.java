@@ -79,6 +79,42 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         return commandItems;
     }
 
+    /** The /cim give item index, rebuilt only when the carrier table or the allocated set changed. */
+    private volatile GiveCompletion.Index giveIndex = GiveCompletion.Index.of(java.util.List.of());
+    private Map<String, String> giveIndexItems;
+    private F2vState giveIndexF2v;
+    private int giveIndexAllocated = -1;
+
+    private GiveCompletion.Index giveIndex() {
+        java.util.Set<String> allocated = dev.cim.hud.HudBootstrap.allocatedItemIds();
+        if (giveIndexItems != commandItems || giveIndexF2v != f2v || giveIndexAllocated != allocated.size()) {
+            var ids = new java.util.ArrayList<String>(commandItems.keySet());
+            if (f2v != null) {
+                for (dev.cim.f2v.F2vPack.VisualItem row : f2v.items()) {
+                    ids.add(row.moddedId());
+                }
+            }
+            ids.addAll(allocated);
+            giveIndex = GiveCompletion.Index.of(ids);
+            giveIndexItems = commandItems;
+            giveIndexF2v = f2v;
+            giveIndexAllocated = allocated.size();
+        }
+        return giveIndex;
+    }
+
+    /** Tab completion for {@code /cim}: {@code give <player> <moddedItemId> [count]}. Ops only, as the command. */
+    private java.util.List<String> tabCompleteCim(CommandSender sender, String[] args) {
+        if (!sender.isOp()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> players = new java.util.ArrayList<>();
+        for (var player : getServer().getOnlinePlayers()) {
+            players.add(player.getName());
+        }
+        return GiveCompletion.arguments(args, giveIndex(), players, 100);
+    }
+
     public boolean usesBlockDisplay(String id) {
         return blockDisplays.contains(id);
     }
@@ -160,6 +196,11 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         dev.f2v.vm.discovery.VanillaClientJar.startAsync(Path.of(System.getProperty("user.dir", ".")));
         f2vInit();
         getServer().getPluginManager().registerEvents(new NativeModCommands(this), this);
+        // /cim give tab completion (item ids from the layer, see tabCompleteCim).
+        var cimCommand = getCommand("cim");
+        if (cimCommand != null) {
+            cimCommand.setTabCompleter((sender, command, label, args) -> tabCompleteCim(sender, args));
+        }
         // Modded enchantments only on the modded items they belong to (see EnchantGate).
         getServer().getPluginManager().registerEvents(new EnchantGate(), this);
         f2vAutoOfferInit();

@@ -909,6 +909,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return moddedId != null && allocatedItems.contains(moddedId);
     }
 
+    /** The allocated set itself (a read-only view; for the {@code /cim give} tab completion). */
+    public java.util.Set<String> allocatedItemIds() {
+        return java.util.Collections.unmodifiableSet(allocatedItems);
+    }
+
     /** A fresh stack of a mod item from the layer (its prototype data), or null when the layer cannot answer. */
     public ItemStack freshCarrier(String moddedId) {
         LiveBridge bridge = liveReady();
