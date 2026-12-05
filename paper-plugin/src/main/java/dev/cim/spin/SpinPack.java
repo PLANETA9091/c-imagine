@@ -183,10 +183,11 @@ public final class SpinPack {
      * RPM in {@code rpmMin..rpmMax}, carrying that speed in the tints. {@code pivot} is the captured
      * rotation centre in 1/16 block (the instance data's pivot minus the block origin); the box centre
      * on the two perpendicular axes must equal it, or the part is refused. {@code texture} is supplied by
-     * the caller; it is not derived from the capture.
+     * the caller (from the mod's model JSON); {@code faceTextures} has one id per face in the order down,
+     * up, north, south, west, east.
      */
     public static Map<String, byte[]> files(String part, Box box, int naturalAxis, int[] pivot,
-            String texture, int rpmMin, int rpmMax) {
+            String[] faceTextures, int rpmMin, int rpmMax) {
         TreeMap<String, byte[]> out = new TreeMap<>();
         for (int axis = 0; axis < 3; axis++) {
             Box b = rotateAxis(box, naturalAxis, axis);
@@ -205,7 +206,7 @@ public final class SpinPack {
                 throw new IllegalArgumentException("half extent above 15/16 block is not representable");
             }
             String modelPath = "assets/" + NAMESPACE + "/models/item/_spin/" + part + "/" + AXES[axis] + ".json";
-            out.put(modelPath, modelJson(b, texture).getBytes(StandardCharsets.UTF_8));
+            out.put(modelPath, modelJson(b, faceTextures).getBytes(StandardCharsets.UTF_8));
             for (int rpm = rpmMin; rpm <= rpmMax; rpm++) {
                 int tint = SpinTint.encode(axis, rpm, p / 2, q / 2);
                 String itemPath = "assets/" + NAMESPACE + "/items/_spin/" + part + "/" + AXES[axis] + "/" + rpm + ".json";
@@ -223,16 +224,19 @@ public final class SpinPack {
         };
     }
 
-    static String modelJson(Box b, String texture) {
+    static String modelJson(Box b, String[] faceTextures) {
+        if (faceTextures.length != 6) {
+            throw new IllegalArgumentException("need six face textures");
+        }
         StringBuilder sb = new StringBuilder();
-        sb.append("{\n  \"textures\": {\"e0\": \"").append(texture).append("\", \"particle\": \"")
-                .append(texture).append("\"},\n  \"elements\": [\n    {\"from\": [")
+        sb.append("{\n  \"elements\": [\n    {\"from\": [")
                 .append(b.from()[0]).append(", ").append(b.from()[1]).append(", ").append(b.from()[2])
                 .append("], \"to\": [").append(b.to()[0]).append(", ").append(b.to()[1]).append(", ")
                 .append(b.to()[2]).append("], \"faces\": {");
         String[] faces = {"down", "up", "north", "south", "west", "east"};
         for (int f = 0; f < faces.length; f++) {
-            sb.append('"').append(faces[f]).append("\": {\"texture\": \"#e0\", \"tintindex\": 0}");
+            sb.append('"').append(faces[f]).append("\": {\"texture\": \"").append(faceTextures[f])
+                    .append("\", \"tintindex\": 0}");
             if (f < faces.length - 1) {
                 sb.append(", ");
             }

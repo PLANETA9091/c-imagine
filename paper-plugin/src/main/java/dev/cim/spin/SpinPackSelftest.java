@@ -69,7 +69,7 @@ public final class SpinPackSelftest {
             System.out.println("FAIL rotate Y->Z");
         }
         // Files: 3 models and 3 * (rpmMax - rpmMin + 1) item definitions; tints decode back.
-        Map<String, byte[]> files = SpinPack.files("create/shaft", shaft, 1, new int[] {8, 8, 8}, "create:block/shaft", -256, 256);
+        Map<String, byte[]> files = SpinPack.files("create/shaft", shaft, 1, new int[] {8, 8, 8}, new String[] {"t", "t", "t", "t", "t", "t"}, -256, 256);
         checks++;
         if (files.size() != 3 + 3 * 513) {
             fail++;
@@ -102,7 +102,7 @@ public final class SpinPackSelftest {
             System.out.println("FAIL accepted a skewed quad");
         }
         checks++;
-        if (!refused(() -> SpinPack.files("create/shaft", shaft, 1, new int[] {7, 8, 8}, "t", 0, 0))) {
+        if (!refused(() -> SpinPack.files("create/shaft", shaft, 1, new int[] {7, 8, 8}, new String[] {"t", "t", "t", "t", "t", "t"}, 0, 0))) {
             fail++;
             System.out.println("FAIL accepted off-centre pivot");
         }
