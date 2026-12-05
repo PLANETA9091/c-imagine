@@ -63,6 +63,10 @@ public final class SpinChainManager {
     private long tick;
     private int updatesThisSecond;
     private int updatesLastSecond;
+    /** Server-side packet counter: transform updates sent in the current and the last whole minute (1200 ticks). */
+    private long updatesTotal;
+    private int updatesThisMinute;
+    private int updatesLastMinute;
 
     /** Spawns the display of a chain at the world pivot and starts it at the phase for the current tick. */
     public UUID spawn(World world, double[] worldPivot, double[] axis, double[] d, double rpm, double offsetDeg,
@@ -115,6 +119,10 @@ public final class SpinChainManager {
             updatesLastSecond = updatesThisSecond;
             updatesThisSecond = 0;
         }
+        if (tick % 1200 == 0) {
+            updatesLastMinute = updatesThisMinute;
+            updatesThisMinute = 0;
+        }
         for (Iterator<Chain> it = chains.values().iterator(); it.hasNext();) {
             Chain c = it.next();
             Entity e = c.world.getEntity(c.display);
@@ -135,7 +143,23 @@ public final class SpinChainManager {
             apply(display, c, angle, resync ? 0 : c.interval);
             c.lastUpdateTick = tick;
             updatesThisSecond++;
+            updatesThisMinute++;
+            updatesTotal++;
         }
+    }
+
+    /** Transform updates sent in the last whole minute (all chains): the packets/s measure is this divided by 60. */
+    public int updatesLastMinute() {
+        return updatesLastMinute;
+    }
+
+    /** Transform updates sent since the chains were created. */
+    public long updatesTotal() {
+        return updatesTotal;
+    }
+
+    public int chainCount() {
+        return chains.size();
     }
 
     /** Transform updates sent in the last whole second (all chains). */

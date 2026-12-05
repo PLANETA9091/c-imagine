@@ -70,6 +70,13 @@ public final class SpinManager {
         return HANDOFF.size();
     }
 
+    /** One line for the owner's measurement: chains, updates in the last minute, and the rate per second. */
+    public static String statsLine() {
+        int last = CHAINS.updatesLastMinute();
+        return "spin chains: " + CHAINS.chainCount() + " chains, updates last minute " + last
+                + " (" + String.format(java.util.Locale.ROOT, "%.2f", last / 60.0) + "/s), total " + CHAINS.updatesTotal();
+    }
+
     /** Runs the chains once per server tick (call from a 1-tick task). */
     public static void tick(java.util.Collection<? extends Player> players) {
         CHAINS.tick(new java.util.ArrayList<>(players));

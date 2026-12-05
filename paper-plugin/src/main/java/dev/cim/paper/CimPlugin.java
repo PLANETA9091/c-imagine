@@ -147,6 +147,10 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         // spin runtime: the general-path chains advance once per server tick (LOD inside)
         getServer().getScheduler().runTaskTimer(this, () -> dev.cim.spin.SpinManager.tick(getServer().getOnlinePlayers()), 1L, 1L);
+        // owner's measurement: one spin packet-counter line per minute, only when -Dcim.spin.stats=true
+        if (Boolean.getBoolean("cim.spin.stats")) {
+            getServer().getScheduler().runTaskTimer(this, () -> log().info(LOG_PREFIX + dev.cim.spin.SpinManager.statsLine()), 1200L, 1200L);
+        }
         netWatch = new NetWatch(this);
         // Modded biomes as REAL server registry entries (definitions built by
         // the Rust module). Runs before the world loads, so chunks can carry

@@ -46,11 +46,34 @@ public final class SpinPackBuild {
 
     /** Runs the step with the configuration from system properties; a no-op when no catalog is configured. */
     public static Result fromProperties(Path modsDir, Path outDir, Map<String, byte[]> entries) throws IOException {
+        // General path: the item definitions for the handoff table's speed-driven models (gated by cim.spin.handoff).
+        String handoffProp = System.getProperty("cim.spin.handoff", "");
+        int chainFiles = 0;
+        if (!handoffProp.isBlank()) {
+            Path handoff = Path.of(handoffProp);
+            java.util.Set<String> models = new java.util.TreeSet<>();
+            for (java.util.List<HandoffTable.Instance> list : HandoffTable.read(handoff, new HandoffTable.Counts()).values()) {
+                for (HandoffTable.Instance in : list) {
+                    if (in.speedDriven()) {
+                        models.add(in.model());
+                    }
+                }
+            }
+            Map<String, byte[]> chain = chainFiles(models, id -> {
+                try {
+                    return findModelJson(modsDir, id);
+                } catch (IOException e) {
+                    return null;
+                }
+            });
+            entries.putAll(chain);
+            chainFiles = chain.size();
+        }
         String catalog = System.getProperty("cim.spin.catalog", "");
         String instances = System.getProperty("cim.spin.instances", "");
         if (catalog.isBlank() || instances.isBlank()) {
             Files.writeString(outDir.resolve(PARTS_FILE), "", StandardCharsets.UTF_8);
-            return Result.NONE;
+            return chainFiles == 0 ? Result.NONE : new Result(List.of(), chainFiles, 0, List.of("chain items: " + chainFiles));
         }
         int[] range = parseRange(System.getProperty("cim.spin.rpm", "-256:256"));
         long cap = Long.parseLong(System.getProperty("cim.spin.maxBytes", "1048576"));
@@ -58,6 +81,33 @@ public final class SpinPackBuild {
         Files.writeString(outDir.resolve(PARTS_FILE), String.join("\n", r.parts()) + "\n", StandardCharsets.UTF_8);
         Files.writeString(outDir.resolve("spin-report.txt"), String.join("\n", r.notes()) + "\n", StandardCharsets.UTF_8);
         return r;
+    }
+
+    /**
+     * The pack files for the general path's models: an item definition per model at
+     * {@code assets/c-imagine/items/_chain/<ns>/<path>.json} that uses the mod's model, and the model JSON itself at
+     * {@code assets/<ns>/models/<path>.json} when {@code modelJson} finds it (a model it does not find gets no file and
+     * the item definition is still written, so the report can show it). Textures are not copied.
+     */
+    public static Map<String, byte[]> chainFiles(java.util.Collection<String> modelIds,
+            java.util.function.Function<String, byte[]> modelJson) {
+        TreeMap<String, byte[]> out = new TreeMap<>();
+        for (String id : modelIds) {
+            int colon = id.indexOf(':');
+            if (colon <= 0 || colon == id.length() - 1) {
+                throw new IllegalArgumentException("model id needs a namespace: " + id);
+            }
+            String ns = id.substring(0, colon);
+            String path = id.substring(colon + 1);
+            String item = "{\n  \"model\": {\"type\": \"minecraft:model\", \"model\": \"" + id + "\"}\n}\n";
+            out.put("assets/" + SpinPack.NAMESPACE + "/items/_chain/" + ns + "/" + path + ".json",
+                    item.getBytes(StandardCharsets.UTF_8));
+            byte[] json = modelJson.apply(id);
+            if (json != null) {
+                out.put("assets/" + ns + "/models/" + path + ".json", json);
+            }
+        }
+        return out;
     }
 
     static int[] parseRange(String s) {

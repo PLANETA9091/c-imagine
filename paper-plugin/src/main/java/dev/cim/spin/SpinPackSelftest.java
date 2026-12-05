@@ -144,6 +144,16 @@ public final class SpinPackSelftest {
             fail++;
             System.out.println("FAIL lone quad accepted");
         }
+        // Chain items: an item definition per model, referencing the mod's model; the model copied when found.
+        checks++;
+        Map<String, byte[]> chain = SpinPackBuild.chainFiles(List.of("create:block/shaft", "ns:block/gone"),
+                id -> id.equals("create:block/shaft") ? "{\"elements\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8) : null);
+        String ci = new String(chain.get("assets/c-imagine/items/_chain/create/block/shaft.json"), java.nio.charset.StandardCharsets.UTF_8);
+        if (chain.size() != 3 || !ci.contains("\"model\": \"create:block/shaft\"") || !chain.containsKey("assets/create/models/block/shaft.json")
+                || chain.containsKey("assets/ns/models/block/gone.json") || !chain.containsKey("assets/c-imagine/items/_chain/ns/block/gone.json")) {
+            fail++;
+            System.out.println("FAIL chain files " + chain.keySet());
+        }
         System.out.println("SpinPackSelftest checks: " + checks);
         return fail;
     }
