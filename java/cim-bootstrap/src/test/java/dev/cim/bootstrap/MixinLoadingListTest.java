@@ -47,6 +47,18 @@ public final class MixinLoadingListTest {
                 "cim.shadow.neoforge.net.neoforged.fml.loading.FMLLoader", false, ShadowClassLoader.get())
                 .getMethod("getLoadingModList").invoke(null);
         expect(list != null, "FMLLoader loading mod list exists before the mixin plugins run");
+        // The ModList accessors Veil and Sable reach must not NPE at gate time: the
+        // pre-built list carries an empty (non-null) sortedContainers until runLoad.
+        Class<?> modListCls = Class.forName(
+                "cim.shadow.neoforge.net.neoforged.fml.ModList", false, ShadowClassLoader.get());
+        Object modList = modListCls.getMethod("get").invoke(null);
+        expect(modList != null, "ModList.get() exists before the mixin plugins run");
+        Object sorted = modListCls.getMethod("getSortedMods").invoke(modList);
+        expect(sorted instanceof java.util.List, "ModList.getSortedMods() is non-null at gate time");
+        modListCls.getMethod("forEachModInOrder", java.util.function.Consumer.class)
+                .invoke(modList, (java.util.function.Consumer<Object>) c -> { });
+        modListCls.getMethod("forEachModContainer", java.util.function.BiConsumer.class)
+                .invoke(modList, (java.util.function.BiConsumer<Object, Object>) (id, c) -> { });
         // jdk.unsupported classes (sun.misc.Unsafe) resolve through the shadow
         // space, and mixin can read their bytes (the joml/Veil patch needs both).
         expect(Class.forName("sun.misc.Unsafe", false, ShadowClassLoader.get()) != null,

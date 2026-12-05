@@ -31,6 +31,11 @@ public final class FmlHostTest {
         expect(extra.jar().equals(file.jar()) && extra.modulePackages().equals(file.modulePackages()),
                 "containers retain the shared jar and packages");
         expect(extra.annotations() == annotations, "scan data remains shared and complete");
+        // Raw scan manifests carry slash-form entrypoints (defineLayerEarly sees them
+        // before Bootstrap dots them); the container constructor needs binary names.
+        expect(FmlHost.entrypointNames(Map.of("entrypoints", List.of("fixture/Base", "fixture.Extra")))
+                .equals(List.of("fixture.Base", "fixture.Extra")),
+                "raw slash-form entrypoints are dotted for a non-layer mod");
         expect(FmlHost.forModId(file, "library").entrypoints().isEmpty(),
                 "a mod without an entrypoint never borrows another mod's class");
         // The scan's real shape for @Mod(dist = {...}): a list of enum holders (AE2's AppEngServer).

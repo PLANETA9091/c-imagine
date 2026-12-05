@@ -210,32 +210,35 @@ public final class FmlHost {
             Method construct = containerCls.getDeclaredMethod("constructMod");
             construct.setAccessible(true);
             List<Object> containers = new ArrayList<>();
-            // Paired with containers index-by-index: mods skipped by the dist
-            // filter are excluded here too, so downstream (mod, container)
-            // parallel loops stay aligned.
             List<ModSpec> containerMods = new ArrayList<>();
-            for (ModSpec mod : containerSpecs) {
-                Object scanData = java.util.Objects.requireNonNull(scanByJar.get(mod.jar()),
-                        "missing scan data for " + mod.jar());
-                Object info = infoBySpec.get(mod);
-                if (info == null) {
-                    throw new IllegalStateException("no ModInfo for " + mod.id());
+            try {
+                // Paired with containers index-by-index: mods skipped by the dist
+                // filter are excluded here too, so downstream (mod, container)
+                // parallel loops stay aligned.
+                for (ModSpec mod : containerSpecs) {
+                    Object scanData = java.util.Objects.requireNonNull(scanByJar.get(mod.jar()),
+                            "missing scan data for " + mod.jar());
+                    Object info = infoBySpec.get(mod);
+                    if (info == null) {
+                        throw new IllegalStateException("no ModInfo for " + mod.id());
+                    }
+                    List<String> entrypoints = distFilteredEntrypoints(mod);
+                    if (entrypoints.isEmpty()) {
+                        System.out.println(LOG + " mod " + mod.id()
+                                + ": no server-side entrypoints (dist filter) — skipping");
+                        continue;
+                    }
+                    containers.add(containerCtor.newInstance(
+                            info, entrypoints, scanData, layer));
+                    containerMods.add(mod);
                 }
-                List<String> entrypoints = distFilteredEntrypoints(mod);
-                if (entrypoints.isEmpty()) {
-                    System.out.println(LOG + " mod " + mod.id()
-                            + ": no server-side entrypoints (dist filter) — skipping");
-                    continue;
-                }
-                containers.add(containerCtor.newInstance(
-                        info, entrypoints, scanData, layer));
-                containerMods.add(mod);
+            } finally {
+                // Real FML installs the containers after construction. A container that
+                // fails to construct (ModLoadingException) must not leave the ModList with a
+                // null sortedContainers: later ModLoader.postEvent walks would NPE. Install
+                // whatever was built so far.
+                installContainers(modList, containers);
             }
-
-            // containers into ModList (package-private; load order preserved)
-            Method setLoaded = modListCls.getDeclaredMethod("setLoadedMods", List.class);
-            setLoaded.setAccessible(true);
-            setLoaded.invoke(modList, containers);
             try {
                 setStatic(Class.forName(
                         "cim.shadow.neoforge.net.neoforged.fml.ModLoader"), "modList", modList);
@@ -556,6 +559,50 @@ public final class FmlHost {
     private static volatile LoadedMods prebuiltMods;
 
     /**
+     * {@code ModList.setLoadedMods(List<ModContainer>)}: fills mods, indexedMods
+     * and sortedContainers. Safe to call more than once; the last call wins.
+     */
+    private static void installContainers(Object modList, List<?> containers) {
+        try {
+            Method setLoaded = Class.forName(MOD_LIST).getDeclaredMethod("setLoadedMods", List.class);
+            setLoaded.setAccessible(true);
+            setLoaded.invoke(modList, containers);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("ModList.setLoadedMods failed", e);
+        }
+    }
+
+    /**
+     * Entrypoint binary names as the container constructor needs them (dotted).
+     * The raw scan manifest carries slash-form names; {@code Bootstrap.loadMods}
+     * dots them before {@code run}, but {@code defineLayerEarly} gets the raw
+     * manifest, so the pre-built containers used slash names and the shadow
+     * loader's define failed with IllegalName. Layer-flavoured mods get the
+     * relocated names (see mapInternalName).
+     */
+    static List<String> entrypointNames(Map<String, Object> mod) {
+        boolean layer = Boolean.TRUE.equals(mod.get("layer"));
+        List<String> out = new ArrayList<>();
+        for (String e : strings(mod.get("entrypoints"))) {
+            String name = e;
+            if (layer) {
+                // Same rule as Bootstrap.relocateName: a layer-flavoured mod's classes
+                // live under their relocated names, so the entrypoint must too.
+                try {
+                    String mapped = ShadowClassLoader.mapInternalName(e);
+                    if (mapped != null) {
+                        name = mapped;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // relocation space not armed: keep the scanned name
+                }
+            }
+            out.add(name.replace('/', '.'));
+        }
+        return out;
+    }
+
+    /**
      * Real ModFile / ModFileInfo / ModInfo per jar (real toml parsing), then the
      * real ModList and LoadingModList, which become FMLLoader's loading list.
      */
@@ -591,6 +638,10 @@ public final class FmlHost {
         Method of = modListCls.getDeclaredMethod("of", List.class, List.class);
         of.setAccessible(true);
         out.modList = of.invoke(null, out.modFiles, out.modInfos);
+        // ModList.of leaves sortedContainers null until the containers exist.
+        // Mixin plugins (and the mod list accessors Veil and Sable reach during
+        // the gate) run before runLoad, so install an empty placeholder now.
+        installContainers(out.modList, List.of());
         Class<?> loadingModListCls = Class.forName(LOADING_MOD_LIST);
         Method lof = loadingModListCls.getDeclaredMethod("of",
                 List.class, List.class, List.class, List.class, Map.class);
@@ -1044,7 +1095,7 @@ public final class FmlHost {
                     id,
                     String.valueOf(m.get("jar")),
                     String.valueOf(m.get("version")),
-                    strings(m.get("entrypoints")),
+                    entrypointNames(m),
                     modulePackages,
                     services,
                     parseAnnotations(m)));
