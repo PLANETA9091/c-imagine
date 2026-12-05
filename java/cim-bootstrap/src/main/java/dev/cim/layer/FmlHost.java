@@ -182,49 +182,23 @@ public final class FmlHost {
             // 2) real JPMS layer over the shadow loader (modules named by mod id)
             Object layer = defineLayer(mods);
 
-            // 3) real ModFile / ModFileInfo / ModInfo per jar (real toml parsing)
-            List<Object> modFiles = new ArrayList<>();
-            Map<String, Object> scanByJar = new HashMap<>();
-            List<Object> modInfos = new ArrayList<>();
-            List<ModSpec> containerSpecs = new ArrayList<>();
-            Map<ModSpec, Object> infoBySpec = new HashMap<>();
-            for (ModSpec mod : mods) {
-                Object file = buildModFile(mod);
-                Object fileScan = buildScanData(mod);
-                file.getClass().getMethod("setScanResult", Class.forName(SCAN_DATA), Throwable.class)
-                        .invoke(file, fileScan, null);
-                Object fileInfo = call(file, "getModFileInfo");
-                if (fileInfo == null) {
-                    // FML makes no container for a jar with no mod description it reads (a
-                    // library); its classes stay on the loader. One such jar must not cost
-                    // every other mod its load.
-                    System.out.println(LOG + " no mod description for " + mod.id() + " (" + mod.jar()
-                            + "): loaded as a library");
-                    continue;
-                }
-                scanByJar.put(mod.jar(), fileScan);
-                modFiles.add(file);
-                List<?> infos = (List<?>) call(fileInfo, "getMods");
-                for (Object info : infos) {
-                    modInfos.add(info);
-                    String id = (String) call(info, "getModId");
-                    ModSpec spec = forModId(mod, id);
-                    containerSpecs.add(spec);
-                    infoBySpec.put(spec, info);
-                }
+            // 3) + 4) real ModFile / ModList / LoadingModList. Normally built
+            // pre-boot by defineLayerEarly (see buildLoadedMods): the mixin
+            // plugins run during the gate's first transform and query
+            // FMLLoader.getLoadingModList() (Veil's isModLoaded), so the list
+            // must exist before that.
+            LoadedMods loaded = prebuiltMods;
+            prebuiltMods = null;
+            if (loaded == null) {
+                loaded = buildLoadedMods(mods);
             }
-
-            // 4) real ModList + LoadingModList
+            List<Object> modFiles = loaded.modFiles;
+            Map<String, Object> scanByJar = loaded.scanByJar;
+            List<Object> modInfos = loaded.modInfos;
+            List<ModSpec> containerSpecs = loaded.containerSpecs;
+            Map<ModSpec, Object> infoBySpec = loaded.infoBySpec;
+            Object modList = loaded.modList;
             Class<?> modListCls = Class.forName(MOD_LIST);
-            Method of = modListCls.getDeclaredMethod("of", List.class, List.class);
-            of.setAccessible(true);
-            Object modList = of.invoke(null, modFiles, modInfos);
-            Class<?> loadingModListCls = Class.forName(LOADING_MOD_LIST);
-            Method lof = loadingModListCls.getDeclaredMethod("of",
-                    List.class, List.class, List.class, List.class, Map.class);
-            lof.setAccessible(true);
-            Object loadingModList = lof.invoke(null, modFiles, modFiles, modInfos, List.of(), Map.of());
-            setStatic(Class.forName(FML_LOADER), "loadingModList", loadingModList);
 
             // 5) real containers (class loading only — mod constructors do NOT
             // run here; real FML constructs all containers first so that
@@ -555,6 +529,76 @@ public final class FmlHost {
     public static void defineLayerEarly(Map<String, Object> manifest) {
         List<ModSpec> mods = parseManifest(manifest);
         prebuiltLayer = defineLayerInternal(mods);
+        // Real FML builds the mod list before any mixin plugin runs. Sable's
+        // plugin reaches Veil, whose static init asks FMLLoader for the
+        // LoadingModList; without it the layer boot dies with an NPE in that
+        // clinit and the registries are never bootstrapped. A failure here is
+        // not fatal: runLoad builds the list again and reports it there.
+        try {
+            prebuiltMods = buildLoadedMods(mods);
+        } catch (Throwable t) {
+            prebuiltMods = null;
+            System.out.println(LOG + " loading mod list deferred to the mod load: " + t);
+        }
+    }
+
+    /** Mod files, scan data and the (Loading)ModList built from them. */
+    private static final class LoadedMods {
+        final List<Object> modFiles = new ArrayList<>();
+        final Map<String, Object> scanByJar = new HashMap<>();
+        final List<Object> modInfos = new ArrayList<>();
+        final List<ModSpec> containerSpecs = new ArrayList<>();
+        final Map<ModSpec, Object> infoBySpec = new HashMap<>();
+        Object modList;
+    }
+
+    /** Set by defineLayerEarly; consumed (and cleared) by runLoad. */
+    private static volatile LoadedMods prebuiltMods;
+
+    /**
+     * Real ModFile / ModFileInfo / ModInfo per jar (real toml parsing), then the
+     * real ModList and LoadingModList, which become FMLLoader's loading list.
+     */
+    private static LoadedMods buildLoadedMods(List<ModSpec> mods) throws Exception {
+        LoadedMods out = new LoadedMods();
+        for (ModSpec mod : mods) {
+            Object file = buildModFile(mod);
+            Object fileScan = buildScanData(mod);
+            file.getClass().getMethod("setScanResult", Class.forName(SCAN_DATA), Throwable.class)
+                    .invoke(file, fileScan, null);
+            Object fileInfo = call(file, "getModFileInfo");
+            if (fileInfo == null) {
+                // FML makes no container for a jar with no mod description it reads (a
+                // library); its classes stay on the loader. One such jar must not cost
+                // every other mod its load.
+                System.out.println(LOG + " no mod description for " + mod.id() + " (" + mod.jar()
+                        + "): loaded as a library");
+                continue;
+            }
+            out.scanByJar.put(mod.jar(), fileScan);
+            out.modFiles.add(file);
+            List<?> infos = (List<?>) call(fileInfo, "getMods");
+            for (Object info : infos) {
+                out.modInfos.add(info);
+                String id = (String) call(info, "getModId");
+                ModSpec spec = forModId(mod, id);
+                out.containerSpecs.add(spec);
+                out.infoBySpec.put(spec, info);
+            }
+        }
+
+        Class<?> modListCls = Class.forName(MOD_LIST);
+        Method of = modListCls.getDeclaredMethod("of", List.class, List.class);
+        of.setAccessible(true);
+        out.modList = of.invoke(null, out.modFiles, out.modInfos);
+        Class<?> loadingModListCls = Class.forName(LOADING_MOD_LIST);
+        Method lof = loadingModListCls.getDeclaredMethod("of",
+                List.class, List.class, List.class, List.class, Map.class);
+        lof.setAccessible(true);
+        Object loadingModList = lof.invoke(null, out.modFiles, out.modFiles, out.modInfos,
+                List.of(), Map.of());
+        setStatic(Class.forName(FML_LOADER), "loadingModList", loadingModList);
+        return out;
     }
 
     /**

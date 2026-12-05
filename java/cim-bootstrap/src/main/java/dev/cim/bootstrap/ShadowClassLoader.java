@@ -394,6 +394,18 @@ public final class ShadowClassLoader extends ClassLoader {
         String path = name.replace('.', '/') + ".class";
         IndexEntry source = locate(path);
         if (source == null) {
+            if (isJdkClass(name.replace('/', '.'))) {
+                // Mixin reads JDK types (e.g. sun.misc.Unsafe as a member owner)
+                // through this provider; the shadow index has no JDK copy. The
+                // JDK serves .class resources of its own modules.
+                try (java.io.InputStream in = ClassLoader.getSystemResourceAsStream(path)) {
+                    if (in != null) {
+                        return in.readAllBytes();
+                    }
+                } catch (java.io.IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
             throw new ClassNotFoundException(name);
         }
         if (DEBUG_ORIG) {
@@ -774,7 +786,7 @@ public final class ShadowClassLoader extends ClassLoader {
             Class<?> c = findLoadedClass(name);
             if (c == null) {
                 if (isJdkClass(name)) {
-                    c = getPlatformClassLoader().loadClass(name);
+                    c = loadJdkClass(name);
                 } else {
                     try {
                         c = findClass(name); // no host fallback: hermetic by design
@@ -818,5 +830,19 @@ public final class ShadowClassLoader extends ClassLoader {
             }
         }
         return false;
+    }
+
+    /**
+     * JDK classes come from the platform loader, except the ones the JDK
+     * defines to the application loader: jdk.unsupported (sun.misc.Unsafe,
+     * used by mod code such as Veil's joml patch) is not on the platform
+     * loader, so a platform-only lookup failed every such class in the layer.
+     */
+    private static Class<?> loadJdkClass(String name) throws ClassNotFoundException {
+        try {
+            return getPlatformClassLoader().loadClass(name);
+        } catch (ClassNotFoundException platformMiss) {
+            return ClassLoader.getSystemClassLoader().loadClass(name);
+        }
     }
 }
