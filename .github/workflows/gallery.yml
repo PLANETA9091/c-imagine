@@ -2720,6 +2720,18 @@ jobs:
           # ours shard (runs 42413757062, 42412879537). 5G leaves headroom
           # for the model+atlas load peak next to the 3G Paper server.
           sed -i 's/^java /java -Xmx5G /' visual-client/launch.txt
+          # 14-e332 THE CLIENT BAKE PROBE (the slice-24 P2's instrument): the
+          # unobfuscated 26.3 client rides a -javaagent that weaves
+          # UnbakedCuboidGeometry.bake and prints one [cim-bake] line per
+          # gallery model bake (the model ref + the element count + the baked
+          # quad count) — the client bake's own receipt lands in client.out
+          # (the wall-ours-meta artifact carries it). The probe defaults to
+          # the c-imagine:gallery/ filter (no -D needed); ANY weave error
+          # degrades to the original bytes — the agent never breaks the boot.
+          AGENT="$PWD/scripts/f2v/bake-probe/bake-probe.jar"
+          test -f "$AGENT" || { echo "bake-probe agent missing: $AGENT"; exit 1; }
+          sed -i "s#^java #java -javaagent:$AGENT #" visual-client/launch.txt
+          head -1 visual-client/launch.txt | cut -c1-140
           # THE VULKAN FALLBACK (measured 2026-11-06: the rolled runner
           # image's GLX offers GL 4.5 COMPAT while the 26.3 GlDevice
           # demands more — "Couldn't find matching GLX visual" killed every
