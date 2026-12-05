@@ -431,6 +431,15 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 log().info(LOG_PREFIX + "f2v pack: built (" + result.items().size()
                         + " item(s), sha1=" + result.sha1() + ")");
             }
+            // spin runtime: the kinetic parts the pack carries get their displays (parts file written by the pack build)
+            try {
+                int spinParts = dev.cim.spin.SpinManager.loadParts(base.resolve(dev.cim.spin.SpinPackBuild.PARTS_FILE));
+                if (spinParts > 0) {
+                    log().info(LOG_PREFIX + "spin parts: " + spinParts + " registered");
+                }
+            } catch (java.io.IOException e) {
+                log().warning(LOG_PREFIX + "spin parts not loaded: " + e.getMessage());
+            }
             // the item channel's tally (manifest rows + allocated mod items), one line per build
             dev.cim.f2v.F2vPack.ItemTally tally = result.tally();
             log().info(LOG_PREFIX + "f2v items: " + tally.resolved() + " mod items resolved ("

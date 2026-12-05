@@ -3293,6 +3293,12 @@ public final class F2vPack {
                 warnings.add("entity rig skipped: " + skip);
             }
         }
+        // Spin runtime: per-axis spin models and per-RPM items for the kinetic parts the capture data shows.
+        // Configured by -Dcim.spin.catalog and -Dcim.spin.instances; without them this adds nothing.
+        dev.cim.spin.SpinPackBuild.Result spin = dev.cim.spin.SpinPackBuild.fromProperties(modsDir, outDir, entries);
+        if (spin.files() > 0) {
+            warnings.add("spin: " + spin.parts() + " part(s), " + spin.files() + " file(s), " + spin.bytes() + " bytes");
+        }
         byte[] zip = zip(entries);
         validateDownloadSize(zip.length);
         String sha1 = sha1Hex(zip);

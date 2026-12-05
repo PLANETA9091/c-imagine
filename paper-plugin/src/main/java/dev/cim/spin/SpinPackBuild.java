@@ -56,6 +56,7 @@ public final class SpinPackBuild {
         long cap = Long.parseLong(System.getProperty("cim.spin.maxBytes", "1048576"));
         Result r = build(modsDir, Path.of(catalog), Path.of(instances), range[0], range[1], cap, entries);
         Files.writeString(outDir.resolve(PARTS_FILE), String.join("\n", r.parts()) + "\n", StandardCharsets.UTF_8);
+        Files.writeString(outDir.resolve("spin-report.txt"), String.join("\n", r.notes()) + "\n", StandardCharsets.UTF_8);
         return r;
     }
 
