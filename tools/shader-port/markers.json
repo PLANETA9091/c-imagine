@@ -5,7 +5,7 @@
   "0xE6"
  ],
  "slots": {
-  "create:glowing_shader": 1
+  "create:core/glowing_shader": 1
  },
  "tag_nibble": 5
 }
