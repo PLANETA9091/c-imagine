@@ -15,3 +15,4 @@
 15. mouse inside custom menus and /keyboard is not smooth
 16. when placing for example biomesoplenty:fir_sign its not asks for text inside sign, so its not how a normal sign do. also when clickings signs its not also not appearing but that interactions
 17. when breaking multi part blocks for example biomesoplenty:dead_door its breaking only one block.
+18. custom world generation is not 100% done
