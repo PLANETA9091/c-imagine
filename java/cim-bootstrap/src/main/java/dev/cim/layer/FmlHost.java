@@ -588,14 +588,8 @@ public final class FmlHost {
             if (layer) {
                 // Same rule as Bootstrap.relocateName: a layer-flavoured mod's classes
                 // live under their relocated names, so the entrypoint must too.
-                try {
-                    String mapped = ShadowClassLoader.mapInternalName(e);
-                    if (mapped != null) {
-                        name = mapped;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // relocation space not armed: keep the scanned name
-                }
+                // (internalNameMapper keeps the scanned name when the space is not armed.)
+                name = internalNameMapper.apply(e);
             }
             out.add(name.replace('/', '.'));
         }
@@ -1081,6 +1075,7 @@ public final class FmlHost {
                 continue;
             }
             Set<String> modulePackages = new LinkedHashSet<>(strings(m.get("modulePackages")));
+            boolean layer = Boolean.TRUE.equals(m.get("layer"));
             List<ServiceEntry> services = new ArrayList<>();
             List<Object> svcArr = (List<Object>) m.get("services");
             if (svcArr != null) {
@@ -1098,13 +1093,52 @@ public final class FmlHost {
                     entrypointNames(m),
                     modulePackages,
                     services,
-                    parseAnnotations(m)));
+                    parseAnnotations(m, layer)));
         }
         return mods;
     }
 
+    /**
+     * Maps an original internal name to its relocated one, or returns it unchanged when the
+     * relocation space does not know it. Test seam: production uses the native mapping.
+     */
+    static java.util.function.UnaryOperator<String> internalNameMapper = name -> {
+        try {
+            String mapped = ShadowClassLoader.mapInternalName(name);
+            return mapped != null ? mapped : name;
+        } catch (RuntimeException unavailable) {
+            return name;
+        }
+    };
+
+    /**
+     * Annotations are rewritten the way Bootstrap.relocateManifest rewrites them after the
+     * layer boot, so the ScanAnn data the early pre-boot build (defineLayerEarly) sees matches
+     * the post-boot manifest the containers are built from:
+     * <ul>
+     *   <li>every mod: the {@code L...;} annotation TYPE descriptor is relocated (FML's
+     *       AutomaticEventSubscriber compares it with the relocated EventBusSubscriber/Mod
+     *       types; a raw descriptor left GlitchCore's bus subscriber unregistered, so BOP's
+     *       block registration never ran: NULL_BLOCK at common setup);</li>
+     *   <li>layer-flavoured mods only: the annotation class moves too, so {@link #forModId} and
+     *       {@link #distFilteredEntrypoints} (which compare entrypoints with {@code ann.clazz()})
+     *       match the relocated entrypoints (NeoForgeMod was dropped as "no server-side
+     *       entrypoints": the NewRegistryEvent failure).</li>
+     * </ul>
+     */
+    static String relocatedInternal(String internal, boolean layer) {
+        return layer ? internalNameMapper.apply(internal) : internal;
+    }
+
+    static String relocatedDescriptor(String descriptor) {
+        if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) {
+            return descriptor;
+        }
+        return "L" + internalNameMapper.apply(descriptor.substring(1, descriptor.length() - 1)) + ";";
+    }
+
     @SuppressWarnings("unchecked")
-    private static List<ScanAnn> parseAnnotations(Map<String, Object> m) {
+    private static List<ScanAnn> parseAnnotations(Map<String, Object> m, boolean layer) {
         List<ScanAnn> annotations = new ArrayList<>();
         List<Object> annArr = (List<Object>) m.get("annotations");
         if (annArr == null) {
@@ -1127,8 +1161,8 @@ public final class FmlHost {
                 member = String.valueOf(mem.get("method"));
             }
             annotations.add(new ScanAnn(
-                    String.valueOf(a.get("descriptor")),
-                    String.valueOf(a.get("class")),
+                    relocatedDescriptor(String.valueOf(a.get("descriptor"))),
+                    relocatedInternal(String.valueOf(a.get("class")), layer),
                     member,
                     data));
         }

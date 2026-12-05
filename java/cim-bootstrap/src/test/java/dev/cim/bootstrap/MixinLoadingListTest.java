@@ -66,24 +66,40 @@ public final class MixinLoadingListTest {
                 "sun.misc.Unsafe resolves through the shadow loader");
         expect(ShadowClassLoader.get().classBytesFor("sun.misc.Unsafe").length > 0,
                 "mixin can read sun.misc.Unsafe bytes");
-        // Mixin configs carry their owning mod ("fabric-modId"): handleMixinError looks
-        // the owner up in the ModList, and "(unknown)" NPEs there.
-        ClassLoader shadow = ShadowClassLoader.get();
-        Object decorated = Class.forName("dev.cim.layer.MixinGate", false, shadow)
-                .getMethod("decoratedOwners").invoke(null);
-        String sableOwner = String.valueOf(((Map<?, ?>) decorated).get("sable-neoforge.mixins.json"));
-        expect("sable".equals(sableOwner), "sable-neoforge.mixins.json is decorated with its mod id (was: " + sableOwner + ")");
-        System.out.println("MixinLoadingListTest: sable owner = " + sableOwner);
+        // Sable-specific checks run only when the manifest ships Sable (the no-Sable production
+        // set has neither its mixin config nor Create's sticker mixin).
+        boolean sableInManifest = java.util.regex.Pattern.compile("\"file\"\\s*:\\s*\"sable-neoforge")
+                .matcher(manifest).find();
+        if (!sableInManifest) {
+            System.out.println("MixinLoadingListTest: no Sable in the manifest; Sable checks skipped");
+        } else {
+            // Mixin configs carry their owning mod ("fabric-modId"): handleMixinError looks
+            // the owner up in the ModList, and "(unknown)" NPEs there.
+            ClassLoader shadow = ShadowClassLoader.get();
+            Object decorated = Class.forName("dev.cim.layer.MixinGate", false, shadow)
+                    .getMethod("decoratedOwners").invoke(null);
+            String sableOwner = String.valueOf(((Map<?, ?>) decorated).get("sable-neoforge.mixins.json"));
+            expect("sable".equals(sableOwner), "sable-neoforge.mixins.json is decorated with its mod id (was: " + sableOwner + ")");
+            System.out.println("MixinLoadingListTest: sable owner = " + sableOwner);
 
-        // Create's StickerBlockEntity carries Sable's mixin: the merged @Unique method is
-        // in the defined bytes, and the mixin-read view still has the CLIENT member that
-        // the @Shadow playSound(Z)V resolves against (dist strip runs AFTER mixin).
-        String sticker = "com.simibubi.create.content.contraptions.chassis.StickerBlockEntity";
-        byte[] defined = ShadowClassLoader.get().classBytesFor(sticker);
-        expect(contains(defined, "sable$tickConstraint"), "Sable's sticker mixin is merged into Create's class");
-        byte[] mixinRead = ShadowClassLoader.get().classBytesForMixinRead(sticker);
-        expect(contains(mixinRead, "playSound"), "mixin reads the CLIENT shadow target before the dist strip");
-        System.out.println("MixinLoadingListTest: sticker mixin merged, playSound shadow resolvable");
+            // Create's StickerBlockEntity carries Sable's mixin: the merged @Unique method is
+            // in the defined bytes, and the mixin-read view still has the CLIENT member that
+            // the @Shadow playSound(Z)V resolves against (dist strip runs AFTER mixin).
+            String sticker = "com.simibubi.create.content.contraptions.chassis.StickerBlockEntity";
+            byte[] defined = ShadowClassLoader.get().classBytesFor(sticker);
+            expect(contains(defined, "sable$tickConstraint"), "Sable's sticker mixin is merged into Create's class");
+            byte[] mixinRead = ShadowClassLoader.get().classBytesForMixinRead(sticker);
+            expect(contains(mixinRead, "playSound"), "mixin reads the CLIENT shadow target before the dist strip");
+            System.out.println("MixinLoadingListTest: sticker mixin merged, playSound shadow resolvable");
+        }
+        // Mod load over the same manifest (the harness path): the pre-built mod list must
+        // yield the same containers as the post-boot build. A raw descriptor on the early
+        // scan data left GlitchCore's @EventBusSubscriber unregistered, so Biomes O' Plenty
+        // never registered its blocks (NULL_BLOCK at common setup), and NeoForge's mod
+        // (dropped by the dist filter) left NewRegistryEvent registries unregistered.
+        String mods = Bootstrap.loadMods(manifest);
+        expect(mods.startsWith("{\"state\":\"ok\""), "mod load succeeds over the pre-built mod list: " + mods);
+        System.out.println("MixinLoadingListTest: mod load ok");
         System.out.println("MixinLoadingListTest: ALL OK");
     }
 

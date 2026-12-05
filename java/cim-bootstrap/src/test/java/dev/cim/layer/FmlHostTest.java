@@ -48,7 +48,72 @@ public final class FmlHostTest {
                 "both sides listed runs on the server");
         expect(FmlHost.servesDedicatedServer("DEDICATED_SERVER") && !FmlHost.servesDedicatedServer("CLIENT"),
                 "the single-name form keeps its meaning");
+        layerAnnotationsFollowEntrypoints();
         System.out.println("FmlHost ownership fixtures: ALL OK");
+    }
+
+    /**
+     * The layer-flavoured mod (neoforge) is read raw by defineLayerEarly: its entrypoints are
+     * relocated, so its @Mod annotation must be relocated the same way or forModId drops the
+     * entrypoint and distFilteredEntrypoints never sees it (the NewRegistryEvent failure).
+     */
+    private static void layerAnnotationsFollowEntrypoints() {
+        java.util.function.UnaryOperator<String> saved = FmlHost.internalNameMapper;
+        FmlHost.internalNameMapper = name -> name.startsWith("net/neoforged/")
+                ? "cim/shadow/neoforge/" + name : name;
+        try {
+            Map<String, Object> rawAnn = Map.of("descriptor", "Lnet/neoforged/fml/common/Mod;",
+                    "class", "net/neoforged/neoforge/common/NeoForgeMod",
+                    "values", List.of(Map.of("name", "value", "value", "neoforge")));
+            Map<String, Object> clientAnn = Map.of("descriptor", "Lnet/neoforged/fml/common/Mod;",
+                    "class", "net/neoforged/neoforge/client/ClientNeoForgeMod",
+                    "values", List.of(Map.of("name", "value", "value", "neoforge"),
+                            Map.of("name", "dist", "value", "CLIENT")));
+            Map<String, Object> neoforge = Map.of("id", "neoforge", "jar", "/neoforge.jar",
+                    "version", "21.1", "layer", true,
+                    "entrypoints", List.of("net/neoforged/neoforge/client/ClientNeoForgeMod",
+                            "net/neoforged/neoforge/common/NeoForgeMod"),
+                    "modulePackages", List.of(), "services", List.of(), "classes", List.of(),
+                    "annotations", List.of(clientAnn, rawAnn));
+            List<FmlHost.ModSpec> parsed = FmlHost.parseManifest(Map.of("mods", List.of(neoforge)));
+            FmlHost.ModSpec file = parsed.get(0);
+            expect(file.entrypoints().equals(List.of("cim.shadow.neoforge.net.neoforged.neoforge.client.ClientNeoForgeMod",
+                    "cim.shadow.neoforge.net.neoforged.neoforge.common.NeoForgeMod")),
+                    "layer entrypoints are relocated and dotted");
+            expect(file.annotations().get(1).clazz().equals("cim/shadow/neoforge/net/neoforged/neoforge/common/NeoForgeMod")
+                    && file.annotations().get(1).descriptor().equals("Lcim/shadow/neoforge/net/neoforged/fml/common/Mod;"),
+                    "layer annotation class and descriptor are relocated like the entrypoints");
+            FmlHost.ModSpec owned = FmlHost.forModId(file, "neoforge");
+            expect(owned.entrypoints().size() == 2, "the neoforge container keeps its @Mod entrypoints");
+            expect(FmlHost.distFilteredEntrypoints(owned).equals(List.of(
+                    "cim.shadow.neoforge.net.neoforged.neoforge.common.NeoForgeMod")),
+                    "the dedicated server keeps the NeoForgeMod entrypoint and drops the client one");
+            // Every mod's annotation TYPE is relocated, as Bootstrap.relocateManifest does; a
+            // non-layer mod keeps its original class name (its entrypoints stay original too).
+            Map<String, Object> glitch = Map.of("id", "glitchcore", "jar", "/glitchcore.jar",
+                    "version", "2.1.0.2", "entrypoints", List.of("glitchcore/neoforge/GlitchCoreNeoForge"),
+                    "modulePackages", List.of(), "services", List.of(), "classes", List.of(),
+                    "annotations", List.of(Map.of("descriptor", "Lnet/neoforged/fml/common/EventBusSubscriber;",
+                            "class", "glitchcore/neoforge/handlers/RegistryEventHandler",
+                            "values", List.of(Map.of("name", "bus", "value", "MOD")))));
+            FmlHost.ModSpec plain = FmlHost.parseManifest(Map.of("mods", List.of(glitch))).get(0);
+            expect(plain.annotations().get(0).descriptor()
+                    .equals("Lcim/shadow/neoforge/net/neoforged/fml/common/EventBusSubscriber;")
+                    && plain.annotations().get(0).clazz().equals("glitchcore/neoforge/handlers/RegistryEventHandler"),
+                    "a non-layer mod's annotation type is relocated and its class is kept");
+            // A manifest already relocated by Bootstrap.relocateManifest is a fixed point.
+            FmlHost.ModSpec again = FmlHost.parseManifest(Map.of("mods", List.of(Map.of(
+                    "id", "neoforge", "jar", "/neoforge.jar", "version", "21.1", "layer", true,
+                    "entrypoints", List.of("cim.shadow.neoforge.net.neoforged.neoforge.common.NeoForgeMod"),
+                    "modulePackages", List.of(), "services", List.of(), "classes", List.of(),
+                    "annotations", List.of(Map.of("descriptor", "Lcim/shadow/neoforge/net/neoforged/fml/common/Mod;",
+                            "class", "cim/shadow/neoforge/net/neoforged/neoforge/common/NeoForgeMod",
+                            "values", List.of(Map.of("name", "value", "value", "neoforge")))))))).get(0);
+            expect(FmlHost.forModId(again, "neoforge").entrypoints().size() == 1,
+                    "relocating an already relocated manifest is a no-op");
+        } finally {
+            FmlHost.internalNameMapper = saved;
+        }
     }
 
     private static void expect(boolean condition, String label) {
