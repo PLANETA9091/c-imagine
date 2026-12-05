@@ -1813,6 +1813,21 @@ public final class GalleryPack {
         if (mergedElements.size() == 0) {
             return null;
         }
+        // 14-e339 THE VANILLA-SPRITE HOST LAW (the e336 chain-slot class): the
+        // part merge copies the raw texture values — the mod models' VANILLA
+        // references ("block/chain" — the cage's chain bars, the candle) ride
+        // through unhosted and the ITEM-atlas carrier route carries no vanilla
+        // block sprites: 816 cage/candle_holder wrappers stamped the missing
+        // checkerboard (52 verdict rows, 4.89M ae). Every vanilla/bare-named
+        // value hosts under the wrapper namespace here, before the tint and
+        // the emission passes rebind the refs.
+        for (Map.Entry<String, String> t : new ArrayList<>(textures.entrySet())) {
+            String v = t.getValue();
+            if (v != null && !v.startsWith("#")
+                    && (v.startsWith("minecraft:block/") || (!v.contains(":") && v.startsWith("block/")))) {
+                textures.put(t.getKey(), hostVanillaSprite(jars, v, entries, warnings));
+            }
+        }
         int[] ctIndices = ctCtx == null ? null : parseCtCtx(ctCtx);
         if (ctIndices != null) {
             applyCtRemap(jars, mergedElements, textures, ctIndices, entries, warnings,
@@ -4600,27 +4615,7 @@ public final class GalleryPack {
         }
         if (sprite.startsWith("minecraft:block/")
                 || (!sprite.contains(":") && sprite.startsWith("block/"))) {
-            // 14-e339 THE VANILLA-SPRITE HOST LAW (the e336 chain-slot class,
-            // docs/bugs.md receipt): the mod models reference the VANILLA
-            // sprites (the supplementaries cage's chain bars, the candle) and
-            // the old passthrough rode the client's own atlas — but the
-            // carrier route is the ITEM atlas (the paper+item_model carrier),
-            // which carries no vanilla block sprites: 816 cage/candle_holder
-            // wrappers stamped the missing checkerboard (52 verdict rows,
-            // 4.89M ae). Host under the wrapper namespace — the same route
-            // the captured sprites ride, the atlas path every channel sees.
-            // The unnamespaced spellings ("block/chain") resolve to minecraft
-            // here and host the same way.
-            String vpng = spritePathPng(sprite);
-            byte[] vbytes = readPngFromJars(jars, vpng);
-            if (vbytes == null) {
-                warnings.add("gallery: quad vanilla sprite missing: " + sprite);
-                recordPlaceholderUse(sprite);
-                return placeholderSprite(entries);
-            }
-            String key = "items/vanilla_" + sprite.replace(':', '_').replace('/', '_');
-            putHosted(jars, key, vpng, vbytes, entries, warnings);
-            return WRAPPER_NS + ":block/" + key;
+            return hostVanillaSprite(jars, sprite, entries, warnings);
         }
         String png = spritePathPng(sprite);
         byte[] bytes = readPngFromJars(jars, png);
@@ -4897,6 +4892,36 @@ public final class GalleryPack {
     private static String placeholderSprite(TreeMap<String, byte[]> entries) throws IOException {
         ensurePlaceholderPng(entries);
         return PLACEHOLDER_SPRITE;
+    }
+
+    /**
+     * 14-e339 THE VANILLA-SPRITE HOST LAW (the e336 chain-slot class,
+     * docs/bugs.md receipt): the mod models reference the VANILLA sprites
+     * (the supplementaries cage's chain bars, the candle) and the old
+     * passthrough rode the client's own atlas — but the carrier route is the
+     * ITEM atlas (the paper+item_model carrier), which carries no vanilla
+     * block sprites: 816 cage/candle_holder wrappers stamped the missing
+     * checkerboard (52 verdict rows, 4.89M ae). Host under the wrapper
+     * namespace — the same route the captured sprites ride, the atlas path
+     * every channel sees. The unnamespaced spellings ("block/chain") resolve
+     * to minecraft here and host the same way. A sprite no jar carries goes
+     * to the placeholder ledger, never to a passthrough that mixes atlases
+     * (the 14-dy abort law). Shared by the quad path (hostSprite) and the
+     * composite merge (synthesizeComposite).
+     */
+    private static String hostVanillaSprite(List<Path> jars, String sprite,
+                                            TreeMap<String, byte[]> entries,
+                                            List<String> warnings) throws IOException {
+        String vpng = spritePathPng(sprite);
+        byte[] vbytes = readPngFromJars(jars, vpng);
+        if (vbytes == null) {
+            warnings.add("gallery: quad vanilla sprite missing: " + sprite);
+            recordPlaceholderUse(sprite);
+            return placeholderSprite(entries);
+        }
+        String key = "items/vanilla_" + sprite.replace(':', '_').replace('/', '_');
+        putHosted(jars, key, vpng, vbytes, entries, warnings);
+        return WRAPPER_NS + ":block/" + key;
     }
 
     /**
