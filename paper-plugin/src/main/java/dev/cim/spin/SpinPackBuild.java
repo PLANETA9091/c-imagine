@@ -233,11 +233,12 @@ public final class SpinPackBuild {
     private static int[] ints(JsonArray a) {
         int[] out = new int[3];
         for (int i = 0; i < 3; i++) {
-            double v = a.get(i).getAsDouble();
-            if (v != Math.rint(v)) {
-                throw new IllegalArgumentException("model coordinate is not whole 1/16 units");
+            // model coordinates are 1/16 block; the boxes are kept in 1/64 block (x4), exact or refused
+            double v = a.get(i).getAsDouble() * 4.0;
+            if (Math.abs(v - Math.rint(v)) > 1e-6) {
+                throw new IllegalArgumentException("model coordinate is not on the 1/64 block grid");
             }
-            out[i] = (int) v;
+            out[i] = (int) Math.rint(v);
         }
         return out;
     }
@@ -290,9 +291,9 @@ public final class SpinPackBuild {
         int[] out = new int[3];
         for (int i = 0; i < 3; i++) {
             double v = Double.parseDouble(row[4 + i]);
-            double s = (v - Math.floor(v)) * 16.0;
-            if (Math.abs(s - Math.rint(s)) > 1e-6) {
-                throw new IllegalArgumentException("pivot is not a 1/16 multiple");
+            double s = (v - Math.floor(v)) * SpinPack.UNITS_PER_BLOCK;
+            if (Math.abs(s - Math.rint(s)) > 1e-3) {
+                throw new IllegalArgumentException("pivot is not on the 1/64 block grid");
             }
             out[i] = (int) Math.rint(s);
         }

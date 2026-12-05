@@ -36,7 +36,7 @@ public final class SpinPackSelftest {
         // The captured shaft: x 0.375..0.625, y 0..1, z 0.375..0.625 (block units), natural axis Y.
         SpinPack.Box shaft = SpinPack.boxFromQuads(quads(0.375, 0, 0.375, 0.625, 1, 0.625));
         checks++;
-        if (!java.util.Arrays.equals(shaft.from(), new int[] {6, 0, 6}) || !java.util.Arrays.equals(shaft.to(), new int[] {10, 16, 10})) {
+        if (!java.util.Arrays.equals(shaft.from(), new int[] {24, 0, 24}) || !java.util.Arrays.equals(shaft.to(), new int[] {40, 64, 40})) {
             fail++;
             System.out.println("FAIL box from quads");
         }
@@ -58,18 +58,18 @@ public final class SpinPackSelftest {
         }
         SpinPack.Box x = SpinPack.rotateAxis(shaft, 1, 0);
         checks++;
-        if (!java.util.Arrays.equals(x.from(), new int[] {0, 6, 6}) || !java.util.Arrays.equals(x.to(), new int[] {16, 10, 10})) {
+        if (!java.util.Arrays.equals(x.from(), new int[] {0, 24, 24}) || !java.util.Arrays.equals(x.to(), new int[] {64, 40, 40})) {
             fail++;
             System.out.println("FAIL rotate Y->X " + java.util.Arrays.toString(x.from()) + java.util.Arrays.toString(x.to()));
         }
         SpinPack.Box z = SpinPack.rotateAxis(shaft, 1, 2);
         checks++;
-        if (!java.util.Arrays.equals(z.from(), new int[] {6, 6, 0}) || !java.util.Arrays.equals(z.to(), new int[] {10, 10, 16})) {
+        if (!java.util.Arrays.equals(z.from(), new int[] {24, 24, 0}) || !java.util.Arrays.equals(z.to(), new int[] {40, 40, 64})) {
             fail++;
             System.out.println("FAIL rotate Y->Z");
         }
         // Files: 3 models and 3 * (rpmMax - rpmMin + 1) item definitions; tints decode back.
-        Map<String, byte[]> files = SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {8, 8, 8}, -256, 256);
+        Map<String, byte[]> files = SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {32, 32, 32}, -256, 256);
         checks++;
         if (files.size() != 3 + 3 * 513) {
             fail++;
@@ -79,7 +79,7 @@ public final class SpinPackSelftest {
         int value = parseTint(item);
         SpinTint.Tint t = SpinTint.decode(value);
         checks++;
-        if (t == null || t.axis() != 1 || t.rpm() != 32 || t.halfP() != 2 || t.halfQ() != 2) {
+        if (t == null || t.axis() != 1 || t.rpm() != 32 || t.halfP() != 8 || t.halfQ() != 8) {
             fail++;
             System.out.println("FAIL item tint decode " + value);
         }
@@ -102,7 +102,7 @@ public final class SpinPackSelftest {
             System.out.println("FAIL accepted a skewed quad");
         }
         checks++;
-        if (!refused(() -> SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {7, 8, 8}, 0, 0))) {
+        if (!refused(() -> SpinPack.files("create/shaft", List.of(shaft), List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}), 1, new int[] {31, 32, 32}, 0, 0))) {
             fail++;
             System.out.println("FAIL accepted off-centre pivot");
         }
@@ -123,7 +123,7 @@ public final class SpinPackSelftest {
         } else {
             Map<String, byte[]> multi = SpinPack.files("create/disc", pt.boxes(),
                     List.<String[]>of(new String[] {"t", "t", "t", "t", "t", "t"}, new String[] {"t", "t", "t", "t", "t", "t"}),
-                    1, new int[] {8, 8, 8}, 8, 8);
+                    1, new int[] {32, 32, 32}, 8, 8);
             String disc = new String(multi.get("assets/c-imagine/items/_spin/create/disc/y/8.json"), java.nio.charset.StandardCharsets.UTF_8);
             checks++;
             if (countOf(disc, "\"minecraft:constant\"") != 2) {

@@ -78,9 +78,10 @@ void main() {
     int cimR = int(Color.r * 255.0 + 0.5);
     int cimG = int(Color.g * 255.0 + 0.5);
     int cimB = int(Color.b * 255.0 + 0.5);
-    int cimAxis = (cimG >> 2) & 3;
-    // Layout (SpinTint.java): A=0xE5, R=0xA<<4|halfP, G=halfQ<<4|axis<<2|speed[9:8], B=speed[7:0].
-    if (cimA == 0xE5 && (cimR >> 4) == 0xA && cimAxis != 3) {
+    int cimAxis = cimA & 3;
+    // Layout (SpinTint.java, 32 bits): A[7:2]=0x39 marker, A[1:0]=axis, R[7:2]=halfP, R[1:0]=0b10 marker,
+    // G[7:2]=halfQ, G[1:0]=speed[9:8], B=speed[7:0]. Extents are 1/64 block.
+    if ((cimA >> 2) == 0x39 && (cimR & 3) == 2 && cimAxis != 3) {
         // Face direction from the baked normal, undoing the PI flip about Y.
         vec3 cimNModel = vec3(-Normal.x, Normal.y, -Normal.z);
         int cimFace;
@@ -93,8 +94,8 @@ void main() {
         }
         int cimCorner = gl_VertexIndex & 3;
         // Model offset from the element centre: half extents on the two perpendicular axes.
-        float cimHp = float(cimR & 15) / 16.0;
-        float cimHq = float(cimG >> 4) / 16.0;
+        float cimHp = float(cimR >> 2) / 64.0;
+        float cimHq = float(cimG >> 2) / 64.0;
         vec3 cimH;
         if (cimAxis == 0) {
             cimH = vec3(0.0, cimHp, cimHq);

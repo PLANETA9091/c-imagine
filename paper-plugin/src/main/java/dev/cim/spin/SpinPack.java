@@ -24,12 +24,15 @@ public final class SpinPack {
 
     public static final String NAMESPACE = "c-imagine";
     public static final String[] AXES = {"x", "y", "z"};
+    /** Units per block (1/64). The model centre is CENTRE on each axis. */
+    public static final int UNITS_PER_BLOCK = 64;
+    public static final int CENTRE = 32;
     public static final String[] FACES = {"down", "up", "north", "south", "west", "east"};
 
     private SpinPack() {
     }
 
-    /** One box in 1/16 block units, from (inclusive) to (exclusive) corner. */
+    /** One box in 1/64 block units, from (inclusive) to (exclusive) corner. */
     public record Box(int[] from, int[] to) {
         public Box {
             if (from.length != 3 || to.length != 3) {
@@ -137,7 +140,7 @@ public final class SpinPack {
         for (int ax = 0; ax < 3; ax++) {
             boolean same = true;
             for (double[] v : q) {
-                same &= sixteenths(v[ax]) == sixteenths(q[0][ax]);
+                same &= units(v[ax]) == units(q[0][ax]);
             }
             if (same) {
                 if (flat >= 0) {
@@ -156,7 +159,7 @@ public final class SpinPack {
             int mn = Integer.MAX_VALUE;
             int mx = Integer.MIN_VALUE;
             for (double[] v : q) {
-                int c = sixteenths(v[others[k]]);
+                int c = units(v[others[k]]);
                 mn = Math.min(mn, c);
                 mx = Math.max(mx, c);
             }
@@ -166,12 +169,12 @@ public final class SpinPack {
         // The four corners must be the four corners of that rectangle.
         java.util.Set<String> corners = new java.util.HashSet<>();
         for (double[] v : q) {
-            corners.add(sixteenths(v[others[0]]) + "," + sixteenths(v[others[1]]));
+            corners.add(units(v[others[0]]) + "," + units(v[others[1]]));
         }
         if (corners.size() != 4 || lo[0] == hi[0] || lo[1] == hi[1]) {
             throw new IllegalArgumentException("quad is not a rectangle");
         }
-        return new Flat(flat, sixteenths(q[0][flat]), lo, hi);
+        return new Flat(flat, units(q[0][flat]), lo, hi);
     }
 
     /** The box two opposite flat quads bound. */
@@ -201,11 +204,11 @@ public final class SpinPack {
         return perpendicular(axis);
     }
 
-    private static int sixteenths(double v) {
-        double s = v * 16.0;
-        // float32 capture noise (about 1e-6 block) snaps to the grid; a real half step (1/32) does not.
-        if (Math.abs(s - Math.rint(s)) > 1e-4) {
-            throw new IllegalArgumentException("coordinate " + v + " is not on the 1/16 block grid");
+    /** Coordinates are kept in 1/64 block units (CENTRE is the model centre, 32). Float noise snaps; 1/128 does not. */
+    private static int units(double v) {
+        double s = v * UNITS_PER_BLOCK;
+        if (Math.abs(s - Math.rint(s)) > 1e-3) {
+            throw new IllegalArgumentException("coordinate " + v + " is not on the 1/64 block grid");
         }
         return (int) Math.rint(s);
     }
@@ -222,16 +225,16 @@ public final class SpinPack {
         int[] lo = new int[3];
         int[] hi = new int[3];
         for (int r = 0; r < 3; r++) {
-            int sLo = 8;
-            int sHi = 8;
+            int sLo = CENTRE;
+            int sHi = CENTRE;
             for (int c = 0; c < 3; c++) {
                 int k = m[r][c];
                 if (k > 0) {
-                    sLo += b.from()[c] - 8;
-                    sHi += b.to()[c] - 8;
+                    sLo += b.from()[c] - CENTRE;
+                    sHi += b.to()[c] - CENTRE;
                 } else if (k < 0) {
-                    sLo += 8 - b.to()[c];
-                    sHi += 8 - b.from()[c];
+                    sLo += CENTRE - b.to()[c];
+                    sHi += CENTRE - b.from()[c];
                 }
             }
             lo[r] = Math.min(sLo, sHi);
@@ -295,10 +298,10 @@ public final class SpinPack {
                 int p = b.to()[perp[0]] - b.from()[perp[0]];
                 int q = b.to()[perp[1]] - b.from()[perp[1]];
                 if (p % 2 != 0 || q % 2 != 0) {
-                    throw new IllegalArgumentException("element " + i + " perpendicular sizes must be even (1/16 units)");
+                    throw new IllegalArgumentException("element " + i + " perpendicular sizes must be even (1/64 units)");
                 }
-                if (p / 2 > 15 || q / 2 > 15) {
-                    throw new IllegalArgumentException("element " + i + " half extent above 15/16 block");
+                if (p / 2 > SpinTint.EXTENT_MAX || q / 2 > SpinTint.EXTENT_MAX) {
+                    throw new IllegalArgumentException("element " + i + " half extent above 63/64 block");
                 }
                 halves[i] = new int[] {p / 2, q / 2};
                 rotated.add(b);
@@ -334,9 +337,9 @@ public final class SpinPack {
             if (tex.length != 6) {
                 throw new IllegalArgumentException("need six face textures");
             }
-            sb.append("    {\"from\": [").append(b.from()[0]).append(", ").append(b.from()[1]).append(", ")
-                    .append(b.from()[2]).append("], \"to\": [").append(b.to()[0]).append(", ").append(b.to()[1])
-                    .append(", ").append(b.to()[2]).append("], \"faces\": {");
+            sb.append("    {\"from\": [").append(model(b.from()[0])).append(", ").append(model(b.from()[1])).append(", ")
+                    .append(model(b.from()[2])).append("], \"to\": [").append(model(b.to()[0])).append(", ")
+                    .append(model(b.to()[1])).append(", ").append(model(b.to()[2])).append("], \"faces\": {");
             for (int f = 0; f < FACES.length; f++) {
                 sb.append('"').append(FACES[f]).append("\": {\"texture\": \"").append(tex[f])
                         .append("\", \"tintindex\": ").append(i).append('}');
@@ -349,6 +352,11 @@ public final class SpinPack {
         }
         sb.append("  ]\n}\n");
         return sb.toString();
+    }
+
+    /** A coordinate in model units (1/16 block) from 1/64-block units; exact, as a decimal. */
+    static String model(int units) {
+        return Double.toString(units / 4.0);
     }
 
     static String itemJson(String model, List<Integer> tints) {

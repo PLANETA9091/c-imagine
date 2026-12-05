@@ -1,6 +1,6 @@
 package dev.cim.spin;
 
-/** Self-test for {@link SpinTint}: every axis, every half extent pattern, every speed in the tint range. */
+/** Self-test for {@link SpinTint}: every axis, extent and speed in range, markers, and refusals. */
 public final class SpinTintSelftest {
 
     private SpinTintSelftest() {
@@ -20,8 +20,8 @@ public final class SpinTintSelftest {
         int checks = 0;
         for (int axis = 0; axis < 3; axis++) {
             for (int rpm = SpinTint.SPEED_MIN; rpm <= SpinTint.SPEED_MAX; rpm++) {
-                for (int p = 0; p <= 15; p += 5) {
-                    int q = 15 - p;
+                for (int p = 0; p <= 63; p += 9) {
+                    int q = 63 - p;
                     int argb = SpinTint.encode(axis, rpm, p, q);
                     SpinTint.Tint t = SpinTint.decode(argb);
                     checks++;
@@ -32,8 +32,17 @@ public final class SpinTintSelftest {
                 }
             }
         }
+        // Every extent value 0..63 round-trips on both channels.
+        for (int e = 0; e <= 63; e++) {
+            checks++;
+            SpinTint.Tint t = SpinTint.decode(SpinTint.encode(2, -1, e, 63 - e));
+            if (t == null || t.halfP() != e || t.halfQ() != 63 - e) {
+                fail++;
+                System.out.println("FAIL extent " + e);
+            }
+        }
         // Vanilla-looking tints are not markers.
-        int[] vanilla = {0xFFFFFFFF, 0xFF8B4513, 0xFFE5A0C0, 0x00E5A000, 0xFFE5A000, 0xFFA5A5A5};
+        int[] vanilla = {0xFFFFFFFF, 0xFF8B4513, 0xFFE5A0C0, 0x00E5A000, 0xE5A00000, 0xFFA5A5A5, 0xFFE5A000};
         for (int v : vanilla) {
             checks++;
             if (SpinTint.decode(v) != null) {
@@ -43,7 +52,7 @@ public final class SpinTintSelftest {
         }
         // Axis 3 is invalid.
         checks++;
-        if (SpinTint.decode((0xE5 << 24) | (0xA0 << 16) | (3 << 2) << 8) != null) {
+        if (SpinTint.decode(SpinTint.encode(0, 0, 0, 0) | 0x03000000) != null) {
             fail++;
             System.out.println("FAIL axis 3 accepted");
         }
@@ -65,12 +74,19 @@ public final class SpinTintSelftest {
             fail++;
             System.out.println("FAIL quantize clamp");
         }
-        // Out-of-range encode is rejected.
         checks++;
         try {
             SpinTint.encode(0, 512, 0, 0);
             fail++;
             System.out.println("FAIL encode accepted rpm 512");
+        } catch (IllegalArgumentException expected) {
+            // ok
+        }
+        checks++;
+        try {
+            SpinTint.encode(0, 0, 64, 0);
+            fail++;
+            System.out.println("FAIL encode accepted extent 64");
         } catch (IllegalArgumentException expected) {
             // ok
         }

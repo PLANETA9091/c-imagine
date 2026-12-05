@@ -3,30 +3,36 @@ package dev.cim.spin;
 /**
  * Per-quad tint that tells the spin shader how an element turns (universal render, spin runtime).
  *
- * One 32-bit ARGB value per element (the tint of every face of that element). Layout:
+ * One 32-bit ARGB value per element (the tint of every face of that element). Layout, all 32 bits used:
  * <pre>
- *   A[7:0]   0xE5                 marker, part 1
- *   R[7:4]   0xA                  marker, part 2 (12-bit marker in total)
- *   R[3:0]   halfP                half extent on the first perpendicular axis, 1/16 block (0..15)
- *   G[7:4]   halfQ                half extent on the second perpendicular axis, 1/16 block (0..15)
- *   G[3:2]   axis                 0 = X, 1 = Y, 2 = Z (3 is invalid)
+ *   A[7:2]   0x39                 marker, part 1 (6 bits)
+ *   A[1:0]   axis                 0 = X, 1 = Y, 2 = Z (3 is invalid)
+ *   R[7:2]   halfP                half extent on the first perpendicular axis, 1/64 block (0..63)
+ *   R[1:0]   0b10                 marker, part 2 (2 bits; marker is 8 bits in total)
+ *   G[7:2]   halfQ                half extent on the second perpendicular axis, 1/64 block (0..63)
  *   G[1:0]   speed[9:8]           signed RPM, 10-bit two's complement
  *   B[7:0]   speed[7:0]
  * </pre>
- * Speed is an integer RPM in -512..511, so every integer RPM in -256..256 (Create's controller range)
- * is exact. A fractional speed is rounded to the nearest integer; {@link #quantize} reports the error.
+ * The elements of one part share one spin line, so the shader pivots every element about the line through the
+ * part's pivot. An element whose centre is off that line has no field for its offset: the generator refuses it
+ * (see SpinPack), because a 32-bit tint holds axis (2), extents (6 + 6), speed (10) and an 8-bit marker, and
+ * no room is left for two offsets.
+ *
+ * Speed is an integer RPM in -512..511; every integer RPM in -256..256 is exact. A fractional speed is rounded
+ * to the nearest integer; {@link #quantize} reports the error.
  */
 public final class SpinTint {
 
-    public static final int MARKER_A = 0xE5;
-    public static final int MARKER_R_NIBBLE = 0xA;
+    public static final int MARKER_A_HIGH = 0x39;
+    public static final int MARKER_R_LOW = 0x2;
+    public static final int EXTENT_MAX = 63;
     public static final int SPEED_MIN = -512;
     public static final int SPEED_MAX = 511;
 
     private SpinTint() {
     }
 
-    /** A decoded marker. */
+    /** A decoded marker. Extents are in 1/64 block. */
     public record Tint(int axis, int rpm, int halfP, int halfQ) {
     }
 
@@ -42,13 +48,13 @@ public final class SpinTint {
         if (rpm < SPEED_MIN || rpm > SPEED_MAX) {
             throw new IllegalArgumentException("rpm must be " + SPEED_MIN + ".." + SPEED_MAX + ": " + rpm);
         }
-        if (halfP < 0 || halfP > 15 || halfQ < 0 || halfQ > 15) {
-            throw new IllegalArgumentException("half extents must be 0..15 (1/16 block): " + halfP + ", " + halfQ);
+        if (halfP < 0 || halfP > EXTENT_MAX || halfQ < 0 || halfQ > EXTENT_MAX) {
+            throw new IllegalArgumentException("half extents must be 0..63 (1/64 block): " + halfP + ", " + halfQ);
         }
         int speed = rpm & 0x3FF;
-        int a = MARKER_A;
-        int r = (MARKER_R_NIBBLE << 4) | halfP;
-        int g = (halfQ << 4) | (axis << 2) | (speed >> 8);
+        int a = (MARKER_A_HIGH << 2) | axis;
+        int r = (halfP << 2) | MARKER_R_LOW;
+        int g = (halfQ << 2) | (speed >> 8);
         int b = speed & 0xFF;
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
@@ -59,10 +65,10 @@ public final class SpinTint {
         int r = (argb >> 16) & 0xFF;
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
-        if (a != MARKER_A || (r >> 4) != MARKER_R_NIBBLE) {
+        if ((a >> 2) != MARKER_A_HIGH || (r & 3) != MARKER_R_LOW) {
             return null;
         }
-        int axis = (g >> 2) & 3;
+        int axis = a & 3;
         if (axis == 3) {
             return null;
         }
@@ -70,7 +76,7 @@ public final class SpinTint {
         if (speed >= 512) {
             speed -= 1024;
         }
-        return new Tint(axis, speed, r & 15, g >> 4);
+        return new Tint(axis, speed, r >> 2, g >> 2);
     }
 
     /** The integer RPM nearest to {@code speed}, clamped to the tint range, and the error it introduces. */
