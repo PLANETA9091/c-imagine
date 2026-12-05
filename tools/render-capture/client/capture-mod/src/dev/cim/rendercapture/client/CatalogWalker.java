@@ -823,17 +823,29 @@ final class CatalogWalker {
         }
     }
 
+    /**
+     * The program JSON for a RenderType shader name, with the resource-pack stack it came from (lowest to
+     * highest priority; overrides by any pack show up here) and the vertex and fragment sources it names.
+     * The name is a full resource id ("create:glowing_shader" or "rendertype_solid"); the old code treated
+     * the whole string as a path under minecraft, which failed for every mod namespace.
+     */
     private JsonObject shaderJson(String name) {
         JsonObject o = new JsonObject();
         try {
-            ResourceLocation base = ResourceLocation.withDefaultNamespace(name);
+            ResourceLocation base = ResourceLocation.parse(name);
             ResourceLocation loc = ResourceLocation.fromNamespaceAndPath(base.getNamespace(), "shaders/core/" + base.getPath() + ".json");
             o.addProperty("json", loc.toString());
+            o.add("json_stack", stackOf(loc));
             Optional<Resource> res = mc.getResourceManager().getResource(loc);
             if (res.isPresent()) {
                 try (var in = res.get().open()) {
-                    JsonElement def = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                    JsonObject def = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
                     o.add("definition", def);
+                    for (String key : new String[] {"vertex", "fragment"}) {
+                        if (def.has(key) && def.get(key).isJsonPrimitive()) {
+                            o.add(key + "_program", programFile(def.get(key).getAsString(), key.equals("vertex") ? ".vsh" : ".fsh"));
+                        }
+                    }
                 }
             } else {
                 o.addProperty("missing", true);
@@ -842,6 +854,40 @@ final class CatalogWalker {
             o.addProperty("error", clip(t.toString(), 200));
         }
         return o;
+    }
+
+    private JsonObject programFile(String ref, String ext) {
+        JsonObject p = new JsonObject();
+        try {
+            ResourceLocation r = ResourceLocation.parse(ref);
+            ResourceLocation f = ResourceLocation.fromNamespaceAndPath(r.getNamespace(), "shaders/core/" + r.getPath() + ext);
+            p.addProperty("path", f.toString());
+            p.add("stack", stackOf(f));
+            Optional<Resource> res = mc.getResourceManager().getResource(f);
+            if (res.isPresent()) {
+                try (var in = res.get().open()) {
+                    p.addProperty("text", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            } else {
+                p.addProperty("missing", true);
+            }
+        } catch (Throwable t) {
+            p.addProperty("error", clip(t.toString(), 200));
+        }
+        return p;
+    }
+
+    /** Pack ids that provide this location, lowest to highest priority. */
+    private JsonArray stackOf(ResourceLocation loc) {
+        JsonArray a = new JsonArray();
+        try {
+            for (Resource r : mc.getResourceManager().getResourceStack(loc)) {
+                a.add(r.source().packId());
+            }
+        } catch (Throwable t) {
+            a.add("error: " + clip(t.toString(), 120));
+        }
+        return a;
     }
 
     // ---------------------------------------------------------------- summary
