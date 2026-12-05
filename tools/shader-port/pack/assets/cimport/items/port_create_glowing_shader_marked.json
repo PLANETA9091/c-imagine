@@ -1,0 +1,12 @@
+{
+ "model": {
+  "type": "minecraft:model",
+  "model": "cimport:item/port_create_glowing_shader_marked",
+  "tints": [
+   {
+    "type": "minecraft:constant",
+    "value": 15209728
+   }
+  ]
+ }
+}

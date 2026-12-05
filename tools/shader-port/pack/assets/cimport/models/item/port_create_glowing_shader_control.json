@@ -1,0 +1,46 @@
+{
+ "textures": {
+  "all": "minecraft:block/stone",
+  "particle": "minecraft:block/stone"
+ },
+ "elements": [
+  {
+   "from": [
+    2,
+    2,
+    2
+   ],
+   "to": [
+    14,
+    14,
+    14
+   ],
+   "faces": {
+    "down": {
+     "texture": "#all",
+     "tintindex": 0
+    },
+    "up": {
+     "texture": "#all",
+     "tintindex": 0
+    },
+    "north": {
+     "texture": "#all",
+     "tintindex": 0
+    },
+    "south": {
+     "texture": "#all",
+     "tintindex": 0
+    },
+    "west": {
+     "texture": "#all",
+     "tintindex": 0
+    },
+    "east": {
+     "texture": "#all",
+     "tintindex": 0
+    }
+   }
+  }
+ ]
+}
