@@ -598,6 +598,9 @@ public final class ShadowClassLoader extends ClassLoader {
         // the first hit silently broke the shadow-space log pipeline (0 core
         // converters → layout parse errors → dropped log lines) and would
         // break any multi-provider service lookup.
+        if (name.startsWith(SERVICES_PREFIX)) {
+            return java.util.Collections.enumeration(serviceUrls(name));
+        }
         List<URL> out = new ArrayList<>();
         for (int i = 0; i < jars.size(); i++) {
             if (jars.get(i).getJarEntry(name) == null) {
@@ -613,6 +616,121 @@ public final class ShadowClassLoader extends ClassLoader {
             System.out.println("[c-imagine][dbg] getResources MISS: " + name);
         }
         return java.util.Collections.enumeration(out);
+    }
+
+    private static final String SERVICES_PREFIX = "META-INF/services/";
+
+    /**
+     * ServiceLoader lookups for the layer's relocated names. The requested
+     * name is the RUNTIME name of the service interface: a relocated interface
+     * ({@code cim.shadow.<pkg>.Iface}) ships its service file under the
+     * ORIGINAL name, and the provider names inside that file are original too.
+     * Both are translated here: the file is found under either name, and every
+     * provider line is rewritten to the relocated class name the loader
+     * actually defines (a provider keeps its original name only when it sits
+     * outside the relocation space). Files that need no translation stay plain
+     * jar URLs.
+     */
+    private List<URL> serviceUrls(String name) throws IOException {
+        List<String> paths = new ArrayList<>();
+        paths.add(name);
+        String iface = name.substring(SERVICES_PREFIX.length());
+        IndexEntry ifaceHit = index().get(iface.replace('.', '/') + ".class");
+        if (ifaceHit != null && !ifaceHit.internalName().isEmpty()) {
+            String original = SERVICES_PREFIX + ifaceHit.internalName().replace('/', '.');
+            if (!paths.contains(original)) {
+                paths.add(original);
+            }
+        }
+        List<URL> out = new ArrayList<>();
+        for (String path : paths) {
+            for (int i = 0; i < jars.size(); i++) {
+                JarEntry entry = jars.get(i).getJarEntry(path);
+                if (entry == null) {
+                    continue;
+                }
+                byte[] raw;
+                try (InputStream in = jars.get(i).getInputStream(entry)) {
+                    raw = in.readAllBytes();
+                }
+                byte[] served = relocateProviders(raw);
+                if (served == raw && path.equals(name)) {
+                    String base = jarUrls.get(i).toString();
+                    if (!base.endsWith("/")) {
+                        base = base + "!/";
+                    }
+                    out.add(new URL("jar:" + base + path));
+                } else {
+                    String key = "cim-svc:" + i + "/" + path + "?" + name;
+                    SERVED_SERVICES.put(key, served);
+                    out.add(new URL(null, key, SERVICE_HANDLER));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Service file bodies served for translated lookups, keyed by synthetic URL. */
+    private static final java.util.Map<String, byte[]> SERVED_SERVICES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final java.net.URLStreamHandler SERVICE_HANDLER = new java.net.URLStreamHandler() {
+        @Override
+        protected java.net.URLConnection openConnection(URL u) {
+            return new java.net.URLConnection(u) {
+                @Override
+                public void connect() {
+                }
+
+                @Override
+                public InputStream getInputStream() throws IOException {
+                    byte[] body = SERVED_SERVICES.get(u.toString());
+                    if (body == null) {
+                        throw new java.io.FileNotFoundException(u.toString());
+                    }
+                    return new java.io.ByteArrayInputStream(body);
+                }
+            };
+        }
+    };
+
+    /**
+     * Rewrite provider lines of a service file to the class names the shadow
+     * loader defines. Returns the input array itself when nothing changes.
+     */
+    static byte[] relocateProviders(byte[] raw) {
+        String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        StringBuilder out = new StringBuilder(text.length() + 64);
+        boolean changed = false;
+        for (String line : text.split("\\R", -1)) {
+            String provider = line;
+            int hash = provider.indexOf('#');
+            if (hash >= 0) {
+                provider = provider.substring(0, hash);
+            }
+            provider = provider.trim();
+            String mapped = provider.isEmpty() ? null : NativeReloc.mapInternal(provider.replace('.', '/'));
+            if (mapped != null && !mapped.equals(provider.replace('.', '/'))) {
+                out.append(mapped.replace('/', '.')).append('\n');
+                changed = true;
+            } else {
+                out.append(line).append('\n');
+            }
+        }
+        return changed ? out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8) : raw;
+    }
+
+    /** The one-time index, built on first use (same rule as {@link #locate}). */
+    private Map<String, IndexEntry> index() {
+        Map<String, IndexEntry> idx = this.index;
+        if (idx == null) {
+            synchronized (this) {
+                idx = this.index;
+                if (idx == null) {
+                    this.index = idx = buildIndex();
+                }
+            }
+        }
+        return idx;
     }
 
     /** Child-first: JDK from the platform loader, everything else from here. */

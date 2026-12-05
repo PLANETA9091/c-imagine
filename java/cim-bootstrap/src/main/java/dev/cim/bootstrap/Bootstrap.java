@@ -60,12 +60,19 @@ public final class Bootstrap {
             }
         }
 
+        // The layer's code runs with the shadow loader as its thread context
+        // loader: ServiceLoader.load(Class) (mod and mixin-plugin code, e.g.
+        // SableMixinPlugin.onLoad -> Veil.platform()) resolves providers
+        // through the TCCL, and a host TCCL cannot see the layer's jars or
+        // their META-INF/services. Restored on every exit path.
+        ClassLoader hostTccl = Thread.currentThread().getContextClassLoader();
         try {
             // 1) relocation stage must be armed before any layer class loads
             NativeReloc.setup(moduleLib);
 
             // 2) shadow class space: bootstrap jar + 1.21.1 library set
             ShadowClassLoader.prepare(jarPath, layerDir);
+            Thread.currentThread().setContextClassLoader(ShadowClassLoader.get());
 
             // 2b) seed FMLLoader.dist BEFORE anything touches FMLEnvironment:
             // its <clinit> reads FMLLoader.getDist() once (static final) — the
@@ -160,6 +167,8 @@ public final class Bootstrap {
             }
             return status("error", msg, jarEntries, ShadowClassLoader.loadedClassCount(),
                     null, started);
+        } finally {
+            Thread.currentThread().setContextClassLoader(hostTccl);
         }
     }
 
@@ -268,8 +277,17 @@ public final class Bootstrap {
             // 4) run the real FML pipeline inside the shadow space
             Class<?> fmlHost = Class.forName("dev.cim.layer.FmlHost", true,
                     ShadowClassLoader.get());
-            Object result = fmlHost.getMethod("run", Map.class)
-                    .invoke(null, manifest);
+            // The FML pipeline runs with the shadow loader as TCCL (same
+            // contract as the layer boot in init: providers resolve there).
+            Thread loadThread = Thread.currentThread();
+            ClassLoader loadTccl = loadThread.getContextClassLoader();
+            Object result;
+            loadThread.setContextClassLoader(ShadowClassLoader.get());
+            try {
+                result = fmlHost.getMethod("run", Map.class).invoke(null, manifest);
+            } finally {
+                loadThread.setContextClassLoader(loadTccl);
+            }
             long ms = (System.nanoTime() - started) / 1_000_000L;
             System.out.println("[c-imagine] loadMods done in " + ms + " ms");
             return String.valueOf(result);
