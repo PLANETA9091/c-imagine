@@ -1303,6 +1303,7 @@ public final class LiveProtocol {
             store.endTickRecording();
         }
         appendTickChanges(spills, store);
+        appendKinetic(spills, level);
         // the server-side particles the ticks sent (Paper spawns their sprite carriers)
         ParticleRelay.drainTo(spills);
         appendPlacedStates(spills, store, left);
@@ -1312,6 +1313,23 @@ public final class LiveProtocol {
             }
         }
         return "ticked\t" + ticked + spills;
+    }
+
+    /**
+     * Spin runtime: the speed and axis of each tracked kinetic block that changed this tick, as "kinetic" lines,
+     * and "kinetic-gone" for those no longer tracked. Only changes are sent, not every tick.
+     */
+    private static void appendKinetic(StringBuilder out, FacadeServerLevel level) {
+        KineticLines.begin();
+        for (net.minecraft.core.BlockPos pos : BLOCKS.values()) {
+            KineticLines.observe(out, pos, level.getBlockEntity(pos), level.getBlockState(pos));
+        }
+        for (net.minecraft.core.BlockPos pos : TICKING.keySet()) {
+            if (!BLOCKS.containsValue(pos)) {
+                KineticLines.observe(out, pos, level.getBlockEntity(pos), level.getBlockState(pos));
+            }
+        }
+        KineticLines.end(out);
     }
 
     /**
