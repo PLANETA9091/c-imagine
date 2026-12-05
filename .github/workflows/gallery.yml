@@ -1384,6 +1384,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
       SI: ${{ matrix.shard }}
+      NIGHT_NS: create
     steps:
       - uses: actions/checkout@v4
 
@@ -2360,6 +2361,43 @@ jobs:
               [ "$EX" = "1" ] || { echo "$NS $KIND variant walk hit the MAXP cap without exhausted"; exit 1; }
             done
           done
+          # NIGHT + TORCH legs (14-e348, docs/bugs.md #5's live falsifier — DIAGNOSTIC
+          # classes, no gate until the flip law's stable-x2): the shard's own base page
+          # re-shot at night (the client's lightmap applies the day/night factor to the
+          # sky channel — the gameplay blocks darken with the sky, exactly like the
+          # truth's real modded block does) and at night WITH the torch ring the page's
+          # own manifest derives (the live-brightness law: the display's Brightness
+          # override rides the sampled block light — the torch light REACHES the
+          # display through the face-adjacent sample; the truth's real block lights by
+          # the same torches). The time pin mirrors the walk's own law (the truth's old
+          # gamerule names, the ours' 14-at renames); noon restores, the torches clear.
+          for NS in $NIGHT_NS; do
+            M="srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
+            [ -f "$M" ] || { echo "no manifest for $NS night page $SI (the stride never walked it)"; continue; }
+            V0D=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.done" 2>/dev/null || echo 0)
+            V0E=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.exhausted" 2>/dev/null || echo 0)
+            rcon "gamerule doDaylightCycle false" "time set night" >/dev/null
+            rcon "kill @e[type=!player]" "cim galleryclear" "cim gallerypage $NS $SI" >/dev/null
+            RC=0; wait_done "gallery-$NS-p$SI" "$V0D" "$V0E" || RC=$?
+            [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
+            sleep 3   # the settled-frame window (the walk's own law)
+            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+            bash scripts/visual/shot.sh "truth-shots/gal-night-$NS$SI.png" \
+              || echo "$NS night page $SI shot failed (diagnostic tolerated)"
+            echo "shot $NS night page $SI"
+            TORCHES=$(python3 scripts/visual/torch-ring.py "$M") || TORCHES=""
+            if [ -n "$TORCHES" ]; then
+              while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$TORCHES"
+              sleep 3   # the light update + the brightness loop's own 10-tick beat (x2)
+              rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+              bash scripts/visual/shot.sh "truth-shots/gal-torch-$NS$SI.png" \
+                || echo "$NS torch page $SI shot failed (diagnostic tolerated)"
+              echo "shot $NS torch page $SI"
+              CLEAR=$(python3 scripts/visual/torch-ring.py "$M" --clear) || CLEAR=""
+              while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$CLEAR"
+            fi
+            rcon "time set noon" >/dev/null
+          done
           ls truth-shots/ | wc -l
 
       - name: shot listing (the coverage gate joins this, not the bytes)
@@ -2430,6 +2468,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
       SI: ${{ matrix.shard }}
+      NIGHT_NS: create
     steps:
       - uses: actions/checkout@v4
 
@@ -3822,6 +3861,111 @@ jobs:
           [ "$ISO_EXH" = "1" ] || { echo "ours ae2 iso replay hit the MAXP cap — staged iso manifest set incomplete"; exit 1; }
           (cd ours-shots && ls *.png > shots.txt.tmp && mv shots.txt.tmp shots.txt)
           wc -l ours-shots/shots.txt
+
+      - name: night + torch replay — the #5 live legs (diagnostic, 14-e348)
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export LP_NUM_THREADS=4
+          coproc RCON { python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate --batch; }
+          rcon() { # one command per argument (the 14-bt persistent driver, the wall replay's own law)
+            local c line out ok
+            for c in "$@"; do
+              [ -n "$c" ] || continue
+              printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
+              out=""; ok=0
+              while IFS= read -r line <&"${RCON[0]}"; do
+                if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
+                out+="$line"$'\n'
+              done
+              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              printf '%s' "$out"
+            done
+          }
+          read -r -t 60 RCON_HELLO <&"${RCON[0]}" || { echo "rcon driver failed to start (auth?)" >&2; exit 1; }
+          [ "$RCON_HELLO" = "__RCON_READY__" ] || { echo "rcon driver handshake: $RCON_HELLO" >&2; exit 1; }
+          wait_done() { # the wall walk's own marker law: rc0 done | rc1 exhausted | rc2 timeout
+            local BASE="srv-wall/c-imagine/scenes/$1"
+            local VD VE
+            for i in $(seq 1 1000); do
+              VD=$(cat "$BASE.done" 2>/dev/null || echo 0)
+              VE=$(cat "$BASE.exhausted" 2>/dev/null || echo 0)
+              [ "$VD" != "$2" ] && return 0
+              [ "$VE" != "$3" ] && return 1
+              sleep 0.03
+            done
+            echo "no done marker file: $1"; return 2
+          }
+          # THE NIGHT + TORCH LEGS (the truth shard's base page mirrored): the page
+          # re-shot at night and at night with the manifest-derived torch ring — the
+          # 14-at gamerule renames ride (advance_time here, doDaylightCycle on the truth).
+          mkdir -p gallery-report ours-shots
+          for NS in $NIGHT_NS; do
+            T="truth-shots/gal-night-$NS$SI.png"
+            [ -f "$T" ] || { echo "no truth night shot for $NS page $SI (the truth shard skipped it)"; continue; }
+            M="srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
+            [ -f "$M" ] || { echo "no manifest for $NS night page $SI"; continue; }
+            V0D=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.done" 2>/dev/null || echo 0)
+            V0E=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.exhausted" 2>/dev/null || echo 0)
+            rcon "gamerule advance_time false" "time set night" >/dev/null
+            rcon "kill @e[type=!player]" "cim galleryclear" "cim gallerypage $NS $SI" >/dev/null
+            RC=0; wait_done "gallery-$NS-p$SI" "$V0D" "$V0E" || RC=$?
+            [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
+            sleep 3
+            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+            bash scripts/visual/shot.sh "ours-shots/ours-gal-night-$NS$SI.png" \
+              || echo "$NS night page $SI shot failed (diagnostic tolerated)"
+            echo "shot $NS night page $SI"
+            TORCHES=$(python3 scripts/visual/torch-ring.py "$M") || TORCHES=""
+            if [ -n "$TORCHES" ]; then
+              while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$TORCHES"
+              sleep 3   # the light update + the brightness loop's own 10-tick beat (x2)
+              rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+              bash scripts/visual/shot.sh "ours-shots/ours-gal-torch-$NS$SI.png" \
+                || echo "$NS torch page $SI shot failed (diagnostic tolerated)"
+              echo "shot $NS torch page $SI"
+            fi
+            rcon "time set noon" >/dev/null
+          done
+          # THE JOINS (diagnostic — pjoin 0; the night/torch classes ride the class
+          # summary report-only until the flip law's stable-x2 graduates them)
+          PJ_SEQ=0; PJ_RUN=0; PJ_MAX=4; PJ_DIR=$(mktemp -d); GATE=0
+          pjoin() { # the ours lane's pool worker, diagnostic-only here
+            local gated="$1"; shift
+            PJ_SEQ=$((PJ_SEQ+1))
+            local id; id=$(printf '%05d' "$PJ_SEQ")
+            while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
+            echo "$gated" > "$PJ_DIR/$id.gated"
+            ( if env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "$@" > "$PJ_DIR/$id.log" 2>&1; then echo 0; else echo $?; fi > "$PJ_DIR/$id.rc" ) &
+            PJ_RUN=$((PJ_RUN+1))
+          }
+          for NS in $NIGHT_NS; do
+            T="truth-shots/gal-night-$NS$SI.png"; O="ours-shots/ours-gal-night-$NS$SI.png"
+            M="truth-meta/srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
+            if [ -f "$T" ] && [ -f "$O" ] && [ -f "$M" ]; then
+              pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
+                --manifest "$M" --replay-manifests srv-wall/c-imagine/scenes \
+                --out "gallery-report/diag-night-$NS-p$SI.json" \
+                --diff-dir "gallery-report/diff-night-$NS-p$SI" --gate-dyn --anim-floor 1000
+            fi
+            TT="truth-shots/gal-torch-$NS$SI.png"; OO="ours-shots/ours-gal-torch-$NS$SI.png"
+            if [ -f "$TT" ] && [ -f "$OO" ] && [ -f "$M" ]; then
+              pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$TT" --ours "$OO" \
+                --manifest "$M" --replay-manifests srv-wall/c-imagine/scenes \
+                --out "gallery-report/diag-torch-$NS-p$SI.json" \
+                --diff-dir "gallery-report/diff-torch-$NS-p$SI" --gate-dyn --anim-floor 1000
+            fi
+          done
+          wait || true
+          echo "=== NIGHT/TORCH verdicts (diagnostic, no gate) ==="
+          for f in gallery-report/diag-night-*.json gallery-report/diag-torch-*.json; do
+            [ -f "$f" ] || continue
+            V=$(python3 -c "import json,sys; d=json.load(open('$f')); print(d.get('verdict'), 'red=' + str(d.get('red')))" 2>/dev/null || echo unreadable)
+            echo "$(basename "$f"): $V"
+          done
+          echo "night/torch legs done (diagnostic: never gates)"
 
       - name: INLINE pixel join — this shard's stride, gate-hard
         run: |

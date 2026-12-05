@@ -77,7 +77,7 @@ def ns_of(name):
         return m.group(1)
     m = re.fullmatch(
         r'(?:join-(?:(?:item|fluid|particle|e(?:-(?:dyn|large))?|menu)-)?'
-        r'|diag-(?:sound|pstream|held|gui|biome|inv|iso)-)'
+        r'|diag-(?:sound|pstream|held|gui|biome|inv|iso|night|torch)-)'
         r'([a-z0-9_.-]+?)-p?\d+\.json', name)
     return m.group(1) if m else "minecraft"
 
@@ -144,6 +144,26 @@ def main():
                          "metric": "stream",
                          "green": a["mapped"], "eff": a["total"],
                          "red": a["missing_ours"], "skipped": 0})
+
+    # --- night / torch diagnostic joins (14-e348, the #5 live legs' gallery-diff
+    # outputs — page-verdict counts, report-only until the flip law's stable-x2) ---
+    for pat, cls in (("[d]iag-night-*.json", "night"),
+                     ("[d]iag-torch-*.json", "torch")):
+        agg = defaultdict(lambda: {"pages": 0, "green": 0, "red": 0})
+        for f, d in load_all(dirs, pat):
+            if d is None:
+                continue
+            a = agg[ns_of(os.path.basename(f))]
+            a["pages"] += 1
+            if d.get("verdict") == "GREEN":
+                a["green"] += 1
+            else:
+                a["red"] += 1
+        for ns, a in sorted(agg.items()):
+            rows.append({"class": cls, "ns": ns, "pages": a["pages"],
+                         "metric": "page",
+                         "green": a["green"], "eff": a["pages"],
+                         "red": a["red"], "skipped": 0})
 
     # --- framediff classes: held / gui / biome ---
     for pat, cls in (("[d]iag-held-*.json", "held"),

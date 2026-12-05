@@ -1836,6 +1836,19 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return String.format(java.util.Locale.ROOT, "%.3f", v);
     }
 
+    /** The stored collision boxes' highest cell-relative top at {@code at} (1.0 when none stored: the barrier's own). */
+    private static double shapeTop(Block at) {
+        List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(at);
+        if (boxes == null || boxes.isEmpty()) {
+            return 1.0;
+        }
+        double top = 0;
+        for (org.bukkit.util.BoundingBox box : boxes) {
+            top = Math.max(top, box.getMaxY());
+        }
+        return top;
+    }
+
     /**
      * Survival smoke, the docs/bugs.md #9 legs (first boot): places a display-family slab and a
      * display-family full block from this build's own rows through {@link #placeOrUse} (the layer's
@@ -1852,13 +1865,13 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             return out;
         }
         String slabId = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)slab(?:_|$)"));
-        String cubeId = displayBlockMatching(java.util.regex.Pattern.compile("(?:casing|_block(?:_|$))"));
         if (slabId == null) {
             out.add("collision: no display-family slab in this build's rows (the falsifier is named, not guessed)");
         }
-        if (cubeId == null) {
-            cubeId = displayBlockMatching(java.util.regex.Pattern.compile("."));
-        }
+        // The SHAPE leg: whatever display-family row this build carries — the falsifier reads the
+        // SHAPE the layer's own placedbox spans name (a slab's half height when the ladder has a
+        // slab; a pane's thin post, a casing's full cell otherwise). The first row is deterministic.
+        String shapeId = displayBlockMatching(java.util.regex.Pattern.compile("."));
         // The slab leg: a fresh stone ground two cells south of the survival ground.
         Block sground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
                 .getRelative(-5, -1, -3);
@@ -1886,12 +1899,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         Block cat = cground.getRelative(org.bukkit.block.BlockFace.UP);
         cat.setType(Material.AIR, false);
         collisionCube = cat;
-        if (cubeId != null) {
+        if (shapeId != null) {
             player.getInventory().clear();
-            player.getInventory().setItemInMainHand(bridge.stackOf(cubeId, 1));
+            player.getInventory().setItemInMainHand(bridge.stackOf(shapeId, 1));
             boolean did = placeOrUse(player, bridge, cground, org.bukkit.block.BlockFace.UP, null, null);
             List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(cat);
-            out.add("collision: cube " + cubeId + " -> placed " + did + " carrier=" + cat.getType()
+            out.add("collision: shape " + shapeId + " -> placed " + did + " carrier=" + cat.getType()
                     + " carried=" + carried(cat) + " boxes="
                     + (boxes == null ? "none" : boxes.size() + " " + boxes)
                     + " proxies=" + CarrierCollision.proxyCount(cat)
@@ -1900,8 +1913,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
         }
         // The seat route (docs/bugs.md #10): the table ships empty — the click answers nothing.
-        if (collisionSlab != null && carried(collisionSlab) != null) {
-            boolean sat2 = CarrierInteractions.sit(player, collisionSlab, carried(collisionSlab));
+        // It rides whichever carrier landed (the shape's, when the ladder has no display slab).
+        Block seatAt = collisionSlab != null && carried(collisionSlab) != null ? collisionSlab
+                : collisionCube != null && carried(collisionCube) != null ? collisionCube : null;
+        if (seatAt != null) {
+            boolean sat2 = CarrierInteractions.sit(player, seatAt, carried(seatAt));
             out.add("collision: seat click -> "
                     + (sat2 ? "MOUNTED (unexpected: the table ships empty)" : "no tabled action (the pre-fix silence)"));
             if (sat2) {
@@ -1927,11 +1943,16 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         if (collisionCube != null && collisionCubeCow != null && collisionCubeCow.isValid()) {
             double feet = collisionCubeCow.getLocation().getY();
-            double expected = collisionCube.getY() + 1.0;
-            out.add("collision: cube control feet=" + num3(feet) + " expected=" + num3(expected)
-                    + " held=" + (Math.abs(feet - expected) < 0.2));
+            // THE SHAPE-TOP falsifier (the 14-e348 finding rides it): the cow at the SHAPE's own
+            // top — a slab's half height, a pane's full height. The receipt records the shape's
+            // maxY it read, so a mismatch names the barrier law (the full-cell collision still
+            // stands) rather than a dead physics: the control holds at the shape's top only when
+            // the shape reaches the cell's ceiling; the triage owns the gap otherwise.
+            double top = collisionCube.getY() + shapeTop(collisionCube);
+            out.add("collision: shape control feet=" + num3(feet) + " shapeTop=" + num3(top)
+                    + " held=" + (Math.abs(feet - top) < 0.2));
         } else {
-            out.add("collision: cube control INCONCLUSIVE (no cow: "
+            out.add("collision: shape control INCONCLUSIVE (no cow: "
                     + (collisionCubeCow == null ? "never spawned" : "gone by the read") + ")");
         }
         return out;
@@ -1974,11 +1995,15 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             out.add("multipart: no layer, the leg unavailable");
             return out;
         }
-        String id = DisplayCarriers.multipartIds().stream()
-                .filter(i -> blockCarrierRows.containsKey(i) && i.contains("door"))
-                .sorted().findFirst()
-                .orElseGet(() -> DisplayCarriers.multipartIds().stream()
-                        .filter(blockCarrierRows::containsKey).sorted().findFirst().orElse(null));
+        // The two-cell falsifier wants a DOOR (the other half is another CELL). The part table
+        // carries the single-cell families (a fence's or pane's arms — trivially true there), so
+        // the door rows are read from the display rows directly; a part-table-only block is the
+        // honest fallback and its receipt says the law is trivially true on it.
+        String id = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)door(?:_|$)"));
+        if (id == null) {
+            id = DisplayCarriers.multipartIds().stream()
+                    .filter(blockCarrierRows::containsKey).sorted().findFirst().orElse(null);
+        }
         if (id == null) {
             out.add("multipart: no multipart block in this build's part table (the leg names it, not guesses)");
             out.add("multipart: done");
