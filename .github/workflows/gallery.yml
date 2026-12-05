@@ -2467,7 +2467,12 @@ jobs:
   wall-ours:
     name: gallery ours s${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # 14-e353 THE MEASURED BUDGET: the e348 night/torch legs ride AFTER the full stride walk —
+    # the 75-minute budget killed every stride at 75.2 min (16/16 x both attempts of the
+    # a1d7a8b/adbc741 flights, the verdict then red-gated on the missing shard reports —
+    # the run can never conclude while the budget stands). 120 carries the walk + the night
+    # section + the artifact upload with honest headroom.
+    timeout-minutes: 120
     needs: [seed-pack]
     strategy:
       fail-fast: false
