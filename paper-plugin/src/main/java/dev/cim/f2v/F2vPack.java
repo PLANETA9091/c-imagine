@@ -1389,7 +1389,7 @@ public final class F2vPack {
     }
 
     static String allocatedItemDef(String ref) {
-        return allocatedItemDef(ref, null);
+        return allocatedItemDef(ref, (double[]) null);
     }
 
     /** 14-e309 THE NODE TINT, the allocated form: the item's def model node
@@ -1410,6 +1410,51 @@ public final class F2vPack {
             GalleryPack.applyShadeTint(node, nodeTint);
         }
         return "{\n  \"model\": " + node + "\n}\n";
+    }
+
+    /**
+     * docs/bugs.md #13 THE LIVE BIOME TINT, the display-def form: the def's model node names
+     * the custom_model_data tint sources for {@code liveTintIndices} (the model's own
+     * tintindex'd faces) — the plugin's stack colors ride the LIVE biome color, the
+     * vanilla-grass default is the fallback. Null/empty indices = byte-identical.
+     */
+    static String allocatedItemDef(String ref, java.util.Set<Integer> liveTintIndices) {
+        if (liveTintIndices == null || liveTintIndices.isEmpty()) {
+            return allocatedItemDef(ref);
+        }
+        JsonObject node = GalleryPack.itemNode(ref);
+        if (node == null) {
+            // the plain composite rides the minimal model node — the tint sources ride it too
+            JsonObject minimal = itemModelNode(ref);
+            GalleryPack.applyLiveTintSources(minimal, liveTintIndices);
+            return "{\n  \"model\": " + minimal + "\n}\n";
+        }
+        if (!node.has("tints")) {
+            GalleryPack.applyLiveTintSources(node, liveTintIndices);
+        }
+        return "{\n  \"model\": " + node + "\n}\n";
+    }
+
+    /** The distinct face tintindex values of an emitted composite model (the pack's live-tint scan). */
+    static java.util.Set<Integer> emittedTintIndices(TreeMap<String, byte[]> entries, String compositeRef,
+                                                     List<String> warnings) {
+        try {
+            String file = "assets/c-imagine/models/items/"
+                    + compositeRef.substring(compositeRef.lastIndexOf('/') + 1) + ".json";
+            byte[] body = entries.get(file);
+            if (body == null) {
+                warnings.add("live tint scan: no composite file " + file + " for " + compositeRef);
+                return java.util.Set.of();
+            }
+            JsonObject model = com.google.gson.JsonParser.parseString(
+                    new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+            if (!model.has("elements") || !model.get("elements").isJsonArray()) {
+                return java.util.Set.of();
+            }
+            return GalleryPack.elementTintIndices(model.getAsJsonArray("elements"));
+        } catch (RuntimeException malformed) {
+            return java.util.Set.of();
+        }
     }
 
     private static String allocatedText(List<String> ids) {
@@ -2082,6 +2127,44 @@ public final class F2vPack {
     static final String BLOCK_LOOKS_HEADER = "block_id\tvariant_key\tweight\titem_model\trot_x\trot_y\n";
 
     /**
+     * docs/bugs.md #13 THE LIVE BIOME TINT, the colormap artifact: the vanilla grass/foliage
+     * colormap PNGs (the client jar's own 256x256 grids, base64) the plugin re-injects into
+     * the vanilla {@code GrassColor.init}/{@code FoliageColor.init} on the server side —
+     * the same common classes, the same pixels, so the plugin's biome color = the client's
+     * own. Optional: a jar set without the client jar writes nothing (the display defs'
+     * vanilla-grass defaults stand).
+     */
+    public static final String COLORMAPS = "visual-colormaps.tsv";
+    public static final String COLORMAPS_HEADER = "# docs/bugs.md #13: the vanilla colormap PNGs (base64), the server-side tint tables\n"
+            + "# table\tbase64\n";
+
+    /** The colormap rows of {@code jars} (the client jar among them): grass + foliage base64. */
+    static String colormapText(List<Path> jars) {
+        StringBuilder sb = new StringBuilder(COLORMAPS_HEADER);
+        for (String table : new String[]{"grass", "foliage"}) {
+            for (Path jar : jars) {
+                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+                    java.util.zip.ZipEntry e = zip.getEntry(
+                            "assets/minecraft/textures/colormap/" + table + ".png");
+                    if (e == null) {
+                        continue;
+                    }
+                    byte[] png = zip.getInputStream(e).readAllBytes();
+                    if (png.length == 0) {
+                        continue;
+                    }
+                    sb.append(table).append('\t')
+                            .append(java.util.Base64.getEncoder().encodeToString(png)).append('\n');
+                    break; // the first jar that carries the table (the client jar order rides)
+                } catch (IOException readFailed) {
+                    // the next jar rides
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
      * The per-part runtime table (S5): {@link #BLOCK_PARTS}; one row per alternative of each applicable
      * part of a multipart block, parts in blockstate order. The when column is the canonical JSON ("" when
      * the part is unconditional); rot is 0/0 for baked looks, as in {@link #BLOCK_LOOKS}.
@@ -2194,12 +2277,16 @@ public final class F2vPack {
                 }
                 String model = ref;
                 String renderType = GalleryPack.blockAlphaRenderType(jars, ref, warnings, alphaBySprite);
+                java.util.Set<Integer> liveTintIndices = java.util.Set.of();
                 if (GalleryPack.chainHasElements(jars, ref, warnings)) {
                     // docs/bugs.md #5: the DISPLAY route's composite is world-lit — the plugin's
                     // live brightness lights it (the GUI/inv lanes keep the identity floor)
-                    String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings, true);
+                    int no = compositeNo[0]++;
+                    String composite = safeItemComposite(jars, ref, no, entries, warnings, true);
                     if (composite != null) {
                         model = composite;
+                        // docs/bugs.md #13: the model's own tintindex'd faces ride the live biome tint
+                        liveTintIndices = emittedTintIndices(entries, composite, warnings);
                         if (!renderType.equals("solid")) {
                             GalleryPack.setCompositeRenderType(entries, composite, renderType);
                         }
@@ -2210,7 +2297,7 @@ public final class F2vPack {
                         GalleryPack.bindUnboundElementRefs(ref, jars, entries, warnings);
                     }
                 }
-                putDisplayItem(entries, displayItemDefPath(ref), allocatedItemDef(model).getBytes(StandardCharsets.UTF_8),
+                putDisplayItem(entries, displayItemDefPath(ref), allocatedItemDef(model, liveTintIndices).getBytes(StandardCharsets.UTF_8),
                         warnings);
             }
         }
@@ -3003,18 +3090,22 @@ public final class F2vPack {
                     String renderType = GalleryPack.blockAlphaRenderType(jars, ref, warnings, alphaBySprite);
                     if (block.isDisplay() || !renderType.equals("solid")) {
                         String model = ref;
+                        java.util.Set<Integer> liveTintIndices = java.util.Set.of();
                         if (GalleryPack.chainHasElements(jars, ref, warnings)) {
                             // docs/bugs.md #5: the DISPLAY route's composite is world-lit (the live brightness)
-                            String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings, true);
+                            int no = compositeNo[0]++;
+                            String composite = safeItemComposite(jars, ref, no, entries, warnings, true);
                             if (composite != null) {
                                 model = composite;
+                                // docs/bugs.md #13: the model's own tintindex'd faces ride the live biome tint
+                                liveTintIndices = emittedTintIndices(entries, composite, warnings);
                                 if (!renderType.equals("solid")) {
                                     GalleryPack.setCompositeRenderType(entries, composite, renderType);
                                 }
                             }
                         }
                         entries.put(displayItemDefPath(block.moddedBlockId()),
-                                allocatedItemDef(model).getBytes(StandardCharsets.UTF_8));
+                                allocatedItemDef(model, liveTintIndices).getBytes(StandardCharsets.UTF_8));
                     }
                 }
                 if (block.isDisplay() && ref != null) {
@@ -3278,6 +3369,9 @@ public final class F2vPack {
         writeIfChanged(outDir.resolve(BLOCK_VARIANTS), blockVariantsText(blockLooks));
         writeIfChanged(outDir.resolve(BLOCK_LOOKS), blockLooksText(blockLooks));
         writeIfChanged(outDir.resolve(BLOCK_PARTS), blockPartsText(blockLooks));
+        // docs/bugs.md #13: the vanilla colormap PNGs (the plugin's server-side tint tables;
+        // read-only over the jars, outside the zip — the pack sha1 does not move)
+        writeIfChanged(outDir.resolve(COLORMAPS), colormapText(jars));
         // 14-dy THE PLACEHOLDER LEDGER: the build's placeholder fallbacks
         // (sprite, context, uses) — the texture-fidelity audit's named
         // backlog, written next to the manifest and summarized in the
@@ -5068,6 +5162,18 @@ public final class F2vPack {
             + "\"south\": {\"uv\": [0,0,16,16], \"texture\": \"#never_bound\"}}}, "
             + "{\"from\": [0,0,0], \"to\": [8,8,8], \"faces\": {"
             + "\"north\": {\"uv\": [0,0,8,8], \"texture\": \"#all\"}}}]}";
+    /** docs/bugs.md #13 THE TINTED FIXTURE: the model's own JSON declares a biome tint —
+     *  one face carries tintindex 0 (the vanilla grass_block overlay shape). The display
+     *  def must name the custom_model_data tint source (the live biome color rides the
+     *  stack's CMD colors); the untinted defs ride without the tints array. */
+    private static final String MODEL_TINTED =
+            "{\"textures\": {\"all\": \"fakemod:block/stub_base_tex\"}, "
+            + "\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {"
+            + "\"north\": {\"uv\": [0,0,16,16], \"texture\": \"#all\"}, "
+            + "\"up\": {\"uv\": [0,0,16,16], \"texture\": \"#all\", \"tintindex\": 0}}}]}";
+    private static final String BS_TINTED =
+            "{\"variants\": {\"axis=y\": {\"model\": \"fakemod:block/tinted\"}, "
+            + "\"axis=x\": {\"model\": \"fakemod:block/tinted\", \"x\": 90}}}";
     /** 14-e267 THE BROKEN-CHAIN FIXTURE (the measured twenty-third flight's
      *  72-wrapper class): the part's texture VALUE is a #ref the whole chain
      *  never defines — the wrapper carries "p0_up": "#top" with no "top" key
@@ -5246,6 +5352,9 @@ public final class F2vPack {
             jarEntries.put("assets/fakemod/models/block/chainish.json", MODEL_CHAINISH.getBytes(StandardCharsets.UTF_8));
             jarEntries.put("assets/fakemod/blockstates/unbound.json", BS_UNBOUND.getBytes(StandardCharsets.UTF_8));
             jarEntries.put("assets/fakemod/models/block/unbound.json", MODEL_UNBOUND.getBytes(StandardCharsets.UTF_8));
+            // docs/bugs.md #13 fixture: the biome-tinted model (the tintindex face)
+            jarEntries.put("assets/fakemod/blockstates/tinted.json", BS_TINTED.getBytes(StandardCharsets.UTF_8));
+            jarEntries.put("assets/fakemod/models/block/tinted.json", MODEL_TINTED.getBytes(StandardCharsets.UTF_8));
             // 14-e267 fixture: the broken-chain composite (the 72-wrapper class
             // + the g2454 undefined-key class, both shapes in one state)
             jarEntries.put("assets/fakemod/blockstates/zz_broken_chain.json",
@@ -6208,6 +6317,17 @@ public final class F2vPack {
                 expect(failures, !modelJson.isEmpty() && !modelJson.contains("light_emission"),
                         "world-lit display: " + def + "'s composite rides no light_emission floor");
             }
+            // docs/bugs.md #13: the tinted model's display def names the live tint source;
+            // the untinted defs ride without the tints array (the sources ride the DEF's
+            // model node, not the composite body)
+            String tintedDefBody = str(entries, "assets/c-imagine/items/_display/fakemod/block/tinted.json");
+            expect(failures, tintedDefBody.contains("minecraft:custom_model_data") && tintedDefBody.contains("\"index\":0"),
+                    "live tint: the tinted model's def names the custom_model_data source: " + tintedDefBody);
+            expect(failures, tintedDefBody.contains(String.valueOf(GalleryPack.TINT_DEFAULT_GRASS)),
+                    "live tint: the source carries the vanilla-grass default: " + tintedDefBody);
+            String stubDefBody = str(entries, "assets/c-imagine/items/_display/fakemod/block/stub_comp.json");
+            expect(failures, !stubDefBody.contains("minecraft:custom_model_data"),
+                    "live tint: the untinted stub def rides without a tint source");
             // (the identity floor's own law is asserted by the gui-light fixture's direct
             // synthesizeItemComposite runs — this fake pack ships no item-channel composites)
             // 14-e257 THE SANITIZER RUNS LAST: the per-state display composite's

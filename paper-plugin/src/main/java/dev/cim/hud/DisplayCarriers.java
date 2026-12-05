@@ -198,6 +198,8 @@ final class DisplayCarriers {
                     continue;
                 }
                 applyBrightness(d, world.getBlockAt(x, y, z));
+                refreshTint(d, world.getBlockAt(x, y, z),
+                        d.getPersistentDataContainer().get(ENTITY_ID, PersistentDataType.STRING));
             }
         }
     }
@@ -215,17 +217,29 @@ final class DisplayCarriers {
 
     /**
      * The display stack: a paper item whose item_model names the display items/ definition. {@code itemModel}
-     * is the look's (null: the block's default display item).
+     * is the look's (null: the block's default display item). {@code tint} >= 0 rides the LIVE biome
+     * color as the stack's custom_model_data colors (docs/bugs.md #13 — the def's tint sources read
+     * them; a tint of -1 writes nothing, the def's default stands).
      */
-    static ItemStack stack(String moddedId, String itemModel) {
+    static ItemStack stack(String moddedId, String itemModel, int tint) {
         ItemStack stack = new ItemStack(Material.PAPER);
         org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
         NamespacedKey model = NamespacedKey.fromString(itemModel != null ? itemModel : F2vPack.displayItemModel(moddedId));
         if (model != null) {
             meta.setItemModel(model);
         }
+        if (tint >= 0) {
+            org.bukkit.inventory.meta.components.CustomModelDataComponent cmd = meta.getCustomModelDataComponent();
+            cmd.setColors(List.of(org.bukkit.Color.fromRGB(tint & 0xFFFFFF)));
+            meta.setCustomModelDataComponent(cmd);
+        }
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    /** The stack without the live tint (the routes that have no block at hand). */
+    static ItemStack stack(String moddedId, String itemModel) {
+        return stack(moddedId, itemModel, -1);
     }
 
     /**
@@ -275,11 +289,11 @@ final class DisplayCarriers {
                 + " rotX=" + (look == null ? 0 : look.rotX()) + " rotY=" + (look == null ? 0 : look.rotY()));
     }
 
-    /** Sets a display to the look of {@code state} at {@code at} (item_model and right rotation). */
+    /** Sets a display to the look of {@code state} at {@code at} (item_model, right rotation, live tint). */
     private static void apply(ItemDisplay display, Block at, String moddedId, String state) {
         BlockLooks.Look look = lookAt(at, moddedId, state);
         debugLook(at, moddedId, state, look);
-        display.setItemStack(stack(moddedId, look == null ? null : look.itemModel()));
+        display.setItemStack(stack(moddedId, look == null ? null : look.itemModel(), LiveBiomeTint.tintAt(at, moddedId)));
         display.setTransformation(rig(look == null ? new Quaternionf()
                 : BlockLooks.rotation(look.rotX(), look.rotY())));
     }
@@ -345,8 +359,9 @@ final class DisplayCarriers {
         Chunk chunk = at.getChunk();
         ensureIndexed(chunk);
         int[] lit = LiveLight.sample(at); // the first frame rides the live light already (#5)
+        int tint = LiveBiomeTint.tintAt(at, moddedId); // the first frame rides the live biome tint (#13)
         ItemDisplay spawned = world.spawn(centre, ItemDisplay.class, e -> {
-            e.setItemStack(stack(moddedId, look == null ? null : look.itemModel()));
+            e.setItemStack(stack(moddedId, look == null ? null : look.itemModel(), tint));
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             e.setBillboard(Display.Billboard.FIXED);
             e.setTransformation(rig(look == null ? new Quaternionf()
@@ -360,6 +375,9 @@ final class DisplayCarriers {
             }
         });
         LIT.put(spawned.getUniqueId(), lit);
+        if (tint >= 0) {
+            TINTED.put(spawned.getUniqueId(), tint & 0xFFFFFF);
+        }
         INDEX.put(chunkKey(chunk), where, spawned.getUniqueId());
         return spawned;
     }
@@ -427,6 +445,37 @@ final class DisplayCarriers {
         display.getPersistentDataContainer().set(ENTITY_SIG, PersistentDataType.STRING, sig);
     }
 
+    /** docs/bugs.md #13: the last live biome tint applied to each display (uuid -> RGB). */
+    private static final Map<java.util.UUID, Integer> TINTED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The live biome tint refresh: the display's stack's custom_model_data colors carry the
+     * biome color at its position (the def's tint sources read them). Writes only when the
+     * color moved — one stack metadata write per real change, never per tick.
+     */
+    private static void refreshTint(ItemDisplay display, Block at, String moddedId) {
+        int tint = LiveBiomeTint.tintAt(at, moddedId);
+        if (tint < 0) {
+            return;
+        }
+        int rgb = tint & 0xFFFFFF;
+        Integer prev = TINTED.get(display.getUniqueId());
+        if (prev != null && prev == rgb) {
+            return;
+        }
+        TINTED.put(display.getUniqueId(), rgb);
+        ItemStack stack = display.getItemStack();
+        if (stack == null || stack.getType() != Material.PAPER) {
+            return;
+        }
+        stack.editMeta(m -> {
+            org.bukkit.inventory.meta.components.CustomModelDataComponent cmd = m.getCustomModelDataComponent();
+            cmd.setColors(List.of(org.bukkit.Color.fromRGB(rgb)));
+            m.setCustomModelDataComponent(cmd);
+        });
+        display.setItemStack(stack);
+    }
+
     /** The loaded displays standing at {@code at}: the chunk's index (built once per chunk), no entity scan. */
     private static List<ItemDisplay> displaysAt(Chunk chunk, Block at) {
         ensureIndexed(chunk);
@@ -478,6 +527,7 @@ final class DisplayCarriers {
     private static void kill(ItemDisplay display) {
         INDEX.drop(chunkKey(display.getChunk()), display.getUniqueId());
         LIT.remove(display.getUniqueId());
+        TINTED.remove(display.getUniqueId());
         display.remove();
     }
 

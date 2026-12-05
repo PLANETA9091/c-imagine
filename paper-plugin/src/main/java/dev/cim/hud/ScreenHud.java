@@ -334,6 +334,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
         // docs/bugs.md #10: the interaction table (the sit route; absent = no seats)
         CarrierInteractions.load(f2v);
+        // docs/bugs.md #13: the tint classes + the vanilla colormaps (the live biome tint)
+        LiveBiomeTint.load(f2v);
     }
 
     /** The placed state text Paper keeps at {@code block} (chunk PDC {@code bs_x_y_z}), or null. */

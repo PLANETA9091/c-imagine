@@ -5458,6 +5458,61 @@ public final class GalleryPack {
         return MODEL_SCALE.getOrDefault(ref, 1.0);
     }
 
+    /**
+     * docs/bugs.md #13 THE LIVE BIOME TINT (the pack half): the distinct face
+     * {@code tintindex} values of a model's elements — the model's own JSON declares them
+     * (the biome-tinted faces, the same field vanilla grass_block carries; the capture's
+     * flags[1] column rides the same number for the gallery route). Empty when the model
+     * declares no tints.
+     */
+    static java.util.TreeSet<Integer> elementTintIndices(JsonArray elements) {
+        java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
+        for (JsonElement el : elements) {
+            if (!el.isJsonObject() || !el.getAsJsonObject().has("faces")) {
+                continue;
+            }
+            JsonObject faces = el.getAsJsonObject().getAsJsonObject("faces");
+            for (Map.Entry<String, JsonElement> face : faces.entrySet()) {
+                if (face.getValue().isJsonObject() && face.getValue().getAsJsonObject().has("tintindex")) {
+                    try {
+                        out.add(face.getValue().getAsJsonObject().get("tintindex").getAsInt());
+                    } catch (RuntimeException malformed) {
+                        // skipped: a non-numeric tintindex is not a tint declaration
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * THE 26.3 LIVE-TINT SOURCE (the client jar primary source, this session's receipt:
+     * net.minecraft.client.color.item.CustomModelDataSource — the fields are {@code index}
+     * (NON_NEGATIVE_INT, default 0) and {@code default} (RGB_COLOR_CODEC, required); the
+     * tint reads the display stack's custom_model_data component's COLORS, which the plugin
+     * owns — the live biome color rides the stack, the def only names the source and the
+     * fallback). The default = the vanilla grass color at the codec's own defaults (0.5,
+     * 1.0) — computed from the 26.3 client jar's grass.png pixel (row 127, col 127):
+     * 0x7CBD6B. The plugin's live value (LiveBiomeTint) replaces it per position.
+     */
+    static final int TINT_DEFAULT_GRASS = 0x7CBD6B;
+
+    /** Adds the custom_model_data tint sources for {@code indices} to a model node. */
+    static void applyLiveTintSources(JsonObject node, java.util.Set<Integer> indices) {
+        if (indices.isEmpty()) {
+            return;
+        }
+        JsonArray tints = new JsonArray();
+        for (int index : indices) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("type", "minecraft:custom_model_data");
+            entry.addProperty("index", index);
+            entry.addProperty("default", TINT_DEFAULT_GRASS);
+            tints.add(entry);
+        }
+        node.add("tints", tints);
+    }
+
     private static void recordScale(String ref, double k) {
         if (k != 1) {
             MODEL_SCALE.put(ref, k);
