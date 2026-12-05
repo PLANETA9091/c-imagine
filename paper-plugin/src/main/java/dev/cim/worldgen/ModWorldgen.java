@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -126,6 +127,9 @@ public final class ModWorldgen {
      * them into item displays.
      */
     static final Map<Long, List<String>> DISPLAY_QUEUE = new ConcurrentHashMap<>();
+
+    /** docs/bugs.md #18: the queued display positions the flush actually wrote into their chunks. */
+    static final java.util.concurrent.atomic.AtomicLong DISPLAY_FLUSHED = new java.util.concurrent.atomic.AtomicLong();
 
     /** Chunks whose biome grid was written from the layer's map (slice 1). */
     static final AtomicLong BIOME_CHUNKS = new AtomicLong();
@@ -885,7 +889,7 @@ public final class ModWorldgen {
                     // an unconvertible key: skip the cell, keep the rest
                 }
             }
-        }
+        }        DISPLAY_FLUSHED.addAndGet(written);
         return written;
     }
 
@@ -983,5 +987,161 @@ public final class ModWorldgen {
         log().info("[cim-worldgen] probe: " + carrierId + " carriers below y=" + yCut + " in " + loaded
                 + " chunk(s): " + found);
         log().info("[cim-worldgen] probe: " + stats());
+    }
+
+    /**
+     * docs/bugs.md #18 THE WORLDGEN CENSUS (the snapshot): every number the decoration route
+     * owns — the layer's plan (the features and the biome modifiers it exposes, the skipped
+     * count, the y window, the reasons), the decorated chunks, the states written, and THE
+     * NAMED GAPS (the display-family writes that queued for their chunk loads, the carriers
+     * with no ledger row, the bad states, the outside/clipped writes, the pending chunks).
+     * The census is the campaign's own instrument: the gaps name the coverage work.
+     */
+    public record Census(int features, int modifiers, int skipped, int windowMin, int windowMax,
+                         String reasons, boolean planAnswered, boolean gaveUp,
+                         long chunks, long sets, long backfilled, long backfillConflicts,
+                         long display, long displayQueued, long displayQueueSize,
+                         long noCarrier, long badState, long outside, long clipped,
+                         long blockEntities, long windowWrites, long partialHeights,
+                         long pending, long notReady, long biomeChunks, long biomeCells,
+                         int biomes, Map<String, Long> failed) {
+    }
+
+    /** The live census snapshot. */
+    public static Census census() {
+        Plan p = plan;
+        return new Census(p == null ? 0 : p.features(), p == null ? 0 : p.modifiers(),
+                p == null ? 0 : p.skipped(), p == null ? 0 : p.windowMin(), p == null ? 0 : p.windowMax(),
+                p == null ? "" : p.reasons(), p != null, gaveUp(),
+                CHUNKS.get(), SETS.get(), BACKFILLED.get(), BACKFILL_CONFLICTS.get(),
+                DISPLAY.get(), DISPLAY_FLUSHED.get(), DISPLAY_QUEUE.size(),
+                NO_CARRIER.get(), BAD_STATE.get(), OUTSIDE.get(), CLIPPED.get(),
+                BLOCK_ENTITIES.get(), WINDOW_WRITES.get(), PARTIAL_HEIGHTS.get(),
+                PENDING.size(), NOT_READY.get(), BIOME_CHUNKS.get(), BIOME_CELLS.get(),
+                BIOME_BY_ID.size(), failedSnapshot());
+    }
+
+    /** The failed-feature counters as plain longs (the AtomicLong values, once). */
+    private static Map<String, Long> failedSnapshot() {
+        Map<String, Long> out = new HashMap<>();
+        FAILED.forEach((id, n) -> out.put(id, n.get()));
+        return out;
+    }
+
+    /**
+     * The census text (pure, self-tested): the plan line, the coverage line, the gap lines.
+     * THE GAP LAW: a non-zero gap names itself; a zero gap stays silent (the report reads
+     * clean when the coverage is honest).
+     */
+    static String censusText(Census c) {
+        StringBuilder sb = new StringBuilder("worldgen census\n");
+        if (!c.planAnswered()) {
+            sb.append("layer plan: NOT ANSWERED")
+                    .append(c.gaveUp() ? " (the layer gave up: nothing more is deferred)" : " (still waiting)")
+                    .append('\n');
+        } else {
+            sb.append("layer plan: features=").append(c.features()).append(" modifiers=").append(c.modifiers())
+                    .append(" skipped=").append(c.skipped())
+                    .append(" window=y[").append(c.windowMin()).append(',').append(c.windowMax()).append(']')
+                    .append(c.reasons() == null || c.reasons().isEmpty() ? "" : " reasons=" + c.reasons())
+                    .append('\n');
+        }
+        sb.append("coverage: chunks=").append(c.chunks()).append(" states_written=").append(c.sets())
+                .append(" backfilled=").append(c.backfilled()).append(" backfill_conflicts=").append(c.backfillConflicts())
+                .append(" block_entities=").append(c.blockEntities())
+                .append(" window_writes=").append(c.windowWrites()).append('\n');
+        sb.append("biomes: chunks=").append(c.biomeChunks()).append(" cells=").append(c.biomeCells())
+                .append(" resolved=").append(c.biomes()).append('\n');
+        if (c.display() > 0 || c.displayQueued() > 0 || c.displayQueueSize() > 0) {
+            sb.append("gap display-family: written=").append(c.display()).append(" flushed=").append(c.displayQueued())
+                    .append(" queued=").append(c.displayQueueSize())
+                    .append(" (a populator cannot spawn entities: the positions wait for their chunk loads)\n");
+        }
+        if (c.noCarrier() > 0) {
+            sb.append("gap no-carrier: ").append(c.noCarrier()).append(" (a mod block with no ledger row)\n");
+        }
+        if (c.badState() > 0) {
+            sb.append("gap bad-state: ").append(c.badState()).append('\n');
+        }
+        if (c.outside() > 0) {
+            sb.append("gap outside-window: ").append(c.outside()).append('\n');
+        }
+        if (c.clipped() > 0) {
+            sb.append("gap clipped: ").append(c.clipped()).append('\n');
+        }
+        if (c.partialHeights() > 0) {
+            sb.append("gap partial-heights: ").append(c.partialHeights()).append('\n');
+        }
+        if (c.pending() > 0 || c.notReady() > 0) {
+            sb.append("gap pending: chunks=").append(c.pending()).append(" not_ready_polls=").append(c.notReady()).append('\n');
+        }
+        if (!c.failed().isEmpty()) {
+            sb.append("gap failed-features:").append('\n');
+            new TreeMap<>(c.failed()).forEach((id, n) -> sb.append("  ").append(id).append(" x").append(n).append('\n'));
+        }
+        return sb.toString();
+    }
+
+    /** The census command's answer: the text plus the flat stats line (the run's own receipt). */
+    public static String censusReport() {
+        return censusText(census()) + stats();
+    }
+
+    // ---------------------------------------------------------------- selftest
+
+    public static void main(String[] args) {
+        if (args.length == 1 && args[0].equals("--selftest")) {
+            System.exit(selftest() ? 0 : 1);
+        }
+        System.err.println("usage: ModWorldgen --selftest");
+        System.exit(2);
+    }
+
+    static boolean selftest() {
+        List<String> fails = new ArrayList<>();
+        // the not-answered plan names itself
+        String waiting = censusText(new Census(0, 0, 0, 0, 0, "", false, false, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
+        check(fails, "waiting: the layer plan names itself", waiting.contains("layer plan: NOT ANSWERED (still waiting)"));
+        check(fails, "waiting: no gaps printed", !waiting.contains("gap "));
+        String gaveUp = censusText(new Census(0, 0, 0, 0, 0, "", false, true, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
+        check(fails, "gave up: named", gaveUp.contains("the layer gave up"));
+        // the answered plan: the features/modifiers/window ride, the coverage rides
+        String answered = censusText(new Census(12, 3, 2, -64, 96, "the reasons text", true, false,
+                41, 7, 5, 1, 0, 0, 0, 0, 0, 0, 0, 2, 9, 0, 0, 0, 3, 48, 7, Map.of()));
+        check(fails, "answered: the plan numbers ride", answered.contains("features=12 modifiers=3 skipped=2 window=y[-64,96]")
+                && answered.contains("reasons=the reasons text"));
+        check(fails, "answered: the coverage rides", answered.contains("chunks=41 states_written=7 backfilled=5")
+                && answered.contains("biomes: chunks=3 cells=48 resolved=7"));
+        check(fails, "answered: a silent census prints no gaps", !answered.contains("gap "));
+        // the gap law: a non-zero gap names itself, the zeros stay silent
+        String gaps = censusText(new Census(12, 3, 2, -64, 96, "", true, false,
+                41, 7, 5, 1, 3, 2, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0,
+                Map.of("fakemod:vein", 3L)));
+        check(fails, "gap display-family: named with the queue", gaps.contains("gap display-family: written=3 flushed=2 queued=1"));
+        check(fails, "gap no-carrier: named", gaps.contains("gap no-carrier: 4"));
+        check(fails, "gap bad-state: named", gaps.contains("gap bad-state: 5"));
+        check(fails, "gap outside-window: named", gaps.contains("gap outside-window: 6"));
+        check(fails, "gap clipped: named", gaps.contains("gap clipped: 7"));
+        check(fails, "gap partial-heights: named", gaps.contains("gap partial-heights: 10"));
+        check(fails, "gap pending: named", gaps.contains("gap pending: chunks=11"));
+        check(fails, "gap failed-features: named with the ids", gaps.contains("gap failed-features:")
+                && gaps.contains("fakemod:vein x3"));
+        // the failed table rides sorted (a TreeMap)
+        String sorted = censusText(new Census(0, 0, 0, 0, 0, "", true, false, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                new TreeMap<>(Map.of("z:later", 1L, "a:early", 2L))));
+        check(fails, "the failed table sorts by id", sorted.indexOf("a:early") >= 0
+                && sorted.indexOf("a:early") < sorted.indexOf("z:later"));
+        System.out.println(fails.isEmpty() ? "ModWorldgen selftest ALL OK"
+                : "ModWorldgen selftest FAILED: " + fails);
+        return fails.isEmpty();
+    }
+
+    private static void check(List<String> fails, String what, boolean ok) {
+        if (!ok) {
+            fails.add(what);
+        }
     }
 }

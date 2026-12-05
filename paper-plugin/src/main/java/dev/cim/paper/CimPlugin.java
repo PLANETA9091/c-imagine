@@ -5770,6 +5770,14 @@ public final class CimPlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // docs/bugs.md #18 THE WORLDGEN CENSUS: the full decoration report (the plan, the
+        // coverage, the named gaps) — the campaign's own instrument.
+        if (args.length == 1 && args[0].equalsIgnoreCase("worldgen-census")) {
+            sender.sendMessage(dev.cim.worldgen.ModWorldgen.censusReport());
+            log().info(LOG_PREFIX + "worldgen-census asked: "
+                    + dev.cim.worldgen.ModWorldgen.censusReport().replace("\n", " | "));
+            return true;
+        }
         // Offer the actual served snapshot after login so the stand can
         // observe the client's real download AND reload protocol result.
         if (args.length == 2 && args[0].equalsIgnoreCase("pack")) {
