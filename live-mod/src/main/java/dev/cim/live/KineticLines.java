@@ -109,7 +109,7 @@ final class KineticLines {
         return null;
     }
 
-    private static Method speedMethod(Class<?> c) {
+    static Method speedMethod(Class<?> c) {
         if (SPEED_METHOD.containsKey(c)) {
             return SPEED_METHOD.get(c);
         }
