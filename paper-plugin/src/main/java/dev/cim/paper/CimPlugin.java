@@ -968,6 +968,25 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                         log().info("[cim-survival] " + line);
                     }
                     Thread.sleep(2000); // about 40 server ticks (2 s at 20 TPS): the placed block entity ticks with no menu open
+                    // The docs/bugs.md #9 legs (survival.yml): the placedbox collision, the full-cell
+                    // law and the seat route on the live server — off unless CIM_SURVIVAL_COLLISION
+                    // turns them on (the smoke's own receipts keep their shape).
+                    if (System.getenv("CIM_SURVIVAL_COLLISION") != null) {
+                        for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalCollisionPlace(target))) {
+                            log().info("[cim-survival] " + line);
+                        }
+                        Thread.sleep(3000); // about 60 ticks (3 s at 20 TPS): the cows settle onto the shapes
+                        for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalCollisionStand(target))) {
+                            log().info("[cim-survival] " + line);
+                        }
+                        for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalCollisionCleanup(target))) {
+                            log().info("[cim-survival] " + line);
+                        }
+                        // docs/bugs.md #17: the whole-footprint break (the door's other half goes with it).
+                        for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalMultipart(target))) {
+                            log().info("[cim-survival] " + line);
+                        }
+                    }
                     for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalKeep(target, item))) {
                         log().info("[cim-survival] " + line);
                     }

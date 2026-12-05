@@ -135,6 +135,26 @@ public final class HudBootstrap {
         return screens == null ? java.util.List.of("no screens") : screens.survivalBreak(player, itemId);
     }
 
+    /** Survival smoke, the docs/bugs.md #9 legs (see {@link ScreenHud#survivalCollisionPlace}). */
+    public static java.util.List<String> survivalCollisionPlace(org.bukkit.entity.Player player) {
+        return screens == null ? java.util.List.of("no screens") : screens.survivalCollisionPlace(player);
+    }
+
+    /** Survival smoke, the #9 legs' stand read (see {@link ScreenHud#survivalCollisionStand}). */
+    public static java.util.List<String> survivalCollisionStand(org.bukkit.entity.Player player) {
+        return screens == null ? java.util.List.of("no screens") : screens.survivalCollisionStand(player);
+    }
+
+    /** Survival smoke, the #9 legs' cleanup (see {@link ScreenHud#survivalCollisionCleanup}). */
+    public static java.util.List<String> survivalCollisionCleanup(org.bukkit.entity.Player player) {
+        return screens == null ? java.util.List.of("no screens") : screens.survivalCollisionCleanup(player);
+    }
+
+    /** Survival smoke, the docs/bugs.md #17 leg (see {@link ScreenHud#survivalMultipart}). */
+    public static java.util.List<String> survivalMultipart(org.bukkit.entity.Player player) {
+        return screens == null ? java.util.List.of("no screens") : screens.survivalMultipart(player);
+    }
+
     public static void closeForHarness(org.bukkit.entity.Player player) {
         if (screens != null && player != null) {
             screens.close(player);

@@ -152,6 +152,15 @@ final class CarrierCollision {
         return boxes.isEmpty() ? null : boxes;
     }
 
+    /**
+     * The live collision proxies at {@code at} (the survival smoke's receipt: a non-full shape
+     * spawns them, the full-cell law and a cleanup remove them — docs/bugs.md #9's falsifier).
+     */
+    static int proxyCount(Block at) {
+        List<DoorCollision.Proxy> proxies = PROXIES.get(at);
+        return proxies == null ? 0 : proxies.size();
+    }
+
     // ---------------------------------------------------------------- internals
 
     private static void spawn(Block at) {

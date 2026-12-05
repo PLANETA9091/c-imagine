@@ -1812,6 +1812,216 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return out;
     }
 
+    // The docs/bugs.md #9 legs (CIM_SURVIVAL_COLLISION, first boot): the placedbox collision, the
+    // full-cell law and the seat route measured on the live server. The carriers are picked from
+    // THIS build's own rows (knownDisplay — no hand-guessed ids), the physics read is a vanilla
+    // cow (the server's own entity physics: the protocol bot's position is client-authoritative,
+    // a teleport to it never settles — the cow does), and the control cow over the full-cell
+    // carrier discriminates a dead physics from a wrong shape.
+    private Block collisionSlab;
+    private Block collisionCube;
+    private org.bukkit.entity.Cow collisionSlabCow;
+    private org.bukkit.entity.Cow collisionCubeCow;
+
+    /** First display-family row whose id matches {@code pattern}, or null (the receipt names it). */
+    private String displayBlockMatching(java.util.regex.Pattern pattern) {
+        return blockCarrierRows.values().stream()
+                .filter(r -> r.isDisplay() && pattern.matcher(r.moddedBlockId()).find())
+                .map(F2vPack.VisualBlock::moddedBlockId)
+                .sorted()
+                .findFirst().orElse(null);
+    }
+
+    private static String num3(double v) {
+        return String.format(java.util.Locale.ROOT, "%.3f", v);
+    }
+
+    /**
+     * Survival smoke, the docs/bugs.md #9 legs (first boot): places a display-family slab and a
+     * display-family full block from this build's own rows through {@link #placeOrUse} (the layer's
+     * own placedbox spans ride the answer), receipts the carriers, the stored boxes and the live
+     * proxies, drops a vanilla cow onto each shape, and clicks the slab for the seat route (the
+     * table ships empty — the pre-fix silence is the expected answer). The stand read and the
+     * cleanup follow as their own steps, after the physics settle.
+     */
+    public List<String> survivalCollisionPlace(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("collision: no layer, the legs unavailable");
+            return out;
+        }
+        String slabId = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)slab(?:_|$)"));
+        String cubeId = displayBlockMatching(java.util.regex.Pattern.compile("(?:casing|_block(?:_|$))"));
+        if (slabId == null) {
+            out.add("collision: no display-family slab in this build's rows (the falsifier is named, not guessed)");
+        }
+        if (cubeId == null) {
+            cubeId = displayBlockMatching(java.util.regex.Pattern.compile("."));
+        }
+        // The slab leg: a fresh stone ground two cells south of the survival ground.
+        Block sground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-5, -1, -3);
+        sground.setType(Material.STONE, false);
+        Block sat = sground.getRelative(org.bukkit.block.BlockFace.UP);
+        sat.setType(Material.AIR, false);
+        collisionSlab = sat;
+        if (slabId != null) {
+            player.getInventory().clear();
+            player.getInventory().setItemInMainHand(bridge.stackOf(slabId, 1));
+            boolean did = placeOrUse(player, bridge, sground, org.bukkit.block.BlockFace.UP, null, null);
+            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(sat);
+            out.add("collision: slab " + slabId + " -> placed " + did + " carrier=" + sat.getType()
+                    + " carried=" + carried(sat) + " boxes="
+                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
+                    + " proxies=" + CarrierCollision.proxyCount(sat)
+                    + " at " + sat.getX() + "," + sat.getY() + "," + sat.getZ());
+            collisionSlabCow = sat.getWorld().spawn(sat.getLocation().add(0.5, 0.51, 0.5),
+                    org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
+        }
+        // The full-cell leg: the control shape (the barrier's own collision IS the shape — zero proxies).
+        Block cground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-3, -1, -3);
+        cground.setType(Material.STONE, false);
+        Block cat = cground.getRelative(org.bukkit.block.BlockFace.UP);
+        cat.setType(Material.AIR, false);
+        collisionCube = cat;
+        if (cubeId != null) {
+            player.getInventory().clear();
+            player.getInventory().setItemInMainHand(bridge.stackOf(cubeId, 1));
+            boolean did = placeOrUse(player, bridge, cground, org.bukkit.block.BlockFace.UP, null, null);
+            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(cat);
+            out.add("collision: cube " + cubeId + " -> placed " + did + " carrier=" + cat.getType()
+                    + " carried=" + carried(cat) + " boxes="
+                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
+                    + " proxies=" + CarrierCollision.proxyCount(cat)
+                    + " at " + cat.getX() + "," + cat.getY() + "," + cat.getZ());
+            collisionCubeCow = cat.getWorld().spawn(cat.getLocation().add(0.5, 0.51, 0.5),
+                    org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
+        }
+        // The seat route (docs/bugs.md #10): the table ships empty — the click answers nothing.
+        if (collisionSlab != null && carried(collisionSlab) != null) {
+            boolean sat2 = CarrierInteractions.sit(player, collisionSlab, carried(collisionSlab));
+            out.add("collision: seat click -> "
+                    + (sat2 ? "MOUNTED (unexpected: the table ships empty)" : "no tabled action (the pre-fix silence)"));
+            if (sat2) {
+                player.leaveVehicle();
+            }
+        }
+        return out;
+    }
+
+    /** Survival smoke, the #9 legs, after the physics settle: the cows' feet Y against the shapes. */
+    public List<String> survivalCollisionStand(Player player) {
+        List<String> out = new ArrayList<>();
+        if (collisionSlab != null && collisionSlabCow != null && collisionSlabCow.isValid()) {
+            double feet = collisionSlabCow.getLocation().getY();
+            double expected = collisionSlab.getY() + 0.5;
+            out.add("collision: slab stand feet=" + num3(feet) + " expected=" + num3(expected)
+                    + " held=" + (Math.abs(feet - expected) < 0.2) + " (the cow: "
+                    + collisionSlabCow.getLocation().getBlockX() + "," + collisionSlabCow.getLocation().getBlockY()
+                    + "," + collisionSlabCow.getLocation().getBlockZ() + ")");
+        } else {
+            out.add("collision: slab stand INCONCLUSIVE (no cow: "
+                    + (collisionSlabCow == null ? "never spawned" : "gone by the read") + ")");
+        }
+        if (collisionCube != null && collisionCubeCow != null && collisionCubeCow.isValid()) {
+            double feet = collisionCubeCow.getLocation().getY();
+            double expected = collisionCube.getY() + 1.0;
+            out.add("collision: cube control feet=" + num3(feet) + " expected=" + num3(expected)
+                    + " held=" + (Math.abs(feet - expected) < 0.2));
+        } else {
+            out.add("collision: cube control INCONCLUSIVE (no cow: "
+                    + (collisionCubeCow == null ? "never spawned" : "gone by the read") + ")");
+        }
+        return out;
+    }
+
+    /** Survival smoke, the #9 legs, the cleanup: the carriers break, the proxies and the keys go. */
+    public List<String> survivalCollisionCleanup(Player player) {
+        List<String> out = new ArrayList<>();
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        for (Block at : new Block[] {collisionSlab, collisionCube}) {
+            if (at == null) {
+                continue;
+            }
+            String kind = carried(at) == null ? "block" : "carrier";
+            boolean broke = player.breakBlock(at);
+            out.add("collision: cleanup " + kind + " at " + at.getX() + "," + at.getY() + "," + at.getZ()
+                    + " broke=" + broke + " now=" + at.getType()
+                    + " proxies=" + CarrierCollision.proxyCount(at)
+                    + " stored=" + (CarrierCollision.stored(at) == null ? "none" : "KEY"));
+        }
+        collisionSlab = null;
+        collisionCube = null;
+        collisionSlabCow = null;
+        collisionCubeCow = null;
+        out.add("collision: done");
+        return out;
+    }
+
+    /**
+     * Survival smoke, the docs/bugs.md #17 leg (first boot, rides CIM_SURVIVAL_COLLISION): a
+     * multipart block placed whole, the lower half broken by the survival route — the
+     * whole-footprint law must carry the OTHER half's Paper carrier away (the barrier, its
+     * display, its collision and its seat). The id is picked from this build's own part table.
+     */
+    public List<String> survivalMultipart(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("multipart: no layer, the leg unavailable");
+            return out;
+        }
+        String id = DisplayCarriers.multipartIds().stream()
+                .filter(i -> blockCarrierRows.containsKey(i) && i.contains("door"))
+                .sorted().findFirst()
+                .orElseGet(() -> DisplayCarriers.multipartIds().stream()
+                        .filter(blockCarrierRows::containsKey).sorted().findFirst().orElse(null));
+        if (id == null) {
+            out.add("multipart: no multipart block in this build's part table (the leg names it, not guesses)");
+            out.add("multipart: done");
+            return out;
+        }
+        Block ground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-7, -1, -3);
+        ground.setType(Material.STONE, false);
+        Block lower = ground.getRelative(org.bukkit.block.BlockFace.UP);
+        lower.setType(Material.AIR, false);
+        Block upper = lower.getRelative(org.bukkit.block.BlockFace.UP);
+        upper.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(bridge.stackOf(id, 1));
+        boolean did = placeOrUse(player, bridge, ground, org.bukkit.block.BlockFace.UP, null, null);
+        boolean upperHadCarrier = carried(upper) != null;
+        out.add("multipart: place " + id + " -> placed " + did
+                + " lower carrier=" + lower.getType() + " carried=" + carried(lower)
+                + " | upper carrier=" + upper.getType() + " carried=" + carried(upper)
+                + " at " + lower.getX() + "," + lower.getY() + "," + lower.getZ());
+        if (carried(lower) == null) {
+            out.add("multipart: INCONCLUSIVE (no carrier at the lower half: " + lower.getType()
+                    + " — the block rides the note family, #17's falsifier has no teeth here)");
+            out.add("multipart: done");
+            return out;
+        }
+        // The survival route breaks the LOWER half: the layer's break recomputes the cells the
+        // removal changed (the other half) and the whole-footprint law carries the upper carrier away.
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        boolean broke = player.breakBlock(lower);
+        boolean whole = (!upperHadCarrier && upper.getType() == Material.AIR)
+                || (upperHadCarrier && upper.getType() == Material.AIR && carried(upper) == null);
+        out.add("multipart: break the lower half -> broke=" + broke
+                + " lower now=" + lower.getType() + " carried=" + carried(lower)
+                + " | upper now=" + upper.getType() + " carried=" + carried(upper)
+                + " upperHadCarrier=" + upperHadCarrier);
+        out.add("multipart: whole-footprint " + (whole ? "HELD (the upper half went with it)" : "FAILED (the upper half floated)")
+                + (upperHadCarrier ? "" : " (the upper half never carried — single-cell block, the law is trivially true)"));
+        out.add("multipart: done");
+        return out;
+    }
+
     private String firstOwn(LiveBridge bridge, LiveBridge.State state) {
         return state.slots().stream().filter(sl -> !sl.player()).findFirst()
                 .map(sl -> paperName(bridge.toPaper(sl.stack()))).orElse("none");

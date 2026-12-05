@@ -105,6 +105,11 @@ final class DisplayCarriers {
         return BlockParts.isMultipart(parts, moddedId);
     }
 
+    /** The part table's block ids (the survival smoke's #17 leg picks its carrier from them). */
+    static java.util.Set<String> multipartIds() {
+        return parts.keySet();
+    }
+
     /** The mod id of the display at a barrier's position, or null (O(1): the chunk's PDC; no entity scan). */
     static String idAt(Block block) {
         if (block == null || block.getType() != Material.BARRIER) {
