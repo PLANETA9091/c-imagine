@@ -3488,6 +3488,24 @@ public final class GalleryPack {
                     }
                 }
             }
+            // 14-e330 THE ZERO-AREA ROW SKIP (the slice-24 P3 hygiene): the
+            // captured zero-thickness boxes' top/bottom/side faces collapse
+            // to a LINE (the Newell normal is the zero vector) — materialized
+            // they become ZERO-HEIGHT rects (from == to) that bake as dead
+            // quads and render nothing. The e330 census measured 15,968 such
+            // rows of the 755,286 seed rows (2.114%) — 20 per standing
+            // hanging-sign wrapper, 4 per wall wrapper, all of the sign/BER
+            // class's capture weight. The skip sits AFTER the light census
+            // (the dominant light pair's weights stay exactly today's) and
+            // BEFORE faces/rowKeys/faceMaterials/flags grow — the emission
+            // loop and registerUnlitBlockLayers's positional lists never see
+            // the dead face, and the row's sprite key still hosts first if it
+            // was first (the qN numbering stays byte-stable for every mesh
+            // whose degenerate rows share a sprite with real ones — every
+            // measured sign mesh does).
+            if (ObjMesh.zeroArea(verts)) {
+                continue;
+            }
             faces.add(new ObjMesh.Face(verts, "#" + key, colors));
             rowKeys.add(key);
             // 14-cz.1: the row's captured light pair rides the flags — the

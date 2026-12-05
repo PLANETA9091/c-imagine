@@ -6732,6 +6732,7 @@ public final class F2vPack {
         rawCaptureTextureSelftest(failures);
         capturedAlphaSelftest(failures);
         capturedEmptyMeshSelftest(failures);
+        zeroAreaHygieneSelftest(failures);
         capturedSpriteSelftest(failures);
         compositeBoundsSelftest(failures);
         captureFirstPickSelftest(failures);
@@ -7208,6 +7209,111 @@ public final class F2vPack {
             GalleryPack.resetModelScales();
             deleteRecursively(root);
         }
+    }
+
+    /** 14-e330 THE ZERO-AREA HYGIENE (the slice-24 P3, the e330 census): the
+     * captured zero-thickness boxes' degenerate quads (the Newell normal is
+     * the zero vector — 15,968 of the 755,286 seed rows measured) must
+     * materialize into NOTHING: the quad path skips the rows at the parse
+     * loop, the OBJ/composite path drops the cells at Cell construction — no
+     * wrapper ships a dead {@code from == to} rect again. */
+    private static void zeroAreaHygieneSelftest(List<String> failures) throws IOException {
+        ObjMesh.resetBaker();
+        // the OBJ/composite path: materialize() removes the degenerate cell
+        JsonArray elements = JsonParser.parseString("""
+                [{"_cimPoly":{"tex":"#q0","p":[[0,0,0],[0,0,0],[8,0,0],[8,0,0]],
+                  "uv":[[0,0],[1,0],[2,0],[3,0]]}},
+                 {"_cimPoly":{"tex":"#q0","p":[[0,0,0],[16,0,0],[16,16,0],[0,16,0]],
+                  "uv":[[0,0],[16,0],[16,16],[0,16]]}}]
+                """).getAsJsonArray();
+        Map<String, String> textures = new TreeMap<>(Map.of("q0", "minecraft:block/oak_planks"));
+        TreeMap<String, byte[]> entries = new TreeMap<>();
+        List<String> warnings = new ArrayList<>();
+        ObjMesh.materialize(elements, textures, sprite -> f2vSelftestPng(16, 16),
+                "c-imagine", entries, warnings);
+        expect(failures, elements.size() == 1,
+                "zero-area hygiene: a degenerate POLY cell is dropped at construction");
+        expect(failures, warnings.stream().anyMatch(w -> w.contains("zero-area capture quads")),
+                "zero-area hygiene: the drop lands a counted warning");
+        JsonArray from = elements.get(0).getAsJsonObject().getAsJsonArray("from");
+        JsonArray to = elements.get(0).getAsJsonObject().getAsJsonArray("to");
+        boolean collapsed = false;
+        for (int a = 0; a < 3; a++) {
+            collapsed |= from.get(a).getAsDouble() == to.get(a).getAsDouble();
+        }
+        expect(failures, !collapsed, "zero-area hygiene: the surviving cell has real extents");
+
+        // the quad path: the parse loop skips the degenerate rows before any
+        // element grows — the wrapper carries only the real board quad
+        Path root = Files.createTempDirectory("f2v-zero-area");
+        try {
+            GalleryPack.setQuadDir(root);
+            String hash = "46a5acc06894789c";
+            Files.createDirectories(root.resolve("textures"));
+            Files.write(root.resolve("textures").resolve(hash + ".png"), f2vSelftestPng(16, 16));
+            // one real board quad + two degenerate line quads (p0 == p1 and
+            // p2 == p3 — the measured zero-thickness chain boxes' edge
+            // faces), the full 42-col capture shape
+            String board = zeroAreaRow("~" + hash,
+                    new double[][]{{0, 10, 8, 0, 0}, {16, 10, 8, 16, 0},
+                            {16, 16, 8, 16, 16}, {0, 16, 8, 0, 16}});
+            String line1 = zeroAreaRow("~" + hash,
+                    new double[][]{{14, 10, 9, 0, 0}, {14, 10, 9, 1, 0},
+                            {14, 16, 9, 1, 6}, {14, 16, 9, 0, 6}});
+            String line2 = zeroAreaRow("~" + hash,
+                    new double[][]{{11, 16, 7, 0, 0}, {11, 16, 7, 0, 1},
+                            {11, 10, 7, 0, 7}, {11, 10, 7, 0, 6}});
+            Files.writeString(root.resolve("signmesh.tsv"), "# cimscene native mesh v1\n"
+                    + board + "\n" + line1 + "\n" + line2 + "\n");
+            GalleryPack.resetModelScales();
+            TreeMap<String, byte[]> packEntries = new TreeMap<>();
+            List<String> packWarnings = new ArrayList<>();
+            var rows = GalleryPack.build(List.of(), List.of(new GalleryPack.Input(
+                    "fixture:sign#qsignmesh")), packEntries, packWarnings);
+            expect(failures, rows.size() == 1, "zero-area hygiene: the mesh row resolves");
+            byte[] bytes = packEntries.get("assets/c-imagine/models/gallery/g0.json");
+            expect(failures, bytes != null, "zero-area hygiene: the wrapper is emitted");
+            if (bytes != null) {
+                JsonObject model = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                JsonArray els = model.getAsJsonArray("elements");
+                int dead = 0;
+                for (var e : els) {
+                    JsonObject el = e.getAsJsonObject();
+                    JsonArray f = el.getAsJsonArray("from");
+                    JsonArray t = el.getAsJsonArray("to");
+                    for (int a = 0; a < 3; a++) {
+                        dead |= f.get(a).getAsDouble() == t.get(a).getAsDouble() ? 1 : 0;
+                    }
+                }
+                expect(failures, dead == 0,
+                        "zero-area hygiene: no from == to rect ships in the wrapper");
+                expect(failures, els.size() == 1,
+                        "zero-area hygiene: only the real board quad survives (got " + els.size() + ")");
+            }
+        } finally {
+            GalleryPack.setQuadDir(null);
+            GalleryPack.resetModelScales();
+            ObjMesh.resetBaker();
+            deleteRecursively(root);
+        }
+    }
+
+    /** One 42-col capture row: sprite, flags, 4 verts (pos+uv), 12 vertex
+     * colors, 4 alphas, the chunk material, the light tail. */
+    private static String zeroAreaRow(String sprite, double[][] verts) {
+        StringBuilder sb = new StringBuilder(sprite).append("\t1\t-1");
+        for (double[] v : verts) {
+            sb.append("\t").append(v[0]).append("\t").append(v[1]).append("\t")
+                    .append(v[2]).append("\t").append(v[3]).append("\t").append(v[4]);
+        }
+        for (int i = 0; i < 12; i++) {
+            sb.append("\t1.0");
+        }
+        for (int i = 0; i < 4; i++) {
+            sb.append("\t1.000000");
+        }
+        return sb.append("\tcutout\t0\t15").toString();
     }
 
     private static void compositeBoundsSelftest(List<String> failures) {

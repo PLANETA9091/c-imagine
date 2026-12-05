@@ -351,6 +351,19 @@ final class ObjMesh {
         return l < 1e-12 ? new double[3] : scale(n, 1 / l);
     }
 
+    /**
+     * 14-e330 THE ZERO-AREA LAW: a polygon whose Newell normal is the zero
+     * vector (the points collapse to a line or a point) carries no drawable
+     * area — its materialized rect is a dead {@code from == to} element the
+     * client bakes but never renders (the measured sign/BER class: 20 dead
+     * rects per standing hanging-sign wrapper, 4 per wall wrapper, the e330
+     * census 15,968 of 755,286 seed rows). The same 1e-9 threshold
+     * {@link #planar(List)} rides.
+     */
+    static boolean zeroArea(List<Vert> q) {
+        return len(normal(q)) < 1e-9;
+    }
+
     static JsonObject rectElement(List<Vert> q, String tex) {
         double[] e0 = sub(q.get(1).p(), q.get(0).p());
         double[] e1 = sub(q.get(3).p(), q.get(0).p());
@@ -495,12 +508,28 @@ final class ObjMesh {
      * (the wall rig's screen-grid tile snap fires there; the caller gates it
      * on the wrapper shrink k == 1 — a shrunk frame breaks the depth map).
      * The item/gui and non-wall lanes keep the legacy output-density path.
+     *
+     * <p>14-e330 THE ZERO-AREA CELL SKIP (the slice-24 P3 hygiene, measured
+     * in the e330 census): the captured zero-thickness boxes' top/bottom/side
+     * faces arrive as DEGENERATE polygons (the four points collapse to a
+     * line — the Newell normal is the zero vector, the e330 census counted
+     * 15,968 of the 755,286 seed rows, 2.114%). A degenerate POLY marker
+     * materializes into a ZERO-HEIGHT rect (from == to — 20 dead rects per
+     * standing hanging-sign wrapper, 4 per wall wrapper) that bakes as a
+     * dead quad and renders nothing. The cell is skipped at construction:
+     * the POLY element is REMOVED from the array (the OBJ/composite callers
+     * carry no positional per-element state) and the wrapper stops carrying
+     * the dead rects. The quad-path caller (GalleryPack.synthesizeQuadModel)
+     * filters its own capture rows at the parse loop — its positional tint
+     * lists never desync, and the e330 census measured ZERO degenerate fan
+     * triangles in the captures, so this removal is unreachable there.
      */
     static void materialize(JsonArray elements, Map<String, String> textures, SpriteReader reader,
                             String spriteNs, Map<String, byte[]> entries,
                             List<String> warnings, boolean wallChannel) throws IOException {
-        for (int i = 0; i < elements.size(); i++) {
-            JsonObject el = elements.get(i).getAsJsonObject();
+        int droppedZeroArea = 0;
+        for (java.util.Iterator<com.google.gson.JsonElement> it = elements.iterator(); it.hasNext();) {
+            JsonObject el = it.next().getAsJsonObject();
             if (!el.has(POLY)) {
                 continue;
             }
@@ -509,12 +538,21 @@ final class ObjMesh {
             String sprite = textures.get(ref.startsWith("#") ? ref.substring(1) : ref);
             BufferedImage src = BAKER.image(sprite, reader, warnings);
             Cell cell = new Cell(el, poly, src, wallChannel);
+            if (cell.zeroArea) {
+                droppedZeroArea++;
+                it.remove();
+                continue;
+            }
             int[] at = BAKER.place(cell.render(), cell.pw, cell.ph);
             String key = "cimcut" + at[0];
             textures.put(key, spriteNs + ":block/" + Baker.SHEET + at[0]);
             cell.x = at[1];
             cell.y = at[2];
             cell.replace(key, Baker.SIZE, Baker.SIZE);
+        }
+        if (droppedZeroArea > 0) {
+            warnings.add("obj: dropped " + droppedZeroArea
+                    + " zero-area capture quads (degenerate polygons render nothing)");
         }
     }
 
@@ -667,6 +705,10 @@ final class ObjMesh {
         final double[] ex;
         final double[] ey;
         final double[] n;
+        // 14-e330 THE ZERO-AREA CELL SKIP: true when the polygon's Newell
+        // normal is the zero vector — the cell renders nothing and its rect
+        // is a dead from == to element; materialize() removes the marker.
+        final boolean zeroArea;
         final double a0;
         final double a1;
         final double b0;
@@ -697,6 +739,7 @@ final class ObjMesh {
                 vs.add(new Vert(pts[i], uvs[i], i, i));
             }
             n = normal(vs);
+            zeroArea = len(n) < 1e-9;
             double[] e = sub(pts[1], pts[0]);
             ex = scale(e, 1 / Math.max(len(e), 1e-9));
             ey = cross(n, ex);
