@@ -4598,8 +4598,29 @@ public final class GalleryPack {
             entries.put(hosted, safe);
             return WRAPPER_NS + ":block/" + key;
         }
-        if (sprite.startsWith("minecraft:block/")) {
-            return sprite;
+        if (sprite.startsWith("minecraft:block/")
+                || (!sprite.contains(":") && sprite.startsWith("block/"))) {
+            // 14-e339 THE VANILLA-SPRITE HOST LAW (the e336 chain-slot class,
+            // docs/bugs.md receipt): the mod models reference the VANILLA
+            // sprites (the supplementaries cage's chain bars, the candle) and
+            // the old passthrough rode the client's own atlas — but the
+            // carrier route is the ITEM atlas (the paper+item_model carrier),
+            // which carries no vanilla block sprites: 816 cage/candle_holder
+            // wrappers stamped the missing checkerboard (52 verdict rows,
+            // 4.89M ae). Host under the wrapper namespace — the same route
+            // the captured sprites ride, the atlas path every channel sees.
+            // The unnamespaced spellings ("block/chain") resolve to minecraft
+            // here and host the same way.
+            String vpng = spritePathPng(sprite);
+            byte[] vbytes = readPngFromJars(jars, vpng);
+            if (vbytes == null) {
+                warnings.add("gallery: quad vanilla sprite missing: " + sprite);
+                recordPlaceholderUse(sprite);
+                return placeholderSprite(entries);
+            }
+            String key = "items/vanilla_" + sprite.replace(':', '_').replace('/', '_');
+            putHosted(jars, key, vpng, vbytes, entries, warnings);
+            return WRAPPER_NS + ":block/" + key;
         }
         String png = spritePathPng(sprite);
         byte[] bytes = readPngFromJars(jars, png);

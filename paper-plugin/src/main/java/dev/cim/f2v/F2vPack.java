@@ -7497,9 +7497,27 @@ public final class F2vPack {
             expect(failures, nativeVanilla.equals(ref) && java.util.Arrays.equals(entries.get(hosted), generated.get(hosted))
                             && generated.keySet().stream().noneMatch(path -> path.startsWith("assets/minecraft/")),
                     "native vanilla alias: source pixels retained without overriding the target client's assets");
-            expect(failures, GalleryPack.hostSprite(List.of(), "minecraft:block/uncaptured", generated, generatedWarnings)
-                            .equals("minecraft:block/uncaptured"),
-                    "native vanilla alias: legacy captures retain their existing asset lookup");
+            // 14-e339 THE VANILLA-SPRITE HOST LAW: an UNCAPTURED vanilla sprite
+            // no longer passes through unhosted — the carrier route is the ITEM
+            // atlas and it carries no vanilla block sprites (the measured #685
+            // receipt: 816 cage/candle_holder wrappers stamped the missing
+            // checkerboard, minecraft:block/chain). With no jar carrying the
+            // PNG the honest route is the placeholder ledger, never a
+            // passthrough that mixes atlases.
+            List<String> uncapturedWarnings = new ArrayList<>();
+            String uncaptured = GalleryPack.hostSprite(List.of(), "minecraft:block/uncaptured",
+                    generated, uncapturedWarnings);
+            expect(failures, uncapturedWarnings.stream().anyMatch(w -> w.contains("quad vanilla sprite missing: minecraft:block/uncaptured"))
+                            && uncaptured.equals(GalleryPack.PLACEHOLDER_SPRITE),
+                    "vanilla sprite host: an uncaptured vanilla sprite placeholders, never passes through");
+            Path vanillaJar = root.resolve("vanilla.jar");
+            writeJar(vanillaJar, new TreeMap<>(Map.of("assets/minecraft/textures/block/vanilla_captured.png", f2vSelftestPng(16, 16))));
+            var vanillaHosted = new TreeMap<String, byte[]>();
+            String vanillaRef = GalleryPack.hostSprite(List.of(vanillaJar), "minecraft:block/vanilla_captured",
+                    vanillaHosted, new ArrayList<>());
+            expect(failures, vanillaRef.startsWith("c-imagine:block/items/vanilla_minecraft_block_vanilla_captured")
+                            && vanillaHosted.containsKey("assets/c-imagine/textures/block/items/vanilla_minecraft_block_vanilla_captured.png"),
+                    "vanilla sprite host: a jar-carried vanilla sprite hosts under the wrapper namespace");
             Path staleJar = root.resolve("stale.jar");
             writeJar(staleJar, new TreeMap<>(Map.of("assets/fixture/textures/block/stale.png", f2vSelftestPng(16, 16))));
             var observed = new TreeMap<String, byte[]>();
