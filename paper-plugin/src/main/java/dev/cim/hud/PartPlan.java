@@ -113,6 +113,18 @@ final class PartPlan {
         // empty have: everything spawns; empty want: everything goes
         check(fails, "empty have spawns all", plan(List.of("0|a|0,0"), List.of()).steps().get(0).from() == -1);
         check(fails, "empty want removes all", plan(List.of(), List.of("0|a|0,0", "1|b|0,0")).removed().size() == 2);
+        // companions (block-entity draw groups) use the same plan: signature ber:<index>|model|digest
+        Plan comp = plan(List.of("ber:0|c-imagine:_ber/a/0|1,2", "ber:1|c-imagine:_ber/a/1|3,4"),
+                List.of("ber:0|c-imagine:_ber/a/0|1,2", "ber:1|c-imagine:_ber/a/1|3,4"));
+        check(fails, "companions unchanged need no work", comp.unchanged());
+        Plan compTune = plan(List.of("ber:0|c-imagine:_ber/a/0|9,9"), List.of("ber:0|c-imagine:_ber/a/0|1,2"));
+        check(fails, "a companion with a new transform is retuned in place", compTune.steps().get(0).from() == 0
+                && compTune.steps().get(0).changed() && compTune.removed().isEmpty());
+        Plan compGone = plan(List.of("ber:0|c-imagine:_ber/a/0|1,2"), List.of("ber:0|c-imagine:_ber/a/0|1,2",
+                "ber:1|c-imagine:_ber/a/1|3,4", "ber:2|c-imagine:_ber/a/2|5,6"));
+        check(fails, "surplus companions are removed, the kept one stays", compGone.removed().equals(List.of(1, 2))
+                && compGone.steps().get(0).from() == 0 && !compGone.steps().get(0).changed());
+        check(fails, "companion part key is ber:<index>", partKey("ber:3|m|1,1").equals("ber:3"));
         check(fails, "partKey of default", partKey("default").equals("default"));
         System.out.println(fails.isEmpty() ? "PartPlan selftest ALL OK" : "PartPlan selftest FAILED: " + fails);
         return fails.isEmpty();

@@ -1,6 +1,7 @@
 package dev.cim.hud;
 
 import dev.cim.f2v.BlockLooks;
+import dev.cim.f2v.BerTable;
 import dev.cim.f2v.BlockParts;
 import dev.cim.f2v.F2vPack;
 import org.bukkit.Chunk;
@@ -86,6 +87,17 @@ final class DisplayCarriers {
     static void setLooks(Map<String, List<BlockLooks.Look>> table) {
         looks = table == null ? Map.of() : table;
         BlockLooks.invalidateCache();
+    }
+
+    /**
+     * The block-entity companions of the running pack, keyed by host block ({@link BerTable}). Empty until
+     * {@link #setBer} is called; nothing calls it at boot, so no companion is spawned unless a table is installed.
+     */
+    private static volatile Map<String, List<BerTable.Companion>> ber = Map.of();
+
+    /** Installs the block-entity companion table (not called at boot: untested in game). */
+    static void setBer(Map<String, List<BerTable.Companion>> table) {
+        ber = table == null ? Map.of() : table;
     }
 
     /** Installs the running pack's multipart part table (called where the look table is read at boot). */
@@ -189,6 +201,7 @@ final class DisplayCarriers {
         ItemDisplay display = spawn(at, moddedId, state);
         at.getChunk().getPersistentDataContainer().set(slot(at), PersistentDataType.STRING,
                 moddedId + "|" + display.getUniqueId());
+        spawnCompanions(at, moddedId);
     }
 
     /**
@@ -389,13 +402,103 @@ final class DisplayCarriers {
             if (display != null) {
                 kill(display);
                 if (!isMultipart(idOf(value))) {
-                    return; // a single display the key names: no chunk entity scan (O(entities) per block)
+                    sweepAt(chunk, at); // companions of a single display: from the index, no chunk entity scan
+                    return;
                 }
             }
         }
         // a multipart block has one display per part: the position is swept whether or not the key's one was there
+        sweepAt(chunk, at);
+    }
+
+    /** Kills every display the index holds at {@code at} (the primary and any companions). */
+    private static void sweepAt(Chunk chunk, Block at) {
         for (ItemDisplay d : displaysAt(chunk, at)) {
             kill(d);
+        }
+    }
+
+    /** The companion table of a host block; empty for a multipart block or a block without companions. */
+    static List<BerTable.Companion> companionsOf(String moddedId) {
+        if (isMultipart(moddedId)) {
+            return List.of();
+        }
+        return ber.getOrDefault(moddedId, List.of());
+    }
+
+    /** Spawns one companion display per table entry of {@code moddedId} at {@code at} (none when no table entry). */
+    static void spawnCompanions(Block at, String moddedId) {
+        for (BerTable.Companion c : companionsOf(moddedId)) {
+            spawnCompanion(at, moddedId, c);
+        }
+    }
+
+    /** One companion: an ItemDisplay at the block centre with the captured group's model and transform. */
+    private static ItemDisplay spawnCompanion(Block at, String moddedId, BerTable.Companion c) {
+        World world = at.getWorld();
+        Location centre = at.getLocation().add(0.5, 0.5, 0.5);
+        String where = where(at);
+        Chunk chunk = at.getChunk();
+        ensureIndexed(chunk);
+        ItemDisplay spawned = world.spawn(centre, ItemDisplay.class, e -> {
+            e.setItemStack(stack(moddedId, c.model()));
+            e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            e.setBillboard(Display.Billboard.FIXED);
+            e.setTransformation(companionTransformation(c));
+            PersistentDataContainer pdc = e.getPersistentDataContainer();
+            pdc.set(ENTITY_ID, PersistentDataType.STRING, moddedId);
+            pdc.set(ENTITY_AT, PersistentDataType.STRING, where);
+            pdc.set(ENTITY_SIG, PersistentDataType.STRING, BerTable.sig(c));
+        });
+        INDEX.put(chunkKey(chunk), where, spawned.getUniqueId());
+        return spawned;
+    }
+
+    /** The Bukkit transformation of a companion (T, L, S, R from {@link BerTable}). */
+    static Transformation companionTransformation(BerTable.Companion c) {
+        double[] t = c.translation();
+        double[] l = c.left();
+        double[] s = c.scale();
+        double[] r = c.right();
+        return new Transformation(new Vector3f((float) t[0], (float) t[1], (float) t[2]),
+                new Quaternionf((float) l[0], (float) l[1], (float) l[2], (float) l[3]),
+                new Vector3f((float) s[0], (float) s[1], (float) s[2]),
+                new Quaternionf((float) r[0], (float) r[1], (float) r[2], (float) r[3]));
+    }
+
+    /** A companion that stays in place takes the table's current item and transform (signature updated). */
+    private static void retuneCompanion(ItemDisplay display, String moddedId, BerTable.Companion c) {
+        display.setItemStack(stack(moddedId, c.model()));
+        display.setTransformation(companionTransformation(c));
+        display.getPersistentDataContainer().set(ENTITY_SIG, PersistentDataType.STRING, BerTable.sig(c));
+    }
+
+    /**
+     * Brings a single block's companions in line with the table: PartPlan keeps those whose signature matches, retunes
+     * one whose index matches, spawns the missing and removes the rest.
+     */
+    private static void reconcileCompanions(Block at, String moddedId, List<ItemDisplay> have) {
+        List<BerTable.Companion> want = companionsOf(moddedId);
+        List<String> wantSigs = new ArrayList<>();
+        for (BerTable.Companion c : want) {
+            wantSigs.add(BerTable.sig(c));
+        }
+        List<String> haveSigs = new ArrayList<>();
+        for (ItemDisplay d : have) {
+            String sig = d.getPersistentDataContainer().get(ENTITY_SIG, PersistentDataType.STRING);
+            haveSigs.add(sig == null ? "" : sig);
+        }
+        PartPlan.Plan plan = PartPlan.plan(wantSigs, haveSigs);
+        for (int j : plan.removed()) {
+            kill(have.get(j));
+        }
+        for (PartPlan.Step step : plan.steps()) {
+            BerTable.Companion c = want.get(step.want());
+            if (step.from() < 0) {
+                spawnCompanion(at, moddedId, c);
+            } else if (step.changed()) {
+                retuneCompanion(have.get(step.from()), moddedId, c);
+            }
         }
     }
 
@@ -464,7 +567,15 @@ final class DisplayCarriers {
                 keyTo(at, id, now.getFirst());
                 continue;
             }
-            List<ItemDisplay> here = byPos.getOrDefault(where, new ArrayList<>());
+            List<ItemDisplay> all = byPos.remove(where);
+            List<ItemDisplay> here = new ArrayList<>();
+            List<ItemDisplay> companions = new ArrayList<>();
+            if (all != null) {
+                for (ItemDisplay d : all) {
+                    String sig = d.getPersistentDataContainer().get(ENTITY_SIG, PersistentDataType.STRING);
+                    (BerTable.isCompanionSig(sig) ? companions : here).add(d);
+                }
+            }
             // one display per position: the one the key names when it is there, else the first
             ItemDisplay keep = null;
             String uuid = value.substring(value.indexOf('|') + 1);
@@ -488,7 +599,7 @@ final class DisplayCarriers {
                     kill(d);
                 }
             }
-            byPos.remove(where);
+            reconcileCompanions(at, id, companions);
             pdc.set(key, PersistentDataType.STRING, id + "|" + keep.getUniqueId());
         }
         // displays no key owns: stale

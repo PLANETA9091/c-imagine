@@ -42,7 +42,7 @@ public final class DrawPackBuild {
         }
         var gson = new GsonBuilder().setPrettyPrinting().create();
         JsonObject index = new JsonObject();
-        int bes = 0, besWithDraws = 0, besStatic = 0, besEmitted = 0;
+        int bes = 0, besWithDraws = 0, besStatic = 0, besEmitted = 0, hostCollisions = 0;
         long draws = 0, drawQuads = 0, converted = 0, rawQuads = 0, staticDrawQuads = 0, staticConverted = 0;
         long staticRaw = 0;
         long reexp = 0, reexpFail = 0, tChecked = 0, tFail = 0, mirrored = 0, groups = 0;
@@ -116,9 +116,16 @@ public final class DrawPackBuild {
                     }
                     if (gl.size() > 0) {
                         besEmitted++;
-                        JsonObject be = new JsonObject();
-                        be.add("groups", gl);
-                        index.add(beId, be);
+                        // keyed by the host block: the runtime table is per placed block (BerTable)
+                        String host = entry.has("host_block") ? entry.get("host_block").getAsString() : beId;
+                        if (index.has(host)) {
+                            hostCollisions++;
+                        } else {
+                            JsonObject be = new JsonObject();
+                            be.addProperty("block_entity", beId);
+                            be.add("groups", gl);
+                            index.add(host, be);
+                        }
                     }
                 }
                 tsv.append(modName).append('\t').append(beId).append('\t').append(isStatic ? 1 : 0)
@@ -144,6 +151,7 @@ public final class DrawPackBuild {
         System.out.println("element re-expansion: " + (reexp - reexpFail) + " of " + reexp + " (failures " + reexpFail + ")");
         System.out.println("transform vs captured pose: " + (tChecked - tFail) + " of " + tChecked + " quads (failures "
                 + tFail + "); mirrored groups: " + mirrored);
+        System.out.println("host blocks in groups.json: " + index.size() + "; host collisions skipped: " + hostCollisions);
         System.out.println("built in " + (System.currentTimeMillis() - t0) + " ms; out=" + out);
     }
 
