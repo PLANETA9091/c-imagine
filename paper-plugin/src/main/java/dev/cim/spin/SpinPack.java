@@ -328,20 +328,31 @@ public final class SpinPack {
         };
     }
 
+    /**
+     * The model JSON. Textures go through per-element, per-face variables ("e0_down" and so on), as vanilla models
+     * do: direct texture paths on faces were reported as missing by the 26.3 loader (live check, 2026-12-05).
+     */
     static String modelJson(List<Box> boxes, List<String[]> faceTextures) {
         StringBuilder sb = new StringBuilder();
-        sb.append("{\n  \"elements\": [\n");
+        sb.append("{\n  \"textures\": {\n");
         for (int i = 0; i < boxes.size(); i++) {
-            Box b = boxes.get(i);
             String[] tex = faceTextures.get(i);
             if (tex.length != 6) {
                 throw new IllegalArgumentException("need six face textures");
             }
+            for (int f = 0; f < FACES.length; f++) {
+                sb.append("    \"e").append(i).append('_').append(FACES[f]).append("\": \"").append(tex[f]).append("\",\n");
+            }
+        }
+        // "particle" is required by the 26.3 loader (a model without it reports every texture as missing).
+        sb.append("    \"particle\": \"").append(faceTextures.get(0)[2]).append("\"\n  },\n  \"elements\": [\n");
+        for (int i = 0; i < boxes.size(); i++) {
+            Box b = boxes.get(i);
             sb.append("    {\"from\": [").append(model(b.from()[0])).append(", ").append(model(b.from()[1])).append(", ")
                     .append(model(b.from()[2])).append("], \"to\": [").append(model(b.to()[0])).append(", ")
                     .append(model(b.to()[1])).append(", ").append(model(b.to()[2])).append("], \"faces\": {");
             for (int f = 0; f < FACES.length; f++) {
-                sb.append('"').append(FACES[f]).append("\": {\"texture\": \"").append(tex[f])
+                sb.append('"').append(FACES[f]).append("\": {\"texture\": \"#e").append(i).append('_').append(FACES[f])
                         .append("\", \"tintindex\": ").append(i).append('}');
                 if (f < FACES.length - 1) {
                     sb.append(", ");
