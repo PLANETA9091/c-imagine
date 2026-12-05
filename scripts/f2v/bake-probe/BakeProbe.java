@@ -21,7 +21,15 @@ public final class BakeProbe {
     private static final long START = System.currentTimeMillis();
     private static volatile Field allField;
     private static volatile boolean allFieldResolved;
+    private static volatile java.lang.reflect.Method debugNameMethod;
+    private static volatile boolean debugNameResolved;
     private static volatile Pattern filter;
+    /** 14-e334 THE NAME-DIAGNOSTIC RECEIPT: the first few model names print
+     *  REGARDLESS of the filter — the actual debugName spelling lands in the
+     *  client.out and the filter's correctness becomes measurable (the #683
+     *  run's receipt: the filter matched against String.valueOf(the lambda)
+     *  and zero lines landed — the debugName() read must come FIRST). */
+    private static volatile int diagnosticPrinted;
     private static final Map<String, long[]> BAKES = new ConcurrentHashMap<>();
     /** The baked models whose quad count differs between two bake calls, or
      *  whose bake threw — the honest-anomaly classes. */
@@ -30,10 +38,40 @@ public final class BakeProbe {
     private BakeProbe() {
     }
 
+    /** The model's debug name: the ModelDebugName functional interface's
+     *  debugName() when the object carries it, the toString fallback when
+     *  not. Cached — the read runs once per class shape. */
+    static String nameOf(Object name) {
+        if (name == null) {
+            return "null";
+        }
+        if (!debugNameResolved) {
+            try {
+                debugNameMethod = name.getClass().getMethod("debugName");
+            } catch (Throwable ignore) {
+                debugNameMethod = null;
+            }
+            debugNameResolved = true;
+        }
+        java.lang.reflect.Method m = debugNameMethod;
+        if (m != null) {
+            try {
+                return String.valueOf(m.invoke(name));
+            } catch (Throwable ignore) {
+                // fall through to the toString
+            }
+        }
+        return String.valueOf(name);
+    }
+
     /** The weave's single injected call: the stack order is (result, elements, name). */
     public static void hit(Object quads, Object elements, Object name) {
         try {
-            String ref = String.valueOf(name);
+            String ref = nameOf(name);
+            if (diagnosticPrinted < 3) {
+                System.out.println("[cim-bake] name-diag " + diagnosticPrinted + ": " + ref);
+                diagnosticPrinted++;
+            }
             if (filter == null) {
                 String regex = System.getProperty("cim.bakeProbe.regex", "c-imagine:gallery/");
                 filter = Pattern.compile(regex);
