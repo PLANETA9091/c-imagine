@@ -15,6 +15,7 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -117,6 +118,96 @@ final class DisplayCarriers {
     private static String idOf(String value) {
         int bar = value.indexOf('|');
         return bar < 0 ? value : value.substring(0, bar);
+    }
+
+    /**
+     * docs/bugs.md #5 THE LIVE BRIGHTNESS: the last {block, sky} sample applied to each
+     * display (uuid -> sample). The refresh loop (and every spawn/apply) re-samples the live
+     * world light and writes the override only when the sample moved — one entity-metadata
+     * write per real change, never per tick.
+     */
+    private static final Map<java.util.UUID, int[]> LIT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The brightness loop's once-guard (the pack can install more than once per boot). */
+    private static volatile boolean litLoopStarted;
+
+    /**
+     * docs/bugs.md #5: starts the live-brightness refresh loop (every 10 ticks, 0.5 s).
+     * The display composites are world-lit (the pack's {@code worldLit} display route — no
+     * {@code light_emission} floor), so the client multiplies the model by the Brightness
+     * override and the override must carry the live world light: night darkens an outdoor
+     * block, a torch next to it lights it, exactly like a real block's own shading.
+     */
+    static void startBrightnessLoop(Plugin plugin) {
+        if (plugin == null || litLoopStarted) {
+            return;
+        }
+        litLoopStarted = true;
+        plugin.getServer().getScheduler().runTaskTimer(plugin, DisplayCarriers::refreshBrightness, 10L, 10L);
+    }
+
+    /** One refresh pass: every indexed display in every loaded chunk re-samples its world light. */
+    private static void refreshBrightness() {
+        for (String key : INDEX.chunks()) {
+            String[] parts = key.split(":");
+            if (parts.length != 3) {
+                continue;
+            }
+            org.bukkit.World world;
+            try {
+                world = org.bukkit.Bukkit.getWorld(java.util.UUID.fromString(parts[0]));
+            } catch (IllegalArgumentException badUid) {
+                continue;
+            }
+            if (world == null) {
+                continue;
+            }
+            int cx, cz;
+            try {
+                cx = Integer.parseInt(parts[1]);
+                cz = Integer.parseInt(parts[2]);
+            } catch (NumberFormatException badCoord) {
+                continue;
+            }
+            if (!world.isChunkLoaded(cx, cz)) {
+                continue;
+            }
+            for (java.util.UUID uuid : INDEX.all(key)) {
+                org.bukkit.entity.Entity e = world.getEntity(uuid);
+                if (!(e instanceof ItemDisplay d) || !d.isValid()) {
+                    LIT.remove(uuid); // gone outside the display family: forget the cache line too
+                    continue;
+                }
+                String where = d.getPersistentDataContainer().get(ENTITY_AT, PersistentDataType.STRING);
+                if (where == null) {
+                    continue;
+                }
+                String[] xyz = where.split(",");
+                if (xyz.length != 3) {
+                    continue;
+                }
+                int x, y, z;
+                try {
+                    x = Integer.parseInt(xyz[0]);
+                    y = Integer.parseInt(xyz[1]);
+                    z = Integer.parseInt(xyz[2]);
+                } catch (NumberFormatException badPos) {
+                    continue;
+                }
+                applyBrightness(d, world.getBlockAt(x, y, z));
+            }
+        }
+    }
+
+    /** Samples the live world light at {@code at} and writes the override when it moved. */
+    private static void applyBrightness(ItemDisplay display, Block at) {
+        int[] lit = LiveLight.sample(at);
+        int[] prev = LIT.get(display.getUniqueId());
+        if (prev != null && prev[0] == lit[0] && prev[1] == lit[1]) {
+            return;
+        }
+        LIT.put(display.getUniqueId(), lit);
+        display.setBrightness(new Display.Brightness(lit[0], lit[1]));
     }
 
     /**
@@ -250,12 +341,14 @@ final class DisplayCarriers {
         String where = where(at);
         Chunk chunk = at.getChunk();
         ensureIndexed(chunk);
+        int[] lit = LiveLight.sample(at); // the first frame rides the live light already (#5)
         ItemDisplay spawned = world.spawn(centre, ItemDisplay.class, e -> {
             e.setItemStack(stack(moddedId, look == null ? null : look.itemModel()));
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             e.setBillboard(Display.Billboard.FIXED);
             e.setTransformation(rig(look == null ? new Quaternionf()
                     : BlockLooks.rotation(look.rotX(), look.rotY())));
+            e.setBrightness(new Display.Brightness(lit[0], lit[1]));
             PersistentDataContainer pdc = e.getPersistentDataContainer();
             pdc.set(ENTITY_ID, PersistentDataType.STRING, moddedId);
             pdc.set(ENTITY_AT, PersistentDataType.STRING, where);
@@ -263,6 +356,7 @@ final class DisplayCarriers {
                 pdc.set(ENTITY_SIG, PersistentDataType.STRING, sig);
             }
         });
+        LIT.put(spawned.getUniqueId(), lit);
         INDEX.put(chunkKey(chunk), where, spawned.getUniqueId());
         return spawned;
     }
@@ -380,6 +474,7 @@ final class DisplayCarriers {
     /** A display goes: its index entry and its entity. */
     private static void kill(ItemDisplay display) {
         INDEX.drop(chunkKey(display.getChunk()), display.getUniqueId());
+        LIT.remove(display.getUniqueId());
         display.remove();
     }
 
@@ -497,6 +592,7 @@ final class DisplayCarriers {
                 keep = spawn(at, id, state);
             } else {
                 apply(keep, at, id, state); // a kept display takes the look of the state it stands in
+                applyBrightness(keep, at); // and the live light it stands in (#5, the restart re-pin)
             }
             for (ItemDisplay d : here) {
                 if (d != keep) {

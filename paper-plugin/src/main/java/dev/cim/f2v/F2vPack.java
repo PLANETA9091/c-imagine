@@ -2195,7 +2195,9 @@ public final class F2vPack {
                 String model = ref;
                 String renderType = GalleryPack.blockAlphaRenderType(jars, ref, warnings, alphaBySprite);
                 if (GalleryPack.chainHasElements(jars, ref, warnings)) {
-                    String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings);
+                    // docs/bugs.md #5: the DISPLAY route's composite is world-lit — the plugin's
+                    // live brightness lights it (the GUI/inv lanes keep the identity floor)
+                    String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings, true);
                     if (composite != null) {
                         model = composite;
                         if (!renderType.equals("solid")) {
@@ -3002,7 +3004,8 @@ public final class F2vPack {
                     if (block.isDisplay() || !renderType.equals("solid")) {
                         String model = ref;
                         if (GalleryPack.chainHasElements(jars, ref, warnings)) {
-                            String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings);
+                            // docs/bugs.md #5: the DISPLAY route's composite is world-lit (the live brightness)
+                            String composite = safeItemComposite(jars, ref, compositeNo[0]++, entries, warnings, true);
                             if (composite != null) {
                                 model = composite;
                                 if (!renderType.equals("solid")) {
@@ -6193,6 +6196,20 @@ public final class F2vPack {
             expect(failures, r1.placeholders().stream()
                             .anyMatch(ph -> ph[0].contains("never_bound")),
                     "placeholder ledger names the unbound element ref");
+            // docs/bugs.md #5 THE WORLD-LIT DISPLAY ROUTE: the _display defs'
+            // composites ride NO light_emission floor (the plugin's live
+            // world brightness lights them — the client's own lightmap must
+            // reach the gameplay blocks), while the identity law still holds
+            // on the item channel (the GUI/inv composites keep the floor).
+            String[] displayDefs = {"stub_comp", "ghost", "chainish", "unbound"};
+            for (String def : displayDefs) {
+                String modelJson = displayDefModel(entries,
+                        str(entries, "assets/c-imagine/items/_display/fakemod/block/" + def + ".json"));
+                expect(failures, !modelJson.isEmpty() && !modelJson.contains("light_emission"),
+                        "world-lit display: " + def + "'s composite rides no light_emission floor");
+            }
+            // (the identity floor's own law is asserted by the gui-light fixture's direct
+            // synthesizeItemComposite runs — this fake pack ships no item-channel composites)
             // 14-e257 THE SANITIZER RUNS LAST: the per-state display composite's
             // out-of-range uv (the stub_led face [0,0,12,20]) comes out clamped
             // (the sanitizer rewrites the rect as "uv": [0, 0, 12, 16])
@@ -7824,6 +7841,14 @@ public final class F2vPack {
         return safeItemComposite(jars, ref, no, entries, warnings, Map.of(), null, null);
     }
 
+    /** The world-lit display variant (docs/bugs.md #5): the DISPLAY-family composites ride
+     *  no {@code light_emission} floor — the plugin's live world brightness lights them. */
+    private static String safeItemComposite(List<Path> jars, String ref, int no,
+                                            TreeMap<String, byte[]> entries, List<String> warnings,
+                                            boolean worldLit) throws IOException {
+        return safeItemComposite(jars, ref, no, entries, warnings, Map.of(), null, null, worldLit);
+    }
+
     /** The tint-capable overload (14-e307): the item channel's own route —
      *  the table rows ride the composite's hosted PRIVATE copies; an empty
      *  table = byte-identical. The other lanes (equipment, select panels)
@@ -7832,9 +7857,18 @@ public final class F2vPack {
                                             TreeMap<String, byte[]> entries, List<String> warnings,
                                             Map<String, double[]> itemTintTable, String itemId,
                                             List<String> tintBakeLog) throws IOException {
+        return safeItemComposite(jars, ref, no, entries, warnings,
+                itemTintTable, itemId, tintBakeLog, false);
+    }
+
+    /** The full shape with the world-lit flag (docs/bugs.md #5, see the 6-arg overload). */
+    private static String safeItemComposite(List<Path> jars, String ref, int no,
+                                            TreeMap<String, byte[]> entries, List<String> warnings,
+                                            Map<String, double[]> itemTintTable, String itemId,
+                                            List<String> tintBakeLog, boolean worldLit) throws IOException {
         try {
             return GalleryPack.synthesizeItemComposite(jars, ref, no, entries, warnings,
-                    itemTintTable, itemId, tintBakeLog);
+                    itemTintTable, itemId, tintBakeLog, worldLit);
         } catch (RuntimeException e) {
             warnings.add("item composite skipped for " + ref + ": " + e);
             return null;

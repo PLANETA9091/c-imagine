@@ -58,6 +58,24 @@ final class DisplayIndex {
         byChunk.remove(chunk);
     }
 
+    /** The indexed chunk keys (a copy; the live-brightness loop walks them). */
+    java.util.Set<String> chunks() {
+        return new java.util.HashSet<>(byChunk.keySet());
+    }
+
+    /** Every uuid indexed in {@code chunk} (a copy; empty when the chunk is unknown). */
+    List<UUID> all(String chunk) {
+        Map<String, Set<UUID>> at = byChunk.get(chunk);
+        if (at == null) {
+            return List.of();
+        }
+        List<UUID> out = new ArrayList<>();
+        for (Set<UUID> set : at.values()) {
+            out.addAll(set);
+        }
+        return out;
+    }
+
     /** The number of uuids indexed in {@code chunk} (selftest and diagnostics). */
     int size(String chunk) {
         Map<String, Set<UUID>> at = byChunk.get(chunk);
@@ -98,8 +116,13 @@ final class DisplayIndex {
         check(fails, "drop removes one uuid", idx.get("w:0:0", "1,2,3").equals(List.of(a)));
         idx.put("w:0:0", "1,2,3", a); // a set: a duplicate put adds nothing
         check(fails, "duplicate put is a no-op", idx.get("w:0:0", "1,2,3").size() == 1);
+        // the live-brightness loop's enumeration accessors
+        check(fails, "chunks() lists the indexed chunks", idx.chunks().equals(java.util.Set.of("w:0:0")));
+        check(fails, "all() lists every uuid of a chunk", idx.all("w:0:0").size() == 2 && idx.all("w:0:0").contains(a));
+        check(fails, "all() on an unknown chunk is empty", idx.all("w:9:9").isEmpty());
         idx.clearChunk("w:0:0");
         check(fails, "clearChunk forgets the chunk", !idx.hasChunk("w:0:0") && idx.size("w:0:0") == 0);
+        check(fails, "clearChunk leaves chunks() too", !idx.chunks().contains("w:0:0"));
         System.out.println(fails.isEmpty() ? "DisplayIndex selftest ALL OK" : "DisplayIndex selftest FAILED: " + fails);
         return fails.isEmpty();
     }

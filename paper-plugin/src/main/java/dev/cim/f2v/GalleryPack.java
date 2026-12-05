@@ -1286,6 +1286,18 @@ public final class GalleryPack {
                 Map.of(), null, null);
     }
 
+    /** The world-lit variant (docs/bugs.md #5): the DISPLAY-family composites ride NO
+     *  {@code light_emission} floor — the client multiplies them by the display entity's
+     *  Brightness override (the plugin's live world light, the LiveLight sample), so night
+     *  darkens an outdoor block and a torch lights it exactly like a real block. The GUI/inv
+     *  lanes keep the identity (the floor, lit=false): the captured-colors law rides there. */
+    static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
+                                          TreeMap<String, byte[]> entries,
+                                          List<String> warnings, boolean worldLit) throws IOException {
+        return synthesizeItemComposite(jars, modelRef, itemNo, entries, warnings,
+                Map.of(), null, null, worldLit);
+    }
+
     /** The item channel's one-multiply rule (14-e307): the per-texture row
      *  wins over the per-item row — one multiply per pixel, never two. The
      *  lookup = the raw source sprite ref first, then the item id (exact,
@@ -1378,6 +1390,16 @@ public final class GalleryPack {
                                           TreeMap<String, byte[]> entries,
                                           List<String> warnings, Map<String, double[]> itemTintTable,
                                           String itemId, List<String> tintBakeLog) throws IOException {
+        return synthesizeItemComposite(jars, modelRef, itemNo, entries, warnings,
+                itemTintTable, itemId, tintBakeLog, false);
+    }
+
+    /** The full shape with the world-lit flag (docs/bugs.md #5, see the 6-arg overload). */
+    static String synthesizeItemComposite(List<Path> jars, String modelRef, int itemNo,
+                                          TreeMap<String, byte[]> entries,
+                                          List<String> warnings, Map<String, double[]> itemTintTable,
+                                          String itemId, List<String> tintBakeLog,
+                                          boolean worldLit) throws IOException {
         ModelGraph mg = resolveModelGraph(jars, modelRef, warnings);
         if (mg == null || mg.elements == null || mg.elements.size() == 0) {
             return null;
@@ -1475,9 +1497,18 @@ public final class GalleryPack {
         // the element fullbright — the captured colors show as-is, the
         // identity. The emissive table's per-item levels ride unaffected
         // (their write happens on the same element objects below).
+        // docs/bugs.md #5 THE WORLD-LIT DISPLAY ROUTE: the DISPLAY family
+        // rode this fullbright floor too — the gameplay custom blocks glowed
+        // ("neoned") in the dark, the client's lightmap never reached them.
+        // The worldLit route skips the floor: the display entity's Brightness
+        // override carries the LIVE world light (the plugin's LiveLight
+        // sample), the client multiplies the captured colors by it, and the
+        // block darkens and lights exactly like a real one.
         JsonArray litElements = mg.elements.deepCopy();
-        for (JsonElement el : litElements) {
-            el.getAsJsonObject().addProperty("light_emission", 15);
+        if (!worldLit) {
+            for (JsonElement el : litElements) {
+                el.getAsJsonObject().addProperty("light_emission", 15);
+            }
         }
         wrapper.add("elements", litElements);
         recordScale(WRAPPER_NS + ":items/i" + itemNo, mg.displayScale());

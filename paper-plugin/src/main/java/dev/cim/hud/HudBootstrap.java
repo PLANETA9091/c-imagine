@@ -195,6 +195,10 @@ public final class HudBootstrap {
         screens.busyWhen(keyboard::isOpen);
         screens.useCamera(camera, plugin);
         screens.adoptLoadedDisplays();
+        // docs/bugs.md #5 THE LIVE BRIGHTNESS: the display family's Brightness override
+        // carries the live world light (the world-lit display composites ride no
+        // light_emission floor) — the loop re-samples every 10 ticks.
+        DisplayCarriers.startBrightnessLoop(plugin);
         LiveRecipes.start(plugin, screens::liveBridge, screens::carrier);
         HudBootstrap.hud = hud;
         PluginCommand screen = plugin.getCommand("modscreen");
