@@ -2343,6 +2343,27 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     }
 
     /**
+     * 14-e338 THE BREAK-PARTICLE ART (docs/bugs.md #12): the display family's carrier is a barrier —
+     * a position with no client-side model generates no break burst, so breaking a mod block looked
+     * dead. The display's own item stack (the CMD model the client already bakes for the display)
+     * rides the item particle: the burst renders the modded block's own art. MONITOR: read-only, the
+     * removal handlers stay the only writers.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDisplayBreakParticles(org.bukkit.event.block.BlockBreakEvent event) {
+        org.bukkit.block.Block block = event.getBlock();
+        if (block.getType() != org.bukkit.Material.BARRIER) {
+            return;
+        }
+        org.bukkit.inventory.ItemStack art = DisplayCarriers.particleStack(block);
+        if (art == null) {
+            return;
+        }
+        block.getWorld().spawnParticle(org.bukkit.Particle.ITEM,
+                block.getLocation().add(0.5, 0.5, 0.5), 24, 0.25, 0.25, 0.25, 0.08, art);
+    }
+
+    /**
      * The held item changes a dig's tool mid-dig: the break speed is measured again on the next tick,
      * when the new item is in hand and its attributes have applied.
      */

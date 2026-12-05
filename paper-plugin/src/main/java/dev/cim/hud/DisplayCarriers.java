@@ -135,6 +135,21 @@ final class DisplayCarriers {
     }
 
     /**
+     * 14-e338 THE BREAK-PARTICLE ART (docs/bugs.md #12): the display family's carrier is a
+     * barrier, and a position with no model generates no break burst — the break looked dead.
+     * The burst's art = the display's own item stack (the CMD model the client already bakes
+     * for the display), so the particles render the modded block's own look. The first display
+     * standing at the block carries it; null when none does.
+     */
+    static ItemStack particleStack(Block block) {
+        if (block == null || block.getType() != Material.BARRIER) {
+            return null;
+        }
+        List<ItemDisplay> here = displaysAt(block.getChunk(), block);
+        return here.isEmpty() ? null : here.getFirst().getItemStack();
+    }
+
+    /**
      * The rig: identity scale at the block centre (set by the caller), counter-yawed by PI for the renderer's
      * yaw on the left; {@code look} is the right rotation (the look's x/y, identity for the default).
      */
