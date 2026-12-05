@@ -6733,6 +6733,7 @@ public final class F2vPack {
         capturedAlphaSelftest(failures);
         capturedEmptyMeshSelftest(failures);
         zeroAreaHygieneSelftest(failures);
+        compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         compositeBoundsSelftest(failures);
         captureFirstPickSelftest(failures);
@@ -6887,6 +6888,35 @@ public final class F2vPack {
         CarrierPlan none = planCarriers(List.of("fakemod:mp"), List.of(), List.of(), false);
         expect(failures, none.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && !b.isDisplay()),
                 "planner: without display-only ids a block keeps its note slot");
+    }
+
+    /** 14-e330 THE COMPOUND-KEY LAW: the calibrator's compound rows
+     *  (state@page:c,r) canonicalize ONLY the state part — the @suffix rides
+     *  verbatim, the closing ] never migrates into the cell part (the mangled
+     *  alias emitted invalid resource locations and the client dropped the
+     *  whole models — 7 wrappers measured on the #679 served pack). */
+    private static void compoundCanonicalSelftest(List<String> failures) {
+        String raw = "biomesoplenty:umbran_fence_gate[facing=west,in_wall=false,open=true,powered=true]"
+                + "@gallery-biomesoplenty-p99:c2,r6";
+        String canon = GalleryPack.canonicalState(raw);
+        expect(failures, canon.endsWith("@gallery-biomesoplenty-p99:c2,r6"),
+                "compound canonical: the @cell suffix rides verbatim — " + canon);
+        expect(failures, !canon.contains("]]") && canon.indexOf(']') == canon.lastIndexOf(']'),
+                "compound canonical: exactly one closing bracket in the state part — " + canon);
+        expect(failures, canon.startsWith("biomesoplenty:umbran_fence_gate["),
+                "compound canonical: the state part stays a state — " + canon);
+        String sorted = GalleryPack.canonicalState(
+                "biomesoplenty:umbran_fence_gate[powered=true,in_wall=false,facing=west,open=true]");
+        String sorted2 = GalleryPack.canonicalState(
+                "biomesoplenty:umbran_fence_gate[open=true,powered=true,in_wall=false,facing=west]");
+        expect(failures, sorted.equals(sorted2) && sorted.indexOf('[') < sorted.indexOf("powered"),
+                "compound canonical: bare states still sort their props");
+        // the bare key and its compound alias share the canonical state part —
+        // stateTintFor's exact-then-canonical lookup still binds both spellings
+        String bare = GalleryPack.canonicalState(
+                "biomesoplenty:umbran_fence_gate[facing=west,in_wall=false,open=true,powered=true]");
+        expect(failures, canon.substring(0, canon.indexOf('@')).equals(bare),
+                "compound canonical: the state part matches the bare spelling's canonical");
     }
 
     private static void perStateSelftest(List<String> failures) {

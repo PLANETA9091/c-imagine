@@ -2151,7 +2151,12 @@ public final class GalleryPack {
     /** The per-cell compound rows for a state (the exact manifest spelling
      *  first, then the canonical property order — the same rule stateTintFor
      *  carries). The returned keys = the FULL compound keys the tint table
-     *  carries. */
+     *  carries. 14-e330: the raw key and its canonical alias bind the SAME
+     *  cell — the compounds DEDUPE (a LinkedHashSet keeps the first order),
+     *  or the alias duplicate would synthesize a second identical wrapper
+     *  with its own dead cmd (the #679 build's 7 mangled aliases grew the
+     *  bracketed second variants instead — the class the compound-key law
+     *  closed). */
     private static java.util.List<String> perCellRowsFor(String state) {
         if (perCellKeys.isEmpty() || state == null) {
             return List.of();
@@ -2160,11 +2165,11 @@ public final class GalleryPack {
         for (java.util.Map.Entry<String, java.util.List<String>> e : perCellKeys.entrySet()) {
             if (e.getKey().equals(state)
                     || (canon != null && canonicalState(e.getKey()).equals(canon))) {
-                java.util.List<String> out = new ArrayList<>();
+                java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
                 for (String cell : e.getValue()) {
                     out.add(e.getKey() + "@" + cell);
                 }
-                return out;
+                return new ArrayList<>(out);
             }
         }
         return List.of();
@@ -2588,6 +2593,21 @@ public final class GalleryPack {
      *  of a blockstate string ({@code ns:block[a=1,b=2]} and
      *  {@code ns:block[b=2,a=1]} both land here). */
     static String canonicalState(String state) {
+        // 14-e330 THE COMPOUND-KEY LAW: the calibrator's compound rows
+        // (state@page:c,r — the per-cell tint ledger, the emissive ledger's
+        // compound spellings) carry a non-state suffix after the state. The
+        // old read assumed the closing ] sits at the string's END, so the
+        // suffix rode INTO the props split and the rebuilt alias grew a
+        // trailing ] in its cell part — the emitted texture refs became
+        // invalid resource locations (Non [a-z0-9/._-] character) and the
+        // client dropped the WHOLE models (7 wrappers measured on the #679
+        // served pack: g10830/g11861/g11865/g19138/g45796/g45798/g89633,
+        // 17 bracketed sibling files, the 7 states' 27 verdict rows = 2.11M
+        // ae). Canonicalize ONLY the state part; the @suffix rides verbatim.
+        int at = state.indexOf('@');
+        if (at >= 0) {
+            return canonicalState(state.substring(0, at)) + state.substring(at);
+        }
         int br = state.indexOf('[');
         if (br < 0) {
             return state;
