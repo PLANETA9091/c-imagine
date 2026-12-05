@@ -332,6 +332,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
         // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
         DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
+        // docs/bugs.md #10: the interaction table (the sit route; absent = no seats)
+        CarrierInteractions.load(f2v);
     }
 
     /** The placed state text Paper keeps at {@code block} (chunk PDC {@code bs_x_y_z}), or null. */
@@ -398,6 +400,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 if (knownDisplay(id)) {
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, id, p.state());
+                    CarrierCollision.place(at, p.collision()); // docs/bugs.md #9 (empty = keep-existing)
                 } else {
                     if (at.getType() == Material.BARRIER) {
                         DisplayCarriers.remove(at);
@@ -415,6 +418,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 if (DisplayCarriers.idAt(at) != null) {
                     DisplayCarriers.remove(at);
                 }
+                CarrierCollision.remove(at);
+                CarrierInteractions.remove(at);
                 bridge.forgetPlacedState(at);
                 bridge.release(at, null);
                 at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
@@ -526,12 +531,18 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             log.warning("[c-imagine] live: display flush failed: " + e);
         }
         if (chunk.isEntitiesLoaded() || plugin == null) {
-            migrateChunk(chunk, () -> DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt));
+            migrateChunk(chunk, () -> {
+                DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+                CarrierCollision.adopt(chunk); // docs/bugs.md #9: the stored collision re-adopts
+            });
             return;
         }
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
             if (chunk.isLoaded()) {
-                migrateChunk(chunk, () -> DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt));
+                migrateChunk(chunk, () -> {
+                    DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+                    CarrierCollision.adopt(chunk);
+                });
             }
         });
     }
@@ -738,6 +749,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         var chunk = event.getChunk();
         cancelMigration(chunk);
         DisplayCarriers.chunkUnloaded(chunk);
+        CarrierCollision.chunkUnloaded(chunk);
+        CarrierInteractions.chunkUnloaded(chunk);
         for (Block block : List.copyOf(doorCollision.keySet())) {
             if (block.getWorld().equals(chunk.getWorld()) && block.getX() >> 4 == chunk.getX()
                     && block.getZ() >> 4 == chunk.getZ()) {
@@ -766,6 +779,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             }
             doorOutlineViews.clear();
             List.copyOf(doorCollision.keySet()).forEach(this::removeDoorCollision);
+            CarrierCollision.removeAll();
+            CarrierInteractions.removeAll();
             if (live != null) {
                 live.saveAll(this::carried);
             }
@@ -2223,10 +2238,32 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     private void applyNeighbourStates(LiveBridge bridge, LiveBridge.Broken broken, org.bukkit.World world) {
         for (LiveBridge.Placement p : broken.changed()) {
             F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
-            if (row == null || broken.state().error() != null) {
+            if (broken.state().error() != null) {
                 continue;
             }
             Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            if (row == null || !knownDisplay(row.moddedBlockId())) {
+                // docs/bugs.md #17 THE WHOLE-FOOTPRINT LAW: the layer's break recomputed the cells
+                // the block's removal changed (the door's other half, a machine's output, a
+                // connection arm) — a cell that went vanilla or AIR carries its Paper carrier with
+                // it: the barrier, its displays, its collision and its seat go, the vanilla state
+                // lands. The pre-fix law skipped these cells (row == null -> continue), so a modded
+                // door broke ONE barrier and the other half's carrier floated.
+                String kind = placementKind(p.id());
+                if (DisplayCarriers.idAt(at) != null) {
+                    DisplayCarriers.remove(at);
+                }
+                CarrierCollision.remove(at);
+                CarrierInteractions.remove(at);
+                bridge.forgetPlacedState(at);
+                bridge.release(at, null);
+                if (kind.equals("air")) {
+                    at.setType(Material.AIR, false);
+                } else if (kind.equals("vanilla") && readableState(p.state())) {
+                    at.setBlockData(org.bukkit.Bukkit.createBlockData(p.state()), false);
+                }
+                continue;
+            }
             if (knownDisplay(row.moddedBlockId()) && DisplayCarriers.idAt(at) != null) {
                 DisplayCarriers.place(at, row.moddedBlockId(), p.state());
             }
@@ -2623,6 +2660,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         ItemStack item = event.getItem();
         if (modded != null) {
+            // docs/bugs.md #10: the interaction table's own actions run here — a seat mounts the
+            // player and the click is consumed (the layer's own seat logic has no Paper-visible
+            // half; one action per click, the vanilla use stays dead as onCarrierUse denies it).
+            if (CarrierInteractions.sit(player, block, modded)) {
+                event.setCancelled(true);
+                event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                return;
+            }
             opener = "block:" + modded;
             // A right click on a mod block with ANY held stack (vanilla or none too): the layer runs
             // NeoForge's useItemOn order on it (the block's own interaction, then the item's use). Its
@@ -2730,6 +2775,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 if (knownDisplay(row.moddedBlockId())) {
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+                    // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
+                    // DoorCollision proxies carry the block's own shape (empty = keep-existing)
+                    CarrierCollision.place(at, p.collision());
                 } else {
                     if (at.getType() == Material.BARRIER) {
                         DisplayCarriers.remove(at);
@@ -2747,6 +2795,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 if (DisplayCarriers.idAt(at) != null) {
                     DisplayCarriers.remove(at);
                 }
+                CarrierCollision.remove(at);
+                CarrierInteractions.remove(at);
                 bridge.forgetPlacedState(at);
                 bridge.release(at, null);
                 at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);

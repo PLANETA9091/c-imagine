@@ -146,8 +146,11 @@ final class DisplayCarriers {
         plugin.getServer().getScheduler().runTaskTimer(plugin, DisplayCarriers::refreshBrightness, 10L, 10L);
     }
 
-    /** One refresh pass: every indexed display in every loaded chunk re-samples its world light. */
+    /** One refresh pass: every indexed display in every loaded chunk re-samples its world light,
+     *  and the collision/seat systems sweep their validity (#9/#10 ride the same 10-tick beat). */
     private static void refreshBrightness() {
+        CarrierCollision.sweep();
+        CarrierInteractions.sweep();
         for (String key : INDEX.chunks()) {
             String[] parts = key.split(":");
             if (parts.length != 3) {
@@ -487,8 +490,11 @@ final class DisplayCarriers {
     /**
      * The display at {@code at} goes: its entity and its chunk key. The entity is found by the uuid
      * the key holds; a chunk scan catches one the key lost. Safe on a position with no display.
+     * The carrier's collision proxies (#9) and its seat (#10) go with it.
      */
     static void remove(Block at) {
+        CarrierCollision.remove(at);
+        CarrierInteractions.remove(at);
         Chunk chunk = at.getChunk();
         PersistentDataContainer pdc = chunk.getPersistentDataContainer();
         NamespacedKey key = slot(at);
