@@ -2667,6 +2667,8 @@ public final class F2vPack {
         if (!rows.isEmpty()) {
             // the F2V 2.0 modded post-effect chain rides every non-empty pack
         dev.cim.hud.HudPack.contribute(entries);
+        // the catalog slice's companion item models and mod model JSON (inert unless -Dcim.catalog.slice is set)
+        BerPack.contribute(entries);
         dev.cim.hud.ScreenPack.contribute(entries, modsDir, rows.stream().map(VisualItem::moddedId).toList());
             entries.put("assets/c-imagine/post_effect/cimsepia.json",
                     MODDED_CHAIN_JSON.getBytes(StandardCharsets.UTF_8));
@@ -3307,6 +3309,8 @@ public final class F2vPack {
         writeIfChanged(outDir.resolve(BLOCK_VARIANTS), blockVariantsText(blockLooks));
         writeIfChanged(outDir.resolve(BLOCK_LOOKS), blockLooksText(blockLooks));
         writeIfChanged(outDir.resolve(BLOCK_PARTS), blockPartsText(blockLooks));
+        // the companion table the hud reads at boot (BerTable.loadOrEmpty); absent slice: nothing written
+        BerPack.writeTable(outDir);
         // 14-dy THE PLACEHOLDER LEDGER: the build's placeholder fallbacks
         // (sprite, context, uses) — the texture-fidelity audit's named
         // backlog, written next to the manifest and summarized in the

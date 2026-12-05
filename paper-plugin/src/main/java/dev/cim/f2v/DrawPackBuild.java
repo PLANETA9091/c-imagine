@@ -54,7 +54,7 @@ public final class DrawPackBuild {
         System.out.println("sprite index: " + spriteIndex.size() + " sprites");
         var gson = new GsonBuilder().setPrettyPrinting().create();
         JsonObject index = new JsonObject();
-        int bes = 0, besWithDraws = 0, besStatic = 0, besEmitted = 0, hostCollisions = 0;
+        int bes = 0, besWithDraws = 0, besStatic = 0, besEmitted = 0, hostCollisions = 0, partialGroups = 0;
         long draws = 0, drawQuads = 0, converted = 0, rawQuads = 0, staticDrawQuads = 0, staticConverted = 0;
         long staticRaw = 0;
         long reexp = 0, reexpFail = 0, tChecked = 0, tFail = 0, mirrored = 0, groups = 0;
@@ -109,6 +109,11 @@ public final class DrawPackBuild {
                     String bare = beId.substring(beId.indexOf(':') + 1);
                     for (DrawPack.Group g : r.groups()) {
                         if (g.model() == null) {
+                            continue;
+                        }
+                        // exact only: a group whose every quad converted (partial groups are counted, not emitted)
+                        if (g.converted() != g.quads().size()) {
+                            partialGroups++;
                             continue;
                         }
                         String modelId = "c-imagine:_ber/" + modName + "/" + bare + "/" + g.index();
@@ -167,6 +172,7 @@ public final class DrawPackBuild {
         System.out.println("transform vs captured pose: " + (tChecked - tFail) + " of " + tChecked + " quads (failures "
                 + tFail + "); mirrored groups: " + mirrored);
         System.out.println("host blocks in groups.json: " + index.size() + "; host collisions skipped: " + hostCollisions);
+        System.out.println("groups emitted exact only; partial groups not emitted: " + partialGroups);
         System.out.println("built in " + (System.currentTimeMillis() - t0) + " ms; out=" + out);
     }
 

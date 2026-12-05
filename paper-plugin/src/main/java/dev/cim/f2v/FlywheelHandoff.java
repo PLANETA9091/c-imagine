@@ -119,6 +119,7 @@ public final class FlywheelHandoff {
             JsonArray instancers = new JsonArray();
             JsonObject entry = new JsonObject();
             entry.addProperty("visual_class", rec.has("visual_class") ? rec.get("visual_class").getAsString() : "");
+            entry.addProperty("block_state", rec.has("block_state") ? rec.get("block_state").getAsString() : "");
             JsonArray list = new JsonArray();
             for (JsonElement ie : rec.getAsJsonArray("instancers")) {
                 JsonObject ins = ie.getAsJsonObject();
@@ -253,16 +254,10 @@ public final class FlywheelHandoff {
         return a;
     }
 
-    /** Builds {@code flywheel_handoff.json} for every mod directory of a catalog and prints the coverage. */
-    public static void main(String[] args) throws Exception {
-        if (args.length != 3) {
-            System.err.println("usage: FlywheelHandoff <catalogDir> <modsDir> <outFile>");
-            System.exit(2);
-        }
-        Predicate<String> exists = modelIndex(Path.of(args[1]));
-        Map<String, Integer> counts = new TreeMap<>();
+    /** The handoff table for every mod directory of a catalog (each mod's {@code flywheel_links.json}). */
+    public static JsonObject buildAll(Path catalog, Predicate<String> exists, Map<String, Integer> counts) throws IOException {
         JsonObject all = new JsonObject();
-        try (Stream<Path> s = Files.list(Path.of(args[0]))) {
+        try (Stream<Path> s = Files.list(catalog)) {
             for (Path mod : s.filter(Files::isDirectory).sorted().toList()) {
                 Path f = mod.resolve("flywheel_links.json");
                 if (!Files.isRegularFile(f)) {
@@ -274,6 +269,18 @@ public final class FlywheelHandoff {
                 }
             }
         }
+        return all;
+    }
+
+    /** Builds {@code flywheel_handoff.json} for every mod directory of a catalog and prints the coverage. */
+    public static void main(String[] args) throws Exception {
+        if (args.length != 3) {
+            System.err.println("usage: FlywheelHandoff <catalogDir> <modsDir> <outFile>");
+            System.exit(2);
+        }
+        Predicate<String> exists = modelIndex(Path.of(args[1]));
+        Map<String, Integer> counts = new TreeMap<>();
+        JsonObject all = buildAll(Path.of(args[0]), exists, counts);
         Files.writeString(Path.of(args[2]), new GsonBuilder().setPrettyPrinting().create().toJson(all) + "\n",
                 StandardCharsets.UTF_8);
         System.out.println("block entities: " + all.size());
