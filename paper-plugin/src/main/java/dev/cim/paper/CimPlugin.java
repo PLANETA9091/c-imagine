@@ -85,6 +85,27 @@ public final class CimPlugin extends JavaPlugin implements Listener {
     private F2vState giveIndexF2v;
     private int giveIndexAllocated = -1;
 
+    /** The manifest row a modded id gives from (the resolved rows), or null. */
+    private dev.cim.f2v.F2vPack.VisualItem giveRow(String moddedId) {
+        if (f2v != null) {
+            for (dev.cim.f2v.F2vPack.VisualItem r : f2v.items()) {
+                if (r.moddedId().equals(moddedId)) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * THE one predicate for {@code /cim give}: an id is giveable when the manifest rows or the allocated set
+     * resolve it. giveModdedItem gates on it, and the completion index is built from it, so the two agree.
+     * ({@code commandItems} is NOT a source: it holds the pack's model keys, internal ones included.)
+     */
+    private boolean canGive(String moddedId) {
+        return giveRow(moddedId) != null || dev.cim.hud.HudBootstrap.hasAllocatedItem(moddedId);
+    }
+
     private GiveCompletion.Index giveIndex() {
         java.util.Set<String> allocated = dev.cim.hud.HudBootstrap.allocatedItemIds();
         if (giveIndexItems != commandItems || giveIndexF2v != f2v || giveIndexAllocated != allocated.size()) {
@@ -95,7 +116,13 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 }
             }
             ids.addAll(allocated);
-            giveIndex = GiveCompletion.Index.of(ids);
+            var giveable = new java.util.ArrayList<String>(ids.size());
+            for (String id : ids) {
+                if (canGive(id)) {
+                    giveable.add(id);
+                }
+            }
+            giveIndex = GiveCompletion.Index.of(giveable);
             giveIndexItems = commandItems;
             giveIndexF2v = f2v;
             giveIndexAllocated = allocated.size();
@@ -1364,15 +1391,11 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(LOG_PREFIX + "give: unknown player (not online): " + playerName);
             return;
         }
-        dev.cim.f2v.F2vPack.VisualItem row = null;
-        if (f2v != null) {
-            for (dev.cim.f2v.F2vPack.VisualItem r : f2v.items()) {
-                if (r.moddedId().equals(moddedId)) {
-                    row = r;
-                    break;
-                }
-            }
+        if (!canGive(moddedId)) {
+            unknownGiveId(sender, moddedId);
+            return;
         }
+        dev.cim.f2v.F2vPack.VisualItem row = giveRow(moddedId);
         ItemStack template;
         if (row != null) {
             template = manifestStack(row);
@@ -1381,16 +1404,12 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                         + " for " + moddedId);
                 return;
             }
-        } else if (dev.cim.hud.HudBootstrap.hasAllocatedItem(moddedId)) {
+        } else {
             template = dev.cim.hud.HudBootstrap.carrierStack(moddedId);
             if (template == null || template.getType().isAir()) {
                 sender.sendMessage(LOG_PREFIX + "give: the HUD layer is not ready; try again in a moment");
                 return;
             }
-        } else {
-            sender.sendMessage(LOG_PREFIX + "give: unknown modded item id: " + moddedId
-                    + " (not in the manifest or the allocated set)");
-            return;
         }
         // The layer's own data for the item (its max damage, enchantability) when it answers.
         ItemStack fresh = dev.cim.hud.HudBootstrap.freshStack(moddedId);
@@ -1412,6 +1431,18 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 + " -> " + target.getName() + (left > 0 ? " (" + left + " did not fit)" : ""));
         log().info(LOG_PREFIX + "give: " + moddedId + " x" + (count - left) + " to " + target.getName()
                 + " by " + sender.getName());
+    }
+
+    /** The refusal for an id {@link #canGive} rejects: up to 5 close giveable ids from the completion index. */
+    private void unknownGiveId(CommandSender sender, String moddedId) {
+        List<String> near = GiveCompletion.near(giveIndex(), moddedId, 5);
+        if (near.isEmpty()) {
+            sender.sendMessage(LOG_PREFIX + "give: unknown modded item id: " + moddedId
+                    + " (not in the manifest or the allocated set)");
+        } else {
+            sender.sendMessage(LOG_PREFIX + "give: unknown modded item id " + moddedId
+                    + ". Did you mean: " + String.join(", ", near) + "?");
+        }
     }
 
     // ---- /cim inspect: the server's own view, for the parity harness (OURS observations) ----

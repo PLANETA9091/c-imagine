@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Tab completion for {@code /cim give <player> <moddedItemId> [count]}: the pure matching, no server needed.
@@ -20,8 +21,26 @@ final class GiveCompletion {
     static final List<String> COUNTS = List.of("1", "16", "64");
     /** The subcommand this completer serves. */
     static final String GIVE = "give";
+    /** A baked-look key suffix ({@code _x180_y270}): an internal look key, never a giveable item. */
+    private static final Pattern BAKED_LOOK = Pattern.compile("_x\\d+_y\\d+");
 
     private GiveCompletion() {
+    }
+
+    /**
+     * True for the layer's internal keys, which are never items a player can be given: a namespace or path
+     * with a leading underscore ({@code _display_uv:...}, {@code _particle:...}, {@code _rig:...}), a path
+     * segment with one ({@code c-imagine:_display_uv/...}), or a baked-look suffix ({@code _x180_y270}).
+     */
+    static boolean isInternal(String id) {
+        int colon = id.indexOf(':');
+        if (colon < 0) {
+            return false;
+        }
+        String ns = id.substring(0, colon);
+        String path = id.substring(colon + 1);
+        return ns.startsWith("_") || path.startsWith("_") || path.contains("/_")
+                || path.contains("_display_uv") || BAKED_LOOK.matcher(path).find();
     }
 
     /** The item ids, sorted (namespace-grouped) and unique, with their lower-cased forms cached. */
@@ -37,7 +56,7 @@ final class GiveCompletion {
         static Index of(Collection<String> raw) {
             TreeSet<String> sorted = new TreeSet<>();
             for (String id : raw) {
-                if (id != null && !id.isBlank()) {
+                if (id != null && !id.isBlank() && !isInternal(id.strip())) {
                     sorted.add(id.strip());
                 }
             }
@@ -77,6 +96,25 @@ final class GiveCompletion {
                 if (colon >= 0 && !id.startsWith(want) && id.startsWith(want, colon + 1)) {
                     out.add(index.ids[i]);
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The did-you-mean list for an unknown id: the {@link #suggest(Index, String, int)} matches first, then the
+     * ids that contain the typed text anywhere ({@code stairs} finds {@code biomesoplenty:black_sandstone_stairs}).
+     * At most {@code max}, no duplicates.
+     */
+    static List<String> near(Index index, String typed, int max) {
+        List<String> out = new ArrayList<>(suggest(index, typed, max));
+        String want = typed == null ? "" : typed.strip().toLowerCase(Locale.ROOT);
+        if (want.isEmpty()) {
+            return out;
+        }
+        for (int i = 0; i < index.ids.length && out.size() < max; i++) {
+            if (index.lower[i].contains(want) && !out.contains(index.ids[i])) {
+                out.add(index.ids[i]);
             }
         }
         return out;
@@ -185,6 +223,32 @@ final class GiveCompletion {
         bad += check(arguments(new String[]{"pack", "bob"}, ids, Arrays.asList(players), 100).isEmpty(),
                 "other subcommands get no give completion");
         bad += check(arguments(new String[0], ids, Arrays.asList(players), 100).isEmpty(), "no words, no completion");
+        // The layer's internal keys (the baked-look model keys of the pack) are never offered.
+        Index internal = Index.of(Arrays.asList(
+                "biomesoplenty:black_sandstone_stairs", "create:shaft", "biomesoplenty:black_sand",
+                "_display_uv:biomesoplenty/block/black_sandstone_stairs_inner_x0_y180",
+                "_display_uv:biomesoplenty/block/black_sandstone_stairs_inner_x0_y270",
+                "c-imagine:_display_uv/biomesoplenty/block/black_sandstone_stairs_inner_x180_y270",
+                "c-imagine:_display/biomesoplenty/black_sand",
+                "_particle:biomesoplenty/binary", "_rig:create/shaft", "create:_hidden", "create:shaft_x1_y2"));
+        bad += check(internal.size() == 3, "the internal keys are dropped from the index (got " + internal.size() + ")");
+        bad += check(suggest(internal, "black_sand", 100).equals(List.of("biomesoplenty:black_sand",
+                "biomesoplenty:black_sandstone_stairs")), "'black_sand' offers the real ids only");
+        bad += check(suggest(internal, "stairs", 100).isEmpty(), "completion is prefix-only ('stairs' completes nothing)");
+        bad += check(near(internal, "stairs", 5).equals(List.of("biomesoplenty:black_sandstone_stairs")),
+                "a did-you-mean substring finds biomesoplenty:black_sandstone_stairs");
+        bad += check(near(internal, "_display_uv", 5).isEmpty(), "did-you-mean never offers an internal key");
+        bad += check(near(ids, "shft", 5).isEmpty(), "a typo with no close id gives no suggestion");
+        bad += check(near(ids, "fir", 5).equals(List.of("biomesoplenty:fir_log", "biomesoplenty:fir_sapling")),
+                "did-you-mean lists the prefix matches first");
+        bad += check(near(ids, "a", 4).size() == 4 && near(ids, "a", 2).size() == 2, "did-you-mean is capped");
+        bad += check(suggest(internal, "shaf", 100).equals(List.of("create:shaft")), "'shaf' offers create:shaft");
+        bad += check(suggest(internal, "_", 100).isEmpty(), "a leading underscore offers nothing");
+        bad += check(suggest(internal, "_display_uv", 100).isEmpty(), "the _display_uv keys are not offered");
+        bad += check(suggest(internal, "c-imagine:", 100).isEmpty(), "the c-imagine display keys are not offered");
+        bad += check(suggest(internal, "_x180", 100).isEmpty(), "the baked-look suffix is not offered");
+        bad += check(!isInternal("create:shaft") && !isInternal("biomesoplenty:black_sandstone_stairs"),
+                "real ids are not internal");
         return bad;
     }
 
