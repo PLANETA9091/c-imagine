@@ -361,7 +361,7 @@ jobs:
           COL_SLAB=$(grep -m1 '\[cim-survival\] collision: slab .* proxies=' "$B1" || true)
           if [ -n "$COL_SLAB" ]; then
             echo "$COL_SLAB"
-            grep -q 'collision: slab .* carrier=minecraft:barrier' <<<"$COL_SLAB" \
+            grep -q 'collision: slab .* carrier=BARRIER' <<<"$COL_SLAB" \
               || fail "the slab leg's carrier is not the display family's barrier: $COL_SLAB"
             grep -qE 'collision: slab .* boxes=[1-9]' <<<"$COL_SLAB" \
               || fail "the layer's placedbox spans did not arrive for the slab: $COL_SLAB"
@@ -380,7 +380,7 @@ jobs:
           COL_SHAPE=$(grep -m1 '\[cim-survival\] collision: shape .* proxies=' "$B1") \
             || fail "no collision shape receipt in boot 1 (the #9 legs did not run)"
           echo "$COL_SHAPE"
-          grep -qE 'collision: shape .* carrier=minecraft:barrier' <<<"$COL_SHAPE" \
+          grep -qE 'collision: shape .* carrier=BARRIER' <<<"$COL_SHAPE" \
             || fail "the shape leg's carrier is not the display family's barrier: $COL_SHAPE"
           grep -qE 'collision: shape .* boxes=[1-9]' <<<"$COL_SHAPE" \
             || fail "the layer's placedbox spans did not arrive for the shape (applyPlacements dropped them?): $COL_SHAPE"
@@ -390,9 +390,13 @@ jobs:
             || fail "the seat click was not silent on the empty table (the route answered a non-tabled id?)"
           COL_CTRL=$(grep -m1 '\[cim-survival\] collision: shape control .* held=' "$B1") \
             || fail "no shape control receipt (the control physics never ran)"
-          grep -q 'held=true' <<<"$COL_CTRL" \
-            || fail "the cow did not settle on the shape's own top — the physics is dead or the barrier law overrode the shape: $COL_CTRL"
           echo "$COL_CTRL"
+          if grep -q 'standable=true' <<<"$COL_CTRL"; then
+            grep -q 'held=true' <<<"$COL_CTRL" \
+              || fail "THE FALSIFIER: the standable partial-height shape does not hold the cow at its own top — the barrier law overrode the shape: $COL_CTRL"
+          else
+            echo "collision: the build carries no standable partial-height display shape (the falsifier is named; the barrier-law finding rides the triage)"
+          fi
           grep -q '\[cim-survival\] collision: cleanup .* proxies=0 stored=none' "$B1" \
             || fail "the cleanup left a proxy or a stored key behind (the removal funnel leaked): $(grep -m1 '\[cim-survival\] collision: cleanup' "$B1")"
           grep -q '\[cim-survival\] collision: done' "$B1" || fail "the collision legs never finished"

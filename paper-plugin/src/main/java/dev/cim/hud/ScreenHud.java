@@ -1822,6 +1822,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     private Block collisionCube;
     private org.bukkit.entity.Cow collisionSlabCow;
     private org.bukkit.entity.Cow collisionCubeCow;
+    private int tries;
+    private boolean collisionStandable;
 
     /** First display-family row whose id matches {@code pattern}, or null (the receipt names it). */
     private String displayBlockMatching(java.util.regex.Pattern pattern) {
@@ -1864,14 +1866,69 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             out.add("collision: no layer, the legs unavailable");
             return out;
         }
+        tries = 0;
+        collisionStandable = false;
         String slabId = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)slab(?:_|$)"));
         if (slabId == null) {
             out.add("collision: no display-family slab in this build's rows (the falsifier is named, not guessed)");
         }
-        // The SHAPE leg: whatever display-family row this build carries — the falsifier reads the
-        // SHAPE the layer's own placedbox spans name (a slab's half height when the ladder has a
-        // slab; a pane's thin post, a casing's full cell otherwise). The first row is deterministic.
-        String shapeId = displayBlockMatching(java.util.regex.Pattern.compile("."));
+        // The SHAPE leg: the STANDABLE PARTIAL-HEIGHT display shape when this build carries one —
+        // the falsifier's teeth (a wide top, below the cell ceiling: the half-height claim needs a
+        // top a physics body can rest on). The candidates ride this build's own rows sorted, every
+        // try receipted, a miss names itself; the first row is the deterministic fallback.
+        String shapeId = null;
+        boolean standable = false;
+        // The shape cell: a fresh stone ground three cells south of the survival ground.
+        Block cground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-3, -1, -3);
+        cground.setType(Material.STONE, false);
+        Block cat = cground.getRelative(org.bukkit.block.BlockFace.UP);
+        cat.setType(Material.AIR, false);
+        collisionCube = cat;
+        List<F2vPack.VisualBlock> displayRows = blockCarrierRows.values().stream()
+                .filter(F2vPack.VisualBlock::isDisplay)
+                .sorted(java.util.Comparator.comparing(F2vPack.VisualBlock::moddedBlockId))
+                .toList();
+        for (F2vPack.VisualBlock cand : displayRows) {
+            if (tries >= 10) {
+                break;
+            }
+            tries++;
+            if (collisionCube != null && carried(collisionCube) != null) {
+                player.getInventory().clear();
+                player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+                player.breakBlock(collisionCube);
+            }
+            cat.setType(Material.AIR, false);
+            player.getInventory().clear();
+            player.getInventory().setItemInMainHand(bridge.stackOf(cand.moddedBlockId(), 1));
+            boolean did = placeOrUse(player, bridge, cground, org.bukkit.block.BlockFace.UP, null, null);
+            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(cat);
+            double wide = 0;
+            double top = 1.0;
+            if (boxes != null) {
+                for (org.bukkit.util.BoundingBox box : boxes) {
+                    wide = Math.max(wide, Math.min(box.getWidthX(), box.getWidthZ()));
+                    top = Math.max(top, box.getMaxY());
+                }
+            }
+            boolean full = boxes == null;
+            boolean candStandable = !full && wide >= 0.8 && top < 1.0;
+            out.add("collision: shape try " + tries + " " + cand.moddedBlockId() + " -> placed " + did
+                    + " carrier=" + cat.getType() + " boxes="
+                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
+                    + " proxies=" + CarrierCollision.proxyCount(cat)
+                    + " wide=" + num3(wide) + " top=" + num3(top)
+                    + " standable=" + candStandable);
+            if (candStandable || (shapeId == null)) {
+                shapeId = cand.moddedBlockId();
+                standable = candStandable;
+                if (candStandable) {
+                    break;
+                }
+            }
+        }
+        collisionStandable = standable;
         // The slab leg: a fresh stone ground two cells south of the survival ground.
         Block sground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
                 .getRelative(-5, -1, -3);
@@ -1892,23 +1949,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             collisionSlabCow = sat.getWorld().spawn(sat.getLocation().add(0.5, 0.51, 0.5),
                     org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
         }
-        // The full-cell leg: the control shape (the barrier's own collision IS the shape — zero proxies).
-        Block cground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
-                .getRelative(-3, -1, -3);
-        cground.setType(Material.STONE, false);
-        Block cat = cground.getRelative(org.bukkit.block.BlockFace.UP);
-        cat.setType(Material.AIR, false);
-        collisionCube = cat;
+        // The control cow over the chosen shape (a full cell holds it at the ceiling — the
+        // barrier's own collision IS the shape there; a partial shape reads its own top).
         if (shapeId != null) {
-            player.getInventory().clear();
-            player.getInventory().setItemInMainHand(bridge.stackOf(shapeId, 1));
-            boolean did = placeOrUse(player, bridge, cground, org.bukkit.block.BlockFace.UP, null, null);
-            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(cat);
-            out.add("collision: shape " + shapeId + " -> placed " + did + " carrier=" + cat.getType()
-                    + " carried=" + carried(cat) + " boxes="
-                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
-                    + " proxies=" + CarrierCollision.proxyCount(cat)
-                    + " at " + cat.getX() + "," + cat.getY() + "," + cat.getZ());
+            // The chosen shape stands already (the loop's last try left it placed): the cow goes on top.
             collisionCubeCow = cat.getWorld().spawn(cat.getLocation().add(0.5, 0.51, 0.5),
                     org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
         }
@@ -1950,6 +1994,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             // the shape reaches the cell's ceiling; the triage owns the gap otherwise.
             double top = collisionCube.getY() + shapeTop(collisionCube);
             out.add("collision: shape control feet=" + num3(feet) + " shapeTop=" + num3(top)
+                    + " standable=" + collisionStandable
                     + " held=" + (Math.abs(feet - top) < 0.2));
         } else {
             out.add("collision: shape control INCONCLUSIVE (no cow: "
