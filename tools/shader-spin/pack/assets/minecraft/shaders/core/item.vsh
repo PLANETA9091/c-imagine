@@ -20,6 +20,7 @@
 //   and Z are negated relative to model space, and so is the baked Normal.
 // - Stream corner k of a face is FaceInfo's table entry k (the sign table below). The corner is
 //   gl_VertexIndex & 3 (the 26.3 renderer compiles GLSL to SPIR-V with Vulkan semantics).
+// - Speed is read from the tint, no table: integer RPM in -512..511 (SpinTint.java).
 // - Positive RPM = right-handed rotation about the positive axis (same sense as Create's
 //   rotateCentered(+angle, +axis) for kinetic shafts; see the design doc).
 //
@@ -28,9 +29,6 @@
 // PI flip about Y, nothing else. Orientation and size are baked into the generated model
 // (SpinModelGen --rot-y, --scale). The box pivot is the element centre; half extents are at most
 // 15/16 block.
-
-// RPM of each index in the tint (SpinModelGen.RPM_TABLE).
-const float CIM_RPM[4] = float[4](32.0, -32.0, 64.0, 16.0);
 
 // Model-space corner signs (x, y, z) of each vanilla FaceInfo face and stream corner, indexed
 // face * 4 + corner, with faces in Direction order (down, up, north, south, west, east).
@@ -76,11 +74,13 @@ void main() {
     vec3 spinPos = Position;
     vec3 spinNormal = Normal;
     vec4 spinColor = Color;
+    int cimA = int(Color.a * 255.0 + 0.5);
     int cimR = int(Color.r * 255.0 + 0.5);
     int cimG = int(Color.g * 255.0 + 0.5);
     int cimB = int(Color.b * 255.0 + 0.5);
     int cimAxis = (cimG >> 2) & 3;
-    if (cimR == 0xE5 && (cimG >> 4) == 0xA && cimAxis != 3) {
+    // Layout (SpinTint.java): A=0xE5, R=0xA<<4|halfP, G=halfQ<<4|axis<<2|speed[9:8], B=speed[7:0].
+    if (cimA == 0xE5 && (cimR >> 4) == 0xA && cimAxis != 3) {
         // Face direction from the baked normal, undoing the PI flip about Y.
         vec3 cimNModel = vec3(-Normal.x, Normal.y, -Normal.z);
         int cimFace;
@@ -93,8 +93,8 @@ void main() {
         }
         int cimCorner = gl_VertexIndex & 3;
         // Model offset from the element centre: half extents on the two perpendicular axes.
-        float cimHp = float(cimB >> 4) / 16.0;
-        float cimHq = float(cimB & 15) / 16.0;
+        float cimHp = float(cimR & 15) / 16.0;
+        float cimHq = float(cimG >> 4) / 16.0;
         vec3 cimH;
         if (cimAxis == 0) {
             cimH = vec3(0.0, cimHp, cimHq);
@@ -108,7 +108,12 @@ void main() {
         vec3 cimOff = vec3(-cimOffModel.x, cimOffModel.y, -cimOffModel.z);
         // Spin axis in baked space: the positive axis (right-handed sense, as Create).
         vec3 cimAxisDir = vec3(cimAxis == 0 ? 1.0 : 0.0, cimAxis == 1 ? 1.0 : 0.0, cimAxis == 2 ? 1.0 : 0.0);
-        float cimAngle = radians(7200.0 * CIM_RPM[cimG & 3] * GameTime);
+        // Signed 10-bit RPM in the tint (two's complement). Angle = 6 deg/s per RPM x seconds.
+        int cimSpeed = ((cimG & 3) << 8) | cimB;
+        if (cimSpeed >= 512) {
+            cimSpeed -= 1024;
+        }
+        float cimAngle = radians(7200.0 * float(cimSpeed) * GameTime);
         float cimC = cos(cimAngle);
         float cimS = sin(cimAngle);
         vec3 cimRotOff = cimOff * cimC + cross(cimAxisDir, cimOff) * cimS
