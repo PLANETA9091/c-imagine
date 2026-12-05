@@ -102,6 +102,32 @@ public final class DrawPack {
         return new Frame(d.sprite(), d.rect()[0], d.rect()[1], su, sv);
     }
 
+    /**
+     * A draw without a client sprite rectangle (the addVertex path) takes one from the sprite index, resolved by its UV
+     * box (the origin rule of {@link CatalogPack.SpriteIndex}); a draw that already has one, or that resolves to no
+     * sprite, is returned unchanged.
+     */
+    public static Draw withSprite(Draw d, CatalogPack.SpriteIndex index) {
+        if (frameOf(d) != null || index == null) {
+            return d;
+        }
+        double umin = Double.MAX_VALUE, umax = -Double.MAX_VALUE, vmin = Double.MAX_VALUE, vmax = -Double.MAX_VALUE;
+        for (double[] t : d.uv()) {
+            umin = Math.min(umin, t[0]);
+            umax = Math.max(umax, t[0]);
+            vmin = Math.min(vmin, t[1]);
+            vmax = Math.max(vmax, t[1]);
+        }
+        CatalogPack.Resolved r = index.resolve(umin, vmin, umax, vmax);
+        if (r == null) {
+            return d;
+        }
+        double[] rect = {r.ou() / CatalogPack.ATLAS_TEXELS, r.ov() / CatalogPack.ATLAS_TEXELS,
+            (r.ou() + CatalogPack.SPRITE_TEXELS) / CatalogPack.ATLAS_TEXELS,
+            (r.ov() + CatalogPack.SPRITE_TEXELS) / CatalogPack.ATLAS_TEXELS};
+        return new Draw(r.name(), rect, d.pose(), d.pos(), d.uv());
+    }
+
     /** Converts one draw quad with its frame. */
     public static Quad convertDraw(Draw d) {
         Frame f = frameOf(d);

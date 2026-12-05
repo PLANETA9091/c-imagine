@@ -40,6 +40,18 @@ public final class DrawPackBuild {
         try (Stream<Path> s = Files.list(catalog)) {
             s.filter(Files::isDirectory).sorted().forEach(mods::add);
         }
+        // sprite index from every mod's blocks.json: names the draws that come from the addVertex path
+        CatalogPack.SpriteIndex.Builder sprites = new CatalogPack.SpriteIndex.Builder();
+        for (Path mod : mods) {
+            Path blocks = mod.resolve("blocks.json");
+            if (Files.isRegularFile(blocks)) {
+                try (java.io.Reader r = Files.newBufferedReader(blocks, StandardCharsets.UTF_8)) {
+                    CatalogPack.SpriteIndex.readBlocks(r, sprites);
+                }
+            }
+        }
+        CatalogPack.SpriteIndex spriteIndex = sprites.build();
+        System.out.println("sprite index: " + spriteIndex.size() + " sprites");
         var gson = new GsonBuilder().setPrettyPrinting().create();
         JsonObject index = new JsonObject();
         int bes = 0, besWithDraws = 0, besStatic = 0, besEmitted = 0, hostCollisions = 0;
@@ -70,7 +82,10 @@ public final class DrawPackBuild {
                     continue;
                 }
                 besWithDraws += arr.size() > 0 ? 1 : 0;
-                List<DrawPack.Draw> draw = DrawPack.parse(arr);
+                List<DrawPack.Draw> draw = new ArrayList<>();
+                for (DrawPack.Draw d : DrawPack.parse(arr)) {
+                    draw.add(DrawPack.withSprite(d, spriteIndex));
+                }
                 DrawPack.Result r = DrawPack.convert(beId, draw, raw);
                 draws += r.draws();
                 drawQuads += r.drawQuads();
@@ -137,7 +152,7 @@ public final class DrawPackBuild {
             }
         }
         Files.createDirectories(out);
-        Files.writeString(out.resolve("groups.json"), gson.toJson(index) + "\n", StandardCharsets.UTF_8);
+        Files.writeString(out.resolve(BerTable.FILE), gson.toJson(index) + "\n", StandardCharsets.UTF_8);
         Files.writeString(out.resolve("conversion-draws.tsv"), tsv.toString(), StandardCharsets.UTF_8);
         System.out.println("block entities read: " + bes + "; with draws: " + besWithDraws + "; static: " + besStatic
                 + "; emitted: " + besEmitted);

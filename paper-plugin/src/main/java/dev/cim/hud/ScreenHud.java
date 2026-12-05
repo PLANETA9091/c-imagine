@@ -346,6 +346,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
         // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
         DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
+        // block-entity companions (captured draw groups per host block): absent until the pack carries the table
+        try {
+            DisplayCarriers.setBer(dev.cim.f2v.BerTable.loadOrEmpty(f2v));
+        } catch (java.io.IOException unreadable) {
+            DisplayCarriers.setBer(java.util.Map.of());
+        }
         // Plan step 4: the entity rig table (one item_model per model part); absent before the rig pack: no rigs
         dev.cim.rig.RigManager.setTable(dev.cim.rig.RigTable.load(f2v));
     }

@@ -26,6 +26,9 @@ import java.util.Map;
  */
 public final class BerTable {
 
+    /** The table file in the pack's f2v directory (written by DrawPackBuild, copied into the pack). */
+    public static final String FILE = "block-entity-groups.json";
+
     /** Prefix of a companion's part signature; the part index is {@code ber:<index>}. */
     public static final String SIG_PREFIX = "ber:";
 
@@ -109,6 +112,12 @@ public final class BerTable {
             out.put(e.getKey(), list);
         }
         return out;
+    }
+
+    /** The table from {@code dir/FILE}; an empty table when the file is absent (no companions, no change in behaviour). */
+    public static Map<String, List<Companion>> loadOrEmpty(Path dir) throws IOException {
+        Path f = dir.resolve(FILE);
+        return Files.isRegularFile(f) ? load(f) : Map.of();
     }
 
     /** Loads the table from a {@code groups.json} file. */

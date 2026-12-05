@@ -102,6 +102,16 @@ public final class BerTableSelftest {
                         new double[] {0, 0, 0, 1}, false));
         check(!sig.equals(BerTable.sig(other)), "a different transform gives a different signature");
         check(sig.equals(BerTable.sig(c)), "the same transform gives the same signature");
+        // loadOrEmpty: the table file in a pack directory, and an empty table when there is no file
+        try {
+            java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("ber");
+            java.nio.file.Files.writeString(dir.resolve(BerTable.FILE), json);
+            check(BerTable.loadOrEmpty(dir).containsKey("create:shaft"), "loadOrEmpty reads the table file");
+            java.nio.file.Path none = java.nio.file.Files.createTempDirectory("ber-none");
+            check(BerTable.loadOrEmpty(none).isEmpty(), "loadOrEmpty is empty when the file is absent");
+        } catch (java.io.IOException io) {
+            check(false, "loadOrEmpty io: " + io);
+        }
         System.out.println(bad == 0 ? "BerTableSelftest: ALL PASS (" + checks + " checks)"
                 : "BerTableSelftest: " + bad + " of " + checks + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
