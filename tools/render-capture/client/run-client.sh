@@ -3,12 +3,15 @@
 # private Xvfb with Mesa llvmpipe. No window on any real display; WAYLAND_DISPLAY unset.
 # The launch line is the truth client's launch.txt with only these changes: username, gameDir, natives,
 # no quick-join. Optional capture mod: CAPTURE_JAR (linked into the private mods dir).
-# Usage: run-client.sh            (env: CIM_WORK, DISP, RUN, OUT, CATALOG, CATALOG_BUDGET_MS, CAPTURE_JAR, MEM_MAX, TIMEOUT_S)
+# Usage: run-client.sh            (env: CIM_WORK, DISP, RUN, OUT, CATALOG, CATALOG_BUDGET_MS, CAPTURE_JAR, MEM_MAX, TIMEOUT_S,
+#                                  MODS_SRC (mod set, default $CIM_WORK/local-server/mods), MOD_EXCLUDE, JAVA_BIN (default java))
 set -eu
 CIM_WORK=${CIM_WORK:-/run/media/btw/cim-extra/work}
 TRUTH=${TRUTH:-/home/btw/hud-work/truth/client}
 DISP=${DISP:-:97}
 RUN=${RUN:-$CIM_WORK/capture-client/run}
+MODS_SRC=${MODS_SRC:-$CIM_WORK/local-server/mods}
+JAVA_BIN=${JAVA_BIN:-java}
 OUT=${OUT:-$CIM_WORK/capture-client/out}
 CATALOG=${CATALOG:-$CIM_WORK/capture-client/catalog}
 CATALOG_BUDGET_MS=${CATALOG_BUDGET_MS:-480000}
@@ -28,12 +31,14 @@ if [ -f "$RUN/xvfb.pid" ] && kill -0 "$(cat "$RUN/xvfb.pid")" 2>/dev/null; then 
   ( exec Xvfb "$DISP" -screen 0 1280x720x24 +extension GLX +render -noreset -nolisten tcp ) > "$RUN/logs/xvfb.log" 2>&1 &
   echo $! > "$RUN/xvfb.pid"; sleep 3
 fi
-# Mods: the local-server set minus MOD_EXCLUDE (sable: needs naturescompass and breaks Create's trains mixin,
-# which takes Create down with it; aeronautics: bundles veil, depends on sable; cimlive: c-imagine server layer).
-MOD_EXCLUDE=${MOD_EXCLUDE:-'^(sable-|create-aeronautics-|cimlive-)'}
-for j in "$CIM_WORK"/local-server/mods/*.jar; do n=$(basename "$j"); if echo "$n" | grep -Eq "$MOD_EXCLUDE"; then rm -f "$RUN/mods/$n"; else ln -sfn "$j" "$RUN/mods/$n"; fi; done
+# Mods: MODS_SRC minus MOD_EXCLUDE (default: only the c-imagine server layer, cimlive). Sable and Create Aeronautics
+# are in the default set; they need Create 6.0.9 (Sable's trains mixin targets CarriageContraptionEntity.control, which
+# 6.0.10 changed). Stale links from an earlier set are removed first.
+MOD_EXCLUDE=${MOD_EXCLUDE:-'^cimlive-'}
+rm -f "$RUN"/mods/*.jar
+for j in "$MODS_SRC"/*.jar; do n=$(basename "$j"); if echo "$n" | grep -Eq "$MOD_EXCLUDE"; then continue; else ln -sfn "$j" "$RUN/mods/$n"; fi; done
 if [ -n "${CAPTURE_JAR:-}" ]; then ln -sfn "$CAPTURE_JAR" "$RUN/mods/$(basename "$CAPTURE_JAR")"; fi
-LINE=$(sed -e 's|^java |java -Xmx2500M -Djava.io.tmpdir='"$RUN"'/tmp -XX:-UsePerfData -Dcim.capture.out='"$OUT"' -Dcim.catalog.out='"$CATALOG"' -Dcim.catalog.budget_ms='"$CATALOG_BUDGET_MS"' |' \
+LINE=$(sed -e 's|^java |'"$JAVA_BIN"' -Xmx2500M -Djava.io.tmpdir='"$RUN"'/tmp -XX:-UsePerfData -Dcim.capture.out='"$OUT"' -Dcim.catalog.out='"$CATALOG"' -Dcim.catalog.budget_ms='"$CATALOG_BUDGET_MS"' |' \
   -e 's/--username cimviewer/--username CimCapture/' \
   -e 's#--gameDir [^ ]*#--gameDir '"$RUN"'#' \
   -e 's#--quickPlayMultiplayer [^ ]*##' \
