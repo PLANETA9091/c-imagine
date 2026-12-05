@@ -123,7 +123,7 @@ final class CarrierInteractions {
             player.leaveVehicle(); // the second click unseats, as sneak does
             return true;
         }
-        if (at.getType() != Material.BARRIER) {
+        if (!DisplayCarriers.isDisplayCarrier(at.getType())) {
             return false;
         }
         Entity entity = seatEntity(at, SITS.get(moddedId));
@@ -197,7 +197,7 @@ final class CarrierInteractions {
             Block at = e.getKey();
             Seat seat = e.getValue();
             boolean ridden = seat.entity().isValid() && !seat.entity().getPassengers().isEmpty();
-            if (!seat.entity().isValid() || at.getType() != Material.BARRIER
+            if (!seat.entity().isValid() || !DisplayCarriers.isDisplayCarrier(at.getType())
                     || (!ridden && now - seat.lastRideTick() > SEAT_IDLE_TICKS)) {
                 seat.entity().remove();
                 SEATS.remove(at);

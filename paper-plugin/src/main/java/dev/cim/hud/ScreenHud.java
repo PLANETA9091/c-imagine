@@ -402,9 +402,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 if (knownDisplay(id)) {
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, id, p.state());
-                    CarrierCollision.place(at, p.collision()); // docs/bugs.md #9 (empty = keep-existing)
+                    CarrierCollision.place(at, p.collision()); // docs/bugs.md #9 (empty = keep-existing; a non-full-cell shape swaps the holder — the yield law)
                 } else {
-                    if (at.getType() == Material.BARRIER) {
+                    if (DisplayCarriers.isDisplayCarrier(at.getType())) {
                         DisplayCarriers.remove(at);
                     }
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
@@ -662,7 +662,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     private int migrateOne(org.bukkit.Chunk chunk, MigrateEntry e) {
         Block at = chunk.getWorld().getBlockAt(e.x(), e.y(), e.z());
         StateMigration.Action action = StateMigration.decide(at.getType() == Material.NOTE_BLOCK,
-                at.getType() == Material.BARRIER, DisplayCarriers.hasKey(at), e.state(), this::knownDisplay);
+                DisplayCarriers.isDisplayCarrier(at.getType()), DisplayCarriers.hasKey(at), e.state(), this::knownDisplay);
         if (action == StateMigration.Action.NONE) {
             return 0;
         }
@@ -2451,8 +2451,8 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             event.setDropItems(false);
             return;
         }
-        // the barrier goes with the break (the event is not cancelled): its display goes too
-        boolean display = block.getType() == Material.BARRIER;
+        // the carrier goes with the break (the event is not cancelled): its display goes too
+        boolean display = DisplayCarriers.isDisplayCarrier(block.getType());
         LiveBridge bridge = live();
         if (bridge != null && !LiveBridge.ready()) {
             // the mod's own drop needs the layer's real server: keep the block until it is up
@@ -2555,12 +2555,13 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
 
     /**
      * The block types a carrier can stand in: the note block (the note family), the mushroom hosts
-     * (the mushroom family) and the barrier (the display family, see {@link DisplayCarriers}).
+     * (the mushroom family), the barrier (the display family, see {@link DisplayCarriers}) and the
+     * level-0 light (the display family's yielded holder — the 14-e350 yield law).
      */
     static boolean isCarrierType(Material type) {
         return type == Material.NOTE_BLOCK || type == Material.BROWN_MUSHROOM_BLOCK
                 || type == Material.RED_MUSHROOM_BLOCK || type == Material.MUSHROOM_STEM
-                || type == Material.BARRIER;
+                || type == Material.BARRIER || type == Material.LIGHT;
     }
 
     /**
@@ -2605,7 +2606,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         }
         // A display block's host is a barrier, which a survival dig never progresses: it breaks at
         // once, and the mod's own hardness is not mirrored (the note block's break-speed path cannot apply).
-        if (info.hardness() == 0 || event.getBlock().getType() == Material.BARRIER) {
+        if (info.hardness() == 0 || DisplayCarriers.isDisplayCarrier(event.getBlock().getType())) {
             event.setInstaBreak(true);
             return;
         }
@@ -2671,7 +2672,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDisplayBreakParticles(org.bukkit.event.block.BlockBreakEvent event) {
         org.bukkit.block.Block block = event.getBlock();
-        if (block.getType() != org.bukkit.Material.BARRIER) {
+        if (!DisplayCarriers.isDisplayCarrier(block.getType())) {
             return;
         }
         org.bukkit.inventory.ItemStack art = DisplayCarriers.particleStack(block);
@@ -2734,7 +2735,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (door != null) {
             return door;
         }
-        if (block.getType() == Material.BARRIER) {
+        if (DisplayCarriers.isDisplayCarrier(block.getType())) {
             String id = DisplayCarriers.idAt(block);
             return id != null && knownDisplay(id) ? id : null;
         }
@@ -3058,10 +3059,11 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, row.moddedBlockId(), p.state());
                     // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
-                    // DoorCollision proxies carry the block's own shape (empty = keep-existing)
+                    // DoorCollision proxies carry the block's own shape (empty = keep-existing);
+                    // the yield law swaps a non-full-cell shape's holder (14-e350)
                     CarrierCollision.place(at, p.collision());
                 } else {
-                    if (at.getType() == Material.BARRIER) {
+                    if (DisplayCarriers.isDisplayCarrier(at.getType())) {
                         DisplayCarriers.remove(at);
                     }
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
@@ -3917,10 +3919,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 "a mushroom carrier never steps as a note block");
         bad += check(isCarrierType(Material.MUSHROOM_STEM) && !isCarrierType(Material.STONE),
                 "the mushroom hosts are carrier types, stone is not");
+        bad += check(isCarrierType(Material.LIGHT) && DisplayCarriers.isDisplayCarrier(Material.LIGHT)
+                && !DisplayCarriers.isDisplayCarrier(Material.MUSHROOM_STEM),
+                "the yielded light holder is a carrier and a display carrier, a mushroom host is not (14-e350)");
         // A mod block's item never carries as its block stand-in: breaking create:andesite_casing dropped note_block.
         bad += check(itemCarrierHost(Material.NOTE_BLOCK) == Material.PAPER
                 && itemCarrierHost(Material.BROWN_MUSHROOM_BLOCK) == Material.PAPER
                 && itemCarrierHost(Material.BARRIER) == Material.PAPER
+                && itemCarrierHost(Material.LIGHT) == Material.PAPER
                 && itemCarrierHost(Material.PAPER) == Material.PAPER
                 && itemCarrierHost(Material.IRON_PICKAXE) == Material.IRON_PICKAXE,
                 "a block carrier carries a mod item as paper; a vanilla item host stays");

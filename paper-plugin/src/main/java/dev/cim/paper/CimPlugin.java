@@ -1633,7 +1633,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
      */
     private String moddedBlockIdAt(Block block) {
         String modded = null;
-        if (block.getType() == Material.BARRIER) {
+        if (dev.cim.hud.HudBootstrap.isDisplayCarrier(block.getType())) {
             modded = dev.cim.hud.HudBootstrap.displayIdAt(block);
         }
         if (modded == null) {
@@ -1668,7 +1668,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                         continue;
                     }
                     String id;
-                    if (block.getType() == Material.BARRIER) {
+                    if (dev.cim.hud.HudBootstrap.isDisplayCarrier(block.getType())) {
                         id = moddedBlockIdAt(block);
                         if (id == null) {
                             id = block.getType().getKey().toString();

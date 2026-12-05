@@ -110,9 +110,20 @@ final class DisplayCarriers {
         return parts.keySet();
     }
 
-    /** The mod id of the display at a barrier's position, or null (O(1): the chunk's PDC; no entity scan). */
+    /**
+     * The display family's carrier materials (14-e350, docs/bugs.md #9's remaining half): the
+     * BARRIER (full-cell shapes — its own collision IS the shape) and the LIGHT at level 0 (the
+     * yielded holder for non-full-cell shapes — the barrier's full-cell collision trumped the
+     * shape's own proxies, the 14-e348 finding). Render-neutral: neither block draws anything
+     * client-side; the level-0 light emits nothing (the live-brightness law rides untouched).
+     */
+    static boolean isDisplayCarrier(Material type) {
+        return type == Material.BARRIER || type == Material.LIGHT;
+    }
+
+    /** The mod id of the display at a carrier's position, or null (O(1): the chunk's PDC; no entity scan). */
     static String idAt(Block block) {
-        if (block == null || block.getType() != Material.BARRIER) {
+        if (block == null || !isDisplayCarrier(block.getType())) {
             return null;
         }
         String v = block.getChunk().getPersistentDataContainer().get(slot(block), PersistentDataType.STRING);
@@ -255,7 +266,7 @@ final class DisplayCarriers {
      * standing at the block carries it; null when none does.
      */
     static ItemStack particleStack(Block block) {
-        if (block == null || block.getType() != Material.BARRIER) {
+        if (block == null || !isDisplayCarrier(block.getType())) {
             return null;
         }
         List<ItemDisplay> here = displaysAt(block.getChunk(), block);
@@ -589,7 +600,7 @@ final class DisplayCarriers {
         return at.getChunk().getPersistentDataContainer().has(slot(at), PersistentDataType.STRING);
     }
 
-    /** True when a barrier at {@code block} is a display (the pistons and explosions read it). */
+    /** True when a carrier (a barrier or a yielded light) at {@code block} is a display (the pistons and explosions read it). */
     static boolean displayed(Block block) {
         return idAt(block) != null;
     }
@@ -622,8 +633,8 @@ final class DisplayCarriers {
             Block at = world.getBlockAt(x, y, z);
             String value = pdc.get(key, PersistentDataType.STRING);
             String id = value == null ? null : idOf(value);
-            if (id == null || at.getType() != Material.BARRIER || !known.test(id)) {
-                pdc.remove(key); // no barrier, or the mod is gone: the display goes too
+            if (id == null || !isDisplayCarrier(at.getType()) || !known.test(id)) {
+                pdc.remove(key); // no carrier (barrier or yielded light), or the mod is gone: the display goes too
                 continue;
             }
             String where = where(at);

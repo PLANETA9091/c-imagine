@@ -361,8 +361,8 @@ jobs:
           COL_SLAB=$(grep -m1 '\[cim-survival\] collision: slab .* proxies=' "$B1" || true)
           if [ -n "$COL_SLAB" ]; then
             echo "$COL_SLAB"
-            grep -q 'collision: slab .* carrier=BARRIER' <<<"$COL_SLAB" \
-              || fail "the slab leg's carrier is not the display family's barrier: $COL_SLAB"
+            grep -qE 'collision: slab .* carrier=(BARRIER|LIGHT)' <<<"$COL_SLAB" \
+              || fail "the slab leg's carrier is not a display carrier (the barrier, or the yielded level-0 light — the 14-e350 yield law): $COL_SLAB"
             grep -qE 'collision: slab .* boxes=[1-9]' <<<"$COL_SLAB" \
               || fail "the layer's placedbox spans did not arrive for the slab: $COL_SLAB"
             grep -qE 'collision: slab .* proxies=[1-9]' <<<"$COL_SLAB" \
@@ -380,12 +380,21 @@ jobs:
           COL_SHAPE=$(grep -m1 '\[cim-survival\] collision: shape .* proxies=' "$B1") \
             || fail "no collision shape receipt in boot 1 (the #9 legs did not run)"
           echo "$COL_SHAPE"
-          grep -qE 'collision: shape .* carrier=BARRIER' <<<"$COL_SHAPE" \
-            || fail "the shape leg's carrier is not the display family's barrier: $COL_SHAPE"
           grep -qE 'collision: shape .* boxes=[1-9]' <<<"$COL_SHAPE" \
             || fail "the layer's placedbox spans did not arrive for the shape (applyPlacements dropped them?): $COL_SHAPE"
           grep -qE 'collision: shape .* proxies=[1-9]' <<<"$COL_SHAPE" \
             || fail "the shape's collision proxies did not spawn from the layer's spans: $COL_SHAPE"
+          # THE YIELD LAW (14-e350, docs/bugs.md #9's remaining half): a non-full-cell shape's
+          # carrier STEPS ASIDE — the proxies>=1 receipt proves the shape is non-full-cell (the
+          # full-cell law skips the proxies), so its cell must carry the yielded holder (the
+          # level-0 light), not the barrier whose full-cell collision trumped the shape (the
+          # 14-e348 finding: the cow stood at the cell top +1.0, the half height unreachable).
+          # The barrier stands only on the full-cell cells (proxies=0 there) — the shape-top
+          # falsifier below now holds the day the ladder carries a standable shape.
+          COL_YIELD=$(grep -m1 -E 'collision: shape try .* carrier=LIGHT .* proxies=[1-9]' "$B1") \
+            || fail "THE YIELD: no partial-height shape carried the level-0 light — the barrier's full-cell collision still stands in the shape's cell: $(grep -m1 'collision: shape try' "$B1")"
+          echo "$COL_YIELD"
+          echo "collision: the yield held — the carrier stepped aside (the level-0 light), the shape's proxies own the collision"
           grep -q '\[cim-survival\] collision: seat click -> no tabled action' "$B1" \
             || fail "the seat click was not silent on the empty table (the route answered a non-tabled id?)"
           COL_CTRL=$(grep -m1 '\[cim-survival\] collision: shape control .* held=' "$B1") \
@@ -400,7 +409,7 @@ jobs:
           grep -q '\[cim-survival\] collision: cleanup .* proxies=0 stored=none' "$B1" \
             || fail "the cleanup left a proxy or a stored key behind (the removal funnel leaked): $(grep -m1 '\[cim-survival\] collision: cleanup' "$B1")"
           grep -q '\[cim-survival\] collision: done' "$B1" || fail "the collision legs never finished"
-          echo "collision legs: the layer's spans arrived, the proxies spawned from the shape, the cow settled on the shape's own top, the seat table stayed silent, the cleanup was clean"
+          echo "collision legs: the layer's spans arrived, the yield held (the carrier stepped aside for the partial shape), the proxies spawned from the shape, the cow settled on the shape's own top, the seat table stayed silent, the cleanup was clean"
           # docs/bugs.md #17: the whole-footprint break — the other half's carrier goes with the first.
           grep -q '\[cim-survival\] multipart: whole-footprint HELD' "$B1" \
             || fail "the whole-footprint break failed or was inconclusive: $(grep -m1 '\[cim-survival\] multipart:' "$B1")"

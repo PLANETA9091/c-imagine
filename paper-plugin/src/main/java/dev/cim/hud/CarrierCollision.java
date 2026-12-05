@@ -31,7 +31,14 @@ import java.util.regex.Pattern;
  *
  * <p>THE FULL-CELL LAW: a box that covers the whole cell adds nothing over the barrier's own
  * collision — such a placement spawns no proxies (the pre-fix behavior stands, one shulker
- * per custom cube is not spent). Thesweep and the adopt never force-load a chunk.
+ * per custom cube is not spent). The sweep and the adopt never force-load a chunk.
+ *
+ * <p>THE YIELD LAW (14-e350, the #9 remaining half the 14-e348 legs measured): a non-full-cell
+ * shape's carrier STEPS ASIDE — the barrier's full-cell collision trumps the shape's own proxies
+ * (the cow stood at the cell top +1.0: a slab's half height is unreachable while the barrier
+ * stands). The yielded holder is LIGHT at level 0 — no collision, no light, no render, not
+ * replaceable — and the shape's proxies own the collision alone. A full-cell cell keeps the
+ * barrier (its collision IS the shape).
  */
 final class CarrierCollision {
     private static final String NS = "cim";
@@ -57,11 +64,36 @@ final class CarrierCollision {
             return;
         }
         remove(at);
-        if (fullCell(boxes)) {
+        boolean partial = !fullCell(boxes);
+        yieldHolder(at, partial); // the yield law: the carrier steps aside for a non-full-cell shape
+        if (!partial) {
             return; // the barrier's own collision is the shape: no proxies, no key
         }
         store(at, boxes);
         spawn(at);
+    }
+
+    /** The holder material per shape class: a non-full-cell shape yields to the level-0 light, a full cell keeps the barrier. */
+    static Material holderFor(boolean yield) {
+        return yield ? Material.LIGHT : Material.BARRIER;
+    }
+
+    /**
+     * The block at {@code at} becomes its shape class's own holder (idempotent). The yielded
+     * holder's level drops to 0: the vanilla {@code light} block's default state is 15, and the
+     * holder must emit nothing (the live-brightness law, docs/bugs.md #5, samples the neighbours).
+     */
+    private static void yieldHolder(Block at, boolean yield) {
+        Material want = holderFor(yield);
+        if (at.getType() == want) {
+            return;
+        }
+        at.setType(want, false);
+        if (yield) {
+            org.bukkit.block.data.type.Light data = (org.bukkit.block.data.type.Light) at.getBlockData();
+            data.setLevel(0);
+            at.setBlockData(data, false);
+        }
     }
 
     /** The carrier at {@code at} goes: the proxies and the stored boxes with it. */
@@ -104,7 +136,7 @@ final class CarrierCollision {
             Block at = chunk.getWorld().getBlockAt(Integer.parseInt(m.group(1)),
                     Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
             List<BoundingBox> boxes = parse(pdc.get(key, PersistentDataType.STRING));
-            if (boxes.isEmpty() || at.getType() != Material.BARRIER) {
+            if (boxes.isEmpty() || !DisplayCarriers.isDisplayCarrier(at.getType())) {
                 pdc.remove(key); // the carrier is gone (or the text is stale): the key goes
                 continue;
             }
@@ -122,7 +154,7 @@ final class CarrierCollision {
     static void sweep() {
         for (Map.Entry<Block, List<DoorCollision.Proxy>> e : new ArrayList<>(PROXIES.entrySet())) {
             Block at = e.getKey();
-            if (!at.getChunk().isLoaded() || at.getType() != Material.BARRIER) {
+            if (!at.getChunk().isLoaded() || !DisplayCarriers.isDisplayCarrier(at.getType())) {
                 forget(at);
                 continue;
             }
@@ -144,7 +176,7 @@ final class CarrierCollision {
 
     /** The stored boxes at {@code at}, or null (the seat route's "top" offset reads them). */
     static List<BoundingBox> stored(Block at) {
-        if (at.getType() != Material.BARRIER) {
+        if (!DisplayCarriers.isDisplayCarrier(at.getType())) {
             return null;
         }
         List<BoundingBox> boxes = parse(at.getChunk().getPersistentDataContainer()
@@ -304,6 +336,13 @@ final class CarrierCollision {
         check(fails, "store text re-parses to the same spans", parse(sb.toString()).size() == 2
                 && Math.abs(parse(sb.toString()).get(1).getMinX() - 0.4) < 1e-9);
         check(fails, "unused constant holds its namespace", KEY_PREFIX.getNamespace().equals("cim"));
+        // THE YIELD LAW (14-e350): the holder material per shape class; the display-carrier law
+        check(fails, "the holder law: a non-full-cell shape yields to the light, a full cell keeps the barrier",
+                holderFor(false) == Material.BARRIER && holderFor(true) == Material.LIGHT);
+        check(fails, "the display carriers are the barrier and the yielded light, nothing else",
+                DisplayCarriers.isDisplayCarrier(Material.BARRIER) && DisplayCarriers.isDisplayCarrier(Material.LIGHT)
+                        && !DisplayCarriers.isDisplayCarrier(Material.STONE)
+                        && !DisplayCarriers.isDisplayCarrier(Material.NOTE_BLOCK));
         System.out.println(fails.isEmpty() ? "CarrierCollision selftest ALL OK"
                 : "CarrierCollision selftest FAILED: " + fails);
         return fails.isEmpty();

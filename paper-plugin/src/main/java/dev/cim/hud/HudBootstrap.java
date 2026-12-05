@@ -53,6 +53,11 @@ public final class HudBootstrap {
         return DisplayCarriers.idAt(block);
     }
 
+    /** True when the block is a display family's carrier (the barrier, or the yielded level-0 light — 14-e350). */
+    public static boolean isDisplayCarrier(org.bukkit.Material type) {
+        return DisplayCarriers.isDisplayCarrier(type);
+    }
+
     /** The state text Paper keeps for a placed mod block (its chunk's PDC), or null. For /cim inspect. */
     public static String placedStateAt(org.bukkit.plugin.Plugin plugin, org.bukkit.block.Block block) {
         return LiveBridge.placedState(plugin, block);
