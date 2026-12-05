@@ -948,6 +948,9 @@ final class LiveBridge {
                 if (dev.cim.rig.RigManager.enabled()) {
                     dev.cim.rig.RigManager.accept(line, trackedWorld());
                 }
+            } else if (line.startsWith("kinetic")) {
+                // Spin runtime: a kinetic block's speed or axis changed (or it is gone): its spin display follows.
+                dev.cim.spin.SpinManager.accept(line, trackedWorld());
             } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 if (changed == null) {
