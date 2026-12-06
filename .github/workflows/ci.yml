@@ -158,6 +158,8 @@ jobs:
         run: |
           python3 -m pip install -q pillow
           python3 scripts/cimscene/test-menu-sheet.py
+      - name: pjoin pool selftest (15-e1 — the deadline law's own contract)
+        run: bash scripts/cimscene/test-pjoin.sh
       - name: hud, keyboard and menu selftests
         working-directory: paper-plugin
         run: |
