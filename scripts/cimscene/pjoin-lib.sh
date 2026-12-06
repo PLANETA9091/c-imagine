@@ -36,6 +36,17 @@ PJ_KILL_GRACE=${PJ_KILL_GRACE:-15}
 # and the drain CONCLUDES — a pool can never hold the stride hostage
 # through a class the per-worker deadline cannot reach.
 PJ_WAIT_CEILING=${PJ_WAIT_CEILING:-$((PJ_TIMEOUT + 120))}
+# 15-e11 THE POOL'S OWN BOOKKEEPING: the drain counts, polls, kills and
+# waits ONLY the pids the pool itself launched (PJ_PIDS, captured at
+# launch). The old drain polled `jobs -rp` — the SHELL'S WHOLE JOB TABLE —
+# and a step that carries its own long-lived job (the night step's RCON
+# coproc) kept the job table non-empty forever: the ceiling fired on a
+# healthy pool, burned its full PJ_WAIT_CEILING (22 min per ours shard,
+# the 2620f0b flight's 16 night pools) and KILLED THE STEP'S OWN COPROC
+# (the "11162 Killed coproc RCON" receipt — the drain murdered the very
+# driver the next rcon() call needed). The pool's pids are the pool's
+# business; nobody else's job is.
+PJ_PIDS=()
 
 pjoin_init() { # [dir] — the receipts root (default: $PJ_DIR or mktemp -d)
   PJ_DIR="${1:-${PJ_DIR:-$(mktemp -d)}}"
@@ -43,6 +54,7 @@ pjoin_init() { # [dir] — the receipts root (default: $PJ_DIR or mktemp -d)
   PJ_SEQ=0
   PJ_RUN=0
   PJ_HUNG=0
+  PJ_PIDS=()
   PJ_MAX=${PJ_MAX:-$(nproc 2>/dev/null || echo 4)}
 }
 
@@ -53,6 +65,16 @@ pjoin() { # $1 = 1 (gated) | 0 (diagnostic); rest = the command
   while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
   echo "$gated" > "$PJ_DIR/$id.gated"
   (
+    # 15-e11 THE RC-IS-DATA LAW: the worker's own exit status must LAND
+    # whatever it is — the gate law reads it (a gated rc!=0 reds the shard)
+    # and the receipts name it. The step shells run `set -euo pipefail`;
+    # errexit inherits into this subshell and KILLS IT at the launch line
+    # whenever the worker exits nonzero — the measured class (the 2620f0b
+    # night pools: an instant-death worker's rc never landed, the join sat
+    # rc-less for the whole ceiling and the .stuck receipt named a hole the
+    # worker had filled). set +e inside the worker subshell: the launch's
+    # status flows into rc=$? exactly like any other data.
+    set +e
     # setsid: the worker rides its own session/process group — the deadline
     # kill takes the whole tree down (a hung child cannot outlive the kill),
     # and a stray signal to the step's own group cannot nuke a healthy worker.
@@ -76,18 +98,28 @@ pjoin() { # $1 = 1 (gated) | 0 (diagnostic); rest = the command
     fi
     echo "$rc" > "$PJ_DIR/$id.rc"
   ) &
+  PJ_PIDS+=("$!")
   PJ_RUN=$((PJ_RUN+1))
 }
 
-pjoin_drain_bounded() { # 15-e9: the drain's own ceiling (the D-state class)
+pjoin_drain_bounded() { # 15-e9: the drain's own ceiling (the D-state class); 15-e11: the pool's own bookkeeping
   local deadline=$((SECONDS + PJ_WAIT_CEILING))
-  local stuck=""
-  while [ "$(jobs -rp | wc -l)" -gt 0 ]; do
+  local stuck="" alive p
+  while :; do
+    # 15-e11: the pool's OWN pids only — `jobs -rp` is the shell's whole
+    # job table and a step's own long-lived job (the RCON coproc) held the
+    # old loop open forever (the measured 22-min ceiling burn per night
+    # pool + the coproc murdered by the ceiling's own kill).
+    alive=""
+    for p in "${PJ_PIDS[@]}"; do
+      kill -0 "$p" 2>/dev/null && alive="$alive $p"
+    done
+    [ -z "$(echo "$alive" | tr -d ' ')" ] && break
     if [ "$SECONDS" -ge "$deadline" ]; then
-      local j fid
-      for j in $(jobs -rp); do
-        kill -9 "$j" 2>/dev/null || true   # the worker subshell itself
-        stuck="$stuck $j"
+      local fid
+      for p in $alive; do
+        kill -9 "$p" 2>/dev/null || true   # the worker subshell itself
+        stuck="$stuck $p"
       done
       # the setsid session groups die hard (the D-state class defeats the
       # per-worker timeout's own kill — the drain reaches the whole tree)
@@ -98,7 +130,9 @@ pjoin_drain_bounded() { # 15-e9: the drain's own ceiling (the D-state class)
           [ -n "$spid" ] && kill -9 -- "-$spid" 2>/dev/null || true
         fi
       done
-      wait || true
+      # 15-e11: wait ONLY the pool's own pids — a bare `wait` also reaps
+      # (and blocks on!) every other child the step owns, the coproc again.
+      for p in "${PJ_PIDS[@]}"; do wait "$p" 2>/dev/null || true; done
       # name every join whose rc never landed (the .stuck receipt)
       for ((fid=1; fid<=PJ_SEQ; fid++)); do
         local f1; f1=$(printf '%05d' "$fid")
@@ -121,6 +155,7 @@ pjoin_drain_bounded() { # 15-e9: the drain's own ceiling (the D-state class)
 pjoin_wait() { # drain the pool, apply the gate law per job, print the receipts
   pjoin_drain_bounded
   PJ_RUN=0
+  PJ_PIDS=()
   local f id rc g
   for f in "$PJ_DIR"/*.rc; do
     [ -f "$f" ] || continue
@@ -143,6 +178,7 @@ pjoin_wait() { # drain the pool, apply the gate law per job, print the receipts
 pjoin_diag_wait() { # the diagnostic drain: receipts, never gates
   pjoin_drain_bounded
   PJ_RUN=0
+  PJ_PIDS=()
   local f id rc
   for f in "$PJ_DIR"/*.rc; do
     [ -f "$f" ] || continue

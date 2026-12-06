@@ -1594,6 +1594,7 @@ public final class CimSceneMod {
             case "trimmaterial", "trimpattern" -> {
                 Holder<net.minecraft.world.item.armortrim.TrimPattern> fixedPattern = null;
                 Holder<net.minecraft.world.item.armortrim.TrimMaterial> fixedMaterial = null;
+                boolean fixedHalfFailed = false;
                 try {
                     if ("trimmaterial".equals(kind)) {
                         fixedPattern = dynamicHolder(level, Registries.TRIM_PATTERN, firstIdOrThrow(level, Registries.TRIM_PATTERN));
@@ -1601,11 +1602,30 @@ public final class CimSceneMod {
                         fixedMaterial = dynamicHolder(level, Registries.TRIM_MATERIAL, firstIdOrThrow(level, Registries.TRIM_MATERIAL));
                     }
                 } catch (Throwable t) {
+                    // 15-e11 THE NULL-HALF LAW: the fixed half's failure can never
+                    // ride the wire again. The old path swallowed this throw and
+                    // kept placing — ArmorTrim(material, null) put a null Holder
+                    // into the item's DataComponentPatch, and the stand's
+                    // setItemSlot broadcast a set_equipment packet whose encode
+                    // died on NullPointerException (Holder.kind() on the null
+                    // holder — measured on the 2620f0b flight's night replay,
+                    // srv-wall boot.log 15:17:44Z) and the CLIENT DIED: the whole
+                    // night shot became the disconnect screen, the night diag
+                    // measured garbage reds on every cell. The cells skip
+                    // honestly instead — the placement names the registry class
+                    // and no unencodable stack reaches any client.
+                    fixedHalfFailed = true;
                     LOGGER.error("[cimscene] gallery-variant {} fixed-half resolve failed: {}", kind, t.toString());
                 }
-                final Holder<net.minecraft.world.item.armortrim.TrimPattern> fp = fixedPattern;
-                final Holder<net.minecraft.world.item.armortrim.TrimMaterial> fm = fixedMaterial;
                 for (int i = 0; i < slice.size(); i++) {
+                    if (fixedHalfFailed) {
+                        failed++;
+                        skipNotes.put(i, "failed:trim-fixed-half-registry-empty");
+                        LOGGER.info("[cimscene] gallery-variant skip kind={} ns={} page={} index={} "
+                                        + "reason=trim-fixed-half-registry-empty subject={}",
+                                kind, namespace, page, from + i, slice.get(i));
+                        continue;
+                    }
                     ResourceLocation id = slice.get(i);
                     int col = i % ENTITY_COLS, row = i / ENTITY_COLS;
                     double cx = GALLERY_X0 + col * ENTITY_PITCH + 0.5;
@@ -1616,9 +1636,9 @@ public final class CimSceneMod {
                         ItemStack chest = new ItemStack(Items.IRON_CHESTPLATE);
                         if ("trimmaterial".equals(kind)) {
                             chest.set(DataComponents.TRIM, new ArmorTrim(
-                                    dynamicHolder(level, Registries.TRIM_MATERIAL, id), fp));
+                                    dynamicHolder(level, Registries.TRIM_MATERIAL, id), fixedPattern));
                         } else {
-                            chest.set(DataComponents.TRIM, new ArmorTrim(fm,
+                            chest.set(DataComponents.TRIM, new ArmorTrim(fixedMaterial,
                                     dynamicHolder(level, Registries.TRIM_PATTERN, id)));
                         }
                         if (!freezeVariantSubject(stand)) {
@@ -1887,7 +1907,16 @@ public final class CimSceneMod {
         ids.sort(Comparator.comparing(ResourceLocation::toString));
         List<ResourceLocation> out = new ArrayList<>();
         for (ResourceLocation id : ids) {
-            if (id.getNamespace().equals(namespace)) {
+            // 15-e11 THE EMPTY-NAMESPACE CONTRACT: "" means NO FILTER — the
+            // firstIdOrThrow pairing constant rides it. The old exact-equality
+            // filter turned "" into "match nothing": the trim_pattern registry
+            // read EMPTY on every flight (the measured "empty dynamic registry
+            // minecraft:trim_pattern" — 16 vanilla patterns stood in the
+            // registry the whole time), the fixed half never resolved, and the
+            // swallowed failure kept placing null-half trims (the client-killing
+            // equipment packets — the NULL-HALF LAW above). An empty namespace
+            // now passes every id through; a real namespace filters as before.
+            if (namespace.isEmpty() || id.getNamespace().equals(namespace)) {
                 out.add(id);
             }
         }

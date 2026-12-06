@@ -2392,6 +2392,22 @@ jobs:
             bash scripts/visual/shot.sh "truth-shots/gal-night-$NS$SI.png" \
               || echo "$NS night page $SI shot failed (diagnostic tolerated)"
             echo "shot $NS night page $SI"
+            # 15-e11 THE CLIENT-DEATH PROBE: the walk is server-side and the
+            # done marker lands even when the CLIENT died mid-replay — the
+            # measured 2620f0b class (a trim variant's null-half equipment
+            # packet killed the client at 15:17:44Z, the shot rode the
+            # "Connection Lost" screen, and the night diag measured garbage
+            # reds on every cell). After the shot the viewer must still be
+            # on the server; a dead client names itself loudly and the
+            # receipt + the death marker ride the artifact so every diag
+            # consumer discounts the shard's night rows. The list receipt
+            # routes through a file (the 14-e15 coproc law: rcon() must
+            # never ride a pipeline or command substitution).
+            rcon "list" > "truth-shots/night-list-$NS$SI.txt"
+            if ! grep -q cimviewer "truth-shots/night-list-$NS$SI.txt"; then
+              echo "TRUTH CLIENT DIED MID-NIGHT-WALK (list: $(tail -1 "truth-shots/night-list-$NS$SI.txt")) — the night shot is the disconnect screen, the night diag rows for this shard measure garbage"
+              echo "client died mid-walk at $(date -u '+%Y-%m-%dT%H:%M:%SZ') (list: $(tail -1 "truth-shots/night-list-$NS$SI.txt"))" > "truth-shots/night-client-death-$NS$SI.txt"
+            fi
             TORCHES=$(python3 scripts/visual/torch-ring.py "$M") || TORCHES=""
             if [ -n "$TORCHES" ]; then
               while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$TORCHES"
@@ -2400,6 +2416,12 @@ jobs:
               bash scripts/visual/shot.sh "truth-shots/gal-torch-$NS$SI.png" \
                 || echo "$NS torch page $SI shot failed (diagnostic tolerated)"
               echo "shot $NS torch page $SI"
+              # 15-e11 the same probe after the torch shot (the same class)
+              rcon "list" > "truth-shots/torch-list-$NS$SI.txt"
+              if ! grep -q cimviewer "truth-shots/torch-list-$NS$SI.txt"; then
+                echo "TRUTH CLIENT DIED MID-TORCH-WALK (list: $(tail -1 "truth-shots/torch-list-$NS$SI.txt")) — the torch shot is the disconnect screen, the torch diag rows for this shard measure garbage"
+                echo "client died mid-torch-walk at $(date -u '+%Y-%m-%dT%H:%M:%SZ') (list: $(tail -1 "truth-shots/torch-list-$NS$SI.txt"))" > "truth-shots/night-client-death-$NS$SI.txt"
+              fi
               CLEAR=$(python3 scripts/visual/torch-ring.py "$M" --clear) || CLEAR=""
               while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$CLEAR"
             fi
@@ -3950,6 +3972,17 @@ jobs:
           done
           # THE JOINS (diagnostic — pjoin 0; the night/torch classes ride the class
           # summary report-only until the flip law's stable-x2 graduates them).
+          # 15-e11 THE JOIN ENV LAW: the night workers run gallery-diff.py
+          # (numpy + Pillow) — the 2620f0b flight measured the class: the s9
+          # night workers died on ModuleNotFoundError (the datum step's silent
+          # pip flake) and the pool burned its whole ceiling naming holes the
+          # workers had filled milliseconds after launch. The INLINE step's
+          # install law, byte-for-byte, with the failure NAMED (no silent
+          # swallow — a failed install echoes here and every worker's rc=1
+          # names the consequence in its own receipt).
+          python3 -c "import numpy, PIL" 2>/dev/null \
+            || pip install -q numpy pillow \
+            || echo "night join env: numpy/Pillow install failed — the night workers will name it in their logs"
           # THE DEADLINE LAW (15-e1, the 14-e354 fix): the pool rides pjoin-lib —
           # every worker carries a wall-clock ceiling, a hung join is killed and
           # NAMES ITSELF (the .hung receipt), and the pool ALWAYS concludes — a

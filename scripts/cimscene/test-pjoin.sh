@@ -98,5 +98,64 @@ grep -q "stuck — the pool's wait ceiling" "$PJ_DIR/00001.stuck" 2>/dev/null &&
 grep -q "log tail" "$PJ_DIR/00001.stuck" 2>/dev/null && ok "stuck receipt carries the worker's log tail" || bad "no log tail in the stuck receipt"
 [ "$(cat "$PJ_DIR/00002.rc" 2>/dev/null)" = "0" ] && ok "healthy sibling unaffected (rc=0)" || bad "sibling rc=$(cat "$PJ_DIR/00002.rc" 2>/dev/null)"
 
+# --- 7. THE RC-IS-DATA LAW (15-e11): the step shells run `set -euo pipefail`;
+# the old worker subshell inherited errexit and DIED AT THE LAUNCH LINE
+# whenever the worker exited nonzero — the measured 2620f0b night pools: an
+# instant-death worker's rc never landed, the join sat rc-less for the whole
+# ceiling, the .stuck receipt named a hole the worker had filled milliseconds
+# after launch, and (the GATE HOLE) a gated rc!=0 could never red the shard.
+# The set +e law: the rc lands whatever it is, the gate reads it.
+PJ_DIR=$(mktemp -d)
+cat > "$PJ_DIR/leg7.sh" <<EOF
+set -euo pipefail
+source "$HERE/pjoin-lib.sh"
+GATE=0
+PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+pjoin 1 bash -c 'exit 7'
+pjoin 0 true
+pjoin_wait
+echo "LEG7_GATE=\$GATE"
+EOF
+T0=$(date +%s)
+bash "$PJ_DIR/leg7.sh" > "$PJ_DIR/leg7.out" 2>&1
+T1=$(date +%s)
+D=$((T1-T0))
+[ "$D" -le 10 ] && ok "leg7 concluded in ${D}s (rc landed, no ceiling burn)" || bad "leg7 took ${D}s — the rc-is-data law regressed"
+[ "$(cat "$PJ_DIR/00001.rc" 2>/dev/null)" = "7" ] && ok "instant-death worker's rc LANDED (exit 7 -> 7)" || bad "rc missing: $(cat "$PJ_DIR/00001.rc" 2>/dev/null)"
+[ ! -f "$PJ_DIR/00001.stuck" ] && ok "no stuck receipt (the hole was filled, not made)" || bad "stuck receipt written for a landed rc"
+grep -q "LEG7_GATE=1" "$PJ_DIR/leg7.out" && ok "the gate hole is CLOSED (gated rc=7 reds the shard)" || bad "gate law blind to the landed rc"
+grep -q "exited rc=7 (gated=1)" "$PJ_DIR/leg7.out" && ok "pjoin_wait names the failure + the tail" || bad "pjoin_wait swallowed the failure"
+[ "$(cat "$PJ_DIR/00002.rc" 2>/dev/null)" = "0" ] && ok "healthy sibling unaffected (rc=0)" || bad "sibling rc=$(cat "$PJ_DIR/00002.rc" 2>/dev/null)"
+
+# --- 8. THE POOL'S OWN BOOKKEEPING (15-e11): a step carrying its own long-lived
+# job (the RCON coproc) must not hold the drain to the ceiling (the measured
+# 2620f0b: 16 night pools burned their full 1320s ceiling each on a HEALTHY
+# pool because `jobs -rp` counted the coproc) and the ceiling's kill must
+# never murder the coproc ("11162 Killed coproc RCON" — the driver the next
+# rcon() call needed). The drain polls/kills/waits the pool's own pids only.
+PJ_DIR=$(mktemp -d)
+cat > "$PJ_DIR/leg8.sh" <<EOF
+set -uo pipefail
+coproc RCON { sleep 120; }
+source "$HERE/pjoin-lib.sh"
+GATE=0
+PJ_MAX=2; PJ_TIMEOUT=60; PJ_WAIT_CEILING=6
+pjoin_init "$PJ_DIR"
+pjoin 0 true
+pjoin_diag_wait
+if kill -0 "\$RCON_PID" 2>/dev/null; then echo "LEG8_COPROC_ALIVE"; else echo "LEG8_COPROC_DEAD"; fi
+kill -9 "\$RCON_PID" 2>/dev/null || true
+EOF
+T0=$(date +%s)
+bash "$PJ_DIR/leg8.sh" > "$PJ_DIR/leg8.out" 2>&1
+T1=$(date +%s)
+D=$((T1-T0))
+[ "$D" -le 4 ] && ok "leg8 drain concluded immediately (${D}s, the coproc owns no seat)" || bad "leg8 took ${D}s — the bookkeeping law regressed (the coproc held the ceiling)"
+grep -q "LEG8_COPROC_ALIVE" "$PJ_DIR/leg8.out" && ok "the step's own coproc SURVIVES the drain" || bad "the drain killed the step's coproc"
+[ ! -f "$PJ_DIR/00001.stuck" ] && ok "no stuck receipt (the healthy pool is not hostage)" || bad "stuck receipt on a healthy pool"
+[ "$(cat "$PJ_DIR/00001.rc" 2>/dev/null)" = "0" ] && ok "worker rc landed (0)" || bad "worker rc missing"
+grep -q "hung=0" "$PJ_DIR/leg8.out" && ok "hung counter clean" || bad "hung counter polluted"
+
 echo "---"
 if [ "$fails" = "0" ]; then echo "pjoin selftest: ALL OK"; exit 0; else echo "pjoin selftest: $fails FAILURES"; exit 1; fi
