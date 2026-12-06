@@ -164,7 +164,7 @@ jobs:
         working-directory: paper-plugin
         run: |
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.paper.LightPoke
-          for t in KeyCensus KeyboardState KeyboardLayout CameraLock BreakSpeed HudPack ScreenPack ScreenHud; do
+          for t in CarrierGuard KeyCensus KeyboardState KeyboardLayout CameraLock BreakSpeed HudPack ScreenPack ScreenHud; do
             java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" "dev.cim.hud.$t" --selftest
           done
           java -cp "target/cim-paper-plugin.jar:$(cat target/selftest-cp.txt)" dev.cim.keys.CombatRollRules --selftest

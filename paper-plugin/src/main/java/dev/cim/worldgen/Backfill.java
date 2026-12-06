@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import dev.cim.hud.CarrierGuard;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
@@ -493,6 +494,12 @@ final class Backfill implements Listener {
                 return false;
             }
             block.setBlockData(data, false);
+            // docs/bugs.md #8 (15-e4): the worldgen's note-family carriers record their placed
+            // state — the position-keyed guard heals them after a boot remap, exactly like the
+            // placements do.
+            if (CarrierGuard.isCarrierMaterial(data.getMaterial())) {
+                CarrierGuard.record(block, data.getAsString());
+            }
             return true;
         });
         flag(chunk);

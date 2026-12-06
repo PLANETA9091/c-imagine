@@ -400,6 +400,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 }
                 // another mod block now: its carrier goes down and the tick tracking follows the new id
                 if (knownDisplay(id)) {
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, id, p.state());
                     CarrierCollision.place(at, p.collision()); // docs/bugs.md #9 (empty = keep-existing; a non-full-cell shape swaps the holder — the yield law)
@@ -407,7 +408,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     if (DisplayCarriers.isDisplayCarrier(at.getType())) {
                         DisplayCarriers.remove(at);
                     }
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
+                    CarrierGuard.record(at, F2vPack.carrierState(row));
                 }
                 bridge.keepPlacedState(at, p.state());
                 bridge.release(at, null);
@@ -422,6 +425,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 }
                 CarrierCollision.remove(at);
                 CarrierInteractions.remove(at);
+                CarrierGuard.forget(at); // the record goes where the carrier goes
                 bridge.forgetPlacedState(at);
                 bridge.release(at, null);
                 at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
@@ -669,6 +673,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         String id = StateMigration.stateId(e.state());
         int result;
         if (action == StateMigration.Action.NOTE_TO_DISPLAY) {
+            CarrierGuard.forget(at); // the note record dies where the note carrier does
             at.setType(Material.BARRIER, false);
             result = 1;
         } else {
@@ -2466,6 +2471,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (display) {
                 DisplayCarriers.remove(block);
             }
+            CarrierGuard.forget(block); // the record goes where the carrier goes
             log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=none: the mod item drops itself");
             // No layer to run the mod's loot table (no loot data exists on Paper): the carrier stands for the block's
             // drop, as the door break does. A guess, kept deliberately: dropping nothing would silently eat the block.
@@ -2486,6 +2492,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (display) {
             DisplayCarriers.remove(block);
         }
+        CarrierGuard.forget(block); // the record goes where the carrier goes
         if (bridge.release(block, null, "break")) {
             logTicking();
         }
@@ -2537,6 +2544,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 }
                 CarrierCollision.remove(at);
                 CarrierInteractions.remove(at);
+                CarrierGuard.forget(at); // the record goes where the carrier goes
                 bridge.forgetPlacedState(at);
                 bridge.release(at, null);
                 if (kind.equals("air")) {
@@ -2748,11 +2756,12 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     /**
      * Survival guard: a carrier is a note-block state the pack draws as a mod block, so a
      * vanilla note change would silently turn it into a different mod block. A carrier
-     * never plays a note and never takes vanilla's right-click note cycling.
+     * never plays a note and never takes vanilla's right-click note cycling. The position
+     * record (docs/bugs.md #8, 15-e4) extends both denials to the drifted class.
      */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCarrierNote(org.bukkit.event.block.NotePlayEvent event) {
-        if (carried(event.getBlock()) != null) {
+        if (carried(event.getBlock()) != null || CarrierGuard.placedState(event.getBlock()) != null) {
             event.setCancelled(true);
         }
     }
@@ -2764,9 +2773,38 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             event.setCancelled(true);
             return;
         }
-        if (isCarrierType(event.getChangedType()) && carried(event.getBlock()) != null) {
-            event.setCancelled(true);
+        if (!isCarrierType(event.getChangedType())) {
+            return;
         }
+        // docs/bugs.md #8 THE POSITION-KEYED GUARD (15-e4): the map branch guards while the
+        // live state matches a ledger row and lazily writes the position's record (old
+        // placements join the law); the record branch guards the drifted class — a state the
+        // map missed (a boot remap, a stale ledger row) cancels from the position's own
+        // record and is REAPPLIED, so the vanilla instrument re-derive never lands and the
+        // client sees the mod block again. The matrix rides CarrierGuard.decision.
+        Block block = event.getBlock();
+        if (carried(block) != null) {
+            CarrierGuard.record(block, block.getBlockData().getAsString());
+            event.setCancelled(true);
+            return;
+        }
+        String placed = CarrierGuard.placedState(block);
+        if (placed == null) {
+            return;
+        }
+        String live = block.getBlockData().getAsString();
+        if (CarrierGuard.drifted(placed, live)) {
+            try {
+                block.setBlockData(org.bukkit.Bukkit.createBlockData(placed), false);
+                log.info("[cim-screen] carrier healed at " + block.getX() + "," + block.getY() + ","
+                        + block.getZ() + ": " + live + " -> " + placed + " (the placed state re-applied)");
+            } catch (IllegalArgumentException e) {
+                CarrierGuard.forget(block);
+                log.info("[cim-screen] carrier record at " + block.getX() + "," + block.getY() + ","
+                        + block.getZ() + " dropped (the recorded state is unreadable here)");
+            }
+        }
+        event.setCancelled(true);
     }
 
     /**
@@ -2780,7 +2818,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             return;
         }
         Block block = event.getClickedBlock();
-        if (carried(block) != null || tunesOntoCarrier(block)) {
+        if (carried(block) != null || tunesOntoCarrier(block) || CarrierGuard.placedState(block) != null) {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
         }
     }
@@ -3056,6 +3094,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             if (kind.equals("mod")) {
                 F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
                 if (knownDisplay(row.moddedBlockId())) {
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setType(Material.BARRIER, false);
                     DisplayCarriers.place(at, row.moddedBlockId(), p.state());
                     // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
@@ -3066,7 +3105,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     if (DisplayCarriers.isDisplayCarrier(at.getType())) {
                         DisplayCarriers.remove(at);
                     }
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
+                    CarrierGuard.record(at, F2vPack.carrierState(row));
                 }
                 bridge.keepPlaced(at, p.id(), p.blockEntity());
                 bridge.keepPlacedState(at, p.state());
@@ -3081,6 +3122,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 }
                 CarrierCollision.remove(at);
                 CarrierInteractions.remove(at);
+                CarrierGuard.forget(at); // the record goes where the carrier goes
                 bridge.forgetPlacedState(at);
                 bridge.release(at, null);
                 at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
