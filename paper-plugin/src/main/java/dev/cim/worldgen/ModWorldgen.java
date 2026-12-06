@@ -119,6 +119,15 @@ public final class ModWorldgen {
     private static final AtomicLong WINDOW_WRITES = new AtomicLong();
     private static final AtomicLong PARTIAL_HEIGHTS = new AtomicLong();
     static final AtomicLong BACKFILLED = new AtomicLong();
+
+    /** The second-chance law (15-e2): gave-up chunks re-entered the pending set on a fresh boot
+     *  (the ledger's own receipt — a fresh chunk system gets its own three attempts). */
+    static final java.util.concurrent.atomic.AtomicLong GAVEUP_REENTERED = new java.util.concurrent.atomic.AtomicLong();
+
+    /** The second-chance law (15-e2): chunks that wedged AGAIN this boot after their re-entry
+     *  (the honest coverage gap — each fresh boot still gets its three attempts, the measured
+     *  3 x 30 s bound fires inside the harness's awaitBackfill window). */
+    static final java.util.concurrent.atomic.AtomicLong GAVEUP_WEDGED = new java.util.concurrent.atomic.AtomicLong();
     /**
      * Display-family blocks a chunk's decoration placed, by chunk key: a
      * populator cannot spawn entities, so the positions wait here until the
@@ -1003,7 +1012,8 @@ public final class ModWorldgen {
                          long display, long displayQueued, long displayQueueSize,
                          long noCarrier, long badState, long outside, long clipped,
                          long blockEntities, long windowWrites, long partialHeights,
-                         long pending, long notReady, long biomeChunks, long biomeCells,
+                         long pending, long notReady, long gaveUpReentered, long gaveUpWedged,
+                         long biomeChunks, long biomeCells,
                          int biomes, Map<String, Long> failed) {
     }
 
@@ -1017,7 +1027,8 @@ public final class ModWorldgen {
                 DISPLAY.get(), DISPLAY_FLUSHED.get(), DISPLAY_QUEUE.size(),
                 NO_CARRIER.get(), BAD_STATE.get(), OUTSIDE.get(), CLIPPED.get(),
                 BLOCK_ENTITIES.get(), WINDOW_WRITES.get(), PARTIAL_HEIGHTS.get(),
-                PENDING.size(), NOT_READY.get(), BIOME_CHUNKS.get(), BIOME_CELLS.get(),
+                PENDING.size(), NOT_READY.get(), GAVEUP_REENTERED.get(), GAVEUP_WEDGED.get(),
+                BIOME_CHUNKS.get(), BIOME_CELLS.get(),
                 BIOME_BY_ID.size(), failedSnapshot());
     }
 
@@ -1075,6 +1086,11 @@ public final class ModWorldgen {
         if (c.pending() > 0 || c.notReady() > 0) {
             sb.append("gap pending: chunks=").append(c.pending()).append(" not_ready_polls=").append(c.notReady()).append('\n');
         }
+        if (c.gaveUpWedged() > 0) {
+            sb.append("gap gave-up-ledger: re_entered=").append(c.gaveUpReentered())
+                    .append(" wedged_again=").append(c.gaveUpWedged())
+                    .append(" (each fresh boot gets its own three attempts)\n");
+        }
         if (!c.failed().isEmpty()) {
             sb.append("gap failed-features:").append('\n');
             new TreeMap<>(c.failed()).forEach((id, n) -> sb.append("  ").append(id).append(" x").append(n).append('\n'));
@@ -1101,15 +1117,15 @@ public final class ModWorldgen {
         List<String> fails = new ArrayList<>();
         // the not-answered plan names itself
         String waiting = censusText(new Census(0, 0, 0, 0, 0, "", false, false, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
         check(fails, "waiting: the layer plan names itself", waiting.contains("layer plan: NOT ANSWERED (still waiting)"));
         check(fails, "waiting: no gaps printed", !waiting.contains("gap "));
         String gaveUp = censusText(new Census(0, 0, 0, 0, 0, "", false, true, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Map.of()));
         check(fails, "gave up: named", gaveUp.contains("the layer gave up"));
         // the answered plan: the features/modifiers/window ride, the coverage rides
         String answered = censusText(new Census(12, 3, 2, -64, 96, "the reasons text", true, false,
-                41, 7, 5, 1, 0, 0, 0, 0, 0, 0, 0, 2, 9, 0, 0, 0, 3, 48, 7, Map.of()));
+                41, 7, 5, 1, 0, 0, 0, 0, 0, 0, 0, 2, 9, 0, 0, 0, 0, 0, 3, 48, 7, Map.of()));
         check(fails, "answered: the plan numbers ride", answered.contains("features=12 modifiers=3 skipped=2 window=y[-64,96]")
                 && answered.contains("reasons=the reasons text"));
         check(fails, "answered: the coverage rides", answered.contains("chunks=41 states_written=7 backfilled=5")
@@ -1117,7 +1133,7 @@ public final class ModWorldgen {
         check(fails, "answered: a silent census prints no gaps", !answered.contains("gap "));
         // the gap law: a non-zero gap names itself, the zeros stay silent
         String gaps = censusText(new Census(12, 3, 2, -64, 96, "", true, false,
-                41, 7, 5, 1, 3, 2, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0,
+                41, 7, 5, 1, 3, 2, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 0, 0,
                 Map.of("fakemod:vein", 3L)));
         check(fails, "gap display-family: named with the queue", gaps.contains("gap display-family: written=3 flushed=2 queued=1"));
         check(fails, "gap no-carrier: named", gaps.contains("gap no-carrier: 4"));
@@ -1130,10 +1146,20 @@ public final class ModWorldgen {
                 && gaps.contains("fakemod:vein x3"));
         // the failed table rides sorted (a TreeMap)
         String sorted = censusText(new Census(0, 0, 0, 0, 0, "", true, false, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 new TreeMap<>(Map.of("z:later", 1L, "a:early", 2L))));
         check(fails, "the failed table sorts by id", sorted.indexOf("a:early") >= 0
                 && sorted.indexOf("a:early") < sorted.indexOf("z:later"));
+        // THE SECOND-CHANCE LAW (15-e2): the gave-up ledger's gap line names itself —
+        // re_entered (the fresh boot's second chance) + wedged_again (the honest gap);
+        // a working ledger (re-entered, then decorated) is NOT a gap and stays silent
+        String secondChance = censusText(new Census(12, 3, 2, -64, 96, "", true, false,
+                41, 7, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 7, Map.of()));
+        check(fails, "second chance: the ledger gap names itself",
+                secondChance.contains("gap gave-up-ledger: re_entered=1 wedged_again=1"));
+        String ledgerWorked = censusText(new Census(12, 3, 2, -64, 96, "", true, false,
+                41, 7, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 7, Map.of()));
+        check(fails, "second chance: a working ledger is not a gap", !ledgerWorked.contains("gave-up-ledger"));
         System.out.println(fails.isEmpty() ? "ModWorldgen selftest ALL OK"
                 : "ModWorldgen selftest FAILED: " + fails);
         return fails.isEmpty();

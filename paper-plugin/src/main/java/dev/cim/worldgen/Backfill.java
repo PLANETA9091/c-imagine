@@ -51,9 +51,15 @@ final class Backfill implements Listener {
     private static final int PER_TICK = 2;
     private static final int IN_FLIGHT = 4;
     private static final String FILE = "worldgen-pending.txt";
+    /** The second-chance ledger (15-e2): one world TAB x TAB z line per chunk a previous
+     *  boot gave up on (the wedge class). The next boot re-enters them into the pending
+     *  set — a fresh chunk system gets its own three attempts — and deletes the file:
+     *  the pending file carries the chunks from there, a fresh give-up rewrites it. */
+    private static final String GAVEUP_FILE = "worldgen-gaveup.txt";
 
     private final Plugin plugin;
     private final File file;
+    private final File gaveUpFile;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "cim-worldgen-backfill");
         thread.setDaemon(true);
@@ -92,6 +98,7 @@ final class Backfill implements Listener {
     private Backfill(Plugin plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), FILE);
+        this.gaveUpFile = new File(plugin.getDataFolder(), GAVEUP_FILE);
     }
 
     private static volatile Backfill instance;
@@ -141,6 +148,57 @@ final class Backfill implements Listener {
             }
         } catch (IOException | NumberFormatException e) {
             plugin.getLogger().warning(ModWorldgen.LOG_PREFIX + "worldgen: could not read " + file + ": " + e);
+        }
+        readLedger();
+    }
+
+    /** The second-chance law (15-e2): the gave-up ledger re-enters the pending set on a
+     *  fresh boot, then the ledger file is deleted — the pending file carries the chunks
+     *  from there (a fresh give-up rewrites it). The wg_done flag keeps a decorated chunk
+     *  impossible to decorate twice; the fresh boot's own 3 x 30 s bound fires inside the
+     *  harness's awaitBackfill window (the measured e261 law, unchanged). */
+    private void readLedger() {
+        if (!gaveUpFile.isFile()) {
+            return;
+        }
+        int n = 0;
+        try {
+            for (String line : Files.readAllLines(gaveUpFile.toPath())) {
+                String[] f = line.split("\\t");
+                if (f.length == 3) {
+                    ModWorldgen.Pending at = new ModWorldgen.Pending(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]));
+                    if (ModWorldgen.PENDING.add(at)) {
+                        n++;
+                    }
+                }
+            }
+            Files.deleteIfExists(gaveUpFile.toPath());
+            ModWorldgen.PENDING_DIRTY.set(true);
+        } catch (IOException | NumberFormatException e) {
+            plugin.getLogger().warning(ModWorldgen.LOG_PREFIX + "worldgen: could not read " + gaveUpFile + ": " + e);
+            return;
+        }
+        if (n > 0) {
+            ModWorldgen.GAVEUP_REENTERED.addAndGet(n);
+            plugin.getLogger().info(ModWorldgen.LOG_PREFIX + "worldgen: second chance: " + n
+                    + " gave-up chunk(s) re-entered the pending set (fresh boot, fresh attempts)");
+        }
+    }
+
+    /** Appends the chunk to the gave-up ledger (the next boot's second chance). */
+    private void recordGaveUp(ModWorldgen.Pending at) {
+        try {
+            File parent = gaveUpFile.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            Files.write(gaveUpFile.toPath(),
+                    (at.world() + "\t" + at.x() + "\t" + at.z() + System.lineSeparator())
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            plugin.getLogger().warning(ModWorldgen.LOG_PREFIX + "worldgen: could not write " + gaveUpFile + ": " + e);
         }
     }
 
@@ -312,11 +370,13 @@ final class Backfill implements Listener {
                     if (ModWorldgen.PENDING.remove(e.getKey())) {
                         ModWorldgen.PENDING_DIRTY.set(true);
                         GAVE_UP.add(e.getKey());
+                        ModWorldgen.GAVEUP_WEDGED.incrementAndGet();
+                        recordGaveUp(e.getKey());
                         ModWorldgen.log().warning(ModWorldgen.LOG_PREFIX + "worldgen: GAVE UP on "
                                 + e.getKey().world() + " " + e.getKey().x() + "," + e.getKey().z()
                                 + " after " + attempts + " load attempts (two urgent) — the chunk stays "
                                 + "undecorated, the coverage gap is named; gave-up total "
-                                + GAVE_UP.size());
+                                + GAVE_UP.size() + " (the ledger gives the next boot its own attempts)");
                     }
                     continue;
                 }
