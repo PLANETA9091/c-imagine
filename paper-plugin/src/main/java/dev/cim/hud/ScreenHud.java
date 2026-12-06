@@ -2097,6 +2097,109 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         return out;
     }
 
+    /**
+     * Survival smoke, the docs/bugs.md #8 leg (15-e4): the position-keyed guard on the live
+     * server. A note-family carrier is placed (the placement writes the position's record),
+     * its state is FORCE-DRIFTED (the boot-remap class: the instruments are walked until the
+     * live state leaves the map — a map-covered drift heals the same way and names itself),
+     * a neighbour update fires the physics guard, and the drift heals from the record. The
+     * falsifiers: the record written at placement, the drift named, the heal landed.
+     */
+    public List<String> survivalGuard(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("guard: no layer, the leg unavailable");
+            return out;
+        }
+        String id = blockCarrierRows.values().stream()
+                .filter(r -> !r.isDisplay())
+                .sorted(java.util.Comparator.comparing(F2vPack.VisualBlock::moddedBlockId))
+                .map(F2vPack.VisualBlock::moddedBlockId)
+                .findFirst().orElse(null);
+        if (id == null) {
+            out.add("guard: no note-family row in this build's rows (the falsifier is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        Block gground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-9, -1, -3);
+        gground.setType(Material.STONE, false);
+        Block gat = gground.getRelative(org.bukkit.block.BlockFace.UP);
+        gat.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(bridge.stackOf(id, 1));
+        boolean did = placeOrUse(player, bridge, gground, org.bukkit.block.BlockFace.UP, null, null);
+        String record = CarrierGuard.placedState(gat);
+        if (!did || !CarrierGuard.isCarrierMaterial(gat.getType())) {
+            out.add("guard: " + id + " -> placed " + did + " carrier=" + gat.getBlockData().getAsString()
+                    + " (the block rides another family here — the leg is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: placed " + id + " carrier=" + gat.getBlockData().getAsString()
+                + " at " + gat.getX() + "," + gat.getY() + "," + gat.getZ());
+        if (record == null) {
+            out.add("guard: FAIL — the placement wrote no record (the placement path must record)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: record written state=" + record);
+        // THE DRIFT: the boot-remap class. The instruments are walked until the live state
+        // leaves the map (the honest out-of-map receipt); when the map covers the whole grid
+        // (every neighbour state is itself a carrier), the note steps instead and the
+        // map-covered class names itself — the record wins over the map in both.
+        String driftedState = null;
+        String driftClass = null;
+        if (gat.getBlockData() instanceof org.bukkit.block.data.type.NoteBlock nb) {
+            for (org.bukkit.Instrument inst : org.bukkit.Instrument.values()) {
+                try {
+                    nb.setInstrument(inst);
+                    gat.setBlockData(nb, false);
+                } catch (IllegalArgumentException e) {
+                    continue; // this instrument does not ride this build's data version
+                }
+                String live = gat.getBlockData().getAsString();
+                String key = carrierKey(live);
+                if (key == null || !blockCarriers.containsKey(key)) {
+                    driftedState = live;
+                    driftClass = "out-of-map";
+                    break;
+                }
+            }
+            if (driftedState == null) {
+                int next = (nb.getNote().getId() + 1) % (NOTE_MAX + 1);
+                nb.setNote(new org.bukkit.Note(next));
+                gat.setBlockData(nb, false);
+                driftedState = gat.getBlockData().getAsString();
+                driftClass = "map-covered";
+            }
+        }
+        if (driftedState == null) {
+            out.add("guard: the carrier is not a note block (the drift route is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: drift " + driftClass + " -> " + driftedState
+                + " carried=" + carried(gat) + " record=" + record);
+        // THE SNOW CLASS: a neighbour update fires the physics guard at the carrier.
+        Block beside = gat.getRelative(org.bukkit.block.BlockFace.EAST);
+        beside.setType(Material.STONE, true);
+        String after = gat.getBlockData().getAsString();
+        out.add("guard: after the neighbour update -> " + after + " carried=" + carried(gat));
+        if (after.equals(record)) {
+            out.add("guard: healed (the record wins, the vanilla re-derive never landed)");
+        } else {
+            out.add("guard: FAIL — the drift stood (the guard did not heal): " + after);
+        }
+        beside.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        player.breakBlock(gat);
+        out.add("guard: done");
+        return out;
+    }
+
     private String firstOwn(LiveBridge bridge, LiveBridge.State state) {
         return state.slots().stream().filter(sl -> !sl.player()).findFirst()
                 .map(sl -> paperName(bridge.toPaper(sl.stack()))).orElse("none");
@@ -2776,33 +2879,36 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (!isCarrierType(event.getChangedType())) {
             return;
         }
-        // docs/bugs.md #8 THE POSITION-KEYED GUARD (15-e4): the map branch guards while the
-        // live state matches a ledger row and lazily writes the position's record (old
-        // placements join the law); the record branch guards the drifted class — a state the
-        // map missed (a boot remap, a stale ledger row) cancels from the position's own
-        // record and is REAPPLIED, so the vanilla instrument re-derive never lands and the
-        // client sees the mod block again. The matrix rides CarrierGuard.decision.
+        // docs/bugs.md #8 THE POSITION-KEYED GUARD (15-e4): the matrix rides
+        // CarrierGuard.decision — a carrier position cancels its physics; a drifted one
+        // HEALS from the record (the record wins over the map: a boot remap can make the
+        // map lie, and a drifted state that became ANOTHER mod block's carrier heals too).
+        // The lazy record: an old placement joins the law where no record exists — the
+        // authoritative record is never overwritten with the live state.
         Block block = event.getBlock();
-        if (carried(block) != null) {
-            CarrierGuard.record(block, block.getBlockData().getAsString());
+        String placed = CarrierGuard.placedState(block);
+        String live = block.getBlockData().getAsString();
+        boolean mapMatch = carried(block) != null;
+        boolean drifted = CarrierGuard.drifted(placed, live);
+        CarrierGuard.Decision d = CarrierGuard.decision(mapMatch, placed != null, drifted);
+        if (d == CarrierGuard.Decision.IGNORE) {
+            return;
+        }
+        if (d == CarrierGuard.Decision.CANCEL) {
+            if (mapMatch && placed == null) {
+                CarrierGuard.record(block, live);
+            }
             event.setCancelled(true);
             return;
         }
-        String placed = CarrierGuard.placedState(block);
-        if (placed == null) {
-            return;
-        }
-        String live = block.getBlockData().getAsString();
-        if (CarrierGuard.drifted(placed, live)) {
-            try {
-                block.setBlockData(org.bukkit.Bukkit.createBlockData(placed), false);
-                log.info("[cim-screen] carrier healed at " + block.getX() + "," + block.getY() + ","
-                        + block.getZ() + ": " + live + " -> " + placed + " (the placed state re-applied)");
-            } catch (IllegalArgumentException e) {
-                CarrierGuard.forget(block);
-                log.info("[cim-screen] carrier record at " + block.getX() + "," + block.getY() + ","
-                        + block.getZ() + " dropped (the recorded state is unreadable here)");
-            }
+        try {
+            block.setBlockData(org.bukkit.Bukkit.createBlockData(placed), false);
+            log.info("[cim-screen] carrier healed at " + block.getX() + "," + block.getY() + ","
+                    + block.getZ() + ": " + live + " -> " + placed + " (the placed state re-applied)");
+        } catch (IllegalArgumentException e) {
+            CarrierGuard.forget(block);
+            log.info("[cim-screen] carrier record at " + block.getX() + "," + block.getY() + ","
+                    + block.getZ() + " dropped (the recorded state is unreadable here)");
         }
         event.setCancelled(true);
     }

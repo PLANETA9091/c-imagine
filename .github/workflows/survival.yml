@@ -415,6 +415,14 @@ jobs:
             || fail "the whole-footprint break failed or was inconclusive: $(grep -m1 '\[cim-survival\] multipart:' "$B1")"
           grep -q '\[cim-survival\] multipart: done' "$B1" || fail "the multipart leg never finished"
           echo "multipart leg: the whole-footprint break carried the other half's carrier away"
+          # docs/bugs.md #8 (15-e4): the position-keyed guard — the record written at placement,
+          # the drift named, the heal landed (the vanilla re-derive never ran).
+          grep -q '\[cim-survival\] guard: record written' "$B1" \
+            || fail "the guard leg wrote no record at placement: $(grep -m1 '\[cim-survival\] guard:' "$B1")"
+          grep -q '\[cim-survival\] guard: healed' "$B1" \
+            || fail "the guard did not heal the drift: $(grep -m1 '\[cim-survival\] guard: FAIL' "$B1" || grep -m1 '\[cim-survival\] guard: drift' "$B1")"
+          grep -q '\[cim-survival\] guard: done' "$B1" || fail "the guard leg never finished"
+          echo "guard leg: the placement recorded, the drift healed from the record (the snow class died at the guard)"
           echo "survival smoke: every assertion held for $SURVIVAL_ITEM (carrier $KEY, restart, break); worldgen: $ZINC zinc carrier(s), $BF_N backfilled chunk(s)"
       - uses: actions/upload-artifact@v4
         if: always()

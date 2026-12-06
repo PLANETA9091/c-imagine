@@ -986,6 +986,11 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                         for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalMultipart(target))) {
                             log().info("[cim-survival] " + line);
                         }
+                        // docs/bugs.md #8 (15-e4): the position-keyed guard's live receipt —
+                        // the drift lands, the record heals, the vanilla re-derive never runs.
+                        for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalGuard(target))) {
+                            log().info("[cim-survival] " + line);
+                        }
                     }
                     for (String line : callSync(() -> dev.cim.hud.HudBootstrap.survivalKeep(target, item))) {
                         log().info("[cim-survival] " + line);

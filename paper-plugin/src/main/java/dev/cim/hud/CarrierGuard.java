@@ -87,25 +87,24 @@ public final class CarrierGuard {
     /**
      * THE GUARD MATRIX (the physics/use decision, pure and self-tested):
      * <ul>
-     *   <li>the live state matches the map ({@code carried()} answered): CANCEL — the map
-     *       branch, which also writes the lazy record (old placements join the law);</li>
-     *   <li>the map missed but the position has a record and the state drifted:
-     *       CANCEL + HEAL (the record re-applies the placed state);</li>
-     *   <li>the map missed, the record exists, the state is intact: CANCEL (a placement
-     *       the map missed is still a carrier);</li>
-     *   <li>neither: IGNORE (a plain vanilla note block stays vanilla).</li>
+     *   <li>the position carries a carrier (the map answered or the record exists):
+     *       CANCEL — the vanilla instrument re-derive never runs; and when the live state
+     *       drifted from the record, CANCEL + HEAL: the record re-applies the placed state
+     *       (the record wins over the map — the map is rebuilt from the ledger each boot
+     *       and a remap can make it lie; the record is the placement's own memory, so a
+     *       drifted state that became ANOTHER mod block's carrier heals too);</li>
+     *   <li>neither: IGNORE — a plain vanilla note block stays vanilla.</li>
      * </ul>
+     * The lazy record (an old placement joining the law) rides the map branch in the
+     * handler: the record is written only where none exists, never over the authoritative one.
      */
     enum Decision {
-        CANCEL_MAP, CANCEL_POSITION_HEAL, CANCEL_POSITION, IGNORE
+        CANCEL_HEAL, CANCEL, IGNORE
     }
 
     static Decision decision(boolean mapMatch, boolean recordExists, boolean drifted) {
-        if (mapMatch) {
-            return Decision.CANCEL_MAP;
-        }
-        if (recordExists) {
-            return drifted ? Decision.CANCEL_POSITION_HEAL : Decision.CANCEL_POSITION;
+        if (mapMatch || recordExists) {
+            return drifted ? Decision.CANCEL_HEAL : Decision.CANCEL;
         }
         return Decision.IGNORE;
     }
@@ -140,10 +139,12 @@ public final class CarrierGuard {
                 "minecraft:note_block[instrument=harp,note=0]"), "the same state: no drift");
         bad += check(drifted("minecraft:note_block[instrument=harp,note=0]",
                 "minecraft:note_block[instrument=basedrum,note=0]"), "the re-derived instrument: drift");
-        bad += check(decision(true, false, false) == Decision.CANCEL_MAP, "the map branch cancels");
-        bad += check(decision(true, true, false) == Decision.CANCEL_MAP, "the map branch wins over the record");
-        bad += check(decision(false, true, true) == Decision.CANCEL_POSITION_HEAL, "the drifted record heals");
-        bad += check(decision(false, true, false) == Decision.CANCEL_POSITION,
+        bad += check(decision(true, false, false) == Decision.CANCEL, "the map branch cancels");
+        bad += check(decision(true, true, false) == Decision.CANCEL, "the intact carrier cancels");
+        bad += check(decision(true, true, true) == Decision.CANCEL_HEAL,
+                "the drifted-into-another-carrier heals (the record wins over the map)");
+        bad += check(decision(false, true, true) == Decision.CANCEL_HEAL, "the drifted record heals");
+        bad += check(decision(false, true, false) == Decision.CANCEL,
                 "the map-missed placement stays a carrier");
         bad += check(decision(false, false, false) == Decision.IGNORE, "a plain note block stays vanilla");
         bad += check(decision(false, false, true) == Decision.IGNORE, "drift without a record cannot heal");

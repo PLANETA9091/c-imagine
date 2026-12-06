@@ -160,6 +160,11 @@ public final class HudBootstrap {
         return screens == null ? java.util.List.of("no screens") : screens.survivalMultipart(player);
     }
 
+    /** Survival smoke, the docs/bugs.md #8 leg (see {@link ScreenHud#survivalGuard}). */
+    public static java.util.List<String> survivalGuard(org.bukkit.entity.Player player) {
+        return screens == null ? java.util.List.of("no screens") : screens.survivalGuard(player);
+    }
+
     public static void closeForHarness(org.bukkit.entity.Player player) {
         if (screens != null && player != null) {
             screens.close(player);
