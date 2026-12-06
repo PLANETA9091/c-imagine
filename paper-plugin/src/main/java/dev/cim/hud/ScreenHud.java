@@ -410,7 +410,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     }
                     CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
-                    CarrierGuard.record(at, F2vPack.carrierState(row));
+                    CarrierGuard.record(at, at.getBlockData().getAsString()); // the FULL state text: the drift law compares live strings
                 }
                 bridge.keepPlacedState(at, p.state());
                 bridge.release(at, null);
@@ -2187,7 +2187,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         beside.setType(Material.STONE, true);
         String after = gat.getBlockData().getAsString();
         out.add("guard: after the neighbour update -> " + after + " carried=" + carried(gat));
-        if (after.equals(record)) {
+        // THE IDENTITY LAW: the carrier's own key (carrierKey) is what carried() matches on —
+        // the heal lands when the state's key equals the record's key (the property-spelling
+        // drift between the pack's carrierState text and Paper's getAsString is not a drift:
+        // the 15-e6 receipt learned this the honest way — the heal WORKED, the leg's raw
+        // string compare failed it).
+        String afterKey = carrierKey(after);
+        String recordKey = carrierKey(record);
+        if (after.equals(record) || (afterKey != null && afterKey.equals(recordKey))) {
             out.add("guard: healed (the record wins, the vanilla re-derive never landed)");
         } else {
             out.add("guard: FAIL — the drift stood (the guard did not heal): " + after);
@@ -3213,7 +3220,7 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                     }
                     CarrierGuard.forget(at); // the note record dies where the note carrier does
                     at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
-                    CarrierGuard.record(at, F2vPack.carrierState(row));
+                    CarrierGuard.record(at, at.getBlockData().getAsString()); // the FULL state text: the drift law compares live strings
                 }
                 bridge.keepPlaced(at, p.id(), p.blockEntity());
                 bridge.keepPlacedState(at, p.state());
