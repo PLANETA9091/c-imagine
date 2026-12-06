@@ -1,0 +1,49 @@
+name: local-bootstrap
+
+# 15-e7 — the 4GB-sandbox law: the local sandbox's kernel OOM-kills any JVM
+# above ~3.2G RSS, and NFRT pins the Vineflower decompile at max(4096,
+# 256*nproc) by design (ExternalJavaToolAction.setJvmArgs — the config's own
+# -Xmx is removedIf'd and replaced). The decompile leg therefore CANNOT run
+# locally. This workflow is the CI-assisted local bootstrap: a dispatch builds
+# cimlive + the full NFRT artifact chain on a runner, uploads the jars AND the
+# NFRT intermediate_results cache; a recycled sandbox downloads them, drops the
+# cache into ~/.gradle/caches/neoformruntime/intermediate_results (the content-
+# keyed hash names survive the move) and the local NFRT runs hit the decompile
+# cache instead of spawning Vineflower. No gate change, no test skipped — the
+# work moves to the machine that can hold it.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cimlive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: build cimlive (the full NFRT chain runs here)
+        run: gradle build --no-daemon -p live-mod
+
+      - name: upload cimlive jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: cimlive-jar
+          path: live-mod/build/libs/*.jar
+
+      - name: upload moddev artifacts (game jar, sources, merged, client-extra)
+        uses: actions/upload-artifact@v4
+        with:
+          name: moddev-artifacts
+          path: live-mod/build/moddev/artifacts/
+
+      - name: upload NFRT intermediate results (the decompile cache — the 4G leg)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfrt-intermediate-results
+          path: ~/.gradle/caches/neoformruntime/intermediate_results/
+          if-no-files-found: error
