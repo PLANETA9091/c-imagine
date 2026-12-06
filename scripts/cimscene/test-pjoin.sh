@@ -76,5 +76,27 @@ pjoin 0 true
 pjoin_diag_wait | grep -q "parallel join: 1 calls, 3 workers, hung=0 (deadline 42s)" \
   && ok "summary line contract (prefix preserved, hung/deadline named)" || bad "summary line drifted"
 
+# --- 6. THE POOL'S OWN WAIT CEILING (15-e9, the D-state class): the worker
+# whose rc never lands (the live 480bd49 night-step hold: the diffs completed
+# their reports, the processes never returned, the deadline kill's SIGKILL
+# cannot preempt the exit hang) — the drain's ceiling fires, the session
+# group dies hard, the .stuck receipt names the hole, the pool CONCLUDES.
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=3000; PJ_WAIT_CEILING=3
+pjoin_init "$PJ_DIR"
+T0=$(date +%s)
+pjoin 0 sleep 300          # the rc-less worker (the ceiling is the only law left)
+pjoin 0 true               # the healthy sibling must not be hostage
+pjoin_diag_wait > "$PJ_DIR/drain.out" 2>&1   # bare call: a pipeline would subshell the job table away
+grep -q "the wait ceiling fired" "$PJ_DIR/drain.out" && ok "the ceiling names itself" || bad "no ceiling receipt"
+T1=$(date +%s)
+D=$((T1-T0))
+[ "$D" -le 15 ] && ok "pool concluded at the ceiling (${D}s, no hostage)" || bad "pool took ${D}s — the ceiling law regressed"
+[ ! -f "$PJ_DIR/00001.rc" ] && ok "stuck worker carries no rc (the honest shape)" || bad "stuck worker wrote an rc"
+[ -f "$PJ_DIR/00001.stuck" ] && ok "stuck receipt exists" || bad "no stuck receipt"
+grep -q "stuck — the pool's wait ceiling" "$PJ_DIR/00001.stuck" 2>/dev/null && ok "stuck receipt names itself + the deadline" || bad "stuck receipt text missing"
+grep -q "log tail" "$PJ_DIR/00001.stuck" 2>/dev/null && ok "stuck receipt carries the worker's log tail" || bad "no log tail in the stuck receipt"
+[ "$(cat "$PJ_DIR/00002.rc" 2>/dev/null)" = "0" ] && ok "healthy sibling unaffected (rc=0)" || bad "sibling rc=$(cat "$PJ_DIR/00002.rc" 2>/dev/null)"
+
 echo "---"
 if [ "$fails" = "0" ]; then echo "pjoin selftest: ALL OK"; exit 0; else echo "pjoin selftest: $fails FAILURES"; exit 1; fi

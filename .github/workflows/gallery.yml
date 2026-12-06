@@ -499,11 +499,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -1707,11 +1707,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -1818,11 +1818,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -2009,11 +2009,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -3002,11 +3002,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -3354,11 +3354,11 @@ jobs:
               [ -n "$c" ] || continue   # the driver skips empty lines; sending one would deadlock the reader
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -3718,11 +3718,11 @@ jobs:
               [ -n "$c" ] || continue
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -3814,11 +3814,11 @@ jobs:
               [ -n "$c" ] || continue
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -3888,11 +3888,11 @@ jobs:
               [ -n "$c" ] || continue
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }
@@ -4792,11 +4792,11 @@ jobs:
               [ -n "$c" ] || continue
               printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
               out=""; ok=0
-              while IFS= read -r line <&"${RCON[0]}"; do
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do   # 15-e9 the read deadline: a stalled driver/server names itself instead of holding the shard to the job budget
                 if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
                 out+="$line"$'\n'
               done
-              [ "$ok" = "1" ] || { echo "rcon driver died (read: $c)" >&2; return 1; }
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
               printf '%s' "$out"
             done
           }

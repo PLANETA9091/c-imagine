@@ -18,7 +18,7 @@
 #                           gate law (gated rc!=0 -> GATE=1)
 #   pjoin_diag_wait       — drain the pool, print the receipts, never gates
 # Env: PJ_MAX (default nproc), PJ_TIMEOUT (default 1200s),
-#      PJ_KILL_GRACE (default 15s).
+#      PJ_KILL_GRACE (default 15s), PJ_WAIT_CEILING (default PJ_TIMEOUT+120).
 # Per-worker receipts: <id>.rc  <id>.log  <id>.gated  [<id>.hung]
 # The summary line keeps the grep contract —
 #   "parallel join: <N> calls, <M> workers" — grown additively with
@@ -26,6 +26,16 @@
 
 PJ_TIMEOUT=${PJ_TIMEOUT:-1200}
 PJ_KILL_GRACE=${PJ_KILL_GRACE:-15}
+# 15-e9 THE POOL'S OWN WAIT CEILING: the drain never waits forever. The
+# live class (the 480bd49 night step, 13:03->14:49Z): the workers' diffs
+# completed their reports but the processes never returned (no .rc, no
+# .hung — the deadline kill's SIGKILL cannot preempt a D-state exit), the
+# drain hung 106 min and only the job kill ended it. The ceiling fires at
+# PJ_TIMEOUT+120s: the worker SESSION GROUPS die hard (kill -9 -- -pgid),
+# every unwritten rc gets a .stuck receipt (the pool names its own holes),
+# and the drain CONCLUDES — a pool can never hold the stride hostage
+# through a class the per-worker deadline cannot reach.
+PJ_WAIT_CEILING=${PJ_WAIT_CEILING:-$((PJ_TIMEOUT + 120))}
 
 pjoin_init() { # [dir] — the receipts root (default: $PJ_DIR or mktemp -d)
   PJ_DIR="${1:-${PJ_DIR:-$(mktemp -d)}}"
@@ -46,9 +56,11 @@ pjoin() { # $1 = 1 (gated) | 0 (diagnostic); rest = the command
     # setsid: the worker rides its own session/process group — the deadline
     # kill takes the whole tree down (a hung child cannot outlive the kill),
     # and a stray signal to the step's own group cannot nuke a healthy worker.
+    # 15-e9: the session leader's pid rides <id>.spid — the pool's wait
+    # ceiling kills the SESSION GROUP hard (the D-state class defeats the
+    # per-worker timeout's own kill, so the drain must be able to reach it).
     if command -v setsid >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-      setsid env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-        timeout -k "$PJ_KILL_GRACE" "${PJ_TIMEOUT}s" "$@" > "$PJ_DIR/$id.log" 2>&1
+      setsid bash -c 'echo $$ > "$1.spid"; shift; exec env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 timeout -k "$1" "$2" "${@:3}"' "$0" "$PJ_DIR/$id" "$PJ_KILL_GRACE" "${PJ_TIMEOUT}s" "$@" > "$PJ_DIR/$id.log" 2>&1
     else
       env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
         timeout -k "$PJ_KILL_GRACE" "${PJ_TIMEOUT}s" "$@" > "$PJ_DIR/$id.log" 2>&1
@@ -67,8 +79,47 @@ pjoin() { # $1 = 1 (gated) | 0 (diagnostic); rest = the command
   PJ_RUN=$((PJ_RUN+1))
 }
 
+pjoin_drain_bounded() { # 15-e9: the drain's own ceiling (the D-state class)
+  local deadline=$((SECONDS + PJ_WAIT_CEILING))
+  local stuck=""
+  while [ "$(jobs -rp | wc -l)" -gt 0 ]; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      local j fid
+      for j in $(jobs -rp); do
+        kill -9 "$j" 2>/dev/null || true   # the worker subshell itself
+        stuck="$stuck $j"
+      done
+      # the setsid session groups die hard (the D-state class defeats the
+      # per-worker timeout's own kill — the drain reaches the whole tree)
+      for ((fid=1; fid<=PJ_SEQ; fid++)); do
+        local f2; f2=$(printf '%05d' "$fid")
+        if [ -f "$PJ_DIR/$f2.spid" ] && [ ! -f "$PJ_DIR/$f2.rc" ]; then
+          local spid; spid=$(cat "$PJ_DIR/$f2.spid" 2>/dev/null)
+          [ -n "$spid" ] && kill -9 -- "-$spid" 2>/dev/null || true
+        fi
+      done
+      wait || true
+      # name every join whose rc never landed (the .stuck receipt)
+      for ((fid=1; fid<=PJ_SEQ; fid++)); do
+        local f1; f1=$(printf '%05d' "$fid")
+        if [ ! -f "$PJ_DIR/$f1.rc" ]; then
+          {
+            echo "join $f1 stuck — the pool's wait ceiling ${PJ_WAIT_CEILING}s fired (the worker outlived its own ${PJ_TIMEOUT}s deadline and never returned; the D-state/exit-hang class, the session group killed)"
+            echo "join $f1 log tail (last 5 lines):"
+            tail -5 "$PJ_DIR/$f1.log" 2>/dev/null | cut -c1-200
+          } > "$PJ_DIR/$f1.stuck"
+          PJ_HUNG=$((PJ_HUNG+1))
+        fi
+      done
+      break
+    fi
+    sleep 1
+  done
+  [ -z "$stuck" ] || echo "pjoin: the wait ceiling fired (ceiling ${PJ_WAIT_CEILING}s, stuck workers:$stuck) — the pool concludes"
+}
+
 pjoin_wait() { # drain the pool, apply the gate law per job, print the receipts
-  wait || true
+  pjoin_drain_bounded
   PJ_RUN=0
   local f id rc g
   for f in "$PJ_DIR"/*.rc; do
@@ -90,7 +141,7 @@ pjoin_wait() { # drain the pool, apply the gate law per job, print the receipts
 }
 
 pjoin_diag_wait() { # the diagnostic drain: receipts, never gates
-  wait || true
+  pjoin_drain_bounded
   PJ_RUN=0
   local f id rc
   for f in "$PJ_DIR"/*.rc; do
