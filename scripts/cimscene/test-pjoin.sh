@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# THE PJOIN LIB SELFTEST (15-e1): the deadline law's own receipts.
+# 1. rc passthrough + the gate law on the gated drain;
+# 2. THE DEADLINE LAW: a hung worker is killed at the ceiling, names itself,
+#    and the pool CONCLUDES (the healthy sibling is not hostage);
+# 3. more jobs than workers: the drain loop recycles the slots;
+# 4. a gated hung worker reds the shard.
+# Exit nonzero on any failure. No JDK, no network — fixtures are hand-assembled.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=pjoin-lib.sh
+source "$HERE/pjoin-lib.sh"
+
+fails=0
+ok()  { echo "PASS: $1"; }
+bad() { echo "FAIL: $1"; fails=$((fails+1)); }
+
+# --- 1. rc passthrough + the gate law ---
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+pjoin 1 true
+pjoin 0 false
+pjoin 1 bash -c 'exit 7'
+pjoin_wait
+rc1=$(cat "$PJ_DIR/00001.rc"); rc2=$(cat "$PJ_DIR/00002.rc"); rc3=$(cat "$PJ_DIR/00003.rc")
+[ "$rc1" = "0" ] && ok "rc passthrough (true -> 0)" || bad "rc1=$rc1"
+[ "$rc2" = "1" ] && ok "rc passthrough (false -> 1)" || bad "rc2=$rc2"
+[ "$rc3" = "7" ] && ok "rc passthrough (exit 7 -> 7)" || bad "rc3=$rc3"
+[ "$GATE" = "1" ] && ok "gate law: gated rc!=0 reds the shard" || bad "GATE=$GATE"
+
+# --- 2. THE DEADLINE LAW (the 14-e354 class) ---
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=3; PJ_KILL_GRACE=1
+pjoin_init "$PJ_DIR"
+T0=$(date +%s)
+pjoin 0 sleep 300          # the hung join (the no-ceiling class that held the stride hostage)
+pjoin 0 true               # the healthy sibling
+pjoin_diag_wait
+T1=$(date +%s)
+D=$((T1-T0))
+# each pool counts its own ids (pjoin_init resets PJ_SEQ): the hung one is 00001
+[ "$D" -le 15 ] && ok "pool concluded in ${D}s (no hostage, the deadline held)" || bad "pool took ${D}s — the hostage law regressed"
+rc=$(cat "$PJ_DIR/00001.rc")
+[ "$rc" = "124" ] && ok "hung worker rc=124" || bad "hung rc=$rc"
+[ -f "$PJ_DIR/00001.hung" ] && ok "hung receipt exists" || bad "no hung receipt"
+grep -q "hung — killed at" "$PJ_DIR/00001.hung" 2>/dev/null && ok "hung receipt names itself (killed at T)" || bad "receipt text missing the law"
+grep -q "00001" "$PJ_DIR/00001.hung" 2>/dev/null && ok "receipt names the join id" || bad "receipt misses the id"
+grep -q "deadline 3s" "$PJ_DIR/00001.hung" 2>/dev/null && ok "receipt names the deadline" || bad "receipt misses the deadline"
+[ "$PJ_HUNG" = "1" ] && ok "hung counter = 1" || bad "PJ_HUNG=$PJ_HUNG"
+[ "$(cat "$PJ_DIR/00002.rc")" = "0" ] && ok "healthy sibling unaffected (rc=0)" || bad "sibling rc=$(cat "$PJ_DIR/00002.rc")"
+
+# --- 3. more jobs than workers: the drain loop ---
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+for i in 1 2 3 4 5; do pjoin 0 sleep 0.2; done
+pjoin_diag_wait
+n=$(ls "$PJ_DIR"/*.rc 2>/dev/null | wc -l)
+[ "$n" = "5" ] && ok "pool drained 5 jobs on 2 workers" || bad "rc files=$n"
+
+# --- 4. the gated hung worker reds the shard ---
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=3; PJ_KILL_GRACE=1
+pjoin_init "$PJ_DIR"
+pjoin 1 sleep 300
+pjoin_wait
+[ "$GATE" = "1" ] && ok "gated hung worker reds the shard" || bad "GATE=$GATE"
+[ "$PJ_HUNG" = "1" ] && ok "gated hang counted" || bad "PJ_HUNG=$PJ_HUNG"
+
+# --- 5. the summary line's grep contract ---
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=3; PJ_TIMEOUT=42
+pjoin_init "$PJ_DIR"
+pjoin 0 true
+pjoin_diag_wait | grep -q "parallel join: 1 calls, 3 workers, hung=0 (deadline 42s)" \
+  && ok "summary line contract (prefix preserved, hung/deadline named)" || bad "summary line drifted"
+
+echo "---"
+if [ "$fails" = "0" ]; then echo "pjoin selftest: ALL OK"; exit 0; else echo "pjoin selftest: $fails FAILURES"; exit 1; fi

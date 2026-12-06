@@ -3949,17 +3949,17 @@ jobs:
             rcon "time set noon" >/dev/null
           done
           # THE JOINS (diagnostic — pjoin 0; the night/torch classes ride the class
-          # summary report-only until the flip law's stable-x2 graduates them)
-          PJ_SEQ=0; PJ_RUN=0; PJ_MAX=4; PJ_DIR=$(mktemp -d); GATE=0
-          pjoin() { # the ours lane's pool worker, diagnostic-only here
-            local gated="$1"; shift
-            PJ_SEQ=$((PJ_SEQ+1))
-            local id; id=$(printf '%05d' "$PJ_SEQ")
-            while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
-            echo "$gated" > "$PJ_DIR/$id.gated"
-            ( if env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "$@" > "$PJ_DIR/$id.log" 2>&1; then echo 0; else echo $?; fi > "$PJ_DIR/$id.rc" ) &
-            PJ_RUN=$((PJ_RUN+1))
-          }
+          # summary report-only until the flip law's stable-x2 graduates them).
+          # THE DEADLINE LAW (15-e1, the 14-e354 fix): the pool rides pjoin-lib —
+          # every worker carries a wall-clock ceiling, a hung join is killed and
+          # NAMES ITSELF (the .hung receipt), and the pool ALWAYS concludes — a
+          # diagnostic leg can never hold the stride hostage again. The worker
+          # logs ride gallery-report/pjoin-night/ and UPLOAD with the shard
+          # artifact (the e354 mktemp logs died with the job, unreceipted).
+          GATE=0
+          source scripts/cimscene/pjoin-lib.sh
+          PJ_DIR=gallery-report/pjoin-night; PJ_MAX=4
+          pjoin_init
           for NS in $NIGHT_NS; do
             T="truth-shots/gal-night-$NS$SI.png"; O="ours-shots/ours-gal-night-$NS$SI.png"
             M="truth-meta/srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
@@ -3977,7 +3977,7 @@ jobs:
                 --diff-dir "gallery-report/diff-torch-$NS-p$SI" --gate-dyn --anim-floor 1000
             fi
           done
-          wait || true
+          pjoin_diag_wait
           echo "=== NIGHT/TORCH verdicts (diagnostic, no gate) ==="
           for f in gallery-report/diag-night-*.json gallery-report/diag-torch-*.json; do
             [ -f "$f" ] || continue
@@ -3999,33 +3999,13 @@ jobs:
           # `|| GATE=1` still reds the shard on a nonzero exit (rc collected in
           # pjoin_wait), a `|| true` diagnostic never reds it. BLAS/OMP threads
           # pinned to 1 so N workers do not oversubscribe the cores.
+          # THE DEADLINE LAW (15-e1): the pool rides pjoin-lib — every worker
+          # carries a wall-clock ceiling (PJ_TIMEOUT), a hung join is killed and
+          # names itself, the pool always concludes, the gate join always lands.
+          source scripts/cimscene/pjoin-lib.sh
           PJ_MAX=$(nproc)
-          PJ_DIR=gallery-report/pjoin; mkdir -p "$PJ_DIR"
-          PJ_RUN=0; PJ_SEQ=0
-          pjoin() { # $1 = 1 (gated: nonzero rc reds the shard) | 0 (diagnostic); rest = the command
-            local gated="$1"; shift
-            PJ_SEQ=$((PJ_SEQ+1))
-            local id; id=$(printf '%05d' "$PJ_SEQ")
-            while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
-            echo "$gated" > "$PJ_DIR/$id.gated"
-            ( if env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "$@" > "$PJ_DIR/$id.log" 2>&1; then echo 0; else echo $?; fi > "$PJ_DIR/$id.rc" ) &
-            PJ_RUN=$((PJ_RUN+1))
-          }
-          pjoin_wait() { # drain the pool, then apply the gate law per job
-            wait || true
-            PJ_RUN=0
-            local f id rc g
-            for f in "$PJ_DIR"/*.rc; do
-              id=$(basename "$f" .rc)
-              rc=$(cat "$f"); g=$(cat "$PJ_DIR/$id.gated")
-              if [ "$rc" != "0" ]; then
-                echo "::warning::join $id exited rc=$rc (gated=$g) — tail:"
-                tail -3 "$PJ_DIR/$id.log" | cut -c1-200
-                [ "$g" = "1" ] && GATE=1
-              fi
-            done
-            echo "parallel join: $PJ_SEQ calls, $PJ_MAX workers"
-          }
+          PJ_DIR=gallery-report/pjoin
+          pjoin_init
 
           # A failed item bake is one root cause, not N pixel reds: every
           # cell shares the paper definition, so a single atlas-mixing model
@@ -4905,22 +4885,13 @@ jobs:
       - name: sm mesh-replay joins (diagnostic)
         run: |
           set -uo pipefail
-          mkdir -p gallery-report-sm /tmp/pj-sm
-          PJ_DIR=/tmp/pj-sm; PJ_SEQ=0; PJ_RUN=0; PJ_MAX=4
-          pjoin() { # the ours lane's pool worker, diagnostic-only here
-            local gated="$1"; shift
-            PJ_SEQ=$((PJ_SEQ+1))
-            local id; id=$(printf '%05d' "$PJ_SEQ")
-            while [ "$PJ_RUN" -ge "$PJ_MAX" ]; do wait -n || true; PJ_RUN=$((PJ_RUN-1)); done
-            echo "$gated" > "$PJ_DIR/$id.gated"
-            ( if env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "$@" > "$PJ_DIR/$id.log" 2>&1; then echo 0; else echo $?; fi > "$PJ_DIR/$id.rc" ) &
-            PJ_RUN=$((PJ_RUN+1))
-          }
-          pjoin_wait() {
-            wait || true
-            PJ_RUN=0
-            grep -v '^0$' "$PJ_DIR"/*.rc 2>/dev/null | head -5 || true
-          }
+          mkdir -p gallery-report-sm
+          # THE DEADLINE LAW (15-e1): the pool rides pjoin-lib (the wall-clock
+          # ceiling per worker, the self-naming hung receipt, the pool always
+          # concludes). The gate stays blind to this lane (pjoin_diag_wait).
+          source scripts/cimscene/pjoin-lib.sh
+          PJ_DIR=/tmp/pj-sm; PJ_MAX=4
+          pjoin_init
           echo "=== SM mesh-replay joins (diagnostic, never gates) ==="
           for M in $(find truth-meta/srv-wall/c-imagine/scenes -name "gallery-*-p*.tsv" 2>/dev/null | grep -vE "biome|blockiso|-item-|-entity-|-particle-|-sound-|-inv-|-gui-|variant-|dimension|entitydyn|entitylarge|fluid" | sort -V); do
             B=$(basename "$M" .tsv); NS=${B#gallery-}; p=${NS##*-p}; NS=${NS%-p*}
@@ -4938,7 +4909,7 @@ jobs:
               echo "sm join $NS p$p shots missing (diagnostic tolerated)"
             fi
           done
-          pjoin_wait
+          pjoin_diag_wait
           echo "sm joins written: $(ls gallery-report-sm/join-sm-*.json 2>/dev/null | wc -l)"
           # the first-flight diagnostic (measured #651: 5 rc=1 joins wrote 0
           # files and the stderr rode /tmp/pj-sm/*.log unprinted — the runner
