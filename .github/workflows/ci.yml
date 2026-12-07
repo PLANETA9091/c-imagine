@@ -158,6 +158,10 @@ jobs:
         run: |
           python3 -m pip install -q pillow
           python3 scripts/cimscene/test-menu-sheet.py
+      - name: gallery-diff band-anchor selftest (15-e13 — the blind-spot law's own contract)
+        run: |
+          python3 -m pip install -q numpy pillow
+          python3 scripts/cimscene/gallery-diff.py --selftest
       - name: pjoin pool selftest (15-e1 — the deadline law's own contract)
         run: bash scripts/cimscene/test-pjoin.sh
       - name: hud, keyboard and menu selftests

@@ -2389,6 +2389,7 @@ jobs:
             [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
             sleep 3   # the settled-frame window (the walk's own law)
             rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+            sleep 3   # 15-e13 THE SETTLE LAW: the shot must not race the teleport — the software renderer applies the tp on frame boundaries and the measured 47693500667 night shot captured the walk's last camera (the wall ~280px low, 43/48 reds compared sky-vs-block); the walk's own settled-frame window rides BEFORE the tp, this one rides AFTER it
             bash scripts/visual/shot.sh "truth-shots/gal-night-$NS$SI.png" \
               || echo "$NS night page $SI shot failed (diagnostic tolerated)"
             echo "shot $NS night page $SI"
@@ -2413,6 +2414,7 @@ jobs:
               while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$TORCHES"
               sleep 3   # the light update + the brightness loop's own 10-tick beat (x2)
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+              sleep 3   # 15-e13 the settle law (the same race, the torch leg — the night tp already put the viewer here but the law is the law: the shot never races the tp)
               bash scripts/visual/shot.sh "truth-shots/gal-torch-$NS$SI.png" \
                 || echo "$NS torch page $SI shot failed (diagnostic tolerated)"
               echo "shot $NS torch page $SI"
@@ -3956,6 +3958,7 @@ jobs:
               || { echo "$NS night page $SI no placed marker in the RCON response"; tail -10 srv-wall/boot.log; exit 1; }
             sleep 3
             rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+            sleep 3   # 15-e13 THE SETTLE LAW: the shot must not race the teleport — the measured 47693500667 ours night shot captured the walk's last camera (the frame's own geometry: cell pitch 47px = dist 10.5, eye -53.5 = the walk's waypoint, not the rig's dist 8.5 / eye -58.38); the wall sat ~280px low and 43/48 night reds compared sky-vs-block
             bash scripts/visual/shot.sh "ours-shots/ours-gal-night-$NS$SI.png" \
               || echo "$NS night page $SI shot failed (diagnostic tolerated)"
             echo "shot $NS night page $SI"
@@ -3963,7 +3966,20 @@ jobs:
             if [ -n "$TORCHES" ]; then
               while IFS= read -r c; do [ -n "$c" ] && rcon "$c" >/dev/null; done <<<"$TORCHES"
               sleep 3   # the light update + the brightness loop's own 10-tick beat (x2)
+              # 15-e13 THE LIVE-PIN LAW: the gallery displays pin from the day-measured
+              # light field at spawn and never re-sample (the measured torch diag: 30/61
+              # rows rode the luma_scale 1.6 clamp — the truth's real blocks re-light
+              # from the torch ring while ours' displays kept the day pins (0/15), the
+              # torch's block light NEVER reached them). One LiveLight.sample pass
+              # re-pins every tagged gallery display from the SAME sampling law the
+              # gameplay carriers ride. The response channel law rides (the marker
+              # grep names a silent driver death).
+              OUTP=$(rcon "cim gallerypin live")
+              echo "$OUTP" | tee "ours-rcon-gallerypin-$NS-p$SI.log"
+              echo "$OUTP" | grep -q "gallerypin live: scanned=" \
+                || { echo "$NS torch page $SI gallerypin: no scanned marker in the RCON response"; tail -10 srv-wall/boot.log; exit 1; }
               rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
+              sleep 3   # 15-e13 the settle law (the same race, the torch leg)
               bash scripts/visual/shot.sh "ours-shots/ours-gal-torch-$NS$SI.png" \
                 || echo "$NS torch page $SI shot failed (diagnostic tolerated)"
               echo "shot $NS torch page $SI"

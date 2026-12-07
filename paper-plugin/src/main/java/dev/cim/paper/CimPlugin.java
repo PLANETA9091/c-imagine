@@ -3327,6 +3327,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                                 org.bukkit.entity.ItemDisplay.class, e -> {
                                     e.setItemStack(pStack);
                                     e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+                                    e.addScoreboardTag("cimgal"); // 15-e13 the live-pin law's scope tag (the torch leg's gallerypin live re-pins tagged displays only)
                                     e.setTransformation(tr);
                                     e.setBrightness(new org.bukkit.entity.Display.Brightness(pbAo, psAo));
                                     if (pageAo < 100) { // 14-e155 the AO side-channel
@@ -3551,6 +3552,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                         org.bukkit.entity.ItemDisplay.class, e -> {
                             e.setItemStack(stack);
                             e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+                            e.addScoreboardTag("cimgal"); // 15-e13 the live-pin law's scope tag (the fullbright companions stay untagged — their (15,15) pin is the law)
                             e.setTransformation(tr);
                             e.setBrightness(new org.bukkit.entity.Display.Brightness(pinBlockAo, pinSkyAo));
                             if (aoPct < 100) { // 14-e155 the AO side-channel (untagged = the exact legacy render)
@@ -3639,6 +3641,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                                 org.bukkit.entity.ItemDisplay.class, e -> {
                                     e.setItemStack(xStack);
                                     e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+                                    e.addScoreboardTag("cimgal"); // 15-e13 the live-pin law's scope tag
                                     e.setTransformation(tr);
                                     e.setBrightness(new org.bukkit.entity.Display.Brightness(
                                             Math.round(xPinBlock * aoF), Math.round(xPinSky * aoF)));
@@ -6199,6 +6202,59 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(LOG_PREFIX + "galleryclear -> removed=" + removed);
             return true;
         }
+        // 15-e13 THE LIVE-PIN LAW: /cim gallerypin live — one LiveLight.sample pass
+        // over every cimgal-tagged ItemDisplay. The gallery displays pin from the
+        // day-measured light field at spawn (the pixel-faithful static route) and
+        // the torch leg CHANGES the world light after the pins landed: the measured
+        // torch diag rode the luma_scale 1.6 clamp on 30/61 rows because the torch's
+        // block light never reached the displays' pins (the truth's real blocks
+        // re-light; ours kept the day pins). The re-pin rides the SAME sampling law
+        // the gameplay carriers ride (LiveLight.sample, the six face-adjacent cells'
+        // mean) and preserves the AO pin scale from the cimao=NN side-channel (the
+        // 14-e155b placement law). The fullbright companions stay untagged (their
+        // (15,15) pin IS the law). Answers on the RCON response (the 14-e352
+        // response-channel law): "gallerypin live: scanned=N changed=M".
+        if (args.length == 2 && args[0].equalsIgnoreCase("gallerypin")
+                && args[1].equalsIgnoreCase("live")) {
+            int[] rcpt = callSync(() -> {
+                int scanned = 0, changed = 0;
+                for (World w : Bukkit.getWorlds()) {
+                    for (org.bukkit.entity.ItemDisplay d : w.getEntitiesByClass(
+                            org.bukkit.entity.ItemDisplay.class)) {
+                        if (!d.getScoreboardTags().contains("cimgal")) {
+                            continue;
+                        }
+                        scanned++;
+                        try {
+                            int[] lit = dev.cim.hud.LiveLight.sample(d.getLocation().getBlock());
+                            float aoF = 1.0f; // the 14-e155b AO pin scale (the cimao=NN side-channel)
+                            String cn = d.getCustomName();
+                            if (cn != null && cn.startsWith("cimao=")) {
+                                try {
+                                    aoF = Integer.parseInt(cn.substring(6).trim()) / 100.0f;
+                                } catch (NumberFormatException bad) {
+                                    // the side-channel's own spelling — the untagged default rides
+                                }
+                            }
+                            int nb = Math.round(lit[0] * aoF);
+                            int ns = Math.round(lit[1] * aoF);
+                            org.bukkit.entity.Display.Brightness cur = d.getBrightness();
+                            if (cur == null || cur.getBlockLight() != nb || cur.getSkyLight() != ns) {
+                                d.setBrightness(new org.bukkit.entity.Display.Brightness(nb, ns));
+                                changed++;
+                            }
+                        } catch (Throwable t) {
+                            log().warning(LOG_PREFIX + "gallerypin live: display "
+                                    + d.getUniqueId() + " repin failed: " + t);
+                        }
+                    }
+                }
+                return new int[]{scanned, changed};
+            });
+            sender.sendMessage(LOG_PREFIX + "gallerypin live: scanned=" + rcpt[0]
+                    + " changed=" + rcpt[1]);
+            return true;
+        }
         // 14-e7 the OURS leg's light poke — the mirror of the truth leg's
         // `cimscene lightpoke` (CimSceneMod.lightPoke). A starved client never
         // integrated the wall sections' light packets, and its dark frame is
@@ -6236,7 +6292,8 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         sender.sendMessage(LOG_PREFIX + "blocks: /cim placeblock <player> [moddedId]");
         sender.sendMessage(LOG_PREFIX + "entities: /cim display <player> [moddedItemId]");
         sender.sendMessage(LOG_PREFIX + "gallery: /cim gallerypage <ns> <page> "
-                + "| /cim gallerypage-entity <ns> <page> | /cim galleryclear");
+                + "| /cim gallerypage-entity <ns> <page> | /cim galleryclear"
+                + " | /cim gallerypin live");
         sender.sendMessage(LOG_PREFIX + "       /cim gallerypage-item <ns> <page> "
                 + "| /cim gallerypage-particle <ns> <page> "
                 + "| /cim gallerypage-fluid <ns> <page> "

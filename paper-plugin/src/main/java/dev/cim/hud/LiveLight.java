@@ -26,8 +26,14 @@ import java.util.List;
  *
  * <p>The sky channel rides the raw sky-light value; the client's lightmap texture applies
  * the day/night factor, so an outdoor block darkens at night exactly like a real one.
+ *
+ * <p>15-e13 THE LIVE-PIN LAW: {@link #sample} is public — the gallery harness's torch
+ * leg re-pins its displays from the SAME sampling law through
+ * {@code CimPlugin gallerypin live} (the static day-field pin cannot know the torch
+ * ring the leg just placed; the measured torch diag rode the luma_scale 1.6 clamp on
+ * 30/61 rows because the torch's block light never reached the displays' pins).
  */
-final class LiveLight {
+public final class LiveLight {
     /** The six face offsets of a block: dx, dy, dz. */
     private static final int[][] NEIGHBOURS = {
             {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
@@ -56,8 +62,9 @@ final class LiveLight {
         return new int[]{Math.round((float) b / n), Math.round((float) s / n)};
     }
 
-    /** The live {block, sky} sample at {@code at} (the six face-adjacent cells' mean). */
-    static int[] sample(Block at) {
+    /** The live {block, sky} sample at {@code at} (the six face-adjacent cells' mean).
+     *  Public since 15-e13: the gallery harness's live-pin route rides the SAME law. */
+    public static int[] sample(Block at) {
         World world = at.getWorld();
         int[] block = new int[NEIGHBOURS.length];
         int[] sky = new int[NEIGHBOURS.length];

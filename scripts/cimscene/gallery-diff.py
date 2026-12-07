@@ -240,6 +240,89 @@ def global_alignment(truth, ours, radius=20, step=2):
     return best[0], best[1], bestv
 
 
+def band_anchor_profiles(im, band):
+    """15-e13 THE BAND-ANCHOR PROFILES: the frame's per-row luma std and
+    per-column luma std inside the page's own pixel band (the crop grid's
+    vertical span). The projection contract puts the wall at the same rows
+    on both legs; a leg whose camera is not where the contract put it
+    carries its structure at OTHER rows/columns and the profiles disagree."""
+    l = im.mean(axis=2)
+    return (l[band[0]:band[1], :].std(axis=1), l[band[0]:band[1], :].std(axis=0))
+
+
+def profile_corr(a, b):
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    if a.std() < 1e-9 or b.std() < 1e-9:
+        return 0.0
+    return float(np.corrcoef(a, b)[0, 1])
+
+
+def band_anchor_fire(truth, ours, band):
+    """15-e13 THE BAND-ANCHOR LAW: the legs' wall-band structure profiles
+    must agree before per-cell verdicts mean anything. The measured class
+    (run 47693500667, the first uncancelled night flight): the ours night
+    shot raced the teleport on the software renderer and captured the walk's
+    last camera (the frame's own geometry: cell pitch 47px = dist 10.5, eye
+    -53.5 = the iso/walk waypoint, not the rig's dist 8.5 / eye -58.38) —
+    the wall sat ~280px low, 43/48 reds compared sky-vs-block, and the
+    fine +-20 shift search read (-20,-2) err 64.9 — INSIDE its own radius,
+    so the 24px guard never fired (the blind spot = the guard's threshold
+    exceeds the search's reach by construction). The anchor is structural,
+    not shift-space: it fires when BOTH legs carry band structure (the
+    presence floors keep a legitimately sparse/empty page silent) while
+    their per-row OR per-column profiles disagree (corr < 0.30 — the real
+    pair measured -0.27 rows / -0.02 cols; the settled pair 0.977). Returns
+    (fire, receipt-dict)."""
+    pt_r, pt_c = band_anchor_profiles(truth, band)
+    po_r, po_c = band_anchor_profiles(ours, band)
+    st_t = float((pt_r > 8).mean())
+    st_o = float((po_r > 8).mean())
+    r_row = profile_corr(pt_r, po_r)
+    r_col = profile_corr(pt_c, po_c)
+    present = max(st_t, st_o) >= 0.25 and min(st_t, st_o) >= 0.05
+    fire = bool(present and (r_row < 0.30 or r_col < 0.30))
+    return fire, {
+        "band": [int(band[0]), int(band[1])],
+        "band_structure": {"truth": round(st_t, 3), "ours": round(st_o, 3)},
+        "band_profile_corr": {"rows": round(r_row, 3), "cols": round(r_col, 3)},
+    }
+
+
+def wide_offset_receipt(truth, ours, reach=340):
+    """15-e13 THE WIDE OFFSET RECEIPT: the 2D shift search cannot widen past
+    its own downsample — np.roll wraps MODULO THE ARRAY (a 340px dy on the
+    180-row ds grid rolls by -160; the selftest's leg-2b measured the wide
+    pass landing on the wrap, not the wall). The wide offset rides the 1D
+    structure-profile lags instead: the per-row and per-column luma-std
+    profiles cross-correlated over +-reach. O(frame) cost, no wrap, and the
+    same structure signal the anchor fires on. Returns (dx, dy, corr_at)
+    — the lags that best align OURS' structure to TRUTH's (None when no lag
+    correlates >= 0.5: the receipt names what it can)."""
+    lt = truth.mean(axis=2)
+    lo = ours.mean(axis=2)
+    pr_t, pc_t = lt.std(axis=1), lt.std(axis=0)
+    pr_o, pc_o = lo.std(axis=1), lo.std(axis=0)
+
+    def best_lag(a, b):
+        lags = [l for l in range(-reach, reach + 1) if abs(l) >= 24]
+        best = (None, 0.0)
+        if b.std() < 1e-9 or a.std() < 1e-9:
+            return best
+        for l in lags:
+            c = float(np.corrcoef(a, np.roll(b, l))[0, 1])
+            if c > best[1]:
+                best = (l, c)
+        return best
+
+    ly, cy = best_lag(pr_t, pr_o)
+    lx, cx = best_lag(pc_t, pc_o)
+    dx = lx if cx >= 0.5 else None
+    dy = ly if cy >= 0.5 else None
+    return dx, dy, {"rows_corr": round(cy, 3) if ly is not None else None,
+                    "cols_corr": round(cx, 3) if lx is not None else None}
+
+
 def animated_class(sa_t, sa_o, gate, floor):
     """14-aj + 14-dw: whether the cell's self-pairs prove animated content.
 
@@ -277,7 +360,72 @@ def classify(over, dyn, gated_dyn, air, animated, spill_near):
     return "RED"
 
 
+def _selftest():
+    """15-e13: the band-anchor's own legs, offline (no flight needed).
+
+    Leg 1 (the settled control): the same structured wall on both legs (plus
+    render noise) — the anchor must NOT fire (the real torch pair measured
+    corr 0.977).
+    Leg 2 (the raced class): the ours wall sits 280px low (the measured
+    night frame's own geometry: cell pitch 47px = dist 10.5, the walk's last
+    camera) — the anchor MUST fire and the wide pass must name ~+280 dy.
+    Leg 3 (the empty-band control): both legs' bands flat (a legitimately
+    sparse page) — the anchor must NOT fire (the presence floors).
+    Leg 4 (the x-shift class): the ours wall shifted 300px horizontally —
+    the row profiles still agree, the COLUMN profiles disagree — the anchor
+    MUST fire (the second axis is the blind spot's twin).
+    """
+    rng = np.random.default_rng(13)
+    W0, H0 = 1280, 720
+
+    def wall_frame(x_shift=0, y_shift=0, noise=1.5):
+        im = np.full((H0, W0, 3), 120.0)  # flat sky luma 120 (the night sky's band)
+        # the wall band rows 100..400, columns 340..940: structured columns
+        for c in range(340 + x_shift, 940 + x_shift, 40):
+            im[100 + y_shift:400 + y_shift, c:c + 20, :] = 30.0
+        # horizontal stripes (rows every 25px): a uniform rectangle is
+        # degenerate for the wide pass (any dy inside the frame matches) —
+        # the stripes make dy identifiable, the real wall's textures do this
+        for r in range(110 + y_shift, 400 + y_shift, 25):
+            im[r:r + 8, 340 + x_shift:940 + x_shift, :] = 60.0
+        im += rng.normal(0, noise, im.shape)
+        return np.clip(im, 0, 255).astype(np.int64)
+
+    fails = []
+
+    def check(name, fired, want):
+        (fails.append(name) if fired != want else None)
+        print(f"  {'OK' if fired == want else 'FAIL'}: {name} (fired={fired}, want={want})")
+
+    t = wall_frame()
+    # leg 1: settled pair
+    o = wall_frame(noise=2.5)
+    fire, receipt = band_anchor_fire(t.astype(float), o.astype(float), (95, 405))
+    check("leg 1 the settled pair stays silent", fire, False)
+    # leg 2: the raced shape (the wall 280px low on ours)
+    o2 = wall_frame(y_shift=280)
+    fire, receipt = band_anchor_fire(t.astype(float), o2.astype(float), (95, 405))
+    check("leg 2 the raced 280px-low wall fires", fire, True)
+    dx_w, dy_w, wcorr = wide_offset_receipt(t.astype(float), o2.astype(float))
+    print(f"  wide receipt names the offset: dx={dx_w} dy={dy_w} corr={wcorr}")
+    check("leg 2b the wide receipt finds dy ~ -280", dy_w is not None and abs(dy_w + 280) <= 12, True)
+    # leg 3: the empty band
+    e1 = np.full((H0, W0, 3), 120.0)
+    e2 = np.full((H0, W0, 3), 130.0)
+    fire, receipt = band_anchor_fire(e1, e2, (95, 405))
+    check("leg 3 the empty band stays silent", fire, False)
+    # leg 4: the x-shift class
+    o4 = wall_frame(x_shift=300)
+    fire, receipt = band_anchor_fire(t.astype(float), o4.astype(float), (95, 405))
+    check("leg 4 the 300px x-shift fires", fire, True)
+
+    print(f"gallery-diff band-anchor selftest {'ALL OK' if not fails else 'FAILED: ' + str(fails)}")
+    return not fails
+
+
 def main():
+    if "--selftest" in sys.argv:
+        sys.exit(0 if _selftest() else 1)
     ap = argparse.ArgumentParser()
     ap.add_argument("--truth", required=True)
     ap.add_argument("--ours", required=True)
@@ -484,6 +632,50 @@ def main():
             x, y = int(parts[1]), int(parts[2])
             dyn_grid[(x, y)] = len(parts) > 5 and parts[5].strip() == "1"
             page_cells.append(parts)
+        # 15-e13 THE BAND-ANCHOR GUARD (per page): the page's own crop boxes
+        # give the band the projection contract puts the wall in; the legs'
+        # structure profiles inside it must agree before any per-cell verdict
+        # means anything. On fire the wide pass names the TRUE offset (the
+        # fine +-20 search cannot see beyond its own radius) and the
+        # GLOBAL-MISALIGNED verdict withholds every per-cell row — the
+        # measured 47693500667 night leg read (-20,-2) err 64.9 inside the
+        # blind spot and spent 48 red rows comparing sky against block.
+        cell_cols = [((int(p[1]) - GALLERY_X0) // PITCH,
+                      (int(p[2]) - GALLERY_Y0) // PITCH)
+                     for p in page_cells if p[0] == "cell"]
+        if cell_cols:
+            tops, bottoms = [], []
+            for _cc, _cr in cell_cols:
+                _box = crop_cell(truth, _cc, _cr)[1]
+                tops.append(_box[1])
+                bottoms.append(_box[3])
+            band = (min(tops), max(bottoms))
+            fire, anchor = band_anchor_fire(truth, ours, band)
+            if fire:
+                dx_w, dy_w, wcorr = wide_offset_receipt(truth, ours)
+                out = {
+                    "verdict": "GLOBAL-MISALIGNED",
+                    "page": page,
+                    "global_shift": [gdx, gdy],
+                    "fine_err": round(gerr, 1),
+                    "wide_offset": {"dx": dx_w, "dy": dy_w, **wcorr},
+                    **anchor,
+                    "note": "15-e13 the band-anchor: the legs' wall-band "
+                            "structure profiles disagree while both carry "
+                            "structure — a leg's camera is not where the "
+                            "projection contract put it (the measured class: "
+                            "the night shot raced the teleport on the software "
+                            "renderer and captured the walk's last camera; the "
+                            "fine +-20 search sat inside its own blind spot). "
+                            "Per-cell verdicts withheld; fix the leg's settle "
+                            "(the workflow's sleep-after-tp law) and re-run.",
+                }
+                pathlib.Path(args.out).write_text(json.dumps(out, indent=1))
+                print(f"gallery-diff: GLOBAL-MISALIGNED (band-anchor rows="
+                      f"{anchor['band_profile_corr']['rows']:.2f} cols="
+                      f"{anchor['band_profile_corr']['cols']:.2f} wide_offset="
+                      f"dx={dx_w} dy={dy_w}) -> {args.out}")
+                return 3
         # machine cells: dyn cells that are part of a dyn CLUSTER (another dyn
         # in their 3x3) — their BE render belongs to a contraption whose
         # extent is unbounded; a lone dyn cell measured a ~1-cell overhang.
