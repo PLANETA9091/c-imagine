@@ -67,12 +67,16 @@ SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,
 SIGN_MESH = "6564c5b806346b46"
 VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift"]
 PAGE = 999
-# the probe band = a FLAT row (one y for all seven cells) so the single
-# probe shot frames the whole battery: 2-block pitch, 10 blocks below the
-# FD p4 band (y -60..-54), z = 9 = the wall band's own plane
-BAND_Y = -70
-BAND_XS = [-7, -5, -3, -1, 1, 3, 5]
-BAND_Z = 9
+# THE PROBE BAND = THE P4 BAND'S OWN CELLS (the seed reads the truth walk's
+# gallery-farmersdelight-p4.tsv and picks seven evenly-spaced positions):
+# the walk's world has real content ONLY at the band's own coordinates —
+# the first flight measured the lesson (a synthetic flat band at y -70 rode
+# the unloaded void: the shot = one full-dark frame, one blob, all seven
+# cells honestly ABSENT). The displays replace the p4 cells (the leftover
+# real blocks stay behind, the closer display geometry wins the pixels) and
+# the shot rides the p4 page's own vantage (the walk's law on the p4 cells).
+SOURCE_PAGE = 4
+PICKS = 7
 
 
 def read_rows(path):
@@ -268,12 +272,55 @@ def derive_variants(mesh_rows):
     return out
 
 
-def probe_manifest_rows():
+def source_cells(scenes_dir):
+    """The source page's own cell positions (the walk's loaded band)."""
+    path = os.path.join(scenes_dir, f"gallery-farmersdelight-p{SOURCE_PAGE}.tsv")
+    if not os.path.isfile(path):
+        raise SystemExit(f"sign-probe: the source page manifest is missing: {path}")
+    cells = []
+    for line in open(path, encoding="utf-8"):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) >= 5 and parts[0] == "cell":
+            try:
+                cells.append((int(parts[1]), int(parts[2]), int(parts[3])))
+            except ValueError:
+                continue  # the header row names its columns 'x','y','z'
+    if not cells:
+        raise SystemExit("sign-probe: the source page has no cell rows")
+    return cells
+
+
+def probe_cells(scenes_dir):
+    """Seven evenly-spaced cells of the band, sorted (x, y) so the verdict's
+    blob order matches the manifest order deterministically."""
+    cells = sorted(set(source_cells(scenes_dir)))
+    n = len(cells)
+    picks = [cells[round(i * (n - 1) / (PICKS - 1))] for i in range(PICKS)]
+    # de-dup while keeping order (a tiny band could collide the rounding)
+    seen = []
+    for c in picks:
+        if c not in seen:
+            seen.append(c)
+    return seen
+
+
+def probe_manifest_rows(scenes_dir):
+    cells = probe_cells(scenes_dir)
     rows = []
-    for i, x in enumerate(BAND_XS):
+    for i, (x, y, z) in enumerate(cells):
         state = f"farmersdelight:probe_{VARIANTS[i]}[attached=true,rotation=0,waterlogged=false]#qprobe_{VARIANTS[i]}"
-        rows.append(["cell", str(x), str(BAND_Y), str(BAND_Z), state, "", "", "", ""])
+        rows.append(["cell", str(x), str(y), str(z), state, "", "", "", ""])
     return rows
+
+
+def probe_vantage(scenes_dir):
+    """The walk's own vantage law on the SOURCE page's cells: mean x,
+    min y + 1, min z - 8 (the page walk's rig, byte-for-byte)."""
+    cells = source_cells(scenes_dir)
+    mx = sum(c[0] for c in cells) // len(cells)
+    my = min(c[1] for c in cells) + 1
+    mz = min(c[2] for c in cells) - 8
+    return mx, my, mz
 
 
 def selftest():
@@ -301,7 +348,13 @@ def selftest():
     write_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv", mesh)
     with open(f"{tmp}/f2v/visual-gallery.tsv", "w") as f:
         f.write(f"{SIGN_STATE}#q{SIGN_MESH}\n")
-    # p4's band ctx (the manifest positions derive from the band law only)
+    # a synthetic p4 manifest: 11x7 band at z 9 (the walk's own law)
+    with open(f"{tmp}/scenes/gallery-farmersdelight-p{SOURCE_PAGE}.tsv", "w") as f:
+        f.write("cell\tx\ty\tz\tstate\tdyn\tlight\n")
+        for x in range(-5, 6):
+            for k in range(7):
+                y = -65 - x + 2 * k
+                f.write(f"cell\t{x}\t{y}\t9\tfarmersdelight:stub[{k}]\t0\t0\n")
     rows = derive_variants(read_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv"))
     assert set(rows) == set(VARIANTS), f"variant set mismatch: {set(rows)}"
     for name, vr in rows.items():
@@ -329,12 +382,17 @@ def selftest():
     # xshift: the chains at x 18..30
     b = geom_bounds(rows["xshift"])
     assert (b[0], b[3]) == (18.0, 30.0), f"xshift x {b[0]}..{b[3]}"
-    # the manifest: 7 cells on the diagonal band law, states match the rows
-    mf = probe_manifest_rows()
+    # the manifest: 7 cells of the p4 band, sorted (x, y), the vantage rides
+    mf = probe_manifest_rows(f"{tmp}/scenes")
     assert len(mf) == 7
-    for r, x in zip(mf, BAND_XS):
-        assert r[0] == "cell" and int(r[1]) == x and int(r[2]) == BAND_Y and int(r[3]) == BAND_Z
-        assert f"#qprobe_{VARIANTS[BAND_XS.index(x)]}" in r[4]
+    pos = [(int(r[1]), int(r[2])) for r in mf]
+    assert pos == sorted(pos), pos
+    band = set((x, y) for x in range(-5, 6) for y in range(-70, -47))
+    assert all((px, py) in band for px, py in pos), pos
+    for i, r in enumerate(mf):
+        assert f"#qprobe_{VARIANTS[i]}" in r[4]
+    vx, vy, vz = probe_vantage(f"{tmp}/scenes")
+    assert (vx, vy, vz) == (0, -69, 1), (vx, vy, vz)  # the synthetic band spans y -70..-48
     # the full run writes into the tmp seed-pack
     run(tmp)
     gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
@@ -373,8 +431,13 @@ def run(seed_dir):
         write_rows(os.path.join(quads, f"probe_{v}.tsv"), variants[v])
     scenes = os.path.join(seed_dir, "scenes")
     os.makedirs(scenes, exist_ok=True)
-    write_rows(os.path.join(scenes, f"gallery-farmersdelight-p{PAGE}.tsv"),
-               probe_manifest_rows())
+    rows = probe_manifest_rows(scenes)
+    vx, vy, vz = probe_vantage(scenes)
+    with open(os.path.join(scenes, f"gallery-farmersdelight-p{PAGE}.tsv"), "w",
+              encoding="utf-8") as f:
+        f.write(f"# vantage: {vx} {vy} {vz}\n")
+        for r in rows:
+            f.write("\t".join(r) + "\n")
 
 
 def main():

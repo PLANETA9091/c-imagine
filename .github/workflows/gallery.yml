@@ -4071,9 +4071,12 @@ jobs:
             echo "$OUT" | tee ours-rcon-probe-sign.log
             echo "$OUT" | grep -q "gallerypage farmersdelight p999 -> placed=7" \
               || echo "probe page: placed marker missing/short — the verdict reads the shot honestly"
-            # the walk's own vantage law on the flat band: mean x (-1), min y + 1 (-69),
-            # min z - 8 (1), yaw 0 pitch 0 (the wall faces the north camera)
-            rcon "tp cimviewer -1 -69 1 0 0" >/dev/null 2>&1
+            # the vantage = the p4 page's own walk rig (the seed wrote it into
+            # the manifest: mean x, min y + 1, min z - 8 — the framing four
+            # flights proved; the first flight's synthetic void band measured
+            # the lesson: one full-dark frame, one blob, all cells ABSENT)
+            V=$(grep "^# vantage:" "$M" | head -1 | awk '{print $3, $4, $5}')
+            rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
             sleep 3   # the settle law (15-e13b: the shot never races the tp)
             bash scripts/visual/shot.sh "ours-shots/probe-sign.png" \
               || echo "probe shot failed (diagnostic tolerated)"
