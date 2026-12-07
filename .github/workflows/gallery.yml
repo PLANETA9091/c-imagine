@@ -2376,6 +2376,14 @@ jobs:
             [ -f "$M" ] || { echo "no manifest for $NS night page $SI (the stride never walked it)"; continue; }
             V0D=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.done" 2>/dev/null || echo 0)
             V0E=$(cat "srv-wall/c-imagine/scenes/gallery-$NS-p$SI.exhausted" 2>/dev/null || echo 0)
+            # 15-e13b THE TP-FIRST LAW: the night tp rides BEFORE the page re-walk —
+            # the flight 47857598211 measured the walk's ending camera many bands away
+            # (the s2 truth leg ended on the BOP band walk ~460 blocks up): the
+            # client's chunk-load stall on the software renderer ate the whole 3s
+            # settle and the truth's night shot still carried the walk's camera. The
+            # re-walk's own ~30s = the chunk-load window; the settle sleeps ride
+            # after it (the law is additive, never a substitute for the tp-first).
+            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
             rcon "gamerule doDaylightCycle false" "time set night" >/dev/null
             # 14-e351 THE HARNESS SPELLING LAW: the truth side's harness command is "cimscene"
             # (the wall/entity/item walks all send "cimscene gallery page $NS $p"), the "cim ..."
@@ -2388,8 +2396,6 @@ jobs:
             RC=0; wait_done "gallery-$NS-p$SI" "$V0D" "$V0E" || RC=$?
             [ "$RC" = "2" ] && { echo "$NS night page $SI no done marker"; tail -10 srv-wall/boot.log; exit 1; }
             sleep 3   # the settled-frame window (the walk's own law)
-            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
-            sleep 3   # 15-e13 THE SETTLE LAW: the shot must not race the teleport — the software renderer applies the tp on frame boundaries and the measured 47693500667 night shot captured the walk's last camera (the wall ~280px low, 43/48 reds compared sky-vs-block); the walk's own settled-frame window rides BEFORE the tp, this one rides AFTER it
             bash scripts/visual/shot.sh "truth-shots/gal-night-$NS$SI.png" \
               || echo "$NS night page $SI shot failed (diagnostic tolerated)"
             echo "shot $NS night page $SI"
@@ -3943,6 +3949,10 @@ jobs:
             [ -f "$T" ] || { echo "no truth night shot for $NS page $SI (the truth shard skipped it)"; continue; }
             M="srv-wall/c-imagine/scenes/gallery-$NS-p$SI.tsv"
             [ -f "$M" ] || { echo "no manifest for $NS night page $SI"; continue; }
+            # 15-e13b THE TP-FIRST LAW (the ours mirror): the night tp rides BEFORE the
+            # replay — the replay's own bake (~10-30s) = the chunk-load window for a
+            # walk-ending camera many bands away; the settle sleep rides after.
+            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
             rcon "gamerule advance_time false" "time set night" >/dev/null
             # 14-e352 THE RESPONSE CHANNEL (the ours walks' own law, mirror of the wall walk):
             # the plugin's gallerypage answers on the RCON response ("gallerypage <ns> p<page>
@@ -3956,9 +3966,7 @@ jobs:
             echo "$OUT" | tee "ours-rcon-night-$NS-p$SI.log"
             echo "$OUT" | grep -q "gallerypage $NS p$SI -> placed=" \
               || { echo "$NS night page $SI no placed marker in the RCON response"; tail -10 srv-wall/boot.log; exit 1; }
-            sleep 3
-            rcon "tp cimviewer 0.5 -60 0.5 0 0" >/dev/null 2>&1
-            sleep 3   # 15-e13 THE SETTLE LAW: the shot must not race the teleport — the measured 47693500667 ours night shot captured the walk's last camera (the frame's own geometry: cell pitch 47px = dist 10.5, eye -53.5 = the walk's waypoint, not the rig's dist 8.5 / eye -58.38); the wall sat ~280px low and 43/48 night reds compared sky-vs-block
+            sleep 3   # the settled-frame window (the replay's bake + the chunk load)
             bash scripts/visual/shot.sh "ours-shots/ours-gal-night-$NS$SI.png" \
               || echo "$NS night page $SI shot failed (diagnostic tolerated)"
             echo "shot $NS night page $SI"

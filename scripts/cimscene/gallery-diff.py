@@ -581,6 +581,7 @@ def main():
     fam_demoted = 0
     dissolved_race = 0
     cells = 0
+    misaligned_pages = []  # 15-e13b the band-anchor's flag pages (never a gate)
     for mf in args.manifest:
         page = pathlib.Path(mf).stem  # gallery-<ns>-p<p>
         lines = pathlib.Path(mf).read_text().splitlines()[1:]
@@ -652,9 +653,20 @@ def main():
             band = (min(tops), max(bottoms))
             fire, anchor = band_anchor_fire(truth, ours, band)
             if fire:
+                # 15-e13b THE ANCHOR IS A FLAG, NEVER A HARD EXIT: the flight
+                # 47857598211 measured both failure modes of the exit shape —
+                # (a) the gated day join's honest content disagreement (the
+                # dynamictrees canopies: the structure profiles differ because
+                # the CONTENT differs — the quad-path red mass itself) was
+                # converted into rc=3 and failed 7 shard jobs; (b) the torch
+                # pair's legitimate lighting difference (the torch ring
+                # redistributes the structure — the diag's whole point) read
+                # as a framing break. The flag path keeps every per-cell row
+                # in the report, names the framing in the JSON, and the
+                # consumers (the worklog forensics) split framing from
+                # content using the receipt.
                 dx_w, dy_w, wcorr = wide_offset_receipt(truth, ours)
-                out = {
-                    "verdict": "GLOBAL-MISALIGNED",
+                receipt = {
                     "page": page,
                     "global_shift": [gdx, gdy],
                     "fine_err": round(gerr, 1),
@@ -662,20 +674,17 @@ def main():
                     **anchor,
                     "note": "15-e13 the band-anchor: the legs' wall-band "
                             "structure profiles disagree while both carry "
-                            "structure — a leg's camera is not where the "
-                            "projection contract put it (the measured class: "
-                            "the night shot raced the teleport on the software "
-                            "renderer and captured the walk's last camera; the "
-                            "fine +-20 search sat inside its own blind spot). "
-                            "Per-cell verdicts withheld; fix the leg's settle "
-                            "(the workflow's sleep-after-tp law) and re-run.",
+                            "structure — a leg's camera may not be where the "
+                            "projection contract put it, OR the legs' content "
+                            "or lighting differs (the day join's honest reds, "
+                            "the torch ring's light). Flag only — the rows "
+                            "ride; the receipt splits framing from content.",
                 }
-                pathlib.Path(args.out).write_text(json.dumps(out, indent=1))
-                print(f"gallery-diff: GLOBAL-MISALIGNED (band-anchor rows="
+                misaligned_pages.append(receipt)
+                print(f"gallery-diff: MISALIGNED-FLAGGED (band-anchor rows="
                       f"{anchor['band_profile_corr']['rows']:.2f} cols="
                       f"{anchor['band_profile_corr']['cols']:.2f} wide_offset="
-                      f"dx={dx_w} dy={dy_w}) -> {args.out}")
-                return 3
+                      f"dx={dx_w} dy={dy_w}) on {page}")
         # machine cells: dyn cells that are part of a dyn CLUSTER (another dyn
         # in their 3x3) — their BE render belongs to a contraption whose
         # extent is unbounded; a lone dyn cell measured a ~1-cell overhang.
@@ -890,6 +899,10 @@ def main():
         "gate": args.gate, "verdict": "GREEN" if red == 0 else "RED",
         "rows": rows,
     }
+    if misaligned_pages:
+        # 15-e13b: the band-anchor's flag rides the report without touching the
+        # verdict or the rc — the framing receipt, never a gate conversion.
+        report["misaligned"] = misaligned_pages
     pathlib.Path(args.out).write_text(json.dumps(report, indent=1))
     print(f"gallery-diff: {report['verdict']} cells={cells} red={red} "
           f"spill={spill} animated={animated_n} dynamic={dynamic} "
