@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE (the harness probe, report-only).
+
+THE CLASS (measured on the c1e365ac flight, run 47864355318): every
+hanging-sign red family (456 reds = 26% of the campaign's verdict reds —
+the farmersdelight *_hanging_canvas_sign and the biomesoplenty
+*_hanging_sign families) renders the BOARD and loses the ABOVE-BOARD
+content (the chains / the arch) on the ours leg. The offline forensics:
+
+  - the pack's wrapper model (gallery/g71025.json) CARRIES the chain
+    elements (8 elements: the chain front/back planes + the bar + the
+    strips + the board front/back);
+  - the hosted captured tile (captured_876f633eb0dd81a1.png, 64x32)
+    CARRIES the chain pixels (28 opaque px in the chain uv rect);
+  - an offline orthographic projection of the emitted model samples the
+    tile rects EXACTLY like the truth's arch (the receipt render
+    reproduced the truth crop pixel-for-pixel);
+  - the 26.3 client source (decompiled from the real 26.3 client jar,
+    vineflower): UnbakedCuboidGeometry.bake keeps every non-degenerate
+    element, ItemQuads.split drops nothing, ItemFeatureRenderer submits
+    every quad, DisplayRenderer$ItemDisplayRenderer is the standard
+    180-degree Y submit — NOTHING in the vanilla path filters the chains;
+  - the GREEN wall-sign wrapper (g71008) proves the same element class
+    (0.02-deep center-plane boxes, south faces, rotations) RENDERS.
+
+So the kill is a live render fact this static sweep cannot name. This
+probe derives SEVEN mesh variations of the same captured sign mesh, adds
+them to the pack inputs (the build assigns cmds and emits wrappers), and
+the probe page (gallery-farmersdelight-p999) places them in one band for
+one shot. The verdict measures the above-board dark presence per cell:
+
+  p0 ctl      the verbatim mesh (the emission reproduces the class; the
+              control that must stay RED/absent)
+  p1 zbox     the chain planes as a REAL 6-quad box z 7..9 (the board
+              box's own construction, proven renderable)
+  p2 yin      the chain planes clamped y 10..15.75 (no y=16 touch)
+  p3 uvfull   one chain plane with the FULL tile uv (0,0)-(16,16) — the
+              alpha/cutout discrimination (the full tile renders the
+              chains over sky if alpha is innocent)
+  p4 uvopaque the chain planes sampling the BOARD's opaque rect — the
+              presence control (opaque content must render or the whole
+              plane class is dead)
+  p5 down     the chain planes moved to y 2..8 (the board's proven
+              renderable zone, same plane shape)
+  p6 xshift   the chain planes moved to x 18..30 (out-of-block, the green
+              wall sign's own out-of-bounds class)
+
+Usage:
+  sign-probe.py <seed-pack-dir> [--selftest]
+
+  <seed-pack-dir>  the seed job's seed-pack dir (f2v/ + scenes/); the
+  script reads the FD hanging-sign mesh from f2v/quads/, writes the seven
+  variant meshes next to it, appends the seven rows to f2v/visual-gallery.tsv
+  (the build resolves #qprobe<N> meshes and assigns the cmds), and writes
+  scenes/gallery-farmersdelight-p999.tsv (the probe band manifest).
+
+  Idempotent: re-running strips its own previous rows/files first.
+"""
+import argparse
+import os
+import shutil
+import sys
+
+# the captured FD brown hanging sign (attached=true,rotation=0) mesh in the
+# seed's quads dir — the c1e365ac receipt (6564c5b806346b46.tsv, 12 quads)
+SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,waterlogged=false]"
+SIGN_MESH = "6564c5b806346b46"
+VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift"]
+PAGE = 999
+# the probe band = a FLAT row (one y for all seven cells) so the single
+# probe shot frames the whole battery: 2-block pitch, 10 blocks below the
+# FD p4 band (y -60..-54), z = 9 = the wall band's own plane
+BAND_Y = -70
+BAND_XS = [-7, -5, -3, -1, 1, 3, 5]
+BAND_Z = 9
+
+
+def read_rows(path):
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line and not line.startswith("#"):
+                rows.append(line.split("\t"))
+    return rows
+
+
+def write_rows(path, rows):
+    with open(path, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write("\t".join(r) + "\n")
+
+
+def vert_cols(px, py, pz, u, v):
+    return [f"{px:.4f}", f"{py:.4f}", f"{pz:.4f}", f"{u:.4f}", f"{v:.4f}"]
+
+
+def quad_row(sprite, mat, c2, verts, lights):
+    """One 41-col captured-mesh row: sprite, mat, c2, 4x(p,u), 12 shade,
+    4 alpha, block, sky. verts = [(px,py,pz,u,v) x4]."""
+    row = [sprite, str(mat), str(c2)]
+    for v in verts:
+        row += vert_cols(*v)
+    row += ["1.000"] * 12
+    row += ["1.000000"] * 4
+    row += [str(lights[0]), str(lights[1])]
+    return row
+
+
+def geom_bounds(rows):
+    xs, ys, zs = [], [], []
+    for r in rows:
+        for i in range(4):
+            o = 3 + i * 5
+            xs.append(float(r[o])); ys.append(float(r[o + 1])); zs.append(float(r[o + 2]))
+    return min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)
+
+
+def quad_area(r):
+    """The quad's |normal| (the zero-area rows ride 0)."""
+    vs = []
+    for i in range(4):
+        o = 3 + i * 5
+        vs.append((float(r[o]), float(r[o + 1]), float(r[o + 2])))
+    ux = [vs[1][k] - vs[0][k] for k in range(3)]
+    vx = [vs[2][k] - vs[0][k] for k in range(3)]
+    cx = ux[1] * vx[2] - ux[2] * vx[1]
+    cy = ux[2] * vx[0] - ux[0] * vx[2]
+    cz = ux[0] * vx[1] - ux[1] * vx[0]
+    return (cx * cx + cy * cy + cz * cz) ** 0.5
+
+
+def chain_rows(rows):
+    """The captured chain-region quads with REAL area (the two front/back
+    planes, q3/q5 in the c1e365ac receipt). The zero-area edge rows are the
+    e330 skip's own input — the variants must measure the REAL planes."""
+    out = []
+    for r in rows:
+        vs = []
+        for i in range(4):
+            o = 3 + i * 5
+            vs.append((float(r[o]), float(r[o + 1]), float(r[o + 2]),
+                       float(r[o + 3]), float(r[o + 4])))
+        ys = [v[1] for v in vs]
+        zs = [v[2] for v in vs]
+        # the chain region = the upper half (y 10..16) at the center plane,
+        # and the quad must carry real geometry (not the degenerate edges)
+        if min(ys) >= 9.9 and max(ys) <= 16.1 and max(zs) <= 8.1 and quad_area(r) > 1.0:
+            out.append(r)
+    return out
+
+
+def shift_rows(rows, dx=0.0, dy=0.0, dz=0.0):
+    out = []
+    for r in rows:
+        r2 = list(r)
+        for i in range(4):
+            o = 3 + i * 5
+            r2[o] = f"{float(r[o]) + dx:.4f}"
+            r2[o + 1] = f"{float(r[o + 1]) + dy:.4f}"
+            r2[o + 2] = f"{float(r[o + 2]) + dz:.4f}"
+        out.append(r2)
+    return out
+
+
+def clamp_y(rows, ymax):
+    """Clamp every vertex y to ymax (the y=16 boundary-touch variant)."""
+    out = []
+    for r in rows:
+        r2 = list(r)
+        for i in range(4):
+            o = 3 + i * 5
+            y = min(float(r[o + 1]), ymax)
+            r2[o + 1] = f"{y:.4f}"
+        out.append(r2)
+    return out
+
+
+def reuv_rows(rows, rect):
+    """Rewrite the uv window of every quad to the given (u0,v0,u1,v1),
+    preserving the captured corner order (the chain quads: v0/v1 = the top
+    edge with u DECREASING in x — the mirrored-u convention; v2/v3 = the
+    bottom). A per-rect monotone assignment keeps every quad a UV RECT
+    (the rect route), never the polygon sheet route."""
+    out = []
+    for r in rows:
+        r2 = list(r)
+        u0, v0, u1, v1 = rect
+        # v0 (top-right), v1 (top-left), v2 (bottom-left), v3 (bottom-right)
+        r2[6] = f"{u1:.4f}"; r2[7] = f"{v0:.4f}"
+        r2[11] = f"{u0:.4f}"; r2[12] = f"{v0:.4f}"
+        r2[16] = f"{u0:.4f}"; r2[17] = f"{v1:.4f}"
+        r2[21] = f"{u1:.4f}"; r2[22] = f"{v1:.4f}"
+        out.append(r2)
+    return out
+
+
+def board_uv_rect(rows):
+    """The board quads' uv window (the opaque rect) from the mesh itself."""
+    for r in rows:
+        vs = []
+        for i in range(4):
+            o = 3 + i * 5
+            vs.append((float(r[o]), float(r[o + 1]), float(r[o + 2])))
+        ys = [v[1] for v in vs]
+        zs = [v[2] for v in vs]
+        if max(ys) <= 10.1 and max(abs(z - 8.0) for z in zs) > 0.05:
+            us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+            vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+            return (min(us), min(vv), max(us), max(vv))
+    return (0.5, 7.0, 4.0, 12.0)
+
+
+def box_rows(rows, x0, x1, y0, y1, z0, z1):
+    """The six box quads the BOARD box rides (the proven construction):
+    front/back planes + 4 edge strips, uv = the chain window for the big
+    faces, the board's uv for nothing (the strips ride the chain window
+    too — they are 1px slivers in the source)."""
+    sprite = rows[0][0]
+    lights = (rows[0][39], rows[0][40])
+    out = []
+    # south face (z = z1): corners wound like the captured front plane
+    out.append(quad_row(sprite, 1, -1, [
+        (x1, y1, z1, 3.5, 3.0), (x0, y1, z1, 6.5, 3.0),
+        (x0, y0, z1, 6.5, 6.0), (x1, y0, z1, 3.5, 6.0)], lights))
+    # north face (z = z0)
+    out.append(quad_row(sprite, 1, -1, [
+        (x0, y1, z0, 3.5, 3.0), (x1, y1, z0, 6.5, 3.0),
+        (x1, y0, z0, 6.5, 6.0), (x0, y0, z0, 3.5, 6.0)], lights))
+    # west (x = x0), east (x = x1), top (y = y1), bottom (y = y0)
+    out.append(quad_row(sprite, 1, -1, [
+        (x0, y1, z1, 3.5, 3.0), (x0, y1, z0, 3.5, 6.0),
+        (x0, y0, z0, 6.5, 6.0), (x0, y0, z1, 6.5, 3.0)], lights))
+    out.append(quad_row(sprite, 1, -1, [
+        (x1, y1, z0, 3.5, 3.0), (x1, y1, z1, 3.5, 6.0),
+        (x1, y0, z1, 6.5, 6.0), (x1, y0, z0, 6.5, 3.0)], lights))
+    out.append(quad_row(sprite, 1, -1, [
+        (x0, y1, z0, 3.5, 3.0), (x1, y1, z0, 6.5, 3.0),
+        (x1, y1, z1, 6.5, 6.0), (x0, y1, z1, 3.5, 6.0)], lights))
+    out.append(quad_row(sprite, 1, -1, [
+        (x0, y0, z1, 3.5, 3.0), (x1, y0, z1, 6.5, 3.0),
+        (x1, y0, z0, 6.5, 6.0), (x0, y0, z0, 3.5, 6.0)], lights))
+    return out
+
+
+def derive_variants(mesh_rows):
+    """The seven variant meshes: {name: [41-col rows]}."""
+    chains = chain_rows(mesh_rows)
+    if not chains:
+        raise SystemExit("sign-probe: no chain-region quads found in the mesh")
+    buv = board_uv_rect(mesh_rows)
+    out = {}
+    # p0 ctl: the verbatim mesh (the zero-area edge rows ride — the
+    # emission's own skip reproduces the class's exact input)
+    out["ctl"] = [list(r) for r in mesh_rows]
+    # p1 zbox: the chains as a real box z 7..9 (the board's construction)
+    out["zbox"] = box_rows(mesh_rows, 2.0, 14.0, 10.0, 16.0, 7.0, 9.0)
+    # p2 yin: the chain planes clamped under the y=16 boundary
+    out["yin"] = clamp_y([list(r) for r in chains], 15.75)
+    # p3 uvfull: the chain planes with the FULL tile uv
+    out["uvfull"] = reuv_rows([list(r) for r in chains], (0.0, 0.0, 16.0, 16.0))
+    # p4 uvopaque: the chain planes sampling the board's opaque rect
+    out["uvopaque"] = reuv_rows([list(r) for r in chains], buv)
+    # p5 down: the chain planes in the board's renderable zone
+    out["down"] = shift_rows([list(r) for r in chains], dy=-8.0)
+    # p6 xshift: the chain planes out of the block (the wall-sign class)
+    out["xshift"] = shift_rows([list(r) for r in chains], dx=16.0)
+    return out
+
+
+def probe_manifest_rows():
+    rows = []
+    for i, x in enumerate(BAND_XS):
+        state = f"farmersdelight:probe_{VARIANTS[i]}[attached=true,rotation=0,waterlogged=false]#qprobe_{VARIANTS[i]}"
+        rows.append(["cell", str(x), str(BAND_Y), str(BAND_Z), state, "", "", "", ""])
+    return rows
+
+
+def selftest():
+    tmp = "/tmp/sign-probe-selftest"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(f"{tmp}/f2v/quads")
+    os.makedirs(f"{tmp}/scenes")
+    # a synthetic sign mesh: 2 real chain planes + 2 zero-area edges + the
+    # board box (6 quads), one sprite, lights (0,15)
+    sprite = "~876f633eb0dd81a1"
+    L = ("1.000",) * 12 + ("1.000000",) * 4 + ("0", "15")
+    def row(verts):
+        r = [sprite, "1", "-1"]
+        for v in verts:
+            r += [f"{v[0]:.4f}", f"{v[1]:.4f}", f"{v[2]:.4f}", f"{v[3]:.4f}", f"{v[4]:.4f}"]
+        r += list(L)
+        return r
+    mesh = [
+        row([(14, 16, 8, 6.5, 3), (2, 16, 8, 3.5, 3), (2, 16, 8, 3.5, 3), (14, 16, 8, 6.5, 3)]),  # zero-area edge
+        row([(14, 16, 8, 6.5, 3), (2, 16, 8, 3.5, 3), (2, 10, 8, 3.5, 6), (14, 10, 8, 6.5, 6)]),  # chain front
+        row([(2, 16, 8, 9.5, 3), (14, 16, 8, 6.5, 3), (14, 10, 8, 6.5, 6), (2, 10, 8, 9.5, 6)]),  # chain back
+        row([(1, 10, 9, 4, 7), (15, 10, 9, 0.5, 7), (15, 0, 9, 0.5, 12), (1, 0, 9, 4, 12)]),      # board front
+        row([(1, 10, 7, 8, 7), (15, 10, 7, 4.5, 7), (15, 0, 7, 4.5, 12), (1, 0, 7, 8, 12)]),      # board back
+    ]
+    write_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv", mesh)
+    with open(f"{tmp}/f2v/visual-gallery.tsv", "w") as f:
+        f.write(f"{SIGN_STATE}#q{SIGN_MESH}\n")
+    # p4's band ctx (the manifest positions derive from the band law only)
+    rows = derive_variants(read_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv"))
+    assert set(rows) == set(VARIANTS), f"variant set mismatch: {set(rows)}"
+    for name, vr in rows.items():
+        for r in vr:
+            assert len(r) == 41, f"{name}: row width {len(r)}"
+    # ctl = verbatim
+    assert rows["ctl"] == mesh, "ctl must ride verbatim"
+    # zbox = 6 quads, the box spans z 7..9
+    b = geom_bounds(rows["zbox"])
+    assert (b[0], b[1], b[2], b[3], b[4], b[5]) == (2.0, 10.0, 7.0, 14.0, 16.0, 9.0), f"zbox bounds {b}"
+    # yin: nothing above 15.75, the x/y/z span otherwise the chain planes'
+    b = geom_bounds(rows["yin"])
+    assert b[4] == 15.75, f"yin ymax {b[4]}"
+    # uvfull: the uv window spans the full tile
+    us = [float(r[3 + i * 5 + 3]) for r in rows["uvfull"] for i in range(4)]
+    vv = [float(r[3 + i * 5 + 4]) for r in rows["uvfull"] for i in range(4)]
+    assert (min(us), min(vv), max(us), max(vv)) == (0.0, 0.0, 16.0, 16.0), "uvfull window"
+    # uvopaque: the uv window = the board rect (the mesh's board front quad)
+    us = [float(r[3 + i * 5 + 3]) for r in rows["uvopaque"] for i in range(4)]
+    vv = [float(r[3 + i * 5 + 4]) for r in rows["uvopaque"] for i in range(4)]
+    assert (min(us), min(vv), max(us), max(vv)) == (0.5, 7.0, 4.0, 12.0), f"uvopaque window {(min(us), min(vv), max(us), max(vv))}"
+    # down: the chains shifted into y 2..8
+    b = geom_bounds(rows["down"])
+    assert (b[1], b[4]) == (2.0, 8.0), f"down y {b[1]}..{b[4]}"
+    # xshift: the chains at x 18..30
+    b = geom_bounds(rows["xshift"])
+    assert (b[0], b[3]) == (18.0, 30.0), f"xshift x {b[0]}..{b[3]}"
+    # the manifest: 7 cells on the diagonal band law, states match the rows
+    mf = probe_manifest_rows()
+    assert len(mf) == 7
+    for r, x in zip(mf, BAND_XS):
+        assert r[0] == "cell" and int(r[1]) == x and int(r[2]) == BAND_Y and int(r[3]) == BAND_Z
+        assert f"#qprobe_{VARIANTS[BAND_XS.index(x)]}" in r[4]
+    # the full run writes into the tmp seed-pack
+    run(tmp)
+    gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
+    assert len(gal) == 1 + 7, f"gallery rows after the run: {len(gal)}"
+    hashes = [ln.split("#q")[1] for ln in gal if "#q" in ln]
+    assert hashes[1:] == [f"probe_{v}" for v in VARIANTS], hashes
+    for v in VARIANTS:
+        assert os.path.isfile(f"{tmp}/f2v/quads/probe_{v}.tsv")
+    assert os.path.isfile(f"{tmp}/scenes/gallery-farmersdelight-p999.tsv")
+    # idempotence: the second run strips and rewrites its own rows
+    run(tmp)
+    gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
+    assert len(gal) == 8, f"rows after re-run: {len(gal)}"
+    print("sign-probe selftest: ALL OK (7 variants, manifest, idempotence)")
+
+
+def run(seed_dir):
+    quads = os.path.join(seed_dir, "f2v", "quads")
+    mesh_path = os.path.join(quads, f"{SIGN_MESH}.tsv")
+    if not os.path.isfile(mesh_path):
+        raise SystemExit(f"sign-probe: the sign mesh is missing: {mesh_path}")
+    gal = os.path.join(seed_dir, "f2v", "visual-gallery.tsv")
+    if not os.path.isfile(gal):
+        raise SystemExit(f"sign-probe: visual-gallery.tsv missing: {gal}")
+    # strip the previous probe rows (idempotence)
+    lines = open(gal, encoding="utf-8").read().splitlines()
+    kept = [ln for ln in lines if "#qprobe_" not in ln]
+    mesh_rows = read_rows(mesh_path)
+    variants = derive_variants(mesh_rows)
+    with open(gal, "w", encoding="utf-8") as f:
+        for ln in kept:
+            f.write(ln + "\n")
+        for v in VARIANTS:
+            f.write(f"{SIGN_STATE.replace('brown_hanging_canvas_sign', 'probe_' + v)}#qprobe_{v}\n")
+    for v in VARIANTS:
+        write_rows(os.path.join(quads, f"probe_{v}.tsv"), variants[v])
+    scenes = os.path.join(seed_dir, "scenes")
+    os.makedirs(scenes, exist_ok=True)
+    write_rows(os.path.join(scenes, f"gallery-farmersdelight-p{PAGE}.tsv"),
+               probe_manifest_rows())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("seed_dir", nargs="?", default=None)
+    ap.add_argument("--selftest", action="store_true")
+    args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return
+    if not args.seed_dir:
+        raise SystemExit("usage: sign-probe.py <seed-pack-dir>")
+    run(args.seed_dir)
+    print(f"sign-probe: 7 variants written into {args.seed_dir} "
+          f"(rows + meshes + scenes/gallery-farmersdelight-p{PAGE}.tsv)")
+
+
+if __name__ == "__main__":
+    main()

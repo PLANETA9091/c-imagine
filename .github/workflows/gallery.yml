@@ -1161,6 +1161,15 @@ jobs:
           # rows stay, for the cells whose static model already draws the same.
           cat seed-pack/scenes/quads/rows.tsv >> seed-pack/f2v/visual-gallery.tsv
           mv seed-pack/scenes/quads seed-pack/f2v/quads
+          # 15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE inputs (report-only):
+          # seven mesh variations of the FD brown hanging sign ride the pack
+          # (the #qprobe_<variant> rows + the meshes + the probe page manifest
+          # gallery-farmersdelight-p999.tsv) — the wall-ours probe step shoots
+          # the battery and the verdict names WHICH variation restores the
+          # chains (the 456-red class's mechanism; measured offline: the
+          # wrapper + the tile carry the chains, the 26.3 client source names
+          # no filter — the kill is a live render fact this battery names).
+          python3 scripts/f2v/sign-probe.py seed-pack
           # the 1.21.1 cow and pig art on 26.3's layouts, read from the real client jar
           pip install -q pillow
           EXTRA=$(find nfc -name 'client-*-extra.jar' | head -1)
@@ -4042,6 +4051,41 @@ jobs:
             echo "$(basename "$f"): $V"
           done
           echo "night/torch legs done (diagnostic: never gates)"
+
+      # 15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE (report-only, never gates):
+      # the class = 456 hanging-sign reds (26% of the verdict) render the
+      # board and lose the chains/arch on the ours leg while the pack carries
+      # both (the g71025 wrapper + the captured tile, verified offline) and
+      # the 26.3 client source names no filter (UnbakedCuboidGeometry.bake /
+      # ItemQuads.split / ItemFeatureRenderer all pass the quads through).
+      # The battery: seven mesh variations placed by p999 in one flat band;
+      # the verdict measures the above-board dark presence per variant and
+      # names the one(s) that restore the chains.
+      - name: sign probe — the chain-plane battery (diagnostic, 15-e14)
+        if: matrix.shard == 0
+        run: |
+          set -uo pipefail
+          mkdir -p gallery-report ours-shots
+          M="srv-wall/c-imagine/scenes/gallery-farmersdelight-p999.tsv"
+          [ -f "$M" ] || { echo "probe manifest missing (a stale seed cache rode) — the probe SKIPS, never gates"; exit 0; }
+          rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+          OUT=$(rcon "cim gallerypage farmersdelight 999")
+          echo "$OUT" | tee ours-rcon-probe-sign.log
+          echo "$OUT" | grep -q "gallerypage farmersdelight p999 -> placed=7" \
+            || echo "probe page: placed marker missing/short — the verdict reads the shot honestly"
+          # the walk's own vantage law on the flat band: mean x (-1), min y + 1 (-69),
+          # min z - 8 (1), yaw 0 pitch 0 (the wall faces the north camera)
+          rcon "tp cimviewer -1 -69 1 0 0" >/dev/null 2>&1
+          sleep 3   # the settle law (15-e13b: the shot never races the tp)
+          bash scripts/visual/shot.sh "ours-shots/probe-sign.png" \
+            || echo "probe shot failed (diagnostic tolerated)"
+          python3 -c "import PIL" 2>/dev/null || pip install -q pillow || true
+          python3 scripts/f2v/probe-verdict.py --shot ours-shots/probe-sign.png \
+            --manifest "$M" --out gallery-report/diag-probe-sign.json \
+            || echo "probe verdict unreadable — the shot rides the artifact for the manual read"
+          [ -f gallery-report/diag-probe-sign.json ] && cat gallery-report/diag-probe-sign.json || true
+          rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+          echo "sign probe done (diagnostic: never gates)"
 
       - name: INLINE pixel join — this shard's stride, gate-hard
         run: |

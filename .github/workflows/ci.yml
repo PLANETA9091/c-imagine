@@ -164,6 +164,37 @@ jobs:
           python3 scripts/cimscene/gallery-diff.py --selftest
       - name: pjoin pool selftest (15-e1 — the deadline law's own contract)
         run: bash scripts/cimscene/test-pjoin.sh
+      - name: sign-probe selftests (15-e14 — the chain-plane battery's own contract)
+        run: |
+          python3 -m pip install -q pillow
+          python3 scripts/f2v/sign-probe.py --selftest
+          # the verdict's discrimination: a synthetic 7-board shot with the
+          # chains above every board but ctl must name ctl ABSENT and the
+          # rest PRESENT
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          im = Image.new('RGB', (1120, 220), (150, 190, 240))
+          d = ImageDraw.Draw(im)
+          x = 30
+          for i in range(7):
+              d.rectangle([x, 110, x + 80, 200], fill=(90, 60, 35))
+              if i != 0:
+                  for k in range(7):
+                      d.point([x + 10 + k * 10, 95 - k * 2], fill=(45, 45, 55))
+                      d.point([x + 70 - k * 10, 95 - k * 2], fill=(45, 45, 55))
+                  d.rectangle([x + 30, 88, x + 50, 96], fill=(45, 45, 55))
+              x += 150
+          im.save('/tmp/probe-ci.png')
+          PY
+          python3 scripts/f2v/probe-verdict.py --shot /tmp/probe-ci.png --manifest /dev/null --out /tmp/probe-ci.json
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open('/tmp/probe-ci.json'))
+          vc = {c['variant']: c['verdict'] for c in d['cells']}
+          assert vc['ctl'] == 'ABSENT', vc
+          assert all(v == 'PRESENT' for k, v in vc.items() if k != 'ctl'), vc
+          print('probe-verdict discrimination: ctl ABSENT, 6 variants PRESENT — OK')
+          PY
       - name: hud, keyboard and menu selftests
         working-directory: paper-plugin
         run: |
