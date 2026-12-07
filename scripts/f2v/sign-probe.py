@@ -61,11 +61,13 @@ import os
 import shutil
 import sys
 
+from PIL import Image
+
 # the captured FD brown hanging sign (attached=true,rotation=0) mesh in the
 # seed's quads dir — the c1e365ac receipt (6564c5b806346b46.tsv, 12 quads)
 SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,waterlogged=false]"
 SIGN_MESH = "6564c5b806346b46"
-VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile"]
+VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot"]
 # 15-e16 THE WINDOW-SHAPE BATTERY: the 77b1fa20 flight (47912412200) named
 # the kill's measured shape — a 2x2 table the client source cannot split
 # further (the bake/submit path is IDENTICAL for every quad in the table:
@@ -271,8 +273,8 @@ def box_rows(rows, x0, x1, y0, y1, z0, z1):
     return out
 
 
-def derive_variants(mesh_rows):
-    """The ten variant meshes: {name: [41-col rows]}.
+def derive_variants(mesh_rows, seed_dir=None):
+    """The eleven variant meshes: {name: [41-col rows]}.
 
     15-e16 adds the three SPLIT variants (the pixel-honest fix shapes):
     each rebuilds the chain quads as sub-quads whose windows are the
@@ -305,6 +307,86 @@ def derive_variants(mesh_rows):
     out["uvstrip"] = split_chain_quads(chains, cols=12, rows_n=1)
     out["uvrow"] = split_chain_quads(chains, cols=1, rows_n=6)
     out["uvtile"] = split_chain_quads(chains, cols=12, rows_n=6)
+    # 15-e17 the OPAQUE-DOT split (the fix candidate the 2x2 table plus the
+    # splits' death points at): the ab0583d2 flight measured ALL THREE
+    # splits DEAD — any sub-window of the captured span kills the quad at
+    # the z-centered plane — while the FULLY-OPAQUE window LIVES there
+    # (uvopaque) and the mixed window lives at the board's z (zbox). uvdot
+    # splits each chain quad into the per-opaque-texel sub-quads: the tile
+    # (f2v/quads/textures/<sprite>.png) scans the quad's uv window; every
+    # alpha-255 texel becomes one sub-quad riding its exact 1x1-texel
+    # window (fully opaque -> the NONE family, the SOLID layer — the
+    # uvopaque-proven live path), the transparent texels become nothing
+    # (the cutout's own discard, pixel-identical); the face mapping is
+    # preserved texel-for-texel.
+    out["uvdot"] = split_opaque_texels(chains, seed_dir)
+    return out
+
+
+def tile_path(seed_dir, sprite):
+    """The capture tile for a mesh sprite name ('~876f633e...' ->
+    f2v/quads/textures/876f633e....png)."""
+    base = sprite.lstrip("~")
+    return os.path.join(seed_dir, "f2v", "quads", "textures", f"{base}.png")
+
+
+def split_opaque_texels(chain_quads, seed_dir):
+    """The opaque-dot split (15-e17). Each chain quad's uv window maps onto
+    the tile; every fully-opaque texel inside becomes one 1x1-texel
+    sub-quad at its exact face position. The face <-> texel mapping is the
+    quad's own linear map, so the render is pixel-identical to the
+    captured quad's opaque content (the transparent texels drew nothing in
+    the truth either). Missing tile -> no dots (the variant rides empty —
+    the honest absence, the receipt names it)."""
+    out = []
+    tile_cache = {}
+    for r in chain_quads:
+        x_min, y_min, z_min, x_max, y_max, z_max = geom_bounds([r])
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        u0, u1 = min(us), max(us)
+        v0, v1 = min(vv), max(vv)
+        if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
+            continue  # the zero-span rows ride nothing (the emitter's own skip)
+        sprite = r[0]
+        tile = tile_cache.get(sprite)
+        if tile is None:
+            path = tile_path(seed_dir, sprite)
+            if not os.path.isfile(path):
+                continue  # the missing tile: no dots for this sprite
+            tile = Image.open(path).convert("RGBA")
+            tile_cache[sprite] = tile
+        tw, th = tile.size
+        tp = tile.load()
+        # the quad's uv window in tile pixels (the 0..16 grid over the tile)
+        px0 = int(round(u0 * tw / 16.0))
+        px1 = int(round(u1 * tw / 16.0))
+        py0 = int(round(v0 * th / 16.0))
+        py1 = int(round(v1 * th / 16.0))
+        # the linear face map: the face spans (x_min..x_max) x (y_min..y_max)
+        # over the window's pixel rect (u_span x v_span)
+        tex_w = max(1, px1 - px0)
+        tex_h = max(1, py1 - py0)
+        fx_per_tex = (x_max - x_min) / tex_w
+        fy_per_tex = (y_max - y_min) / tex_h
+        uu = 16.0 / tw   # one texel in u units
+        vv = 16.0 / th   # one texel in v units
+        for ty in range(py0, py1):
+            for tx in range(px0, px1):
+                if tp[tx, ty][3] != 255:
+                    continue  # the transparent texel: nothing to draw
+                fx0 = x_min + (tx - px0) * fx_per_tex
+                fx1 = fx0 + fx_per_tex
+                fy0 = y_min + (ty - py0) * fy_per_tex
+                fy1 = fy0 + fy_per_tex
+                su0 = tx * uu
+                su1 = su0 + uu
+                sv0 = ty * vv
+                sv1 = sv0 + vv
+                out.append(quad_row(r[0], 1, -1, [
+                    (fx1, fy1, z_max, su0, sv0), (fx0, fy1, z_max, su1, sv0),
+                    (fx0, fy0, z_max, su1, sv1), (fx1, fy0, z_max, su0, sv1)],
+                    (r[39], r[40])))
     return out
 
 
@@ -441,6 +523,20 @@ def selftest():
         row([(1, 10, 7, 8, 7), (15, 10, 7, 4.5, 7), (15, 0, 7, 4.5, 12), (1, 0, 7, 8, 12)]),      # board back
     ]
     write_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv", mesh)
+    # the synthetic capture tile: 64x32 RGBA, the arch's window region
+    # (u px 14..26, v px 6..12) carries 5 opaque texels (the rest
+    # transparent), the back plane's region (u px 26..38) stays empty
+    os.makedirs(f"{tmp}/f2v/quads/textures", exist_ok=True)
+    tw, th = 64, 32
+    tile = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    tp = tile.load()
+    opaque_dots = [(15, 7), (18, 8), (21, 9), (24, 10), (20, 6)]
+    for tx, ty in opaque_dots:
+        tp[tx, ty] = (40, 40, 50, 255)
+    for tx in range(2, 16):
+        for ty in range(14, 24):
+            tp[tx, ty] = (95, 70, 41, 255)   # the board region (opaque)
+    tile.save(f"{tmp}/f2v/quads/textures/{sprite.lstrip('~')}.png")
     with open(f"{tmp}/f2v/visual-gallery.tsv", "w") as f:
         f.write(f"{SIGN_STATE}#q{SIGN_MESH}\n")
     # a synthetic p4 manifest: 11x7 band at z 9 (the walk's own law)
@@ -450,7 +546,7 @@ def selftest():
             for k in range(7):
                 y = -65 - x + 2 * k
                 f.write(f"cell\t{x}\t{y}\t9\tfarmersdelight:stub[{k}]\t0\t0\n")
-    rows = derive_variants(read_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv"))
+    rows = derive_variants(read_rows(f"{tmp}/f2v/quads/{SIGN_MESH}.tsv"), tmp)
     assert set(rows) == set(VARIANTS), f"variant set mismatch: {set(rows)}"
     for name, vr in rows.items():
         for r in vr:
@@ -494,6 +590,21 @@ def selftest():
         cv = [float(r[3 + i * 5 + 4]) for r in chains for i in range(4)]
         assert (min(us), max(us)) == (min(cu), max(cu)), f"{name}: the u span must equal the captured span"
         assert (min(vv), max(vv)) == (min(cv), max(cv)), f"{name}: the v span must equal the captured span"
+    # 15-e17 uvdot: one sub-quad per opaque texel in the quad's window (5 in
+    # the synthetic front plane, 0 in the empty back plane), each riding its
+    # exact 1x1-texel window (0.25 x 0.5 uv units on the 64x32 tile)
+    dots = rows["uvdot"]
+    assert len(dots) == len(opaque_dots), f"uvdot: {len(dots)} quads, want {len(opaque_dots)}"
+    for r in dots:
+        assert len(r) == 41, f"uvdot: row width {len(r)}"
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        assert abs((max(us) - min(us)) - 0.25) < 1e-6, f"uvdot: the u span {max(us) - min(us)}"
+        assert abs((max(vv) - min(vv)) - 0.5) < 1e-6, f"uvdot: the v span {max(vv) - min(vv)}"
+        ys = [float(r[3 + i * 5 + 1]) for i in range(4)]
+        zs = [float(r[3 + i * 5 + 2]) for i in range(4)]
+        assert max(ys) <= 16.0 and min(ys) >= 10.0, f"uvdot: the y span {min(ys)}..{max(ys)}"
+        assert all(abs(z - 8.0) < 1e-6 for z in zs), f"uvdot: the z {zs}"
     # the manifest: 7 cells of the p4 band, sorted (x, y), the vantage rides
     mf = probe_manifest_rows(f"{tmp}/scenes")
     assert len(mf) == 7
@@ -538,7 +649,7 @@ def selftest():
     for i, name in enumerate(VARIANTS):
         ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         assert os.path.isfile(ppath)  # the pages survive the re-run
-    print("sign-probe selftest: ALL OK (10 variants, the split windows, manifest, idempotence)")
+    print(f"sign-probe selftest: ALL OK ({len(VARIANTS)} variants, the split windows, the opaque dots, manifest, idempotence)")
 
 
 def run(seed_dir):
@@ -553,7 +664,7 @@ def run(seed_dir):
     lines = open(gal, encoding="utf-8").read().splitlines()
     kept = [ln for ln in lines if "#qprobe_" not in ln]
     mesh_rows = read_rows(mesh_path)
-    variants = derive_variants(mesh_rows)
+    variants = derive_variants(mesh_rows, seed_dir)
     with open(gal, "w", encoding="utf-8") as f:
         for ln in kept:
             f.write(ln + "\n")

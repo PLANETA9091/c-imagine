@@ -71,7 +71,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
-VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile"]
+VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot"]
 PAGE0 = 990
 # the stability constants: a display pixel must move STRONGLY against the
 # post-kill background in both display shots (D_OUT) and hold still between
@@ -374,7 +374,7 @@ def selftest():
     os.makedirs(f"{tmp}/shots", exist_ok=True)
     W, H = 640, 360
     restoring = {"zbox", "yin", "uvopaque", "xshift"}
-    splits = {"uvstrip", "uvrow", "uvtile"}
+    absent_new = {"uvstrip", "uvrow", "uvtile", "uvdot"}
     for i, name in enumerate(VARIANTS):
         page = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         x, y, z = -5 + 2 * i, -59, 9
@@ -434,7 +434,7 @@ def selftest():
     assert arch["arch_px"] == 0, arch
     for name in restoring:
         assert vc[name] == "PRESENT", (name, vc)
-    for name in ("uvfull", "down") + tuple(sorted(splits)):
+    for name in ("uvfull", "down") + tuple(sorted(absent_new)):
         assert vc[name] == "ABSENT", (name, vc)
     assert receipt["class"]["named"] == ["zbox", "yin", "uvopaque", "xshift"], receipt["class"]
     assert receipt["class"]["still_absent"] == [v for v in VARIANTS[1:] if v not in restoring], receipt["class"]
