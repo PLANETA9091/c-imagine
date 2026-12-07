@@ -4051,43 +4051,82 @@ jobs:
             echo "$(basename "$f"): $V"
           done
           echo "night/torch legs done (diagnostic: never gates)"
-          # 15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE (report-only, never
+          # 15-e14/e15 THE HANGING-SIGN CHAIN-PLANE PROBE (report-only, never
           # gates; s0 carries the battery — the other shards skip): the
           # class = 456 hanging-sign reds (26% of the verdict) render the
           # board and lose the chains/arch while the pack carries both (the
           # g71025 wrapper + the captured tile, verified offline) and the
-          # 26.3 client source names no filter. Seven mesh variations placed
-          # by p999 in one flat band; the verdict measures the above-board
-          # dark presence per variant and names the one(s) that restore
-          # the chains.
+          # 26.3 client source names no filter.
+          # 15-e15 THE V2 BATTERY: the fcd7eff flight (47896830940) measured
+          # the v1 wide-band instrument DEAD — six of the seven variant
+          # meshes are CHAINS-ONLY (no board geometry), the band's gray
+          # floor merged into one 431k-px blob (blobs=1) and the two sky
+          # arches (the chains RENDERING — the alpha family measured
+          # innocent) sat under the 400-px component floor. The v2 flow:
+          # the per-variant pages p991..p997 (ONE row + its own vantage
+          # each), the day pinned, and per variant the STABLE QUADRUPLET
+          # (a1/a2 display-present, b1/b2 after the kill) — the stable
+          # pair-diff cancels the static world, the drifting clouds, the
+          # flickering flames and the arriving mobs; only the display's own
+          # pixels survive. The wide p999 band rides ONE manual frame for
+          # the human read.
           if [ "$SI" = "0" ]; then
             mkdir -p gallery-report ours-shots
             M="srv-wall/c-imagine/scenes/gallery-farmersdelight-p999.tsv"
             [ -f "$M" ] || { echo "probe manifest missing (a stale seed cache rode) — the probe SKIPS, never gates"; }
           fi
           if [ "$SI" = "0" ] && [ -n "${M:-}" ] && [ -f "$M" ]; then
+            SC="srv-wall/c-imagine/scenes"
+            rcon "gamerule advance_time false" "time set day" >/dev/null 2>&1 || true
+            # the wide manual frame (recorded, never parsed — the v1 lesson)
             rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
             OUT=$(rcon "cim gallerypage farmersdelight 999")
             echo "$OUT" | tee ours-rcon-probe-sign.log
-            echo "$OUT" | grep -q "gallerypage farmersdelight p999 -> placed=7" \
-              || echo "probe page: placed marker missing/short — the verdict reads the shot honestly"
-            # the vantage = the p4 page's own walk rig (the seed wrote it into
-            # the manifest: mean x, min y + 1, min z - 8 — the framing four
-            # flights proved; the first flight's synthetic void band measured
-            # the lesson: one full-dark frame, one blob, all cells ABSENT)
             V=$(grep "^# vantage:" "$M" | head -1 | awk '{print $3, $4, $5}')
             rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
             sleep 3   # the settle law (15-e13b: the shot never races the tp)
             bash scripts/visual/shot.sh "ours-shots/probe-sign.png" \
-              || echo "probe shot failed (diagnostic tolerated)"
+              || echo "probe wide shot failed (diagnostic tolerated)"
             python3 -c "import PIL" 2>/dev/null || pip install -q pillow || true
-            python3 scripts/f2v/probe-verdict.py --shot ours-shots/probe-sign.png \
-              --manifest "$M" --out gallery-report/diag-probe-sign.json \
-              || echo "probe verdict unreadable — the shot rides the artifact for the manual read"
+            # the v2 battery: seven isolated place/shoot/kill cycles
+            PG=991
+            while [ "$PG" -le 997 ]; do
+              PF="$SC/gallery-farmersdelight-p$PG.tsv"
+              VN=$(grep -o "probe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
+              if [ -z "$VN" ]; then
+                echo "probe page p$PG unreadable — the cycle SKIPS"
+                PG=$((PG + 1)); continue
+              fi
+              rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+              POUT=$(rcon "cim gallerypage farmersdelight $PG")
+              echo "$POUT" | tee "ours-rcon-probe-sign-$VN.log"
+              echo "$POUT" | grep -q "gallerypage farmersdelight p$PG -> placed=1" \
+                || echo "probe $VN: placed marker missing — the verdict reads the shots honestly"
+              V=$(grep "^# vantage:" "$PF" | head -1 | awk '{print $3, $4, $5}')
+              rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
+              sleep 3   # the settle law
+              bash scripts/visual/shot.sh "ours-shots/probe-sign-$VN-a1.png" \
+                || echo "probe $VN a1 shot failed (diagnostic tolerated)"
+              sleep 1
+              bash scripts/visual/shot.sh "ours-shots/probe-sign-$VN-a2.png" \
+                || echo "probe $VN a2 shot failed (diagnostic tolerated)"
+              rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+              sleep 2   # the world settles before the background pair
+              bash scripts/visual/shot.sh "ours-shots/probe-sign-$VN-b1.png" \
+                || echo "probe $VN b1 shot failed (diagnostic tolerated)"
+              sleep 1
+              bash scripts/visual/shot.sh "ours-shots/probe-sign-$VN-b2.png" \
+                || echo "probe $VN b2 shot failed (diagnostic tolerated)"
+              PG=$((PG + 1))
+            done
+            python3 scripts/f2v/probe-verdict.py --scenes "$SC" --shots ours-shots \
+              --wide ours-shots/probe-sign.png \
+              --out gallery-report/diag-probe-sign.json \
+              || echo "probe verdict unreadable — the shots ride the artifact for the manual read"
             [ -f gallery-report/diag-probe-sign.json ] && cat gallery-report/diag-probe-sign.json || true
             rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
             echo "sign probe done (diagnostic: never gates)"
-          fi   # 15-e14 the s0-only probe battery
+          fi   # 15-e14/e15 the s0-only probe battery
 
       - name: INLINE pixel join — this shard's stride, gate-hard
         run: |

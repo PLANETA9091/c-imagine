@@ -67,6 +67,32 @@ SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,
 SIGN_MESH = "6564c5b806346b46"
 VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift"]
 PAGE = 999
+# 15-e15 THE PER-VARIANT PAGES (the battery's own isolation law): the fcd7eff
+# flight (47896830940) measured the wide-band instrument DEAD — six of the
+# seven variant meshes are CHAINS-ONLY (no board geometry: derive_variants
+# rebuilds zbox/yin/uvfull/uvopaque/down/xshift from the chain quads alone),
+# so the verdict's seven-board-blob law had nothing to find; the gray band
+# floor (lum ~123) rode is_dark and merged the lower half into one 431k-px
+# blob (blobs=1); the two sky arches (the chains RENDERING — the alpha
+# family is innocent) were 269/344 px, under the 400-px floor. The v2
+# battery shoots each variant ALONE: page 990+i carries ONE cell row and
+# its own vantage line, the camera stands cell.x + 0.5 (cell.x + 1.5 for
+# xshift — the chains ride mesh x 18..30 = 1.125..1.875 blocks out),
+# cell.y + 1, cell.z - 8 (the proven-free vantage z-line), yaw 0 pitch 0
+# — the aimed cell's content lands center + 112..137 px at the 8.5-block
+# depth, ~100 px wide, the arch ~300-600 dark px. The verdict's stable
+# pair-diff (two display shots minus one post-kill shot) cancels the
+# static world, the drifting clouds and the flickering flames; only the
+# display's own pixels survive.
+PAGE0 = 990
+# the camera's eye offset: the viewer's feet at cell.y + 1 put the eye at
+# cell.y + 2.62, so the whole cell (0..1) spans 10.8..17.1 deg below the
+# frame center at the 8.5-block depth — the chains (mesh y 10..16) ride
+# center + 112..137 px, inside every window the verdict needs.
+CAM_BACK = 8
+# xshift's chains: mesh x 18..30 -> 1.125..1.875 blocks right of the cell
+# origin; the camera shifts to their center (mesh x 24 -> +1.5 blocks).
+XSHIFT_CAM_DX = 1.5
 # THE PROBE BAND = THE P4 BAND'S OWN CELLS (the seed reads the truth walk's
 # gallery-farmersdelight-p4.tsv and picks seven evenly-spaced positions):
 # the walk's world has real content ONLY at the band's own coordinates —
@@ -323,6 +349,27 @@ def probe_vantage(scenes_dir):
     return mx, my, mz
 
 
+def variant_cell(scenes_dir, name):
+    """The one cell row the variant's own page carries (the wide band's
+    pick for this variant, sorted order = VARIANTS order)."""
+    cells = probe_cells(scenes_dir)
+    idx = VARIANTS.index(name)
+    # the wide band de-duped the picks; the per-variant pages ride the same
+    # order — if a band collided picks the tail variants ride the last cell
+    return cells[min(idx, len(cells) - 1)]
+
+
+def variant_vantage(scenes_dir, name):
+    """The per-variant camera: the cell's own x center (the xshift chains'
+    center instead), cell.y + 1 (the eye rides cell.y + 2.62, the cell spans
+    10.8..17.1 deg below center), cell.z - CAM_BACK (the proven-free vantage
+    z-line), yaw 0 pitch 0. The cimviewer holds position (the walk tps it
+    mid-air all day — the spectator law)."""
+    x, y, z = variant_cell(scenes_dir, name)
+    cx = x + (XSHIFT_CAM_DX if name == "xshift" else 0.5)
+    return f"{cx:g} {y + 1} {z - CAM_BACK}"
+
+
 def selftest():
     tmp = "/tmp/sign-probe-selftest"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -402,10 +449,30 @@ def selftest():
     for v in VARIANTS:
         assert os.path.isfile(f"{tmp}/f2v/quads/probe_{v}.tsv")
     assert os.path.isfile(f"{tmp}/scenes/gallery-farmersdelight-p999.tsv")
+    # 15-e15 the per-variant pages: one row each + the variant's own vantage
+    for i, name in enumerate(VARIANTS):
+        ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
+        assert os.path.isfile(ppath), f"the per-variant page is missing: {ppath}"
+        plines = open(ppath, encoding="utf-8").read().splitlines()
+        assert plines[0].startswith("# vantage: "), plines[0]
+        rows_p = [ln for ln in plines if not ln.startswith("#")]
+        assert len(rows_p) == 1, f"{name}: the page must carry ONE row: {rows_p}"
+        assert f"#qprobe_{name}" in rows_p[0], rows_p[0]
+        cxx, cyy, czz = variant_cell(f"{tmp}/scenes", name)
+        want = f"{cxx + (XSHIFT_CAM_DX if name == 'xshift' else 0.5):g} {cyy + 1} {czz - CAM_BACK}"
+        assert plines[0] == f"# vantage: {want}", (plines[0], want)
+    # the xshift camera rides the chains' own center (+1.5), the rest +0.5
+    ctl_v = variant_vantage(f"{tmp}/scenes", "ctl")
+    xs_v = variant_vantage(f"{tmp}/scenes", "xshift")
+    assert ctl_v.split()[0] == f"{variant_cell(f'{tmp}/scenes', 'ctl')[0] + 0.5:g}", ctl_v
+    assert xs_v.split()[0] == f"{variant_cell(f'{tmp}/scenes', 'xshift')[0] + XSHIFT_CAM_DX:g}", xs_v
     # idempotence: the second run strips and rewrites its own rows
     run(tmp)
     gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
     assert len(gal) == 8, f"rows after re-run: {len(gal)}"
+    for i, name in enumerate(VARIANTS):
+        ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
+        assert os.path.isfile(ppath)  # the pages survive the re-run
     print("sign-probe selftest: ALL OK (7 variants, manifest, idempotence)")
 
 
@@ -438,6 +505,18 @@ def run(seed_dir):
         f.write(f"# vantage: {vx} {vy} {vz}\n")
         for r in rows:
             f.write("\t".join(r) + "\n")
+    # 15-e15 the per-variant pages: the battery's own isolation law — each
+    # page carries ONE cell row + the variant's own vantage line, so the
+    # step's cycle places/shoots/kills ONE sign at a time (the wide band's
+    # neighbors rendered 44-97 px from the aimed cell's window — the
+    # fcd7eff lesson)
+    for i, v in enumerate(VARIANTS):
+        x, y, z = variant_cell(scenes, v)
+        state = f"farmersdelight:probe_{v}[attached=true,rotation=0,waterlogged=false]#qprobe_{v}"
+        with open(os.path.join(scenes, f"gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"), "w",
+                  encoding="utf-8") as f:
+            f.write(f"# vantage: {variant_vantage(scenes, v)}\n")
+            f.write("\t".join(["cell", str(x), str(y), str(z), state, "", "", "", ""]) + "\n")
 
 
 def main():
@@ -452,7 +531,8 @@ def main():
         raise SystemExit("usage: sign-probe.py <seed-pack-dir>")
     run(args.seed_dir)
     print(f"sign-probe: 7 variants written into {args.seed_dir} "
-          f"(rows + meshes + scenes/gallery-farmersdelight-p{PAGE}.tsv)")
+          f"(rows + meshes + scenes/gallery-farmersdelight-p{PAGE}.tsv "
+          f"+ the per-variant pages p{PAGE0 + 1}..p{PAGE0 + 7})")
 
 
 if __name__ == "__main__":
