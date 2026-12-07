@@ -68,7 +68,7 @@ from PIL import Image
 SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,waterlogged=false]"
 SIGN_MESH = "6564c5b806346b46"
 VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot",
-            "zminus", "zfront", "zback"]
+            "zminus", "zfront", "zback", "uvstretch"]
 # 15-e18 THE Z-EDGE BATTERY: the uvdot flight (the e88a9b99 rerun) measured
 # the opaque-dot split DEAD — even the fully-opaque 1x1-texel windows die at
 # the z-centered plane, while uvopaque's 14x2-texel fully-opaque window
@@ -284,7 +284,7 @@ def box_rows(rows, x0, x1, y0, y1, z0, z1):
 
 
 def derive_variants(mesh_rows, seed_dir=None):
-    """The fourteen variant meshes: {name: [41-col rows]}.
+    """The fifteen variant meshes: {name: [41-col rows]}.
 
     15-e16 adds the three SPLIT variants (the pixel-honest fix shapes):
     each rebuilds the chain quads as sub-quads whose windows are the
@@ -335,6 +335,76 @@ def derive_variants(mesh_rows, seed_dir=None):
     out["zminus"] = shift_rows([list(r) for r in chains], dz=-0.02)
     out["zfront"] = shift_rows([list(r) for r in chains], dz=+0.02)
     out["zback"] = shift_rows([list(r) for r in chains], dz=-1.0)
+    # 15-e19 THE FULL-TILE REBASE (the last standing fix shape): the
+    # d04905eb flight measured ALL THREE z-shifts DEAD — the captured
+    # plane's identity itself rides the kill (any window of the captured
+    # span, any z in the block, the constructed splits too) — while the
+    # FULL-TILE window lives on the same planes (uvfull). uvstretch rebases
+    # the chain quads onto a DERIVED TILE: the quad's uv window region is
+    # stretched nearest-neighbor to fill a fresh 64x32 tile, the quad's
+    # window becomes (0,0)-(16,16), and the face <-> texel mapping is
+    # preserved exactly (the stretch factor cancels the window change:
+    # every face unit still samples its own source texel, the texel
+    # boundaries land at the same face positions). The measured law (2)
+    # predicts LIVE.
+    out["uvstretch"] = stretch_to_full_tile(chains, seed_dir)
+    return out
+
+
+def stretch_to_full_tile(chain_quads, seed_dir):
+    """The full-tile rebase (15-e19). Each distinct sprite's window union is
+    stretched nearest-neighbor to fill a fresh tile (named
+    <base>_stretch.png next to the original); the quads re-point to the
+    derived sprite with the full-tile window (0,0)-(16,16). The face
+    mapping is preserved: the face position p within the original window
+    maps the source texel floor((p - u0)/span * src_w); under the
+    full-tile window the same face position maps the derived texel
+    floor(p/span * dst_w) — the derived tile carries the source texel at
+    exactly that index (the stretch copy), so the sampled content per face
+    position is unchanged. Missing tile -> the quads ride unchanged (the
+    honest absence)."""
+    out = []
+    tiles = {}
+    for r in chain_quads:
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        u0, u1 = min(us), max(us)
+        v0, v1 = min(vv), max(vv)
+        sprite = r[0]
+        if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
+            continue
+        entry = tiles.get(sprite)
+        if entry is None:
+            path = tile_path(seed_dir, sprite)
+            if not os.path.isfile(path):
+                continue
+            src = Image.open(path).convert("RGBA")
+            sw, sh = src.size
+            x0 = int(round(u0 * sw / 16.0))
+            x1 = int(round(u1 * sw / 16.0))
+            y0 = int(round(v0 * sh / 16.0))
+            y1 = int(round(v1 * sh / 16.0))
+            dst = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            dp = dst.load()
+            sp = src.load()
+            span_w = max(1, x1 - x0)
+            span_h = max(1, y1 - y0)
+            for Y in range(sh):
+                sy = y0 + min(span_h - 1, Y * span_h // sh)
+                for X in range(sw):
+                    sx = x0 + min(span_w - 1, X * span_w // sw)
+                    dp[X, Y] = sp[sx, sy]
+            base = sprite.lstrip("~")
+            new_name = f"{base}stretch"
+            dst_path = os.path.join(seed_dir, "f2v", "quads", "textures", f"{new_name}.png")
+            os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+            dst.save(dst_path)
+            entry = f"~{new_name}"
+            tiles[sprite] = entry
+        out.append(quad_row(r[0].replace(sprite, entry), 1, -1, [
+            (float(r[3 + i * 5]), float(r[3 + i * 5 + 1]), float(r[3 + i * 5 + 2]),
+             0.0 if i in (1, 2) else 16.0, 0.0 if i >= 2 else 16.0)
+            for i in range(4)], (r[39], r[40])))
     return out
 
 
@@ -664,7 +734,26 @@ def selftest():
     for i, name in enumerate(VARIANTS):
         ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         assert os.path.isfile(ppath)  # the pages survive the re-run
-    print(f"sign-probe selftest: ALL OK ({len(VARIANTS)} variants, the split windows, the opaque dots, manifest, idempotence)")
+    # 15-e19 uvstretch: the derived tile written next to the original, the
+    # sprites swapped, the windows = the full tile, the stretch carries the
+    # source texels at the face-position-preserving indices
+    st = rows["uvstretch"]
+    assert len(st) == 2, f"uvstretch: {len(st)} quads (the two real planes)"
+    assert os.path.isfile(f"{tmp}/f2v/quads/textures/876f633eb0dd81a1stretch.png")
+    dimg = Image.open(f"{tmp}/f2v/quads/textures/876f633eb0dd81a1stretch.png").convert("RGBA")
+    assert dimg.size == (64, 32), dimg.size
+    dp = dimg.load()
+    assert dp[8, 8][3] == 255, "the stretch must carry the dot at (15,7) -> block(6..10, 6..15)"
+    assert dp[0, 0][3] == 0, "the derived tile's corner rides the source window's transparent texel"
+    for r in st:
+        assert "876f633eb0dd81a1stretch" in r[0], r[0]
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        assert (min(us), max(us)) == (0.0, 16.0), f"uvstretch: the u span {min(us)}..{max(us)}"
+        assert (min(vv), max(vv)) == (0.0, 16.0), f"uvstretch: the v span {min(vv)}..{max(vv)}"
+        zs = [float(r[3 + i * 5 + 2]) for i in range(4)]
+        assert all(abs(z - 8.0) < 1e-6 for z in zs), f"uvstretch: the z {zs}"
+    print(f"sign-probe selftest: ALL OK ({len(VARIANTS)} variants, the split windows, the opaque dots, the full-tile rebase, manifest, idempotence)")
 
 
 def run(seed_dir):

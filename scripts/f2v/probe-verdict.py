@@ -72,7 +72,7 @@ import sys
 from PIL import Image, ImageDraw
 
 VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot",
-            "zminus", "zfront", "zback"]
+            "zminus", "zfront", "zback", "uvstretch"]
 PAGE0 = 990
 # the stability constants: a display pixel must move STRONGLY against the
 # post-kill background in both display shots (D_OUT) and hold still between
@@ -375,7 +375,7 @@ def selftest():
     os.makedirs(f"{tmp}/shots", exist_ok=True)
     W, H = 640, 360
     restoring = {"zbox", "yin", "uvopaque", "xshift"}
-    absent_new = {"uvstrip", "uvrow", "uvtile", "uvdot", "zminus", "zfront", "zback"}
+    absent_new = {"uvstrip", "uvrow", "uvtile", "uvdot", "zminus", "zfront", "zback", "uvstretch"}
     for i, name in enumerate(VARIANTS):
         page = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         x, y, z = -5 + 2 * i, -59, 9

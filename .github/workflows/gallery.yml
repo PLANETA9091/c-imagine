@@ -1162,9 +1162,9 @@ jobs:
           cat seed-pack/scenes/quads/rows.tsv >> seed-pack/f2v/visual-gallery.tsv
           mv seed-pack/scenes/quads seed-pack/f2v/quads
           # 15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE inputs (report-only):
-          # fourteen mesh variations of the FD brown hanging sign ride the pack
+          # fifteen mesh variations of the FD brown hanging sign ride the pack
           # (the #qprobe_<variant> rows + the meshes + the probe page manifests
-          # — the wide band + the per-variant pages 991..1004) — the wall-ours probe step shoots
+          # — the wide band + the per-variant pages 991..1005) — the wall-ours probe step shoots
           # the battery and the verdict names WHICH variation restores the
           # chains (the 456-red class's mechanism; measured offline: the
           # wrapper + the tile carry the chains, the 26.3 client source names
@@ -4063,7 +4063,7 @@ jobs:
           # floor merged into one 431k-px blob (blobs=1) and the two sky
           # arches (the chains RENDERING — the alpha family measured
           # innocent) sat under the 400-px component floor. The v2 flow:
-          # 15-e16/e17/e18 the per-variant pages p991..p1004 (ONE row + its own vantage
+          # 15-e16..e19 the per-variant pages p991..p1005 (ONE row + its own vantage
           # each), the day pinned, and per variant the STABLE QUADRUPLET
           # (a1/a2 display-present, b1/b2 after the kill) — the stable
           # pair-diff cancels the static world, the drifting clouds, the
@@ -4090,7 +4090,7 @@ jobs:
             python3 -c "import PIL" 2>/dev/null || pip install -q pillow || true
             # the v2 battery: ten isolated place/shoot/kill cycles (15-e16)
             PG=991
-            while [ "$PG" -le 1004 ]; do
+            while [ "$PG" -le 1005 ]; do
               PF="$SC/gallery-farmersdelight-p$PG.tsv"
               VN=$(grep -o "probe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
               if [ -z "$VN" ]; then
