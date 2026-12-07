@@ -67,7 +67,17 @@ from PIL import Image
 # seed's quads dir — the c1e365ac receipt (6564c5b806346b46.tsv, 12 quads)
 SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,waterlogged=false]"
 SIGN_MESH = "6564c5b806346b46"
-VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot"]
+VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot",
+            "zminus", "zfront", "zback"]
+# 15-e18 THE Z-EDGE BATTERY: the uvdot flight (the e88a9b99 rerun) measured
+# the opaque-dot split DEAD — even the fully-opaque 1x1-texel windows die at
+# the z-centered plane, while uvopaque's 14x2-texel fully-opaque window
+# LIVES there and zbox's arch window LIVES at the board's z. The kill's z
+# extent is unmeasured: the three new variants shift the VERBATIM chain
+# planes off the exact center plane (7.98..8.0) — zminus (-0.02 -> 7.96..7.98),
+# zfront (+0.02 -> 8.0..8.02), zback (-1.0 -> 6.98..7.02, the board's own
+# back depth). The live edge names the emitter's re-z law (the re-z is
+# pixel-free at the walk's yaw-0 vantages and ~0.04 px at any aim).
 # 15-e16 THE WINDOW-SHAPE BATTERY: the 77b1fa20 flight (47912412200) named
 # the kill's measured shape — a 2x2 table the client source cannot split
 # further (the bake/submit path is IDENTICAL for every quad in the table:
@@ -274,7 +284,7 @@ def box_rows(rows, x0, x1, y0, y1, z0, z1):
 
 
 def derive_variants(mesh_rows, seed_dir=None):
-    """The eleven variant meshes: {name: [41-col rows]}.
+    """The fourteen variant meshes: {name: [41-col rows]}.
 
     15-e16 adds the three SPLIT variants (the pixel-honest fix shapes):
     each rebuilds the chain quads as sub-quads whose windows are the
@@ -320,6 +330,11 @@ def derive_variants(mesh_rows, seed_dir=None):
     # (the cutout's own discard, pixel-identical); the face mapping is
     # preserved texel-for-texel.
     out["uvdot"] = split_opaque_texels(chains, seed_dir)
+    # 15-e18 the z-edge battery: the verbatim chain planes shifted off the
+    # block's center plane
+    out["zminus"] = shift_rows([list(r) for r in chains], dz=-0.02)
+    out["zfront"] = shift_rows([list(r) for r in chains], dz=+0.02)
+    out["zback"] = shift_rows([list(r) for r in chains], dz=-1.0)
     return out
 
 
