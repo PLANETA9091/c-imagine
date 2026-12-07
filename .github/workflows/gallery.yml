@@ -1162,9 +1162,9 @@ jobs:
           cat seed-pack/scenes/quads/rows.tsv >> seed-pack/f2v/visual-gallery.tsv
           mv seed-pack/scenes/quads seed-pack/f2v/quads
           # 15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE inputs (report-only):
-          # seven mesh variations of the FD brown hanging sign ride the pack
-          # (the #qprobe_<variant> rows + the meshes + the probe page manifest
-          # gallery-farmersdelight-p999.tsv) — the wall-ours probe step shoots
+          # ten mesh variations of the FD brown hanging sign ride the pack
+          # (the #qprobe_<variant> rows + the meshes + the probe page manifests
+          # — the wide band + the per-variant pages 991..1000) — the wall-ours probe step shoots
           # the battery and the verdict names WHICH variation restores the
           # chains (the 456-red class's mechanism; measured offline: the
           # wrapper + the tile carry the chains, the 26.3 client source names
@@ -4063,16 +4063,16 @@ jobs:
           # floor merged into one 431k-px blob (blobs=1) and the two sky
           # arches (the chains RENDERING — the alpha family measured
           # innocent) sat under the 400-px component floor. The v2 flow:
-          # the per-variant pages p991..p997 (ONE row + its own vantage
+          # 15-e16 the per-variant pages p991..p1000 (ONE row + its own vantage
           # each), the day pinned, and per variant the STABLE QUADRUPLET
           # (a1/a2 display-present, b1/b2 after the kill) — the stable
           # pair-diff cancels the static world, the drifting clouds, the
           # flickering flames and the arriving mobs; only the display's own
-          # pixels survive. The wide p999 band rides ONE manual frame for
+          # pixels survive. The wide p9990 band rides ONE manual frame for
           # the human read.
           if [ "$SI" = "0" ]; then
             mkdir -p gallery-report ours-shots
-            M="srv-wall/c-imagine/scenes/gallery-farmersdelight-p999.tsv"
+            M="srv-wall/c-imagine/scenes/gallery-farmersdelight-p9990.tsv"
             [ -f "$M" ] || { echo "probe manifest missing (a stale seed cache rode) — the probe SKIPS, never gates"; }
           fi
           if [ "$SI" = "0" ] && [ -n "${M:-}" ] && [ -f "$M" ]; then
@@ -4080,7 +4080,7 @@ jobs:
             rcon "gamerule advance_time false" "time set day" >/dev/null 2>&1 || true
             # the wide manual frame (recorded, never parsed — the v1 lesson)
             rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
-            OUT=$(rcon "cim gallerypage farmersdelight 999")
+            OUT=$(rcon "cim gallerypage farmersdelight 9990")
             echo "$OUT" | tee ours-rcon-probe-sign.log
             V=$(grep "^# vantage:" "$M" | head -1 | awk '{print $3, $4, $5}')
             rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
@@ -4088,9 +4088,9 @@ jobs:
             bash scripts/visual/shot.sh "ours-shots/probe-sign.png" \
               || echo "probe wide shot failed (diagnostic tolerated)"
             python3 -c "import PIL" 2>/dev/null || pip install -q pillow || true
-            # the v2 battery: seven isolated place/shoot/kill cycles
+            # the v2 battery: ten isolated place/shoot/kill cycles (15-e16)
             PG=991
-            while [ "$PG" -le 997 ]; do
+            while [ "$PG" -le 1000 ]; do
               PF="$SC/gallery-farmersdelight-p$PG.tsv"
               VN=$(grep -o "probe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
               if [ -z "$VN" ]; then

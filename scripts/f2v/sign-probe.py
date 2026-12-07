@@ -65,25 +65,23 @@ import sys
 # seed's quads dir — the c1e365ac receipt (6564c5b806346b46.tsv, 12 quads)
 SIGN_STATE = "farmersdelight:brown_hanging_canvas_sign[attached=true,rotation=0,waterlogged=false]"
 SIGN_MESH = "6564c5b806346b46"
-VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift"]
-PAGE = 999
-# 15-e15 THE PER-VARIANT PAGES (the battery's own isolation law): the fcd7eff
-# flight (47896830940) measured the wide-band instrument DEAD — six of the
-# seven variant meshes are CHAINS-ONLY (no board geometry: derive_variants
-# rebuilds zbox/yin/uvfull/uvopaque/down/xshift from the chain quads alone),
-# so the verdict's seven-board-blob law had nothing to find; the gray band
-# floor (lum ~123) rode is_dark and merged the lower half into one 431k-px
-# blob (blobs=1); the two sky arches (the chains RENDERING — the alpha
-# family is innocent) were 269/344 px, under the 400-px floor. The v2
-# battery shoots each variant ALONE: page 990+i carries ONE cell row and
-# its own vantage line, the camera stands cell.x + 0.5 (cell.x + 1.5 for
-# xshift — the chains ride mesh x 18..30 = 1.125..1.875 blocks out),
-# cell.y + 1, cell.z - 8 (the proven-free vantage z-line), yaw 0 pitch 0
-# — the aimed cell's content lands center + 112..137 px at the 8.5-block
-# depth, ~100 px wide, the arch ~300-600 dark px. The verdict's stable
-# pair-diff (two display shots minus one post-kill shot) cancels the
-# static world, the drifting clouds and the flickering flames; only the
-# display's own pixels survive.
+VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile"]
+# 15-e16 THE WINDOW-SHAPE BATTERY: the 77b1fa20 flight (47912412200) named
+# the kill's measured shape — a 2x2 table the client source cannot split
+# further (the bake/submit path is IDENTICAL for every quad in the table:
+# the same cutoutBlockItemSheet, the same TRANSPARENT family, the same
+# winding): (z 7.98..8 planes) x (win 3.5..6.5x3..6) = DEAD (the ctl
+# chains), the SAME z with win 0..16 = LIVE (uvfull), the SAME z with the
+# fully-opaque win = LIVE (uvopaque), the SAME window at the board's
+# z-depth = LIVE (zbox planes — the client's CuboidFace$UVs normalizes the
+# window order away, so zbox's inverted json uv rides the IDENTICAL UVs
+# record). The three new variants split the VERBATIM chain planes into
+# sub-quads whose windows are the corresponding sub-rects of the captured
+# window — the face mapping is preserved EXACTLY (the pixel-honest fix
+# shape): uvstrip = the 12 per-texel-column sub-quads, uvrow = the 6
+# per-texel-row sub-quads, uvtile = the 72 per-texel sub-quads. Whichever
+# split restores the arch names the emitter's fix law.
+PAGE = 9990
 PAGE0 = 990
 # the camera's eye offset: the viewer's feet at cell.y + 1 put the eye at
 # cell.y + 2.62, so the whole cell (0..1) spans 10.8..17.1 deg below the
@@ -274,7 +272,15 @@ def box_rows(rows, x0, x1, y0, y1, z0, z1):
 
 
 def derive_variants(mesh_rows):
-    """The seven variant meshes: {name: [41-col rows]}."""
+    """The ten variant meshes: {name: [41-col rows]}.
+
+    15-e16 adds the three SPLIT variants (the pixel-honest fix shapes):
+    each rebuilds the chain quads as sub-quads whose windows are the
+    corresponding sub-rects of the captured window — the union of the
+    sub-windows equals the captured window and the union of the
+    sub-positions equals the captured plane, so the face mapping is
+    preserved exactly. The chain quads ride axis-aligned rects (x
+    2..14, y 10..16, z 7.98..8.0), so the slices cut cleanly."""
     chains = chain_rows(mesh_rows)
     if not chains:
         raise SystemExit("sign-probe: no chain-region quads found in the mesh")
@@ -295,6 +301,48 @@ def derive_variants(mesh_rows):
     out["down"] = shift_rows([list(r) for r in chains], dy=-8.0)
     # p6 xshift: the chain planes out of the block (the wall-sign class)
     out["xshift"] = shift_rows([list(r) for r in chains], dx=16.0)
+    # 15-e16 the window-shape battery: the pixel-honest splits
+    out["uvstrip"] = split_chain_quads(chains, cols=12, rows_n=1)
+    out["uvrow"] = split_chain_quads(chains, cols=1, rows_n=6)
+    out["uvtile"] = split_chain_quads(chains, cols=12, rows_n=6)
+    return out
+
+
+def split_chain_quads(chain_quads, cols, rows_n):
+    """The pixel-honest split: each chain quad (an axis-aligned rect x
+    x0..x1, y y0..y1 at a fixed z) becomes cols x rows_n sub-quads whose
+    positions slice the plane and whose uv windows slice the captured
+    window proportionally — the face mapping (position <-> texel) is
+    preserved exactly. The windows keep the captured u/v directions."""
+    out = []
+    for r in chain_quads:
+        x_min, y_min, z_min, x_max, y_max, z_max = geom_bounds([r])
+        # the captured window: the quad's uv corners (the mirrored
+        # convention rides — the sub-windows slice the SAME span)
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        u0, u1 = min(us), max(us)
+        v0, v1 = min(vv), max(vv)
+        dw = (x_max - x_min) / cols
+        du = (u1 - u0) / cols
+        dh = (y_max - y_min) / rows_n
+        dv = (v1 - v0) / rows_n
+        for c in range(cols):
+            for k in range(rows_n):
+                sx0 = x_min + c * dw
+                sx1 = x_min + (c + 1) * dw
+                sy0 = y_min + k * dh
+                sy1 = y_min + (k + 1) * dh
+                su0 = u0 + c * du
+                su1 = u0 + (c + 1) * du
+                sv0 = v0 + k * dv
+                sv1 = v0 + (k + 1) * dv
+                # the south-face quad at the slice, the window = the
+                # proportional sub-rect (the sprite's 0..16 grid)
+                out.append(quad_row(r[0], 1, -1, [
+                    (sx1, sy1, z_max, su0, sv0), (sx0, sy1, z_max, su1, sv0),
+                    (sx0, sy0, z_max, su1, sv1), (sx1, sy0, z_max, su0, sv1)],
+                    (r[39], r[40])))
     return out
 
 
@@ -429,6 +477,23 @@ def selftest():
     # xshift: the chains at x 18..30
     b = geom_bounds(rows["xshift"])
     assert (b[0], b[3]) == (18.0, 30.0), f"xshift x {b[0]}..{b[3]}"
+    # 15-e16 the splits: the sub-quad counts, the plane union preserved, the
+    # windows slicing the captured span proportionally
+    chains = chain_rows(mesh)
+    chain_bounds = geom_bounds(chains)
+    for name, cols, rows_n in (("uvstrip", 12, 1), ("uvrow", 1, 6), ("uvtile", 12, 6)):
+        vr = rows[name]
+        assert len(vr) == len(chains) * cols * rows_n, f"{name}: {len(vr)} quads"
+        b = geom_bounds(vr)
+        assert b == chain_bounds, f"{name}: bounds {b} != the chain planes {chain_bounds}"
+        for r in vr:
+            assert len(r) == 41, f"{name}: row width {len(r)}"
+        us = [float(r[3 + i * 5 + 3]) for r in vr for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for r in vr for i in range(4)]
+        cu = [float(r[3 + i * 5 + 3]) for r in chains for i in range(4)]
+        cv = [float(r[3 + i * 5 + 4]) for r in chains for i in range(4)]
+        assert (min(us), max(us)) == (min(cu), max(cu)), f"{name}: the u span must equal the captured span"
+        assert (min(vv), max(vv)) == (min(cv), max(cv)), f"{name}: the v span must equal the captured span"
     # the manifest: 7 cells of the p4 band, sorted (x, y), the vantage rides
     mf = probe_manifest_rows(f"{tmp}/scenes")
     assert len(mf) == 7
@@ -443,13 +508,13 @@ def selftest():
     # the full run writes into the tmp seed-pack
     run(tmp)
     gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
-    assert len(gal) == 1 + 7, f"gallery rows after the run: {len(gal)}"
+    assert len(gal) == 1 + len(VARIANTS), f"gallery rows after the run: {len(gal)}"
     hashes = [ln.split("#q")[1] for ln in gal if "#q" in ln]
     assert hashes[1:] == [f"probe_{v}" for v in VARIANTS], hashes
     for v in VARIANTS:
         assert os.path.isfile(f"{tmp}/f2v/quads/probe_{v}.tsv")
-    assert os.path.isfile(f"{tmp}/scenes/gallery-farmersdelight-p999.tsv")
-    # 15-e15 the per-variant pages: one row each + the variant's own vantage
+    assert os.path.isfile(f"{tmp}/scenes/gallery-farmersdelight-p{PAGE}.tsv")
+    # 15-e15/e16 the per-variant pages: one row each + the variant's own vantage
     for i, name in enumerate(VARIANTS):
         ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         assert os.path.isfile(ppath), f"the per-variant page is missing: {ppath}"
@@ -469,11 +534,11 @@ def selftest():
     # idempotence: the second run strips and rewrites its own rows
     run(tmp)
     gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
-    assert len(gal) == 8, f"rows after re-run: {len(gal)}"
+    assert len(gal) == 1 + len(VARIANTS), f"rows after re-run: {len(gal)}"
     for i, name in enumerate(VARIANTS):
         ppath = f"{tmp}/scenes/gallery-farmersdelight-p{PAGE0 + 1 + i}.tsv"
         assert os.path.isfile(ppath)  # the pages survive the re-run
-    print("sign-probe selftest: ALL OK (7 variants, manifest, idempotence)")
+    print("sign-probe selftest: ALL OK (10 variants, the split windows, manifest, idempotence)")
 
 
 def run(seed_dir):
@@ -530,9 +595,9 @@ def main():
     if not args.seed_dir:
         raise SystemExit("usage: sign-probe.py <seed-pack-dir>")
     run(args.seed_dir)
-    print(f"sign-probe: 7 variants written into {args.seed_dir} "
-          f"(rows + meshes + scenes/gallery-farmersdelight-p{PAGE}.tsv "
-          f"+ the per-variant pages p{PAGE0 + 1}..p{PAGE0 + 7})")
+    print(f"sign-probe: {len(VARIANTS)} variants written into {args.seed_dir} "
+          f"(rows + meshes + the wide page p{PAGE} "
+          f"+ the per-variant pages p{PAGE0 + 1}..p{PAGE0 + len(VARIANTS)})")
 
 
 if __name__ == "__main__":
