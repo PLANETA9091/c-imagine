@@ -3378,6 +3378,31 @@ public final class F2vPack {
         // report; the pack zip itself carries NO ledger entry (assets only)
         java.util.List<String[]> placeholders = GalleryPack.drainPlaceholderUses();
         GalleryPack.writePlaceholderLedger(placeholders, outDir.resolve("placeholders.tsv"));
+        // 15-e22 THE REBASE LEDGER + THE PACK-SIDE AUDIT (the e21 verifier
+        // chain): the use rows = the derived tiles the mesh rows swapped to,
+        // the skip rows = every mixed window a guard named. The audit then
+        // scans the emitted gallery wrappers: every rect face riding a RAW
+        // captured tile must carry a full-tile window, an opaque window, or
+        // a derived ref — any other mixed sub-range window is a miss (the
+        // honest residue the flight's verdicts judge).
+        java.util.List<String[]> rebase = GalleryPack.drainRebaseRows();
+        java.util.List<String[]> rebaseMisses = GalleryPack.auditRebaseCoverage(entries, rebase);
+        for (String[] miss : rebaseMisses) {
+            rebase.add(new String[]{"miss", miss[0], miss[1], miss[2], "1"});
+        }
+        GalleryPack.writeRebaseLedger(rebase, outDir.resolve("rebase.tsv"));
+        long rebaseUses = 0;
+        long rebaseSkipUses = 0;
+        long rebaseTiles = 0;
+        for (String[] r : rebase) {
+            long uses = Long.parseLong(r[4]);
+            if (r[0].equals("use")) {
+                rebaseTiles++;
+                rebaseUses += uses;
+            } else if (r[0].equals("skip")) {
+                rebaseSkipUses += uses;
+            }
+        }
         StringBuilder report = new StringBuilder("f2v pack build report\n")
                 .append("items requested: ").append(rows.size()).append('\n')
                 .append("zip entries:     ").append(entries.size()).append('\n')
@@ -3389,7 +3414,15 @@ public final class F2vPack {
                 .append("sha1:            ").append(sha1).append('\n')
                 .append("warnings:        ").append(warnings.size()).append('\n')
                 .append("placeholders:    ").append(placeholders.size())
-                .append(" (see placeholders.tsv — a placeholder is NOT supported content)\n");
+                .append(" (see placeholders.tsv — a placeholder is NOT supported content)\n")
+                .append("rebase:          ").append(rebaseTiles).append(" derived tile(s), ")
+                .append(rebaseUses).append(" quad use(s), ").append(rebaseSkipUses)
+                .append(" named skip use(s), ").append(rebaseMisses.size())
+                .append(" audit miss(es) (see rebase.tsv — a miss = a mixed sub-range window that did not ride the rebase)\n");
+        for (String[] miss : rebaseMisses) {
+            report.append("  rebase miss: ").append(miss[0]).append(' ').append(miss[1])
+                    .append(" rides ").append(miss[2]).append('\n');
+        }
         for (String[] ph : placeholders) {
             report.append("  placeholder: ").append(ph[0]).append(" for ").append(ph[1])
                     .append(" x").append(ph[2]).append('\n');
@@ -6872,6 +6905,7 @@ public final class F2vPack {
         zeroAreaHygieneSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
+        rebaseSelftest(failures);
         compositeBoundsSelftest(failures);
         captureFirstPickSelftest(failures);
         capturedLightSelftest(failures);
@@ -9349,6 +9383,211 @@ public final class F2vPack {
     /** Decode a PNG byte array to ARGB pixels (selftest pixel asserts). */
     private static java.awt.image.BufferedImage decodePng(byte[] png) throws IOException {
         return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+    }
+
+    /**
+     * 15-e22 THE PER-MIXED-WINDOW-QUAD FULL-TILE REBASE (the e21 fix law):
+     * the stretch's texel law (the derived tile carries the source texel at
+     * the stretched index — the 15-e20 texel-exact verification), the 16-hex
+     * name law, the determinism (one derived tile per (sprite, rect) pair),
+     * the per-vertex affine uv rewrite (mirrored orientations preserved),
+     * the named guards (full-tile/zero-span/out-of-range/missing tile/tint
+     * rows/item-atlas refs), and the pack-side audit's miss contract.
+     */
+    private static void rebaseSelftest(List<String> failures) throws IOException {
+        // A 64x32 captured tile: an opaque checkerboard base, one transparent
+        // dot at texel (15,7) and one at (20,9) — inside the probe's window
+        // (u 3.5..6.5 x v 3..6 = texels 14..26 x 6..12).
+        Path root = Files.createTempDirectory("f2v-rebase");
+        String hash = "876f633eb0dd81a1";
+        try {
+            Path textures = Files.createDirectory(root.resolve("textures"));
+            var src = new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 64; x++) {
+                    src.setRGB(x, y, ((x + y) & 1) == 0 ? 0xFF404040 : 0xFF808080);
+                }
+            }
+            src.setRGB(15, 7, 0x00FF0000);
+            src.setRGB(20, 9, 0x00123456);
+            var bos = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(src, "png", bos);
+            Files.write(textures.resolve(hash + ".png"), bos.toByteArray());
+            GalleryPack.setQuadDir(root);
+            List<Path> noJars = List.of();
+
+            String first = GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    3.5, 3.0, 6.5, 6.0, null, null);
+            expect(failures, first != null && first.matches("~[0-9a-f]{16}"),
+                    "rebase: a mixed window derives a 16-hex sprite ref");
+            Path derivedTile = root.resolve("textures").resolve(first.substring(1) + ".png");
+            expect(failures, Files.isRegularFile(derivedTile),
+                    "rebase: the derived tile rides the captured-texture hosting path");
+            String again = GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    3.5, 3.0, 6.5, 6.0, null, null);
+            expect(failures, first.equals(again),
+                    "rebase: one derived tile per (sprite, rect) pair — the cache dedupes");
+            String otherRect = GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    7.0, 7.0, 8.0, 8.0, null, null);
+            expect(failures, otherRect == null,
+                    "rebase: a fully-opaque sub-range window keeps its ref (the live board faces)");
+
+            // THE STRETCH LAW: derived(X, Y) == src(x0 + X*spanW/sw, y0 + Y*spanH/sh),
+            // exhaustively over the small probe window's own tile math.
+            var derived = decodePng(Files.readAllBytes(derivedTile));
+            expect(failures, derived.getWidth() == 64 && derived.getHeight() == 32,
+                    "rebase: the derived tile rides the source's own dimensions");
+            int x0 = (int) Math.round(3.5 * 64 / 16.0);
+            int x1 = (int) Math.round(6.5 * 64 / 16.0);
+            int y0 = (int) Math.round(3.0 * 32 / 16.0);
+            int y1 = (int) Math.round(6.0 * 32 / 16.0);
+            int spanW = Math.max(1, x1 - x0);
+            int spanH = Math.max(1, y1 - y0);
+            boolean stretchExact = true;
+            for (int Y = 0; Y < 32 && stretchExact; Y++) {
+                int sy = y0 + Math.min(spanH - 1, Y * spanH / 32);
+                for (int X = 0; X < 64 && stretchExact; X++) {
+                    int sx = x0 + Math.min(spanW - 1, X * spanW / 64);
+                    if (derived.getRGB(X, Y) != src.getRGB(sx, sy)) {
+                        stretchExact = false;
+                    }
+                }
+            }
+            expect(failures, stretchExact,
+                    "rebase: the stretch carries the window texels at the stretched indices (the e20 texel-exact law)");
+            expect(failures, (derived.getRGB(6, 6) >>> 24) == 0,
+                    "rebase: the transparent dot rides its stretched position (the texel-exact mapping)");
+
+            // THE UV REWRITE: the per-vertex affine map, mirrored windows included.
+            String[] row = new String[23];
+            java.util.Arrays.fill(row, "0");
+            double[][] corners = {{0, 4, 8, 10.0, 4.0}, {1, 0, 0, 10.0, 6.0},
+                    {1, 0, 0, 4.0, 6.0}, {1, 0, 0, 4.0, 4.0}};
+            for (int i = 0; i < 4; i++) {
+                row[3 + i * 5] = String.valueOf(corners[i][0]);
+                row[3 + i * 5 + 3] = String.valueOf(corners[i][3]);
+                row[3 + i * 5 + 4] = String.valueOf(corners[i][4]);
+            }
+            double[] win = GalleryPack.quadUvWindow(row);
+            expect(failures, win != null && win[0] == 4.0 && win[1] == 4.0 && win[2] == 10.0 && win[3] == 6.0,
+                    "rebase: the row's uv window parses from the four verts");
+            GalleryPack.rewriteQuadUvs(row, win);
+            double[][] rewritten = new double[4][2];
+            for (int i = 0; i < 4; i++) {
+                rewritten[i][0] = Double.parseDouble(row[3 + i * 5 + 3]);
+                rewritten[i][1] = Double.parseDouble(row[3 + i * 5 + 4]);
+            }
+            expect(failures, rewritten[0][0] == 16.0 && rewritten[0][1] == 0.0
+                            && rewritten[1][0] == 16.0 && rewritten[1][1] == 16.0
+                            && rewritten[2][0] == 0.0 && rewritten[2][1] == 16.0
+                            && rewritten[3][0] == 0.0 && rewritten[3][1] == 0.0,
+                    "rebase: the affine rewrite maps the window corners to the full tile, orientation preserved");
+            String[] mirrored = new String[23];
+            java.util.Arrays.fill(mirrored, "0");
+            double[][] mverts = {{10.0, 6.0}, {4.0, 6.0}, {4.0, 4.0}, {10.0, 4.0}};
+            for (int i = 0; i < 4; i++) {
+                mirrored[3 + i * 5 + 3] = String.valueOf(mverts[i][0]);
+                mirrored[3 + i * 5 + 4] = String.valueOf(mverts[i][1]);
+            }
+            double[] mwin = GalleryPack.quadUvWindow(mirrored);
+            expect(failures, mwin != null && mwin[0] == 4.0 && mwin[2] == 10.0,
+                    "rebase: the mirrored window parses to its own span");
+            GalleryPack.rewriteQuadUvs(mirrored, mwin);
+            expect(failures, Double.parseDouble(mirrored[6]) == 16.0 && Double.parseDouble(mirrored[11]) == 0.0,
+                    "rebase: a mirrored window (u 10..4) rewrites reversed, the face mapping preserved");
+
+            // THE NAMED GUARDS: every skip is honest and quiet.
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    0, 0, 16, 16, null, null) == null,
+                    "rebase: a full-tile window already rides the proven-live path");
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    3.5, 3.0, 3.5, 6.0, null, null) == null,
+                    "rebase: a zero-span window rides the emitter's own skip");
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
+                    -1.0, 3.0, 6.5, 6.0, null, null) == null,
+                    "rebase: an out-of-range window is not the stretch law's population");
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "~fedcba9876543210",
+                    3.5, 3.0, 6.5, 6.0, null, null) == null,
+                    "rebase: a missing tile rides unchanged (the honest absence)");
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "fixture:item/widget",
+                    3.5, 3.0, 6.5, 6.0, null, null) == null,
+                    "rebase: an item-atlas sprite keeps the mixing laws' named ref");
+            var tints = new java.util.HashMap<String, double[]>();
+            tints.put("fixture:block/mixed", new double[]{0.5, 0.5, 0.5});
+            expect(failures, GalleryPack.rebaseQuadSprite(noJars, "fixture:block/mixed",
+                    3.5, 3.0, 6.5, 6.0, tints, null) == null,
+                    "rebase: a per-sprite tint row keys the named ref — the row keeps it");
+
+            // THE LEDGER: use rows name the derived ref, skip rows name their guard.
+            var rows = GalleryPack.drainRebaseRows();
+            boolean ledgerHonest = rows.stream().anyMatch(r -> r[0].equals("use")
+                            && r[1].equals("~" + hash) && r[3].equals(first))
+                    && rows.stream().anyMatch(r -> r[0].equals("skip")
+                            && r[1].equals("fixture:block/mixed") && r[4].equals("1"));
+            expect(failures, ledgerHonest,
+                    "rebase: the ledger carries the use and the named skip rows");
+            Path ledger = root.resolve("rebase.tsv");
+            GalleryPack.writeRebaseLedger(rows, ledger);
+            expect(failures, Files.readAllLines(ledger).stream()
+                            .anyMatch(l -> l.startsWith("use\t~" + hash)),
+                    "rebase: the ledger rides rebase.tsv next to the manifests");
+
+            // THE PACK-SIDE AUDIT: a mixed sub-range window over a RAW captured
+            // ref = a miss; the derived ref, the full-tile window and the opaque
+            // window escape; the material-alias and sheet refs are other contracts.
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            String hostedTile = "assets/c-imagine/textures/block/items/captured_" + hash + ".png";
+            entries.put(hostedTile, Files.readAllBytes(root.resolve("textures").resolve(hash + ".png")));
+            String derivedRef = "c-imagine:block/items/captured_" + first.substring(1);
+            entries.put("assets/c-imagine/textures/block/items/captured_" + first.substring(1) + ".png",
+                    Files.readAllBytes(derivedTile));
+            JsonObject wrapper = new JsonObject();
+            JsonObject tex = new JsonObject();
+            tex.addProperty("q0", "c-imagine:block/items/captured_" + hash);
+            tex.addProperty("q1", derivedRef);
+            tex.addProperty("q2", "c-imagine:block/objcut/sheet0");
+            wrapper.add("textures", tex);
+            JsonArray els = new JsonArray();
+            els.add(faceElement(3.5, 3.0, 6.5, 6.0, "#q0"));   // mixed sub-range over the raw tile (the dot texels inside)
+            els.add(faceElement(0, 0, 16, 16, "#q0"));          // the full-tile window
+            els.add(faceElement(0.5, 6.0, 4.0, 7.0, "#q0"));    // the opaque window
+            els.add(faceElement(3.5, 3.0, 6.5, 6.0, "#q1"));   // the derived ref
+            els.add(faceElement(3.5, 3.0, 6.5, 6.0, "#q2"));   // the sheet contract
+            wrapper.add("elements", els);
+            entries.put(GalleryPack.WRAPPER_PREFIX + "9001.json",
+                    wrapper.toString().getBytes(StandardCharsets.UTF_8));
+            var derivedRows = new java.util.ArrayList<String[]>();
+            derivedRows.add(new String[]{"use", "~" + hash, "3.5,3.0,6.5,6.0", first, "1"});
+            var misses = GalleryPack.auditRebaseCoverage(entries, derivedRows);
+            expect(failures, misses.size() == 1
+                            && misses.get(0)[0].equals("g9001.json")
+                            && misses.get(0)[2].equals("c-imagine:block/items/captured_" + hash),
+                    "rebase audit: exactly the raw mixed sub-range window is the miss");
+        } finally {
+            GalleryPack.setQuadDir(null);
+            deleteRecursively(root);
+        }
+    }
+
+    /** One rect face element for the rebase audit fixture. */
+    private static JsonObject faceElement(double u0, double v0, double u1, double v1, String tex) {
+        JsonObject el = new JsonObject();
+        JsonArray from = new JsonArray();
+        for (double d : new double[]{1, 2, 3}) {
+            from.add(d);
+        }
+        el.add("from", from);
+        JsonObject faces = new JsonObject();
+        JsonObject south = new JsonObject();
+        JsonArray uv = new JsonArray();
+        for (double d : new double[]{u0, v0, u1, v1}) {
+            uv.add(d);
+        }
+        south.add("uv", uv);
+        south.addProperty("texture", tex);
+        faces.add("south", south);
+        el.add("faces", faces);
+        return el;
     }
 
     private static void deleteRecursively(Path p) throws IOException {

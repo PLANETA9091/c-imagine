@@ -2676,6 +2676,447 @@ public final class GalleryPack {
         itemQuadMap = null;
         spriteAliases = null;
         doorQuadMap = null;
+        rebaseCache = null;
+        rebaseLedger = null;
+    }
+
+    // ---- 15-e22 the per-mixed-window-quad full-tile rebase --------------------
+
+    /**
+     * THE E21 FIX LAW, LANDED. The 456-red hanging-sign class dies because
+     * the client's sampler kills every quad whose face window is a SUB-RANGE
+     * of a tile that carries transparent texels in that window (the e21
+     * window-range mechanism; measured live on the 1c99e026 flight: the
+     * sub-window variants ALL dead at every z, the full-tile window LIVE,
+     * the derived stretched tile LIVE). The real class's discriminator
+     * verified on the emitted pack (g9778, dead_hanging_sign): the DEAD
+     * chain strips ride mixed windows (min alpha 0), the LIVE board faces
+     * ride fully-opaque windows (min alpha 255) — the alpha scan IS the
+     * population line.
+     *
+     * <p>THE FIX (the e21 costs/verifier chain): every captured quad whose
+     * window contains transparent texels derives its stretched tile (the
+     * window region nearest-neighbor into a fresh tile of the source's own
+     * dimensions — the probe's stretch_to_full_tile verbatim, the 15-e20
+     * texel-exact verification), the derived tile rides a deterministic
+     * 16-hex digest (the hostSprite name law satisfied by construction), and
+     * the row's window rewrites to (0,0)-(16,16) through the per-vertex
+     * affine map (mirrored/reversed orientations preserved). The face
+     * mapping is unchanged: under the full-tile window the same face
+     * position samples the same source texel the sub-range window sampled.
+     *
+     * <p>THE GUARDS (every non-rebased mixed window is a NAMED skip, never a
+     * silent one — the ledger is the pack-side audit's receipt):
+     * <ul>
+     * <li>full-tile windows already ride the proven-live path — no rebase;</li>
+     * <li>zero-span windows ride the e330 emitter skip — nothing to map;</li>
+     * <li>out-of-range windows (the repeat-sampling class; the capture
+     * format carries 0..16) — not the stretch law's population;</li>
+     * <li>per-sprite tint rows (visual-tints.tsv keyed by the sprite name):
+     * the tint bake keys the ORIGINAL ref — a swap would lose the tint;</li>
+     * <li>state tint rows on NAMED refs: bakeTintedSprite resolves the tile
+     * through spritePathPng, a ~hex swap would break it (the ~hex rows'
+     * bake already fails today, so they ride the rebase);</li>
+     * <li>item-atlas sprites on the block channel (the mixing laws ride the
+     * named refs — untouched);</li>
+     * <li>missing tiles (the honest absence — hostSprite names it later).</li>
+     * </ul>
+     *
+     * <p>Build-scoped single-threaded statics (the placeholder-ledger
+     * contract): the cache dedupes per (sprite, texel rect) — one derived
+     * tile per pair, the e21 cost law (~1 KB each, the hanging-sign family
+     * ~450 tiles).
+     */
+    private static java.util.HashMap<String, String> rebaseCache;
+    /** rows of {kind, sprite, rect, target, uses} — kind: use | skip. */
+    private static java.util.LinkedHashMap<String, String[]> rebaseLedger;
+
+    /** The digest tag rides the key space: an algorithm change never collides with stale derived tiles. */
+    private static final String REBASE_TAG = "e22";
+
+    private static String rebaseRectKey(double u0, double v0, double u1, double v1) {
+        return u0 + "," + v0 + "," + u1 + "," + v1;
+    }
+
+    /**
+     * The row-level rebase decision. Returns the derived {@code ~<16hex>}
+     * sprite ref (the tile already written to {@code quadDir/textures/} —
+     * the proven-live hosting path, the same route the e19 probe shipped)
+     * or null = the row rides unchanged (the guards above; every mixed
+     * window that skipped is a ledger row).
+     */
+    static String rebaseQuadSprite(List<Path> jars, String sprite,
+                                   double u0, double v0, double u1, double v1,
+                                   Map<String, double[]> tintTable, String stateKey) throws IOException {
+        if (quadDir == null || sprite == null) {
+            return null;
+        }
+        if (u1 - u0 < 1e-6 || v1 - v0 < 1e-6) {
+            return null; // the zero-span rows ride nothing (the e330 emitter skip)
+        }
+        if (u0 <= 0 && v0 <= 0 && u1 >= 16 && v1 >= 16) {
+            return null; // the full-tile window = the proven-live path already
+        }
+        if (u0 < -1e-6 || v0 < -1e-6 || u1 > 16 + 1e-6 || v1 > 16 + 1e-6) {
+            return null; // the repeat-sampling class — the capture format carries 0..16
+        }
+        String rect = rebaseRectKey(u0, v0, u1, v1);
+        if (rebaseCache == null) {
+            rebaseCache = new java.util.HashMap<>();
+            rebaseLedger = new java.util.LinkedHashMap<>();
+        }
+        String cacheKey = sprite + "\0" + rect;
+        String hit = rebaseCache.get(cacheKey);
+        if (hit != null) {
+            if (!hit.isEmpty()) {
+                recordRebaseRow("use", sprite, rect, hit);
+            }
+            return hit.isEmpty() ? null : hit;
+        }
+        // The tile-providing ref and bytes: captured tiles resolve on disk,
+        // named sprites ride the native alias when the observed atlas
+        // carries them (its pixels are authoritative — the hostSprite law).
+        String tileSprite = sprite;
+        byte[] tileBytes;
+        byte[] tileMeta = null;
+        String base;
+        if (sprite.startsWith("~")) {
+            if (!sprite.matches("~[0-9a-f]{16}")) {
+                rebaseCache.put(cacheKey, "");
+                return null;
+            }
+            Path png = quadDir.resolve("textures").resolve(sprite.substring(1) + ".png");
+            if (!java.nio.file.Files.isRegularFile(png)) {
+                rebaseCache.put(cacheKey, "");
+                return null; // the honest absence — hostSprite fails the build there
+            }
+            tileBytes = java.nio.file.Files.readAllBytes(png);
+            Path metaFile = png.resolveSibling(sprite.substring(1) + ".png.mcmeta");
+            tileMeta = java.nio.file.Files.isRegularFile(metaFile)
+                    ? java.nio.file.Files.readAllBytes(metaFile) : null;
+            base = sprite.substring(1);
+        } else {
+            String alias = nativeSpriteAlias(sprite);
+            if (alias != null) {
+                tileSprite = alias;
+                Path png = quadDir.resolve("textures").resolve(alias.substring(1) + ".png");
+                if (!java.nio.file.Files.isRegularFile(png)) {
+                    rebaseCache.put(cacheKey, "");
+                    return null;
+                }
+                tileBytes = java.nio.file.Files.readAllBytes(png);
+                Path metaFile = png.resolveSibling(alias.substring(1) + ".png.mcmeta");
+                tileMeta = java.nio.file.Files.isRegularFile(metaFile)
+                        ? java.nio.file.Files.readAllBytes(metaFile) : null;
+                base = alias.substring(1);
+            } else {
+                boolean blockPath = !sprite.startsWith("@") && spritePathOf(sprite).startsWith("block/");
+                if (!blockPath) {
+                    recordRebaseRow("skip", sprite, rect, "item-atlas sprite (the mixing laws ride the named ref)");
+                    rebaseCache.put(cacheKey, "");
+                    return null;
+                }
+                // The tint rows key the ORIGINAL named ref — a swap would
+                // lose the per-sprite tint (the state-keyed tint's bake also
+                // resolves through spritePathPng, so a named ref with a
+                // state tint row skips too; the ~hex rows' bake already
+                // fails today, so they never hit this guard).
+                if ((tintTable != null && !tintTable.isEmpty() && tintTable.get(sprite) != null)
+                        || stateTintFor(stateKey, tintTable) != null) {
+                    recordRebaseRow("skip", sprite, rect, "tint row keys the named ref");
+                    rebaseCache.put(cacheKey, "");
+                    return null;
+                }
+                tileBytes = readPngFromJars(jars, spritePathPng(sprite));
+                if (tileBytes == null) {
+                    rebaseCache.put(cacheKey, "");
+                    return null; // the honest absence — hostSprite's ledger names it
+                }
+                tileMeta = readPngFromJars(jars, spritePathPng(sprite) + ".mcmeta");
+                base = sprite;
+            }
+        }
+        // The animated-shipping lane ships strips (never the frame crop the
+        // static rule bakes) — the rebase samples the HOSTED shape, so the
+        // lane's sprites skip (the debug lane, default off).
+        if (tileMeta != null && Boolean.getBoolean("cim.f2v.animatedTextures")) {
+            recordRebaseRow("skip", sprite, rect, "animated shipping lane ships the strip");
+            rebaseCache.put(cacheKey, "");
+            return null;
+        }
+        // The hosted shape: the same 14-dr static-frame crop the hosting
+        // applies (a strip's frame 0; a plain tile rides as-is). The crop's
+        // own warning stays with the hosting call — the rebase crops silent.
+        java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(stillFrameCrop(tileSprite, tileBytes, tileMeta, new ArrayList<>())));
+        if (src == null) {
+            rebaseCache.put(cacheKey, "");
+            return null;
+        }
+        int sw = src.getWidth();
+        int sh = src.getHeight();
+        int x0 = Math.max(0, Math.min(sw, (int) Math.round(u0 * sw / 16.0)));
+        int x1 = Math.max(0, Math.min(sw, (int) Math.round(u1 * sw / 16.0)));
+        int y0 = Math.max(0, Math.min(sh, (int) Math.round(v0 * sh / 16.0)));
+        int y1 = Math.max(0, Math.min(sh, (int) Math.round(v1 * sh / 16.0)));
+        int spanW = Math.max(1, x1 - x0);
+        int spanH = Math.max(1, y1 - y0);
+        // THE POPULATION LINE (verified on g9778): only the mixed windows
+        // ride the rebase; the fully-opaque sub-range windows render live
+        // today (the board faces) and keep their refs (the e330 qN-stable
+        // numbering law).
+        boolean mixed = false;
+        scan:
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if ((src.getRGB(x, y) >>> 24) != 255) {
+                    mixed = true;
+                    break scan;
+                }
+            }
+        }
+        if (!mixed) {
+            rebaseCache.put(cacheKey, "");
+            return null;
+        }
+        // THE STRETCH (the probe's stretch_to_full_tile verbatim): derived
+        // texel X carries source texel x0 + X*spanW/sw — under the
+        // rewritten full-tile window the same face position samples it.
+        java.awt.image.BufferedImage dst = new java.awt.image.BufferedImage(
+                sw, sh, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int Y = 0; Y < sh; Y++) {
+            int sy = y0 + Math.min(spanH - 1, Y * spanH / sh);
+            for (int X = 0; X < sw; X++) {
+                int sx = x0 + Math.min(spanW - 1, X * spanW / sw);
+                dst.setRGB(X, Y, src.getRGB(sx, sy));
+            }
+        }
+        String hex = F2vPack.sha1Hex((REBASE_TAG + "|" + base + "|" + rect)
+                .getBytes(StandardCharsets.UTF_8)).substring(0, 16);
+        java.nio.file.Files.write(quadDir.resolve("textures").resolve(hex + ".png"), pngBytes(dst));
+        String derived = "~" + hex;
+        recordRebaseRow("use", sprite, rect, derived);
+        rebaseCache.put(cacheKey, derived);
+        return derived;
+    }
+
+    /** The row's uv window: {uMin, vMin, uMax, vMax}, or null when the columns are unparseable. */
+    static double[] quadUvWindow(String[] c) {
+        double uMin = Double.MAX_VALUE;
+        double uMax = -Double.MAX_VALUE;
+        double vMin = Double.MAX_VALUE;
+        double vMax = -Double.MAX_VALUE;
+        try {
+            for (int i = 0; i < 4; i++) {
+                int o = 3 + i * 5;
+                double u = Double.parseDouble(c[o + 3]);
+                double v = Double.parseDouble(c[o + 4]);
+                uMin = Math.min(uMin, u);
+                uMax = Math.max(uMax, u);
+                vMin = Math.min(vMin, v);
+                vMax = Math.max(vMax, v);
+            }
+        } catch (RuntimeException bad) {
+            return null;
+        }
+        if (uMin > uMax || vMin > vMax) {
+            return null;
+        }
+        return new double[]{uMin, vMin, uMax, vMax};
+    }
+
+    /** The per-vertex affine uv rewrite: the window maps to (0,0)-(16,16), orientations preserved. */
+    static void rewriteQuadUvs(String[] c, double[] win) {
+        double su = win[2] - win[0];
+        double sv = win[3] - win[1];
+        if (su < 1e-6 || sv < 1e-6) {
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            int o = 3 + i * 5;
+            try {
+                double u = Double.parseDouble(c[o + 3]);
+                double v = Double.parseDouble(c[o + 4]);
+                c[o + 3] = Double.toString((u - win[0]) / su * 16.0);
+                c[o + 4] = Double.toString((v - win[1]) / sv * 16.0);
+            } catch (RuntimeException bad) {
+                return; // the row rides unchanged (quadUvWindow already parsed it — defensive only)
+            }
+        }
+    }
+
+    private static void recordRebaseRow(String kind, String sprite, String rect, String target) {
+        if (rebaseLedger == null) {
+            rebaseLedger = new java.util.LinkedHashMap<>();
+        }
+        String key = kind + "\t" + sprite + "\t" + rect;
+        String[] row = rebaseLedger.get(key);
+        if (row == null) {
+            rebaseLedger.put(key, new String[]{kind, sprite, rect, target, "1"});
+        } else {
+            row[4] = String.valueOf(Integer.parseInt(row[4]) + 1);
+        }
+    }
+
+    /** Snapshot + clear; rows of {kind, sprite, rect, target, uses}, sorted. */
+    static java.util.List<String[]> drainRebaseRows() {
+        if (rebaseLedger == null) {
+            return new ArrayList<>();
+        }
+        java.util.List<String[]> out = new ArrayList<>(rebaseLedger.values());
+        out.sort(java.util.Comparator.comparing((String[] r) -> r[0])
+                .thenComparing(r -> r[1]).thenComparing(r -> r[2]));
+        rebaseLedger = null;
+        return out;
+    }
+
+    /** The rebase ledger next to the manifests: the pack-side audit's receipt (use = a derived tile, skip = a named guard). */
+    static void writeRebaseLedger(java.util.List<String[]> rows, Path tsv) throws IOException {
+        StringBuilder sb = new StringBuilder("# 15-e22 the per-mixed-window-quad full-tile rebase ledger\n"
+                + "# kind\tsprite\trect(u0,v0,u1,v1)\ttarget\tuses\n");
+        for (String[] r : rows) {
+            sb.append(String.join("\t", r)).append('\n');
+        }
+        Files.createDirectories(tsv.getParent());
+        Files.writeString(tsv, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static final java.util.regex.Pattern CAPTURED_REF = java.util.regex.Pattern
+            .compile(WRAPPER_NS + ":block/items/captured_([0-9a-f]{16})$");
+
+    /**
+     * THE PACK-SIDE AUDIT (the e21 verifier chain, "zero sub-range windows
+     * containing transparent texels"): every emitted gallery wrapper's rect
+     * face riding a RAW captured tile (the captured_ refs — the material
+     * aliases and the objcut sheets are their own contracts) must carry a
+     * full-tile window, a fully-opaque window, or a derived ref from the
+     * ledger's use rows. Every other mixed sub-range window is a named miss
+     * ({model, face, ref}) — the report lists them, the flight's verdicts
+     * judge them.
+     */
+    static java.util.List<String[]> auditRebaseCoverage(TreeMap<String, byte[]> entries,
+                                                        java.util.List<String[]> rebaseRows) throws IOException {
+        java.util.Set<String> derived = new java.util.HashSet<>();
+        for (String[] r : rebaseRows) {
+            if (r[0].equals("use") && r[3].startsWith("~")) {
+                derived.add(WRAPPER_NS + ":block/items/captured_" + r[3].substring(1));
+            }
+        }
+        java.util.List<String[]> misses = new ArrayList<>();
+        java.util.Map<String, java.awt.image.BufferedImage> decoded = new java.util.HashMap<>();
+        for (var e : entries.entrySet()) {
+            String path = e.getKey();
+            if (!path.startsWith(WRAPPER_PREFIX) || !path.endsWith(".json")) {
+                continue;
+            }
+            JsonObject model;
+            try {
+                model = JsonParser.parseString(new String(e.getValue(), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+            } catch (RuntimeException bad) {
+                continue;
+            }
+            JsonObject textures = model.has("textures") && model.get("textures").isJsonObject()
+                    ? model.getAsJsonObject("textures") : new JsonObject();
+            if (!model.has("elements") || !model.get("elements").isJsonArray()) {
+                continue;
+            }
+            String modelFile = path.substring(path.lastIndexOf('/') + 1);
+            for (var el : model.getAsJsonArray("elements")) {
+                if (!el.isJsonObject()) {
+                    continue;
+                }
+                JsonObject node = el.getAsJsonObject();
+                if (!node.has("faces") || !node.get("faces").isJsonObject()) {
+                    continue;
+                }
+                for (var fe : node.getAsJsonObject("faces").entrySet()) {
+                    if (!fe.getValue().isJsonObject()) {
+                        continue;
+                    }
+                    JsonObject face = fe.getValue().getAsJsonObject();
+                    if (!face.has("uv") || !face.get("uv").isJsonArray() || !face.has("texture")) {
+                        continue;
+                    }
+                    String tex = face.get("texture").getAsString();
+                    if (!tex.startsWith("#")) {
+                        continue;
+                    }
+                    String ref = textures.has(tex.substring(1))
+                            && textures.get(tex.substring(1)).isJsonPrimitive()
+                            ? textures.get(tex.substring(1)).getAsString() : null;
+                    if (ref == null) {
+                        continue;
+                    }
+                    var matcher = CAPTURED_REF.matcher(ref);
+                    if (!matcher.matches() || derived.contains(ref)) {
+                        continue;
+                    }
+                    var uv = face.getAsJsonArray("uv");
+                    if (uv.size() != 4) {
+                        continue;
+                    }
+                    double uA = uv.get(0).getAsDouble();
+                    double vA = uv.get(1).getAsDouble();
+                    double uB = uv.get(2).getAsDouble();
+                    double vB = uv.get(3).getAsDouble();
+                    double u0 = Math.min(uA, uB);
+                    double u1 = Math.max(uA, uB);
+                    double v0 = Math.min(vA, vB);
+                    double v1 = Math.max(vA, vB);
+                    if (u1 - u0 < 1e-6 || v1 - v0 < 1e-6) {
+                        continue;
+                    }
+                    if (u0 <= 0 && v0 <= 0 && u1 >= 16 && v1 >= 16) {
+                        continue;
+                    }
+                    if (u0 < -1e-6 || v0 < -1e-6 || u1 > 16 + 1e-6 || v1 > 16 + 1e-6) {
+                        continue;
+                    }
+                    String hostedKey = "assets/" + WRAPPER_NS + "/textures/block/items/captured_"
+                            + matcher.group(1) + ".png";
+                    java.awt.image.BufferedImage tile = decoded.computeIfAbsent(hostedKey, k -> {
+                        byte[] bytes = entries.get(k);
+                        try {
+                            return bytes == null ? null : javax.imageio.ImageIO.read(
+                                    new java.io.ByteArrayInputStream(bytes));
+                        } catch (IOException bad) {
+                            return null;
+                        }
+                    });
+                    if (tile == null) {
+                        continue; // the missing-tile class — the hosting's own receipt names it
+                    }
+                    int tw = tile.getWidth();
+                    int th = tile.getHeight();
+                    int x0 = Math.max(0, Math.min(tw, (int) Math.round(u0 * tw / 16.0)));
+                    int x1 = Math.max(0, Math.min(tw, (int) Math.round(u1 * tw / 16.0)));
+                    int y0 = Math.max(0, Math.min(th, (int) Math.round(v0 * th / 16.0)));
+                    int y1 = Math.max(0, Math.min(th, (int) Math.round(v1 * th / 16.0)));
+                    boolean mixed = false;
+                    scan:
+                    for (int y = y0; y < y1; y++) {
+                        for (int x = x0; x < x1; x++) {
+                            if ((tile.getRGB(x, y) >>> 24) != 255) {
+                                mixed = true;
+                                break scan;
+                            }
+                        }
+                    }
+                    if (mixed) {
+                        misses.add(new String[]{modelFile, fe.getKey() + " uv[" + uA + "," + vA + "," + uB + "," + vB + "]", ref});
+                    }
+                }
+            }
+        }
+        return misses;
+    }
+
+    /** The derived tiles ride the captured-sprite hosting route — decode straight from the ARGB grid. */
+    private static byte[] pngBytes(java.awt.image.BufferedImage img) throws IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", bytes);
+        return bytes.toByteArray();
     }
 
     // ------------------------------------------------------- 14-bq doors --
@@ -3457,6 +3898,26 @@ public final class GalleryPack {
             // A sprite shared by solid/cutout/translucent faces needs separate
             // aliases: vanilla 26.3 derives transparency from the actual pixels.
             String alphaMaterial = (c.length == 40 || c.length == 42) ? faceMaterial : null;
+            // 15-e22 THE PER-MIXED-WINDOW-QUAD FULL-TILE REBASE (the block
+            // channel): a row whose window contains transparent texels rides
+            // the derived stretched tile + the full-tile window (the e21 fix
+            // law — the 456-red hanging-sign class's kill is the sub-range
+            // window over a mixed tile; the discriminator verified on g9778:
+            // the dead chains ride mixed windows, the live board faces ride
+            // opaque ones). The swap precedes the sprite-key grouping so the
+            // rows sharing a derived tile group together; every guard hit is
+            // a named ledger row, never a silent one.
+            if (block) {
+                double[] rebaseWin = quadUvWindow(c);
+                if (rebaseWin != null) {
+                    String rebased = rebaseQuadSprite(jars, c[0], rebaseWin[0], rebaseWin[1],
+                            rebaseWin[2], rebaseWin[3], tintTable, stateKey);
+                    if (rebased != null) {
+                        rewriteQuadUvs(c, rebaseWin);
+                        c[0] = rebased;
+                    }
+                }
+            }
             String spriteKey = c[0] + "\0" + (alphaMaterial == null ? "legacy" : alphaMaterial);
             String key = keyOf.get(spriteKey);
             if (key == null) {
