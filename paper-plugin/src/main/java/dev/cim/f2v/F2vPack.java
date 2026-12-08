@@ -9432,31 +9432,35 @@ public final class F2vPack {
             expect(failures, otherRect == null,
                     "rebase: a fully-opaque sub-range window keeps its ref (the live board faces)");
 
-            // THE STRETCH LAW: derived(X, Y) == src(x0 + X*spanW/sw, y0 + Y*spanH/sh),
-            // exhaustively over the small probe window's own tile math.
+            // THE 15-E25 VERBATIM LAW: the derived tile = the rect's texels at
+            // 1:1 (spanW x spanH) — derived(X, Y) == src(x0 + X, y0 + Y),
+            // exhaustively; no resample bands ride any level (the e23
+            // flight's footprint law: the stretch doubled the texel
+            // footprint across the face and the mip chain dimmed the
+            // render — the verbatim crop restores the original sampling).
             var derived = decodePng(Files.readAllBytes(derivedTile));
-            expect(failures, derived.getWidth() == 64 && derived.getHeight() == 32,
-                    "rebase: the derived tile rides the source's own dimensions");
             int x0 = (int) Math.round(3.5 * 64 / 16.0);
             int x1 = (int) Math.round(6.5 * 64 / 16.0);
             int y0 = (int) Math.round(3.0 * 32 / 16.0);
             int y1 = (int) Math.round(6.0 * 32 / 16.0);
             int spanW = Math.max(1, x1 - x0);
             int spanH = Math.max(1, y1 - y0);
-            boolean stretchExact = true;
-            for (int Y = 0; Y < 32 && stretchExact; Y++) {
-                int sy = y0 + Math.min(spanH - 1, Y * spanH / 32);
-                for (int X = 0; X < 64 && stretchExact; X++) {
-                    int sx = x0 + Math.min(spanW - 1, X * spanW / 64);
-                    if (derived.getRGB(X, Y) != src.getRGB(sx, sy)) {
-                        stretchExact = false;
+            expect(failures, derived.getWidth() == spanW && derived.getHeight() == spanH,
+                    "rebase: the derived tile rides the rect's own texel dims (the 1:1 crop)");
+            boolean cropExact = true;
+            for (int Y = 0; Y < spanH && cropExact; Y++) {
+                for (int X = 0; X < spanW && cropExact; X++) {
+                    if (derived.getRGB(X, Y) != src.getRGB(x0 + X, y0 + Y)) {
+                        cropExact = false;
                     }
                 }
             }
-            expect(failures, stretchExact,
-                    "rebase: the stretch carries the window texels at the stretched indices (the e20 texel-exact law)");
-            expect(failures, (derived.getRGB(6, 6) >>> 24) == 0,
-                    "rebase: the transparent dot rides its stretched position (the texel-exact mapping)");
+            expect(failures, cropExact,
+                    "rebase: the crop carries the window texels verbatim (the texel-exact law, no resample)");
+            expect(failures, (derived.getRGB(15 - x0, 7 - y0) >>> 24) == 0,
+                    "rebase: the transparent dot rides its verbatim position");
+            expect(failures, (derived.getRGB(20 - x0, 9 - y0) == 0x00123456),
+                    "rebase: the second dot's argb rides verbatim");
 
             // THE UV REWRITE: the per-vertex affine map, mirrored windows included.
             String[] row = new String[23];

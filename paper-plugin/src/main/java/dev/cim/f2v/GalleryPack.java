@@ -2694,16 +2694,25 @@ public final class GalleryPack {
      * ride fully-opaque windows (min alpha 255) — the alpha scan IS the
      * population line.
      *
-     * <p>THE FIX (the e21 costs/verifier chain): every captured quad whose
-     * window contains transparent texels derives its stretched tile (the
-     * window region nearest-neighbor into a fresh tile of the source's own
-     * dimensions — the probe's stretch_to_full_tile verbatim, the 15-e20
-     * texel-exact verification), the derived tile rides a deterministic
-     * 16-hex digest (the hostSprite name law satisfied by construction), and
-     * the row's window rewrites to (0,0)-(16,16) through the per-vertex
-     * affine map (mirrored/reversed orientations preserved). The face
-     * mapping is unchanged: under the full-tile window the same face
-     * position samples the same source texel the sub-range window sampled.
+     * <p>THE FIX (the e21 costs/verifier chain; the tile law REBASED by
+     * 15-e25): every captured quad whose window contains transparent texels
+     * derives its tile — the rect's texels at 1:1 (spanW x spanH VERBATIM,
+     * no resample at any level). The e22 shape stretched the rect into a
+     * tile of the source's own dimensions; the e23 flight's cell-aligned
+     * forensics named the cost — the full-tile window over a
+     * source-dimensioned tile DOUBLES the texel footprint across the same
+     * face, the client's mip chain shifts a level, and the averaged bands
+     * dim the render (the measured k~0.95 and the raw ae +16% on the
+     * tank-window class; the flight's own derived tile carries the band
+     * fingerprint: 16/16 rows and cols with adjacent-equal texels). The
+     * verbatim crop restores the original sampling density at the face AND
+     * at the sheet raster; the full-tile window's short-circuit keys on the
+     * window's numeric range, not the tile's dims — the e21 live law and
+     * the texel-exact law (trivially: the crop copies bytes) unchanged. The
+     * derived tile rides a deterministic 16-hex digest (the tag bumped
+     * e22 -> e25: an algorithm change never collides with stale derived
+     * tiles), and the row's window rewrites to (0,0)-(16,16) through the
+     * per-vertex affine map (mirrored/reversed orientations preserved).
      *
      * <p>THE GUARDS (every non-rebased mixed window is a NAMED skip, never a
      * silent one — the ledger is the pack-side audit's receipt):
@@ -2732,7 +2741,10 @@ public final class GalleryPack {
     private static java.util.LinkedHashMap<String, String[]> rebaseLedger;
 
     /** The digest tag rides the key space: an algorithm change never collides with stale derived tiles. */
-    private static final String REBASE_TAG = "e22";
+    // 15-e25 THE TAG BUMP: the derived tile's algorithm changed (the stretch
+    // became the verbatim crop) — an algorithm change never collides with
+    // stale derived tiles (the tag law verbatim).
+    private static final String REBASE_TAG = "e25";
 
     private static String rebaseRectKey(double u0, double v0, double u1, double v1) {
         return u0 + "," + v0 + "," + u1 + "," + v1;
@@ -2879,18 +2891,21 @@ public final class GalleryPack {
             rebaseCache.put(cacheKey, "");
             return null;
         }
-        // THE STRETCH (the probe's stretch_to_full_tile verbatim): derived
-        // texel X carries source texel x0 + X*spanW/sw — under the
-        // rewritten full-tile window the same face position samples it.
-        java.awt.image.BufferedImage dst = new java.awt.image.BufferedImage(
-                sw, sh, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        for (int Y = 0; Y < sh; Y++) {
-            int sy = y0 + Math.min(spanH - 1, Y * spanH / sh);
-            for (int X = 0; X < sw; X++) {
-                int sx = x0 + Math.min(spanW - 1, X * spanW / sw);
-                dst.setRGB(X, Y, src.getRGB(sx, sy));
-            }
-        }
+        // THE 15-E25 VERBATIM CROP: the derived tile = the rect's texels at
+        // 1:1 (spanW x spanH, verbatim) — no resample at any level. The e23
+        // flight's forensics named the stretch's cost: the derived tile
+        // rides the source's own dimensions, so the rewritten full-tile
+        // window doubles the texel footprint across the same face (the
+        // 16-derived-texel tile sampled where the original rode 8 source
+        // texels), the client's mip chain shifts a level, and the averaged
+        // bands dim the render (the measured k~0.95 and the raw ae +16% on
+        // the tank-window class; the band fingerprint = 16/16 rows and cols
+        // carrying adjacent-equal texels in the flight's own derived tile).
+        // The verbatim crop restores the original footprint at the face AND
+        // at the sheet raster; the full-tile window's SpriteContents
+        // short-circuit keys on the window's numeric range, not the tile's
+        // dims — the e21 live law unchanged.
+        java.awt.image.BufferedImage dst = src.getSubimage(x0, y0, spanW, spanH);
         String hex = F2vPack.sha1Hex((REBASE_TAG + "|" + base + "|" + rect)
                 .getBytes(StandardCharsets.UTF_8)).substring(0, 16);
         java.nio.file.Files.write(quadDir.resolve("textures").resolve(hex + ".png"), pngBytes(dst));
