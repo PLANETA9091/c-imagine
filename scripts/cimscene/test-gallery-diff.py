@@ -475,5 +475,100 @@ class DemoteFamilyGunpowderFlame(unittest.TestCase):
             self.assertEqual(status, 2)
 
 
+class ModeCandidateLaw(unittest.TestCase):
+    """15-e24: the cluster-mode normalisation joins the hypothesis set.
+
+    The e22 flight (run 48016108546) named the norm-fragility class: on
+    sparse-content cells the median-based scale rotates under a handful of
+    moved pixels (the measured 0.91 -> 0.841 flip on a page whose cells are
+    byte-stable across flights and whose truth leg is byte-identical), the
+    norm candidate loses, and the ae rides raw — a gate-crossing
+    manufactured by the measurement, never the render. The mode candidate
+    joins the min() set with the same laws: it can only LOWER the ae, its
+    scale rides the same [0.6, 1.6] clamp and the same joint mask, and the
+    row names which candidate won."""
+
+    def _sparse_pair(self, seed, n=150, scale=0.91):
+        rng = np.random.default_rng(seed)
+        truth = np.full((56, 56, 3), 230, dtype=np.uint8)
+        pos = rng.choice(56 * 56, size=n, replace=False)
+        ys, xs = np.unravel_index(pos, (56, 56))
+        dark = rng.random(n) < 0.72
+        v = np.where(dark, rng.integers(96, 106, n), rng.integers(116, 126, n))
+        truth[ys, xs] = np.stack([v, v, v], axis=1).astype(np.uint8)
+        f = truth.mean(axis=2) * scale + 3
+        ours = np.stack([f, f, f], axis=2).clip(0, 255).astype(np.uint8)
+        return truth, ours, (ys, xs)
+
+    def test_the_mode_candidate_only_lowers_the_ae(self):
+        # the min() law over 200 random sparse pairs: the chain's ae with the
+        # mode candidate is never above the chain without it
+        for s in range(200):
+            rng = np.random.default_rng(s)
+            a = np.full((40, 40, 3), 235, dtype=np.uint8)
+            n = int(rng.integers(60, 400))
+            pos = rng.choice(40 * 40, size=n, replace=False)
+            ys, xs = np.unravel_index(pos, (40, 40))
+            v = rng.integers(40, 190, n)
+            a[ys, xs] = np.stack([v, v, v], axis=1).astype(np.uint8)
+            f = a.mean(axis=2) * rng.uniform(0.7, 1.3) + rng.uniform(-10, 10)
+            b = np.stack([f, f, f], axis=2).clip(0, 255).astype(np.uint8)
+            r = gd.best_ae(a, b)
+            v_raw, _, _ = gd.aligned_ae(a, b)
+            cn, _ = gd.normalize_luma(a, b)
+            v_norm, _, _ = gd.aligned_ae(a, cn)
+            vf, _, _ = gd.fit_ae(a, b)
+            without = min(v_raw, v_norm, vf if vf is not None else v_raw)
+            self.assertLessEqual(r["v"], without, f"the mode raised the ae at seed {s}")
+
+    def test_the_mode_scale_laws(self):
+        # the same mask law, the same clamp, the degenerate fallback
+        rng = np.random.default_rng(9)
+        truth = np.full((56, 56, 3), 230, dtype=np.uint8)
+        pos = rng.choice(56 * 56, size=150, replace=False)
+        ys, xs = np.unravel_index(pos, (56, 56))
+        v = rng.integers(96, 106, 150)
+        truth[ys, xs] = np.stack([v, v, v], axis=1).astype(np.uint8)
+        f = truth.mean(axis=2) * 0.91 + 3
+        ours = np.stack([f, f, f], axis=2).clip(0, 255).astype(np.uint8)
+        scaled, scale = gd.normalize_luma_mode(truth, ours)
+        self.assertTrue(0.6 <= scale <= 1.6)
+        self.assertEqual(scaled.shape, ours.shape)
+        # the degenerate mask (under 50 joint px) rides the raw pair
+        tiny_t = np.full((20, 20, 3), 230, dtype=np.uint8)
+        tiny_t[2, 2] = 100
+        tiny_o = tiny_t.copy()
+        scaled, scale = gd.normalize_luma_mode(tiny_t, tiny_o)
+        self.assertEqual(scale, 1.0)
+        self.assertTrue(np.array_equal(scaled, tiny_o))
+
+    def test_the_mode_scale_survives_the_jitter(self):
+        # the e22 flight's measured shape: the pages byte-stable across
+        # flights except a handful of scattered pixels (the measured 196-px
+        # page drift), and on the sparse cells the median-based scale
+        # rotated 0.91 -> 0.841 — the measurement manufactured the
+        # gate-crossing. The peak-dwell statistic must hold its scale under
+        # exactly that jitter (the real-flight rotation rides the worklog:
+        # the mode's variance lives at the histogram's peak, the median's
+        # at whatever density the middle of the sample lands on — on the
+        # real bimodal masks that middle sits in the valley).
+        truth, ours, (ys, xs) = self._sparse_pair(5)
+        ours2 = ours.copy()
+        for k in range(8):
+            y, x = ys[k * 7], xs[k * 7]
+            ours2[y, x] = np.array([111, 111, 111], dtype=np.uint8)
+        mode = [gd.normalize_luma_mode(truth, x)[1] for x in (ours, ours2)]
+        self.assertLess(abs(mode[0] - mode[1]), 0.02,
+                        f"the mode scale slid under the jitter: {mode}")
+
+    def test_the_row_names_the_winning_candidate(self):
+        # the report's row carries luma_mode; the winner's scale rides
+        truth, ours, _ = self._sparse_pair(13)
+        r = gd.best_ae(truth, ours)
+        self.assertTrue({"luma_norm", "luma_mode", "luma_fit", "luma_scale"} <= set(r))
+        self.assertTrue(r["luma_norm"] or r["luma_mode"] or r["luma_fit"]
+                        or r["luma_scale"] == 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -152,6 +152,80 @@ def normalize_luma(a, b):
     return np.clip(b * scale, 0, 255), scale
 
 
+def normalize_luma_mode(a, b):
+    """15-e24 THE CLUSTER-MODE SCALE: the median-free second normalisation
+    candidate. The population is the same joint sub-200 mask; the scale is
+    the ratio of the two legs' DOMINANT content luma — the [1,2,1]-smoothed
+    peak of the masked luma histogram (bins of 8). WHY: the e22 flight
+    (run 48016108546) named the norm-fragility class — on sparse-content
+    cells (the leaves against sky: the joint mask = a handful of leaf
+    pixels) the median rotates under a handful of moved pixels (the
+    measured scale flip 0.91 -> 0.841 on p51 c2_r2 between two flights
+    whose pages are byte-stable on 12/14 cells and whose truth leg is
+    byte-identical), the norm candidate loses, and the ae rides raw
+    (48627 -> 70129) — a gate-crossing manufactured by the measurement,
+    not the render. The histogram's smoothed peak survives that jitter.
+    Clamped to [0.6, 1.6] like the median scale, same (scaled_b, scale)
+    shape, same mask law."""
+    la = a.mean(axis=2)
+    lb = b.mean(axis=2)
+    m = (la < 200) & (lb < 200)
+    if int(m.sum()) < 50:
+        return b, 1.0
+
+    def peak(x):
+        h, edges = np.histogram(x, bins=np.arange(0, 209, 8))
+        k = np.convolve(h, [1.0, 2.0, 1.0], mode="same")
+        i = int(k.argmax())
+        # the sub-bin parabola vertex through the argmax and its neighbours:
+        # the peak position to a fraction of a bin without the tail
+        # sensitivity a region expansion inflicts (a handful of moved
+        # pixels must not slide the center along the cluster's skirt)
+        a_, b_, c_ = float(k[max(i - 1, 0)]), float(k[i]), float(k[min(i + 1, len(k) - 1)])
+        denom = a_ - 2.0 * b_ + c_
+        off = 0.0
+        if abs(denom) > 1e-9:
+            off = max(-0.5, min(0.5, 0.5 * (a_ - c_) / denom))
+        return float(edges[i] + 4.0 + off * 8.0)
+
+    mt = peak(la[m])
+    mo = peak(lb[m])
+    if mo < 1.0:
+        return b, 1.0
+    scale = max(0.6, min(1.6, mt / mo))
+    return np.clip(b * scale, 0, 255), scale
+
+
+def best_ae(a, b, margin=ALIGN_MARGIN):
+    """15-e24 THE HYPOTHESIS-SET AE: the min() law over every honest
+    lighting hypothesis — raw, the median normalisation (14-t), the
+    cluster-mode normalisation (15-e24), and the per-cell linear fit
+    (14-ac) — factored out of the per-cell walk so the selftest owns the
+    chain. The gate never loosens: every candidate still must clear the
+    same 60k gate, and the min() rule can only turn REDs GREEN (the
+    14-ac honesty law verbatim). Returns (v, dx, dy, flags-dict) where
+    luma_norm = a normalisation candidate won, luma_mode = the mode
+    candidate specifically, luma_fit = the linear fit won, luma_scale =
+    the winning normalisation's scale (the fit never changes the scale)."""
+    v_raw, dxr, dyr = aligned_ae(a, b, margin=margin)
+    cn, scale_n = normalize_luma(a, b)
+    v_norm, dxn, dyn = aligned_ae(a, cn, margin=margin)
+    cm, scale_m = normalize_luma_mode(a, b)
+    v_mode, dxm, dym = aligned_ae(a, cm, margin=margin)
+    vf, dxf, dyf = fit_ae(a, b, margin=margin)
+    best = (v_raw, dxr, dyr, False, False, False, scale_n)
+    if v_norm < best[0]:
+        best = (v_norm, dxn, dyn, True, False, False, scale_n)
+    if v_mode < best[0]:
+        best = (v_mode, dxm, dym, True, True, False, scale_m)
+    if vf is not None and vf < best[0]:
+        best = (vf, dxf, dyf, best[3], best[4], True, best[6])
+    v, dx, dy, nu, mu, fu, sc = best
+    return {"v": int(v), "dx": int(dx), "dy": int(dy),
+            "luma_norm": bool(nu), "luma_mode": bool(mu),
+            "luma_fit": bool(fu), "luma_scale": round(float(sc), 3)}
+
+
 def aligned_ae(a, b, margin=ALIGN_MARGIN):
     """AE after the best integer shift within +-ALIGN px (the display-channel
     entity placement carries ~1 px float rounding; the gate must not spend
@@ -737,10 +811,11 @@ def main():
             box = None
             ct, box = crop_cell(truth, col, row)
             co, _ = crop_cell(ours, col, row)
-            v_raw, dxr, dyr = aligned_ae(ct, co)
-            cn, scale = normalize_luma(ct, co)
-            v_norm, dxn, dy_n = aligned_ae(ct, cn)
-            vf, dxf, dyf = fit_ae(ct, co)
+            res = best_ae(ct, co)
+            v, dx, dy = res["v"], res["dx"], res["dy"]
+            luma_norm = res["luma_norm"]
+            co_used = res["luma_fit"]
+            scale = res["luma_scale"]
             # v3 (14-x): the luma normalisation is a hypothesis that may
             # only help — a rescale that makes the cell worse is discarded
             # (it was manufacturing sky-vs-sky ae on sky-dominated crops).
@@ -748,12 +823,6 @@ def main():
             # with the same min() rule.
             # NOTE: the norm shift is dy_n, NOT dyn — the name must not
             # shadow the manifest's dyn flag below.
-            v, dx, dy, luma_norm = v_raw, dxr, dyr, False
-            co_used = co
-            if v_norm < v:
-                v, dx, dy, luma_norm = v_norm, dxn, dy_n, True
-            if vf is not None and vf < v:
-                v, dx, dy, co_used = vf, dxf, dyf, True
             cells += 1
             # 14-aj self-consistency: the cell's own pair on EACH leg. A cell
             # that moves against itself is animated content — measured with
@@ -888,6 +957,7 @@ def main():
             rows.append({"page": page, "col": col, "row": row, "state": state,
                          "ae": v, "shift": [dx, dy], "verdict": verdict,
                          "luma_norm": luma_norm, "luma_fit": co_used is True,
+                         "luma_mode": res["luma_mode"],
                          "luma_scale": round(scale, 3), "dyn_spill": sn,
                          "dyn_family": fam,
                          "self_ae": [sa_t, sa_o]})
