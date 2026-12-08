@@ -57,6 +57,7 @@ Usage:
   Idempotent: re-running strips its own previous rows/files first.
 """
 import argparse
+import hashlib
 import os
 import shutil
 import sys
@@ -394,8 +395,14 @@ def stretch_to_full_tile(chain_quads, seed_dir):
                 for X in range(sw):
                     sx = x0 + min(span_w - 1, X * span_w // sw)
                     dp[X, Y] = sp[sx, sy]
+            # 15-e20 THE 16-HEX NAME LAW: the build's hostSprite accepts
+            # only ~[0-9a-f]{16} (the captured-sprite registry format) —
+            # the derived tile rides a deterministic 16-hex digest of the
+            # source name, never a suffixed name (the ab0583d2..472c539e
+            # flight's uvstretch absence = the invalid-sprite reference,
+            # the honest missing-texture, NOT the named kill)
             base = sprite.lstrip("~")
-            new_name = f"{base}stretch"
+            new_name = hashlib.sha1(f"{base}stretch".encode()).hexdigest()[:16]
             dst_path = os.path.join(seed_dir, "f2v", "quads", "textures", f"{new_name}.png")
             os.makedirs(os.path.dirname(dst_path), exist_ok=True)
             dst.save(dst_path)
@@ -739,14 +746,19 @@ def selftest():
     # source texels at the face-position-preserving indices
     st = rows["uvstretch"]
     assert len(st) == 2, f"uvstretch: {len(st)} quads (the two real planes)"
-    assert os.path.isfile(f"{tmp}/f2v/quads/textures/876f633eb0dd81a1stretch.png")
-    dimg = Image.open(f"{tmp}/f2v/quads/textures/876f633eb0dd81a1stretch.png").convert("RGBA")
+    import re as _re
+    st_sprite = st[0][0]
+    m = _re.match(r"~([0-9a-f]{16})$", st_sprite)
+    assert m, f"uvstretch: the derived sprite must be a 16-hex name: {st_sprite}"
+    dpath = f"{tmp}/f2v/quads/textures/{m.group(1)}.png"
+    assert os.path.isfile(dpath), f"the derived tile is missing: {dpath}"
+    dimg = Image.open(dpath).convert("RGBA")
     assert dimg.size == (64, 32), dimg.size
     dp = dimg.load()
     assert dp[8, 8][3] == 255, "the stretch must carry the dot at (15,7) -> block(6..10, 6..15)"
     assert dp[0, 0][3] == 0, "the derived tile's corner rides the source window's transparent texel"
     for r in st:
-        assert "876f633eb0dd81a1stretch" in r[0], r[0]
+        assert r[0] == st_sprite, (r[0], st_sprite)
         us = [float(r[3 + i * 5 + 3]) for i in range(4)]
         vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
         assert (min(us), max(us)) == (0.0, 16.0), f"uvstretch: the u span {min(us)}..{max(us)}"
