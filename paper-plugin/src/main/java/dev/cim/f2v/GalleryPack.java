@@ -5900,6 +5900,80 @@ public final class GalleryPack {
                               double displayScale, String guiLight, JsonObject guiDisplay) {
     }
 
+    private record RestPart(String path, int dy, boolean axleOnly) {
+        RestPart(String path) { this(path, 0, false); }
+    }
+
+    /** Create 6.0's unpowered renderer pose, for static note-block carriers only. The block
+     * casing stays in block coordinates; the GUI models have independently offset casings. */
+    static String restingNoteModel(List<Path> jars, String id, String base, TreeMap<String, byte[]> entries,
+                                   List<String> warnings) throws IOException {
+        List<RestPart> moving = switch (id) {
+            case "create:water_wheel" -> List.of(new RestPart("water_wheel/wheel"));
+            case "create:mechanical_mixer" -> List.of(new RestPart("cogwheel_shaftless"),
+                    new RestPart("mechanical_mixer/pole", -7, false), new RestPart("mechanical_mixer/head", -7, false));
+            case "create:mechanical_press" -> List.of(new RestPart("mechanical_press/head"),
+                    new RestPart("mechanical_press/item", -4, true));
+            case "create:gearbox" -> List.of(new RestPart("gearbox/item", 0, true));
+            default -> List.of();
+        };
+        if (moving.isEmpty()) return base;
+        String path = id.substring("create:".length());
+        if (!base.equals("create:block/" + path + "/block")) return base;
+        List<RestPart> parts = new ArrayList<>();
+        parts.add(new RestPart(path + "/block"));
+        parts.addAll(moving);
+        JsonArray elements = new JsonArray();
+        JsonObject textures = new JsonObject();
+        for (int i = 0; i < parts.size(); i++) {
+            RestPart part = parts.get(i);
+            ModelGraph g = resolveModelGraph(jars, "create:block/" + part.path(), warnings);
+            if (g.elements() == null || g.elements().isEmpty() || g.displayScale() != 1) return base;
+            if (part.path().equals("water_wheel/wheel")) {
+                // WaterWheelBlockEntity initializes material to SPRUCE_PLANKS. Its renderer
+                // replaces the template oak plank/log sprites before the OBJ faces are baked.
+                g.textures().put("log", "minecraft:block/spruce_log");
+                g.textures().put("planks", "minecraft:block/spruce_planks");
+                materializeCutouts(jars, g, entries, warnings);
+            }
+            String prefix = "p" + i + "_";
+            for (var t : g.textures().entrySet()) {
+                String sprite = t.getValue();
+                textures.addProperty(prefix + t.getKey(), sprite);
+                if (sprite.startsWith("create:")) {
+                    String png = spritePathPng(sprite);
+                    byte[] data = readPngFromJars(jars, png);
+                    if (data != null) entries.putIfAbsent(png, data);
+                }
+            }
+            if (i == 0) textures.addProperty("particle", "#" + prefix + "particle");
+            int start = elements.size();
+            for (JsonElement raw : g.elements()) {
+                JsonObject element = raw.getAsJsonObject();
+                if (part.axleOnly() && !(element.has("name") && element.get("name").getAsString().equals("Axis"))) continue;
+                element = renameTextureRefs(element, prefix, g.textures().keySet());
+                if (part.dy() != 0) {
+                    shiftY(element.getAsJsonArray("from"), part.dy());
+                    shiftY(element.getAsJsonArray("to"), part.dy());
+                    if (element.has("rotation")) shiftY(element.getAsJsonObject("rotation").getAsJsonArray("origin"), part.dy());
+                }
+                elements.add(element);
+            }
+            if (elements.size() == start) return base;
+        }
+        JsonObject result = new JsonObject();
+        result.addProperty("render_type", "minecraft:cutout");
+        result.add("textures", textures);
+        result.add("elements", elements);
+        String ref = WRAPPER_NS + ":block/resting/create/" + path;
+        entries.put(modelPath(ref), result.toString().getBytes(StandardCharsets.UTF_8));
+        return ref;
+    }
+
+    private static void shiftY(JsonArray xyz, int dy) {
+        if (xyz != null) xyz.set(1, new com.google.gson.JsonPrimitive(xyz.get(1).getAsDouble() + dy));
+    }
+
     private static boolean isObjModel(JsonObject json) {
         return json.has("loader") && json.has("model")
                 && "neoforge:obj".equals(json.get("loader").getAsString());
