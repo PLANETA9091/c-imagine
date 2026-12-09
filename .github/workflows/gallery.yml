@@ -4892,9 +4892,12 @@ jobs:
           echo "modded server up: $R"
           mkdir -p truth-screens
           # delimiter '#': $PWD is /-joined, a /-delimited sed program dies on it
-          # 15-e30 the atlas dump rides the shard report (the same-code A/B
-          # instrument — the sprite-names txt + the atlas PNG per mip)
-          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens -Dcim.atlasdump=$PWD/gallery-report/atlas-dump #" truth-client/launch.txt)
+          # 15-e30 the atlas dump rides this lane's own report dir (the
+          # 16 uncached boots of the SAME pack = the e29 A/B pool; the
+          # #722 lesson: the wall-ours walk lane rides the 26.3 client
+          # with no scene-mod — the property is inert there, the pack
+          # atlas's own cells live HERE)
+          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens -Dcim.atlasdump=$PWD/gallery-report-sm/atlas-dump #" truth-client/launch.txt)
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           # THE POLL BUDGET = 300 (measured 44925075330: 10/16 shards joined
           # inside the paper lane's 90s budget and 6 died at the poll's
@@ -5225,6 +5228,12 @@ jobs:
           pattern: wall-ours-meta-*
           path: ours-meta
 
+      - name: download the ours-sm metas (the route-1 pack-atlas dump rides these)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wall-ours-sm-meta-*
+          path: ours-sm-meta
+
       - name: download all shard reports (gate JSONs + joins)
         uses: actions/download-artifact@v4
         with:
@@ -5272,12 +5281,20 @@ jobs:
           # nondeterminism. Absent dumps NEVER gate (the pre-instrument flights).
           OURS_DUMPS=$(find reports -maxdepth 2 -type d -name atlas-dump 2>/dev/null | sort)
           TRUTH_DUMPS=$(find truth-meta -maxdepth 2 -type d -name truth-atlas-dump 2>/dev/null | sort)
+          # 15-e30b: the wall-ours walk lane rides the 26.3 client (no scene-mod,
+          # the property inert — its dumps need the product-side instrument); the
+          # PACK atlas's own cells live in the ours-sm route-1 lane's boots (the
+          # 16 uncached boots of the same pack = the e29 same-code A/B pool)
+          PACK_DUMPS=$(find ours-sm-meta -maxdepth 3 -type d -name atlas-dump 2>/dev/null | sort)
           python3 scripts/cimscene/atlas-census.py $OURS_DUMPS \
             --json gallery-verdict/atlas-ab-ours.json \
             || echo "atlas census (ours): the census rode non-zero (tolerated, report-only)"
           python3 scripts/cimscene/atlas-census.py $TRUTH_DUMPS \
             --json gallery-verdict/atlas-ab-truth.json \
             || echo "atlas census (truth): the census rode non-zero (tolerated, report-only)"
+          python3 scripts/cimscene/atlas-census.py $PACK_DUMPS \
+            --json gallery-verdict/atlas-ab-pack.json \
+            || echo "atlas census (pack): the census rode non-zero (tolerated, report-only)"
           # THE CAPTURE-INTEGRITY receipt (report-only): the R/B-swap
           # detector's liveness fixture — the gate-flip precondition
           # (detected 3/3) can never start from a dead detector. Never gates.
