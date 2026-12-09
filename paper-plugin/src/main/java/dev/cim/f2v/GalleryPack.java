@@ -2586,6 +2586,15 @@ public final class GalleryPack {
         // tints (the missing look stays bit-exact). The per-texture row wins
         // over the per-item row (the one-multiply rule).
         double[] tint = placeholder ? null : itemTintFor(texRef, itemId, itemTintTable);
+        // BOP 21.1.0.14 delegates these generated items to its block color
+        // with no world or position: FoliageColor.getDefaultColor() = #48b518.
+        // Only bake the raw item layer, never a captured mesh or a world sprite.
+        if (!placeholder && tint == null
+                && (("biomesoplenty:bush".equals(itemId) && "biomesoplenty:block/bush".equals(texRef))
+                || ("biomesoplenty:bramble_leaves".equals(itemId)
+                    && "biomesoplenty:block/bramble_leaves".equals(texRef)))) {
+            tint = new double[]{0x48 / 255.0, 0xb5 / 255.0, 0x18 / 255.0};
+        }
         if (tint != null) {
             bytes = multiplyPng(bytes, tint);
             if (tintBakeLog != null) {
