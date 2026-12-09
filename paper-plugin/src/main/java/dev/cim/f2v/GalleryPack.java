@@ -2678,6 +2678,7 @@ public final class GalleryPack {
         doorQuadMap = null;
         rebaseCache = null;
         rebaseLedger = null;
+        rebaseContentDims.clear();
     }
 
     // ---- 15-e22 the per-mixed-window-quad full-tile rebase --------------------
@@ -2708,11 +2709,16 @@ public final class GalleryPack {
      * verbatim crop restores the original sampling density at the face AND
      * at the sheet raster; the full-tile window's short-circuit keys on the
      * window's numeric range, not the tile's dims — the e21 live law and
-     * the texel-exact law (trivially: the crop copies bytes) unchanged. The
-     * derived tile rides a deterministic 16-hex digest (the tag bumped
-     * e22 -> e25: an algorithm change never collides with stale derived
-     * tiles), and the row's window rewrites to (0,0)-(16,16) through the
-     * per-vertex affine map (mirrored/reversed orientations preserved).
+     * the texel-exact law (trivially: the crop copies bytes) unchanged.
+     * The 15-e27 pad rounds the derived tile's dims UP to 16-multiples
+     * (the clamp-to-edge extension of the content's own edges — the 26.3
+     * atlas's mip-count collapse lever dies: every derived sprite's
+     * lowestOneBit >= 16), and the row's window rewrites to the tile's
+     * CONTENT region (0,0)-(16*spanW/padW, 16*spanH/padH) through the
+     * per-vertex affine map (mirrored/reversed orientations preserved) —
+     * the pad texels sit outside every window. The derived tile rides a
+     * deterministic 16-hex digest (the tag bumped e22 -> e25 -> e27: an
+     * algorithm change never collides with stale derived tiles).
      *
      * <p>THE GUARDS (every non-rebased mixed window is a NAMED skip, never a
      * silent one — the ledger is the pack-side audit's receipt):
@@ -2741,10 +2747,12 @@ public final class GalleryPack {
     private static java.util.LinkedHashMap<String, String[]> rebaseLedger;
 
     /** The digest tag rides the key space: an algorithm change never collides with stale derived tiles. */
-    // 15-e25 THE TAG BUMP: the derived tile's algorithm changed (the stretch
-    // became the verbatim crop) — an algorithm change never collides with
-    // stale derived tiles (the tag law verbatim).
-    private static final String REBASE_TAG = "e25";
+    // 15-e27 THE TAG BUMP: the derived tile's algorithm changed again (the
+    // verbatim crop gained the 16-multiple pad — the atlas mip-count
+    // collapse lever dies, the content window rewrite targets the content
+    // region) — an algorithm change never collides with stale derived
+    // tiles (the tag law verbatim; the e25 tag held the crop-only law).
+    private static final String REBASE_TAG = "e27";
 
     private static String rebaseRectKey(double u0, double v0, double u1, double v1) {
         return u0 + "," + v0 + "," + u1 + "," + v1;
@@ -2905,14 +2913,67 @@ public final class GalleryPack {
         // at the sheet raster; the full-tile window's SpriteContents
         // short-circuit keys on the window's numeric range, not the tile's
         // dims — the e21 live law unchanged.
-        java.awt.image.BufferedImage dst = src.getSubimage(x0, y0, spanW, spanH);
+        //
+        // 15-E27 THE PAD LAW (the tile isolation, source-named): the 26.3
+        // client's SpriteLoader.stitch derives the WHOLE atlas's mip count
+        // from the minimum lowestOneBit / minimum dimension across every
+        // sprite — one odd or tiny tile collapses the atlas to mip 0 (the
+        // "Texture X with size WxH limits mip level" warn; the flight's own
+        // atlas log rides x0). The harness pins mipmapLevels:0 (the 14-e25
+        // stitcher-ceiling receipt) so the lane stays equal, but the
+        // PRODUCT (a vanilla player's default mipmap 4) rides the collapse
+        // today. The fix: every derived tile's dims round UP to 16-multiples
+        // (>=16 both dims) — lowestOneBit >= 16 for every derived sprite,
+        // the collapse lever dies. The pad region = the CLAMP-TO-EDGE
+        // extension of the content's own edge texels (the same law the
+        // client's own blit band implements: animate_sprite.vsh samples
+        // uv + padding*direction with the clamp sampler — the tile's own
+        // edge, never a neighbor), so the mips, when ever enabled, extend
+        // the tile's own edge honestly. The row's window rewrites to the
+        // CONTENT region (0,0)-(16*spanW/padW, 16*spanH/padH) — the pad
+        // texels sit outside every window, render-neutral at mip 0
+        // (the texel index law: the atlas width cancels, the content maps
+        // 1:1). The digest tag bumped e25 -> e27 (the algorithm change
+        // never collides with stale derived tiles).
+        int padW = ((spanW + 15) / 16) * 16;
+        int padH = ((spanH + 15) / 16) * 16;
+        java.awt.image.BufferedImage tile;
+        if (padW == spanW && padH == spanH) {
+            tile = src.getSubimage(x0, y0, spanW, spanH);
+        } else {
+            tile = new java.awt.image.BufferedImage(padW, padH, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < padH; y++) {
+                int sy = Math.min(y, spanH - 1);
+                for (int x = 0; x < padW; x++) {
+                    int sx = Math.min(x, spanW - 1);
+                    tile.setRGB(x, y, src.getRGB(x0 + sx, y0 + sy));
+                }
+            }
+        }
         String hex = F2vPack.sha1Hex((REBASE_TAG + "|" + base + "|" + rect)
                 .getBytes(StandardCharsets.UTF_8)).substring(0, 16);
-        java.nio.file.Files.write(quadDir.resolve("textures").resolve(hex + ".png"), pngBytes(dst));
+        java.nio.file.Files.write(quadDir.resolve("textures").resolve(hex + ".png"), pngBytes(tile));
+        rebaseContentDims.put(hex, new int[]{spanW, padW, spanH, padH});
         String derived = "~" + hex;
         recordRebaseRow("use", sprite, rect, derived);
         rebaseCache.put(cacheKey, derived);
         return derived;
+    }
+
+    /** 15-e27: hex -> {spanW, padW, spanH, padH} for every derived tile this build produced. */
+    private static final java.util.HashMap<String, int[]> rebaseContentDims = new java.util.HashMap<>();
+
+    /**
+     * 15-e27: the derived tile's CONTENT window in the wrapper's 0..16 uv
+     * space — the pad region sits outside it. Null for an unknown ref (the
+     * caller rides the full-tile legacy law then).
+     */
+    static double[] rebaseContentWindow(String derivedRef) {
+        if (derivedRef == null || !derivedRef.startsWith("~")) {
+            return null;
+        }
+        int[] d = rebaseContentDims.get(derivedRef.substring(1));
+        return d == null ? null : new double[]{0.0, 0.0, 16.0 * d[0] / d[1], 16.0 * d[2] / d[3]};
     }
 
     /** The row's uv window: {uMin, vMin, uMax, vMax}, or null when the columns are unparseable. */
@@ -2942,6 +3003,15 @@ public final class GalleryPack {
 
     /** The per-vertex affine uv rewrite: the window maps to (0,0)-(16,16), orientations preserved. */
     static void rewriteQuadUvs(String[] c, double[] win) {
+        rewriteQuadUvs(c, win, new double[]{0.0, 0.0, 16.0, 16.0});
+    }
+
+    /**
+     * The per-vertex affine uv rewrite to an ARBITRARY target window (the
+     * 15-e27 content law: the window maps to the derived tile's content
+     * region, the pad texels sit outside it), orientations preserved.
+     */
+    static void rewriteQuadUvs(String[] c, double[] win, double[] target) {
         double su = win[2] - win[0];
         double sv = win[3] - win[1];
         if (su < 1e-6 || sv < 1e-6) {
@@ -2952,8 +3022,8 @@ public final class GalleryPack {
             try {
                 double u = Double.parseDouble(c[o + 3]);
                 double v = Double.parseDouble(c[o + 4]);
-                c[o + 3] = Double.toString((u - win[0]) / su * 16.0);
-                c[o + 4] = Double.toString((v - win[1]) / sv * 16.0);
+                c[o + 3] = Double.toString(target[0] + (u - win[0]) / su * (target[2] - target[0]));
+                c[o + 4] = Double.toString(target[1] + (v - win[1]) / sv * (target[3] - target[1]));
             } catch (RuntimeException bad) {
                 return; // the row rides unchanged (quadUvWindow already parsed it — defensive only)
             }
@@ -3928,7 +3998,15 @@ public final class GalleryPack {
                     String rebased = rebaseQuadSprite(jars, c[0], rebaseWin[0], rebaseWin[1],
                             rebaseWin[2], rebaseWin[3], tintTable, stateKey);
                     if (rebased != null) {
-                        rewriteQuadUvs(c, rebaseWin);
+                        // 15-e27: the derived tile is PADDED to 16-multiples —
+                        // the row's window maps to the tile's CONTENT region
+                        // (the pad texels sit outside every window); the
+                        // legacy full-tile target only when the accessor
+                        // returns null (defensive — every derived ref is
+                        // recorded at derivation).
+                        double[] contentWin = rebaseContentWindow(rebased);
+                        rewriteQuadUvs(c, rebaseWin,
+                                contentWin != null ? contentWin : new double[]{0.0, 0.0, 16.0, 16.0});
                         c[0] = rebased;
                     }
                 }

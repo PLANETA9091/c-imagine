@@ -9445,8 +9445,20 @@ public final class F2vPack {
             int y1 = (int) Math.round(6.0 * 32 / 16.0);
             int spanW = Math.max(1, x1 - x0);
             int spanH = Math.max(1, y1 - y0);
-            expect(failures, derived.getWidth() == spanW && derived.getHeight() == spanH,
-                    "rebase: the derived tile rides the rect's own texel dims (the 1:1 crop)");
+            // THE 15-E27 PAD LAW: the derived tile's dims round UP to
+            // 16-multiples (>=16) — the 26.3 atlas's mip-count collapse
+            // lever dies (SpriteLoader.stitch takes the minimum
+            // lowestOneBit / minimum dimension across EVERY sprite; one
+            // odd tile dropped the whole atlas to mip 0 — the flight's own
+            // atlas log rides x0). The content region stays verbatim at
+            // 1:1; the pad region = the clamp-to-edge extension of the
+            // content's own edge texels (the client's own blit-band law).
+            int padW = ((spanW + 15) / 16) * 16;
+            int padH = ((spanH + 15) / 16) * 16;
+            expect(failures, padW == 16 && padH == 16 && spanW == 12 && spanH == 6,
+                    "rebase: the probe shape's dims (span 12x6 -> pad 16x16) parse as designed");
+            expect(failures, derived.getWidth() == padW && derived.getHeight() == padH,
+                    "rebase: the derived tile's dims are 16-multiples >=16 (the pad law)");
             boolean cropExact = true;
             for (int Y = 0; Y < spanH && cropExact; Y++) {
                 for (int X = 0; X < spanW && cropExact; X++) {
@@ -9457,10 +9469,36 @@ public final class F2vPack {
             }
             expect(failures, cropExact,
                     "rebase: the crop carries the window texels verbatim (the texel-exact law, no resample)");
+            boolean padExact = true;
+            for (int Y = 0; Y < padH && padExact; Y++) {
+                for (int X = 0; X < padW && padExact; X++) {
+                    if (X < spanW && Y < spanH) {
+                        continue;
+                    }
+                    int sx = Math.min(X, spanW - 1);
+                    int sy = Math.min(Y, spanH - 1);
+                    if (derived.getRGB(X, Y) != src.getRGB(x0 + sx, y0 + sy)) {
+                        padExact = false;
+                    }
+                }
+            }
+            expect(failures, padExact,
+                    "rebase: the pad region = the content's own clamp-to-edge extension (every pad texel)");
             expect(failures, (derived.getRGB(15 - x0, 7 - y0) >>> 24) == 0,
                     "rebase: the transparent dot rides its verbatim position");
             expect(failures, (derived.getRGB(20 - x0, 9 - y0) == 0x00123456),
                     "rebase: the second dot's argb rides verbatim");
+
+            // THE 15-E27 CONTENT WINDOW: the derived ref exposes the content
+            // region the row's rewrite targets (the pad texels sit outside).
+            double[] contentWin = GalleryPack.rebaseContentWindow(first);
+            expect(failures, contentWin != null && contentWin[0] == 0.0 && contentWin[1] == 0.0
+                            && Math.abs(contentWin[2] - 12.0) < 1e-9 && Math.abs(contentWin[3] - 6.0) < 1e-9,
+                    "rebase: the content window = (0,0)-(16*spanW/padW, 16*spanH/padH) = (0,0)-(12,6)");
+            expect(failures, GalleryPack.rebaseContentWindow("~0123456789abcdef") == null
+                            && GalleryPack.rebaseContentWindow(null) == null
+                            && GalleryPack.rebaseContentWindow("captured_876f633eb0dd81a1") == null,
+                    "rebase: the content window accessor names the unknown refs null");
 
             // THE UV REWRITE: the per-vertex affine map, mirrored windows included.
             String[] row = new String[23];
@@ -9499,6 +9537,41 @@ public final class F2vPack {
             GalleryPack.rewriteQuadUvs(mirrored, mwin);
             expect(failures, Double.parseDouble(mirrored[6]) == 16.0 && Double.parseDouble(mirrored[11]) == 0.0,
                     "rebase: a mirrored window (u 10..4) rewrites reversed, the face mapping preserved");
+
+            // THE 15-E27 CONTENT-TARGET LAW: the same affine map targets the
+            // derived tile's CONTENT region (the production path — the pad
+            // texels sit outside every window), mirrored orientations
+            // preserved; the 2-arg legacy law above stays the full tile.
+            String[] crow = new String[23];
+            java.util.Arrays.fill(crow, "0");
+            double[][] cverts = {{4.0, 4.0}, {10.0, 4.0}, {10.0, 6.0}, {4.0, 6.0}};
+            for (int i = 0; i < 4; i++) {
+                crow[3 + i * 5 + 3] = String.valueOf(cverts[i][0]);
+                crow[3 + i * 5 + 4] = String.valueOf(cverts[i][1]);
+            }
+            double[] cwinParse = GalleryPack.quadUvWindow(crow);
+            GalleryPack.rewriteQuadUvs(crow, cwinParse, contentWin);
+            double[][] crewrite = new double[4][2];
+            for (int i = 0; i < 4; i++) {
+                crewrite[i][0] = Double.parseDouble(crow[3 + i * 5 + 3]);
+                crewrite[i][1] = Double.parseDouble(crow[3 + i * 5 + 4]);
+            }
+            expect(failures, crewrite[0][0] == 0.0 && crewrite[0][1] == 0.0
+                            && Math.abs(crewrite[1][0] - 12.0) < 1e-9 && crewrite[1][1] == 0.0
+                            && Math.abs(crewrite[2][0] - 12.0) < 1e-9 && Math.abs(crewrite[2][1] - 6.0) < 1e-9
+                            && crewrite[3][0] == 0.0 && Math.abs(crewrite[3][1] - 6.0) < 1e-9,
+                    "rebase: the content-target rewrite maps the window corners to (0,0)-(12,6), orientation preserved");
+            String[] cmirrored = new String[23];
+            java.util.Arrays.fill(cmirrored, "0");
+            double[][] cmverts = {{10.0, 6.0}, {4.0, 6.0}, {4.0, 4.0}, {10.0, 4.0}};
+            for (int i = 0; i < 4; i++) {
+                cmirrored[3 + i * 5 + 3] = String.valueOf(cmverts[i][0]);
+                cmirrored[3 + i * 5 + 4] = String.valueOf(cmverts[i][1]);
+            }
+            GalleryPack.rewriteQuadUvs(cmirrored, GalleryPack.quadUvWindow(cmirrored), contentWin);
+            expect(failures, Math.abs(Double.parseDouble(cmirrored[6]) - 12.0) < 1e-9
+                            && Double.parseDouble(cmirrored[11]) == 0.0,
+                    "rebase: the content-target law keeps the mirrored reversal (u 10..4 -> 12..0)");
 
             // THE NAMED GUARDS: every skip is honest and quiet.
             expect(failures, GalleryPack.rebaseQuadSprite(noJars, "~" + hash,
