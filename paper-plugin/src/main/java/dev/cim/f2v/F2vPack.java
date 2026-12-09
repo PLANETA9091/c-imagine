@@ -6198,6 +6198,25 @@ public final class F2vPack {
                     "ring: flat and gradient pixels receive only the independent 0.5 ratio, got " + ringTints);
 
             // -- 14-e307 ITEM TINT-BAKE channel asserts ------------------------------
+            // Exercise the generated-item route without calibration tables. The
+            // asset is grayscale in BOP; use a colored test texel so each channel
+            // and its preserved alpha can be checked independently.
+            Path foliageJar = tmp.resolve("foliage-sprites.jar");
+            TreeMap<String, byte[]> foliageSprites = new TreeMap<>();
+            for (String name : List.of("bush", "bramble_leaves", "violet")) {
+                foliageSprites.put("assets/biomesoplenty/textures/block/" + name + ".png", testPng());
+            }
+            writeJar(foliageJar, foliageSprites);
+            int sourcePixel = decodePng(testPng()).getRGB(0, 0);
+            for (String name : List.of("bush", "bramble_leaves", "violet")) {
+                TreeMap<String, byte[]> emitted = new TreeMap<>();
+                GalleryPack.synthesizeSpriteFlatComposite(List.of(foliageJar), "biomesoplenty:block/" + name,
+                        name, name, emitted, new ArrayList<>(), Map.of(), "biomesoplenty:" + name, null);
+                int pixel = decodePng(emitted.get("assets/c-imagine/textures/block/items/" + name + ".png"))
+                        .getRGB(0, 0);
+                int expected = name.equals("violet") ? sourcePixel : (sourcePixel & 0xff000000) | 0x125b12;
+                expect(failures, pixel == expected, "BOP generated item color: " + name);
+            }
             // The flat route: fakemod:gem = an item/generated sprite (gem_tex,
             // testPng()) — the per-item row multiplies the hosted PRIVATE copy
             // (assets/c-imagine/textures/block/items/flat_<n>.png) in place.
