@@ -2988,7 +2988,14 @@ jobs:
             "forceload add -128 8 128 104" \
             "fill -40 -61 -2 40 -61 9 minecraft:light_gray_concrete" \
             "fill -128 -61 10 128 -61 100 minecraft:light_gray_concrete" | tee ground-fill.log
-          LAUNCH=$(cat visual-client/launch.txt)
+          # 15-e30d THE 26.3 ATLAS DUMP: the flag system is LIVE on 26.3
+          # (SharedConstants' MC_DEBUG_ recipe + getProperty, read from the
+          # real 26.3 bytecode — the shipped jar is UNOBFUSCATED), the dump
+          # call site exists (TextureManager.dumpAllSheets + the atlas's
+          # DEBUG_DUMP_TEXTURE_ATLAS read), the path = getDebugTexturePath
+          # = <cwd>/screenshots/debug. The 16 walk boots = the 26.3 atlas's
+          # own A/B — the belt reds' actual renderer.
+          LAUNCH=$(sed "s#^java #java -DMC_DEBUG_DUMP_TEXTURE_ATLAS=true #" visual-client/launch.txt)
           ARGS="${LAUNCH#java }"
           CLIENT_JAVA="${{ steps.jdk25.outputs.path }}/bin/java"
           setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
@@ -4607,7 +4614,20 @@ jobs:
             # the stream logs (sound + particle capture): the census-style
             # joins read them inline, the artifacts keep them inspectable
             srv-wall/c-imagine/scenes/
+            # 15-e30d the 26.3 atlas dump (the boot's own MC_DEBUG flag output)
+            visual-client/screenshots/debug/
           if-no-files-found: warn
+
+      - name: stage the 26.3 atlas dump into the shard report (the census reads reports/*/atlas-dump-263)
+        if: always()
+        run: |
+          mkdir -p gallery-report/atlas-dump-263
+          if [ -d visual-client/screenshots/debug ]; then
+            cp -r visual-client/screenshots/debug/. gallery-report/atlas-dump-263/ 2>/dev/null || true
+            ls gallery-report/atlas-dump-263 | wc -l
+          else
+            echo "no 26.3 atlas dump this boot (the flag output absent)"
+          fi
 
       - name: upload shard report s${{ matrix.shard }} (joins + triptychs + gate)
         if: always()
@@ -5295,6 +5315,12 @@ jobs:
           python3 scripts/cimscene/atlas-census.py $PACK_DUMPS \
             --json gallery-verdict/atlas-ab-pack.json \
             || echo "atlas census (pack): the census rode non-zero (tolerated, report-only)"
+          # 15-e30d the fourth leg: the 26.3 walk lane's own atlas (the belt
+          # reds' actual renderer — the MC_DEBUG_DUMP_TEXTURE_ATLAS flag output)
+          MC263_DUMPS=$(find reports -maxdepth 2 -type d -name atlas-dump-263 2>/dev/null | sort)
+          python3 scripts/cimscene/atlas-census.py $MC263_DUMPS \
+            --json gallery-verdict/atlas-ab-mc263.json \
+            || echo "atlas census (mc263): the census rode non-zero (tolerated, report-only)"
           # THE CAPTURE-INTEGRITY receipt (report-only): the R/B-swap
           # detector's liveness fixture — the gate-flip precondition
           # (detected 3/3) can never start from a dead detector. Never gates.
