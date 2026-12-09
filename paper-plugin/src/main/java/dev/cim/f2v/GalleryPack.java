@@ -2626,6 +2626,13 @@ public final class GalleryPack {
         if (guiLight != null) {
             wrapper.addProperty("gui_light", guiLight);
         }
+        // A sprite is a plane, not a cube. The block parent supplies the atlas
+        // but must not tilt and shrink the inventory icon. Preserve authored poses.
+        JsonObject sourceGui = itemId == null ? null : itemGuiDisplay(jars, itemId, warnings);
+        JsonObject display = new JsonObject();
+        display.add("gui", sourceGui != null ? sourceGui.deepCopy()
+                : com.google.gson.JsonParser.parseString("{\"rotation\":[0,0,0],\"translation\":[0,0,0],\"scale\":[1,1,1]}"));
+        wrapper.add("display", display);
         JsonObject texObj = new JsonObject();
         texObj.addProperty("p0", tex);
         wrapper.add("textures", texObj);
