@@ -2526,10 +2526,10 @@ public final class F2vPack {
                 + "  \"layers\": {\n"
                 + "    \"humanoid\": [\n"
                 + "      {\"texture\": \"" + ns + ":" + name + "\"}\n"
-                + "    ],\n"
+                + "    ]" + (asset.legacyLayer2() == null ? "\n" : ",\n"
                 + "    \"humanoid_leggings\": [\n"
                 + "      {\"texture\": \"" + ns + ":" + name + "\"}\n"
-                + "    ]\n"
+                + "    ]\n")
                 + "  }\n"
                 + "}\n";
         entries.put("assets/" + ns + "/equipment/" + name + ".json",
@@ -2832,7 +2832,8 @@ public final class F2vPack {
         }
         List<String> allocatedIds = new ArrayList<>();
         int allocFailed = 0;
-        for (String id : itemCandidates(discoverItemIds(listJars(modsDir)), manifestIds)) {
+        Set<String> discoveredItems = discoverItemIds(listJars(modsDir));
+        for (String id : itemCandidates(discoveredItems, manifestIds)) {
             String found = itemModelRef(id, jars, entries, warnings, Map.of(),
                     emissiveTable, itemEmissiveBakeLog, compositeNo,
                     itemTintTable, itemTintBakeLog);
@@ -2852,7 +2853,16 @@ public final class F2vPack {
         // equipment assets (M6 pull-forward): legacy armor textures -> the
         // 26.3 equipment surface, manifest-driven, zero vanilla overrides
         List<Path> equipJars = jars.isEmpty() ? listJars(modsDir) : jars;
-        for (EquipmentAsset asset : equipmentRows) {
+        Map<String, EquipmentAsset> worn = new TreeMap<>();
+        for (EquipmentAsset row : equipmentRows) worn.putIfAbsent(row.assetId(), row);
+        for (String item : discoveredItems) {
+            String asset = WornArmor.asset(item);
+            if (asset == null || worn.containsKey(asset)) continue;
+            String prefix = "textures/models/armor/" + asset.substring(asset.indexOf(':') + 1);
+            worn.put(asset, new EquipmentAsset(asset, prefix + "_layer_1.png",
+                    asset.equals("create:cardboard") ? prefix + "_layer_2.png" : null));
+        }
+        for (EquipmentAsset asset : worn.values()) {
             // 14-dy: the placeholder ledger attributes equipment fallbacks
             // to the asset id
             GalleryPack.placeholderContext(asset.assetId());
