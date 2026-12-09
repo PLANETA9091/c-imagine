@@ -31,7 +31,7 @@ import java.util.TreeMap;
  *     mod attributes are skipped.</li>
  * <li>{@code minecraft:fire_resistant} to {@code minecraft:damage_resistant} ({@code #minecraft:is_fire}).</li>
  * <li>{@code minecraft:rarity}, {@code minecraft:max_stack_size} as they are.</li>
- * <li>Equipable slot and sound to {@code minecraft:equippable} (no asset_id: the carrier has no worn model).</li>
+ * <li>Equipable slot and sound to {@code minecraft:equippable}, with a worn asset for supported armor.</li>
  * <li>An ElytraItem to {@code minecraft:glider}.</li>
  * </ul>
  * Not mapped here: max_damage and enchantable (LayerStackData, already on the carrier); use_cooldown
@@ -59,7 +59,14 @@ public final class CarrierComponents {
         JsonObject root = object(layerJson);
         JsonObject proto = root.has(LayerStackData.PROTOTYPE) && root.get(LayerStackData.PROTOTYPE).isJsonObject()
                 ? root.getAsJsonObject(LayerStackData.PROTOTYPE) : null;
-        return proto == null ? new JsonObject() : map(proto);
+        if (proto == null) return new JsonObject();
+        JsonObject out = map(proto);
+        JsonObject eq = obj(out, "minecraft:equippable");
+        if (eq != null && root.has("id") && root.get("id").isJsonPrimitive()) {
+            String asset = dev.cim.f2v.WornArmor.asset(root.get("id").getAsString());
+            if (asset != null) eq.addProperty("asset_id", asset);
+        }
+        return out;
     }
 
     /** The 26.3 component map for one prototype object. */
@@ -320,6 +327,15 @@ public final class CarrierComponents {
                 + "{\"type\":\"x:mod_thing\",\"id\":\"x:m\",\"amount\":5,\"operation\":\"add_value\",\"slot\":\"head\"}"
                 + "],\"show_in_tooltip\":true}}}";
         JsonObject ar = map(armour);
+        for (String piece : java.util.List.of("helmet", "chestplate", "leggings", "boots")) {
+            JsonObject worn = map(armour.replace("x:helm", "create:cardboard_" + piece));
+            bad += check("create:cardboard".equals(worn.getAsJsonObject("minecraft:equippable")
+                    .get("asset_id").getAsString()), "cardboard asset: " + piece);
+        }
+        for (String custom : java.util.List.of("goggles", "copper_backtank", "netherite_backtank")) {
+            bad += check(!map(armour.replace("x:helm", "create:" + custom))
+                    .getAsJsonObject("minecraft:equippable").has("asset_id"), "custom renderer: " + custom);
+        }
         JsonObject modEquip = map(armour.replace("minecraft:item.armor.equip_iron", "create:copper_armor_equip"))
                 .getAsJsonObject("minecraft:equippable");
         bad += check("create:copper_armor_equip".equals(modEquip.getAsJsonObject(EQUIP_SOUND).get("sound_id").getAsString()),
