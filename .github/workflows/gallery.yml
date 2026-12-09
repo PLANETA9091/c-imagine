@@ -2988,14 +2988,16 @@ jobs:
             "forceload add -128 8 128 104" \
             "fill -40 -61 -2 40 -61 9 minecraft:light_gray_concrete" \
             "fill -128 -61 10 128 -61 100 minecraft:light_gray_concrete" | tee ground-fill.log
-          # 15-e30d THE 26.3 ATLAS DUMP: the flag system is LIVE on 26.3
-          # (SharedConstants' MC_DEBUG_ recipe + getProperty, read from the
-          # real 26.3 bytecode — the shipped jar is UNOBFUSCATED), the dump
-          # call site exists (TextureManager.dumpAllSheets + the atlas's
-          # DEBUG_DUMP_TEXTURE_ATLAS read), the path = getDebugTexturePath
-          # = <cwd>/screenshots/debug. The 16 walk boots = the 26.3 atlas's
-          # own A/B — the belt reds' actual renderer.
-          LAUNCH=$(sed "s#^java #java -DMC_DEBUG_DUMP_TEXTURE_ATLAS=true #" visual-client/launch.txt)
+          # 15-e30d/e30f THE 26.3 ATLAS DUMP — the flag law read from the real
+          # 26.3 bytecode: every SharedConstants debug flag rides debugFlag()
+          # which returns FALSE unless the master gate DEBUG_ENABLED stands
+          # (#725's absent dump = the missing -DMC_DEBUG_ENABLED), so the
+          # launch carries BOTH; the dump call site is LIVE in the atlas's
+          # own upload (after uploadInitialContents, no IDE gate, no folding),
+          # the path = getDebugTexturePath = <cwd>/screenshots/debug, and the
+          # same method carries spriteUbos/animatedTexturesStates (the e29's
+          # animated-strip UBO candidate — the belt textures' own route).
+          LAUNCH=$(sed "s#^java #java -DMC_DEBUG_ENABLED=true -DMC_DEBUG_DUMP_TEXTURE_ATLAS=true #" visual-client/launch.txt)
           ARGS="${LAUNCH#java }"
           CLIENT_JAVA="${{ steps.jdk25.outputs.path }}/bin/java"
           setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
