@@ -1098,7 +1098,10 @@ jobs:
             for KIND in meta shots; do
               AID=$(echo "$ARTS" | python3 scripts/f2v/find-artifact.py "$KIND" "$S")
               [ -n "$AID" ] || { echo "run $PREV has no wall-truth-$KIND-$S"; continue; }
-              curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
+              # the transient law (named on run #722: a mid-loop 404/403 on a
+              # healthy artifact skipped the whole ours lane — the e25 429
+              # class): every sampling download retries with backoff
+              curl -sfL --retry 5 --retry-delay 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
                 "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/artifacts/$AID/zip" \
                 -o "prev-$KIND-$S.zip"
               mkdir -p "prev-$KIND-$S"
@@ -5244,6 +5247,10 @@ jobs:
           # merge the fresh truth manifests (ANY shard's copy of the index /
           # reconciliation file is byte-identical — registry-derived)
           find truth-meta -name 'gallery-*.tsv' -exec cp {} scenes/ \;
+          # the skip tolerance: a dead/skipped lane downloads 0 artifacts and
+          # its find target never exists — mkdir first, the gates then see the
+          # empty wall honestly (the MISSING SHARD REPORTS receipt, run #722)
+          mkdir -p ours-meta reports
           # 14-e316 THE SOUND GATE's receipts: the sound coverage rides the
           # capture .log streams, not frames — both legs' sound logs land in
           # the merged scenes dir (the truth's = the walk receipts, the ours'
@@ -5284,7 +5291,6 @@ jobs:
           # own log; the terminal-marker check must see the union)
           find truth-meta -name 'boot.log' -type f | sort | xargs cat > merged-boot.log
           wc -l merged-boot.log
-          # the shot LISTS (13-b): existence joins the listings, not bytes
           mkdir -p verdict/truth-shots verdict/ours-shots
           find truth-meta -name 'shots.txt' -path '*truth-shots*' -exec cat {} \; | sort -u > verdict/truth-shots/shots.txt
           find ours-meta -name 'shots.txt' -exec cat {} \; | sort -u > verdict/ours-shots/shots.txt
