@@ -6884,6 +6884,9 @@ public final class CimSceneMod {
     private static boolean CLIENT_UNFREEZE_SEEN = false;
     private static boolean MCMETA_PIN_LOGGED = false;
     private static boolean MCMETA_PIN_BROKEN = false;
+    /** 15-e30 atlas dump: one-shot liveness + the bounded-retry counter. */
+    private static boolean ATLAS_DUMP_DONE = false;
+    private static int ATLAS_DUMP_TRIES = 0;
     /** Reflection caches (resolved on the first pin attempt, reused after). */
     private static java.lang.reflect.Field TM_BY_PATH;
     private static java.lang.reflect.Field ATLAS_ANIMATED;
@@ -6931,6 +6934,81 @@ public final class CimSceneMod {
             }
         }
         pinMcmetaFrameZero(mc);
+        dumpAtlasContents(mc);
+    }
+
+    /**
+     * 15-e30 THE ATLAS DUMP — the e29 pre-registered instrument. The belt
+     * funnel/tunnel family regressed +41 on the e27 flight and every static
+     * lever measured dead on the real data (the faces ride raw captured
+     * refs, the truth captures byte-identical via the seed cache hit, the
+     * atlas dims identical, the float-uv edge flip arithmetically
+     * impossible — the 15-e29 correction); the only surviving lever is the
+     * atlas RESHUFFLE through a path the static sweep has not read (the
+     * animated-strip lane rides the sprite-UBO blit route — a DIFFERENT
+     * code path). The client's own dump path (TextureAtlas#dumpContents —
+     * public, live in the runtime jar; the vanilla gate
+     * SharedConstants.DEBUG_DUMP_TEXTURE_ATLAS is a compile-time false
+     * constant and its call site was folded out of the shipped client,
+     * verified on the 1.21.1 bytecode) writes the atlas PNG per mip + the
+     * sprite-names txt (name\tx\ty\tw\th, sorted by name) — the same-code
+     * A/B at the atlas level: boot the SAME pack N times (the wall's own
+     * shard boots), read the belt sprites' exact (x,y) cells, diff across
+     * boots.
+     *
+     * <p>Gated by the {@code cim.atlasdump} system property (the walk
+     * passes the shard report dir, so the dump rides the existing artifact).
+     * One shot on the first joined tick (level != null implies the resource
+     * reload finished; the tick runs on the render thread where
+     * TextureUtil.writeAsPNG asserts). The frame-0 pin (14-dl) has already
+     * emptied the animated tickers by this call's order, so the PNG content
+     * is the pinned frame-0 snapshot — the same content the walk's shots
+     * measure. The instrument is census-only: it never gates and it never
+     * touches the atlas state.
+     */
+    private void dumpAtlasContents(net.minecraft.client.Minecraft mc) {
+        if (ATLAS_DUMP_DONE) return;
+        String dir = System.getProperty("cim.atlasdump", "");
+        if (dir.isEmpty()) {
+            ATLAS_DUMP_DONE = true;
+            return;
+        }
+        if (++ATLAS_DUMP_TRIES > 20) {
+            LOGGER.warn("[cimscene] 15-e30 atlas dump: 20 tries exhausted, disabled");
+            ATLAS_DUMP_DONE = true;
+            return;
+        }
+        try {
+            if (TM_BY_PATH == null) {
+                TM_BY_PATH = net.minecraft.client.renderer.texture.TextureManager.class
+                        .getDeclaredField("byPath");
+                TM_BY_PATH.setAccessible(true);
+                ATLAS_ANIMATED = net.minecraft.client.renderer.texture.TextureAtlas.class
+                        .getDeclaredField("animatedTextures");
+                ATLAS_ANIMATED.setAccessible(true);
+            }
+            Object byPath = TM_BY_PATH.get(mc.getTextureManager());
+            if (((java.util.Map<?, ?>) byPath).isEmpty()) {
+                return; // the registry not populated yet — retry next tick
+            }
+            java.nio.file.Path base = java.nio.file.Path.of(dir);
+            java.nio.file.Files.createDirectories(base);
+            int atlases = 0;
+            for (Object tex : ((java.util.Map<?, ?>) byPath).values()) {
+                if (!(tex instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas)) {
+                    continue;
+                }
+                atlas.dumpContents(atlas.location(), base);
+                atlases++;
+            }
+            if (atlases == 0) {
+                return; // no atlas objects yet — retry next tick
+            }
+            ATLAS_DUMP_DONE = true;
+            LOGGER.info("[cimscene] 15-e30 atlas dump: {} atlases -> {} (png per mip + sprite-names txt; the same-code A/B instrument)", atlases, base);
+        } catch (Exception ex) {
+            LOGGER.warn("[cimscene] 15-e30 atlas dump try {} failed: {}", ATLAS_DUMP_TRIES, ex.toString());
+        }
     }
 
     /**

@@ -1672,7 +1672,9 @@ jobs:
           # delimiter '#': $PWD is /-joined, a /-delimited sed program dies on it
           # (char 51: unknown option to `s' — all 8 truth shards died on exactly
           # this line in run 43189508798). '#' cannot appear in an absolute path.
-          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
+          # 15-e30 the atlas dump: the truth boots join the same-code A/B (the
+          # sprite-names txt rides wall-truth-meta, the census never gates)
+          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens -Dcim.atlasdump=$PWD/truth-atlas-dump #" truth-client/launch.txt)
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           for i in $(seq 1 90); do
             L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
@@ -2477,6 +2479,7 @@ jobs:
             truth-shots/shots.txt
             truth-client-deaths/
             truth-screens/
+            truth-atlas-dump/
           if-no-files-found: warn
 
       - name: stage this truth shard for the cache (passing walk, cache miss)
@@ -4886,7 +4889,9 @@ jobs:
           echo "modded server up: $R"
           mkdir -p truth-screens
           # delimiter '#': $PWD is /-joined, a /-delimited sed program dies on it
-          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens #" truth-client/launch.txt)
+          # 15-e30 the atlas dump rides the shard report (the same-code A/B
+          # instrument — the sprite-names txt + the atlas PNG per mip)
+          LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens -Dcim.atlasdump=$PWD/gallery-report/atlas-dump #" truth-client/launch.txt)
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           # THE POLL BUDGET = 300 (measured 44925075330: 10/16 shards joined
           # inside the paper lane's 90s budget and 6 died at the poll's
@@ -5253,6 +5258,19 @@ jobs:
           ENTRIES=$(find truth-meta -name 'scene-manifest-entries.tsv' | head -1)
           python3 scripts/cimscene/registry-census.py --scenes scenes --entries "$ENTRIES" \
             --json gallery-verdict/registry-census.json | tee gallery-verdict/registry-census.txt
+          # 15-e30 THE ATLAS A/B (the e29 pre-registered instrument, report-only):
+          # the wall's own shard boots = the same-code boots of the same pack;
+          # the sprite-names txts either agree across every boot (the packing is
+          # deterministic — the reshuffle lever dies) or the moved cells name the
+          # nondeterminism. Absent dumps NEVER gate (the pre-instrument flights).
+          OURS_DUMPS=$(find reports -maxdepth 2 -type d -name atlas-dump 2>/dev/null | sort)
+          TRUTH_DUMPS=$(find truth-meta -maxdepth 2 -type d -name truth-atlas-dump 2>/dev/null | sort)
+          python3 scripts/cimscene/atlas-census.py $OURS_DUMPS \
+            --json gallery-verdict/atlas-ab-ours.json \
+            || echo "atlas census (ours): the census rode non-zero (tolerated, report-only)"
+          python3 scripts/cimscene/atlas-census.py $TRUTH_DUMPS \
+            --json gallery-verdict/atlas-ab-truth.json \
+            || echo "atlas census (truth): the census rode non-zero (tolerated, report-only)"
           # THE CAPTURE-INTEGRITY receipt (report-only): the R/B-swap
           # detector's liveness fixture — the gate-flip precondition
           # (detected 3/3) can never start from a dead detector. Never gates.
