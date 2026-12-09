@@ -3117,6 +3117,9 @@ public final class F2vPack {
                             .put(block.note(), ref);
                     emittedBlocks.add(block);
                 } else if (ref != null) {
+                    // A note slot has one static model. Include the resting block-entity parts
+                    // in that model, without changing existing carrier allocations or item art.
+                    ref = GalleryPack.restingNoteModel(jars, block.moddedBlockId(), ref, entries, warnings);
                     blockVariants.add(Map.entry(
                             "instrument=" + block.instrument() + ",note=" + block.note(),
                             ref));
