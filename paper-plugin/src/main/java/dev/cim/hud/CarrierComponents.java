@@ -94,7 +94,16 @@ public final class CarrierComponents {
             JsonObject eq = new JsonObject();
             eq.addProperty("slot", proto.get(EQUIP_SLOT).getAsString());
             if (proto.has(EQUIP_SOUND) && proto.get(EQUIP_SOUND).isJsonPrimitive()) {
-                eq.addProperty(EQUIP_SOUND, proto.get(EQUIP_SOUND).getAsString());
+                String sound = proto.get(EQUIP_SOUND).getAsString();
+                if (!sound.contains(":") || sound.startsWith("minecraft:")) {
+                    eq.addProperty(EQUIP_SOUND, sound);
+                } else {
+                    // Mod sounds are supplied by the pack, not registered in Paper.
+                    // Use the inline SoundEvent codec instead of a registry reference.
+                    JsonObject event = new JsonObject();
+                    event.addProperty("sound_id", sound);
+                    eq.add(EQUIP_SOUND, event);
+                }
             }
             eq.addProperty("dispensable", true);
             out.add("minecraft:equippable", eq);
@@ -311,6 +320,10 @@ public final class CarrierComponents {
                 + "{\"type\":\"x:mod_thing\",\"id\":\"x:m\",\"amount\":5,\"operation\":\"add_value\",\"slot\":\"head\"}"
                 + "],\"show_in_tooltip\":true}}}";
         JsonObject ar = map(armour);
+        JsonObject modEquip = map(armour.replace("minecraft:item.armor.equip_iron", "create:copper_armor_equip"))
+                .getAsJsonObject("minecraft:equippable");
+        bad += check("create:copper_armor_equip".equals(modEquip.getAsJsonObject(EQUIP_SOUND).get("sound_id").getAsString()),
+                "custom equip sound is an inline event, not a missing registry key");
         JsonObject eq = ar.getAsJsonObject("minecraft:equippable");
         bad += check(eq != null && "head".equals(eq.get("slot").getAsString())
                 && "minecraft:item.armor.equip_iron".equals(eq.get("equip_sound").getAsString())

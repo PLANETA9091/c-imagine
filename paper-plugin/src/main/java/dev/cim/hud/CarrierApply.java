@@ -55,6 +55,18 @@ final class CarrierApply {
             return (org.bukkit.inventory.ItemStack) craft
                     .getMethod("asBukkitCopy", nmsStack).invoke(null, nms);
         } catch (NoSuchMethodException renamed) {
+            // Paper 26.3 generalized asBukkitCopy's parameter to ItemInstance.
+            // Keep copy semantics; asBukkitMirror would share the NMS handle.
+            for (Class<?> iface : nmsStack.getInterfaces()) {
+                if (iface.getName().equals("net.minecraft.world.item.ItemInstance")) {
+                    try {
+                        return (org.bukkit.inventory.ItemStack) craft.getMethod("asBukkitCopy", iface)
+                                .invoke(null, nms);
+                    } catch (NoSuchMethodException absent) {
+                        // Other builds may expose the legacy copy converter below.
+                    }
+                }
+            }
             java.util.List<String> names = new java.util.ArrayList<>();
             java.util.List<java.lang.reflect.Method> copies = new java.util.ArrayList<>();
             for (java.lang.reflect.Method m : craft.getDeclaredMethods()) {

@@ -1098,9 +1098,7 @@ jobs:
             for KIND in meta shots; do
               AID=$(echo "$ARTS" | python3 scripts/f2v/find-artifact.py "$KIND" "$S")
               [ -n "$AID" ] || { echo "run $PREV has no wall-truth-$KIND-$S"; continue; }
-              curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
-                "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/artifacts/$AID/zip" \
-                -o "prev-$KIND-$S.zip"
+              bash scripts/f2v/gallery-artifact-fetch.sh "$AID" "prev-$KIND-$S.zip"
               mkdir -p "prev-$KIND-$S"
               unzip -o -q "prev-$KIND-$S.zip" -d "prev-$KIND-$S"
               rm -f "prev-$KIND-$S.zip"
