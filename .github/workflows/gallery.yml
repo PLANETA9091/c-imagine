@@ -1691,6 +1691,25 @@ jobs:
             sleep 1
           done
           sleep 8   # first chunk render on llvmpipe
+          # 15-e30i THE WORLD-VISIBLE BOOT GATE (the #727 class, truth leg):
+          # the same overlay race exists on the modded client's boot — the
+          # wall walk must not shoot the 1.21.1 loading screen either; the
+          # same detector (the flat-fill law) is leg-agnostic.
+          python3 -m pip install -q pillow || true
+          mkdir -p truth-shots
+          TRUTH_VISIBLE=0
+          for i in $(seq 1 60); do
+            bash scripts/visual/shot.sh "truth-shots/.boot-probe.png" || { sleep 3; continue; }
+            if python3 scripts/visual/overlay-check.py "truth-shots/.boot-probe.png" --quiet; then
+              echo "TRUTH BOOT VISIBLE after probe $i: the modded client's world renders"
+              TRUTH_VISIBLE=1
+              break
+            fi
+            echo "truth boot probe $i: the frame is still the loading overlay/flat — waiting"
+            sleep 3
+          done
+          rm -f truth-shots/.boot-probe.png
+          [ "$TRUTH_VISIBLE" = 1 ] || { echo "the truth client never left the loading overlay in 180s"; tail -80 truth-client/client.out; exit 1; }
 
       # 14-di THE GUI-FIRST WALK + THE EARLY ART HANDSHAKE: the menus lane
       # runs BEFORE the heavy walks so every menu the run opens dumps its
@@ -1915,7 +1934,8 @@ jobs:
                 PREV="$POST"
               done
               rm -f "truth-shots/.settle-$NS-p$p.png"
-              bash scripts/visual/shot.sh "truth-shots/gal-p-$NS$p.png"
+              # 15-e30i the world-visible shot law (the overlay guard lives here)
+              bash scripts/visual/world-shot.sh "truth-shots/gal-p-$NS$p.png"
               # 14-e179 THE SECOND-FRAME POLICY (the hashed lane): the
               # determinism producer moved into
               # scripts/cimscene/second-frames.py (the wall-truth shard key
@@ -3030,6 +3050,33 @@ jobs:
           done
           [ "$PACK_LOADED" = 1 ] || { echo "no successful client pack application"; tail -30 visual-client/client.out; exit 1; }
           sleep 8
+          # 15-e30i THE WORLD-VISIBLE BOOT GATE (the #727 class): the pack
+          # status fires at the reload's END, but the walk must not shoot
+          # until the world's FIRST FRAME renders — the measured window
+          # (SUCCESSFULLY_LOADED 19:02:58 -> the world visible ~19:03:2x,
+          # ~20s on a 4-vCPU runner) let the first pages' settle loop accept
+          # the Mojang overlay as "settled" (two identical frames — the
+          # overlay is static, the light poke cannot change it) and the real
+          # shots rode the overlay: create-p15/p31 on shard 15 = 92.8% of
+          # the frame EXACTLY (239,50,61), 17KB flat PNGs, every cell on the
+          # page garbage-red (ae 193k-509k) — the "belt family" rows of the
+          # #727 verdict, named and killed here. The probe = the honest
+          # world-visible marker; bounded 60 x 3s, fail loud.
+          python3 -m pip install -q pillow || true
+          mkdir -p ours-shots
+          BOOT_VISIBLE=0
+          for i in $(seq 1 60); do
+            bash scripts/visual/shot.sh "ours-shots/.boot-probe.png" || { sleep 3; continue; }
+            if python3 scripts/visual/overlay-check.py "ours-shots/.boot-probe.png" --quiet; then
+              echo "BOOT VISIBLE after probe $i: the client's world renders — the walk may shoot"
+              BOOT_VISIBLE=1
+              break
+            fi
+            echo "boot probe $i: the frame is still the loading overlay/flat — waiting for the first world frame"
+            sleep 3
+          done
+          rm -f ours-shots/.boot-probe.png
+          [ "$BOOT_VISIBLE" = 1 ] || { echo "the client never left the loading overlay in 180s"; tail -30 visual-client/client.out; exit 1; }
 
       - name: wall replay — STRIDE (blocks + probes + isolated displays)
         run: |
@@ -3365,7 +3412,11 @@ jobs:
                 PREV="$POST"
               done
               rm -f "ours-shots/.settle-$NS-p$p.png"
-              bash scripts/visual/shot.sh "ours-shots/ours-gal-p-$NS$p.png"
+              # 15-e30i THE WORLD-VISIBLE SHOT LAW: the real shot verifies the
+              # frame carries world content (the overlay re-shoots bounded
+              # 3 x 5s, then fails loud) — the settle loop cannot see the
+              # overlay (two identical frames), so the guard lives HERE.
+              bash scripts/visual/world-shot.sh "ours-shots/ours-gal-p-$NS$p.png"
               # 14-e179 THE SECOND-FRAME POLICY (truth-leg mirror, the
               # hashed lane): the SAME manifest drives the producer —
               # identical probe selection on both legs, two frames 2s
@@ -4939,6 +4990,24 @@ jobs:
             sleep 1
           done
           sleep 8   # first chunk render on llvmpipe
+          # 15-e30i THE WORLD-VISIBLE BOOT GATE (the #727 class, sm leg):
+          # the sm lane's client boots the same way — the same probe guards
+          # its first pages against the loading-overlay shots.
+          python3 -m pip install -q pillow || true
+          mkdir -p ours-shots
+          SM_VISIBLE=0
+          for i in $(seq 1 60); do
+            bash scripts/visual/shot.sh "ours-shots/.boot-probe.png" || { sleep 3; continue; }
+            if python3 scripts/visual/overlay-check.py "ours-shots/.boot-probe.png" --quiet; then
+              echo "SM BOOT VISIBLE after probe $i: the client's world renders"
+              SM_VISIBLE=1
+              break
+            fi
+            echo "sm boot probe $i: the frame is still the loading overlay/flat — waiting"
+            sleep 3
+          done
+          rm -f ours-shots/.boot-probe.png
+          [ "$SM_VISIBLE" = 1 ] || { echo "the sm client never left the loading overlay in 180s"; tail -80 truth-client/client.out; exit 1; }
 
       # the server pins = the TRUTH leg's own (the modded 1.21.1 server =
       # the OLD gamerule names — the 14-at law's other half)
@@ -5010,7 +5079,8 @@ jobs:
                 PREV="$POST"
               done
               rm -f "ours-shots/.settle-$NS-p$p.png"
-              bash scripts/visual/shot.sh "ours-shots/ours-gal-p-$NS$p.png"
+              # 15-e30i the world-visible shot law (the sm leg's overlay guard)
+              bash scripts/visual/world-shot.sh "ours-shots/ours-gal-p-$NS$p.png"
               PROBE=$(python3 scripts/cimscene/second-frames.py plan \
                 --manifest "srv-wall/c-imagine/scenes/gallery-$NS-p$p.tsv" \
                 --ns "$NS" --page "$p" --policy "${SF_POLICY:-widened}" 2>/dev/null || echo none)

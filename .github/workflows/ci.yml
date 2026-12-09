@@ -164,6 +164,10 @@ jobs:
           python3 scripts/cimscene/gallery-diff.py --selftest
       - name: pjoin pool selftest (15-e1 — the deadline law's own contract)
         run: bash scripts/cimscene/test-pjoin.sh
+      - name: overlay-check selftest (15-e30i — the world-visible frame law's own contract)
+        run: |
+          python3 -m pip install -q pillow
+          python3 scripts/visual/overlay-check.py --selftest
       - name: sign-probe selftests (15-e14/e15 — the chain-plane battery's own contract)
         run: |
           python3 -m pip install -q pillow
