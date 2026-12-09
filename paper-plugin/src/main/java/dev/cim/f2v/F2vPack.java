@@ -4427,7 +4427,7 @@ public final class F2vPack {
      * copper/iron/gold/diamond/redstone/netherite palettes are pixel-identical
      * between the two jars — the rewrite is a faithful port, not a guess.
      * Mod-namespace palette refs (biomesoplenty:trims/color_palettes/*)
-     * stay untouched: their PNGs ride the pack (copyModAtlasPngs).
+      * stay untouched: copyModAtlasPngs places their PNGs under textures/palettes/.
      */
     static void normalizeTrimPalettes(JsonObject src, String atlasName, List<String> warnings) {
         if (src.has("palette_key") && src.get("palette_key").isJsonPrimitive()) {
@@ -4490,12 +4490,12 @@ public final class F2vPack {
                 }
             }
             if (src.has("palette_key") && src.get("palette_key").isJsonPrimitive()) {
-                refs.add(src.get("palette_key").getAsString());
+                copyModPalette(zf, src.get("palette_key").getAsString(), entries, warnings);
             }
             if (src.has("permutations") && src.get("permutations").isJsonObject()) {
                 for (var p : src.getAsJsonObject("permutations").entrySet()) {
                     if (p.getValue().isJsonPrimitive()) {
-                        refs.add(p.getValue().getAsString());
+                        copyModPalette(zf, p.getValue().getAsString(), entries, warnings);
                     }
                 }
             }
@@ -4518,6 +4518,26 @@ public final class F2vPack {
             }
             byte[] bytes = zf.getInputStream(te).readAllBytes();
             GalleryPack.writeTexture(entries, texFile, ref, bytes, null, warnings);
+        }
+    }
+
+    /** Palette IDs resolve relative to textures/palettes in 26.3, unlike base sprites. */
+    private static void copyModPalette(ZipFile jar, String id, TreeMap<String, byte[]> entries,
+                                       List<String> warnings) throws IOException {
+        int colon = id.indexOf(':');
+        if (colon <= 0 || id.startsWith("minecraft:")) return;
+        String root = "assets/" + id.substring(0, colon) + "/textures/";
+        String relative = id.substring(colon + 1) + ".png";
+        String destination = root + "palettes/" + relative;
+        if (entries.containsKey(destination)) return;
+        ZipEntry png = jar.getEntry(destination);
+        if (png == null) png = jar.getEntry(root + relative); // legacy sprite converter
+        if (png == null) {
+            warnings.add("mod atlas: palette missing in jar: " + id + " (" + jar.getName() + ")");
+            return;
+        }
+        try (var in = jar.getInputStream(png)) {
+            entries.put(destination, in.readAllBytes());
         }
     }
 
@@ -5432,6 +5452,16 @@ public final class F2vPack {
                     + "]}").getBytes(StandardCharsets.UTF_8));
             jarEntries.put("assets/fakemod/textures/trims/items/card_chestplate_trim.png", testPng());
             jarEntries.put("assets/fakemod/textures/entity/hat.png", testPng());
+            String legacyPalette = "trims/color_palettes/";
+            JsonObject bopPerms = new JsonObject();
+            for (String material : List.of("glowworm_silk", "rose_quartz")) {
+                bopPerms.addProperty(material, "biomesoplenty:" + legacyPalette + material);
+                jarEntries.put("assets/biomesoplenty/textures/" + legacyPalette + material + ".png", testPng());
+            }
+            jarEntries.put("assets/minecraft/atlases/armor_trims.json", ("{\"sources\":[{"
+                    + "\"type\":\"paletted_permutations\",\"textures\":[\"trims/models/armor/sentry\"],"
+                    + "\"palette_key\":\"trims/color_palettes/trim_palette\",\"permutations\":"
+                    + bopPerms + "}]}").getBytes(StandardCharsets.UTF_8));
             // 14-e270 the SPLIT fixture: the mod's own items.json rides the
             // ITEMS stack ONLY (its single must never cross-claim blocks.json)
             jarEntries.put("assets/fakemod/atlases/items.json",
@@ -6409,6 +6439,15 @@ public final class F2vPack {
             String atlasCompact = atlas.replace(" ", "");
             String blocksAtlas = str(entries, "assets/minecraft/atlases/blocks.json");
             String blocksAtlasCompact = blocksAtlas.replace(" ", "");
+            JsonObject carriedPerms = JsonParser.parseString(str(entries, "assets/minecraft/atlases/armor_trims.json"))
+                    .getAsJsonObject().getAsJsonArray("sources").get(0).getAsJsonObject().getAsJsonObject("permutations");
+            for (String material : List.of("glowworm_silk", "rose_quartz")) {
+                String path = legacyPalette + material;
+                expect(failures, carriedPerms.get(material).getAsString().equals("biomesoplenty:" + path)
+                                && java.util.Arrays.equals(entries.get("assets/biomesoplenty/textures/palettes/" + path + ".png"),
+                                        jarEntries.get("assets/biomesoplenty/textures/" + path + ".png")),
+                        "mod atlas carry: 26.3 resolves original palette pixels for " + material);
+            }
             expect(failures, blocksAtlas.contains("\"minecraft:paletted_permutations\""),
                     "atlas carries the paletted_permutations source");
             expect(failures, blocksAtlasCompact.contains(
