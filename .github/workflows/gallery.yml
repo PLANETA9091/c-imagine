@@ -1813,6 +1813,10 @@ jobs:
           # 15-e30 the atlas dump: the truth boots join the same-code A/B (the
           # sprite-names txt rides wall-truth-meta, the census never gates)
           LAUNCH=$(sed "s#^java #java -Dcim.quietToasts=true -Dcim.nomouse=true -Dcim.screenart=$PWD/truth-screens -Dcim.atlasdump=$PWD/truth-atlas-dump #" truth-client/launch.txt)
+          # THE OFFLINE WALL (the session-401 law's fix): the services call
+          # must fail as a network error (the offline fallback), never as a
+          # definitive 401 (the death)
+          sudo sh -c 'grep -q "api.minecraftservices.com" /etc/hosts || echo "127.0.0.1 api.minecraftservices.com sessionserver.mojang.com api.mojang.com" >> /etc/hosts' || true
           setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           for i in $(seq 1 90); do
             L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
@@ -3290,6 +3294,13 @@ jobs:
           LAUNCH=$(sed "s#^java #java -DMC_DEBUG_ENABLED=true -DMC_DEBUG_DUMP_TEXTURE_ATLAS=true #" visual-client/launch.txt)
           ARGS="${LAUNCH#java }"
           CLIENT_JAVA="${{ steps.jdk25.outputs.path }}/bin/java"
+          # THE OFFLINE WALL (the session-401 law's fix — the c3fc2f27
+          # flight's receipt: the client's services call (the stub token) 401s
+          # fast and DIES on some lanes while 11 joined clean; the weeks of
+          # healthy walks rode the NETWORK-failure fallback path — the wall
+          # makes the failure deterministic: the call to the wall = connection
+          # refused = the client's offline fallback rides, never the 401 death)
+          sudo sh -c 'grep -q "api.minecraftservices.com" /etc/hosts || echo "127.0.0.1 api.minecraftservices.com sessionserver.mojang.com api.mojang.com" >> /etc/hosts' || true
           setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
           for i in $(seq 1 90); do
             L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
