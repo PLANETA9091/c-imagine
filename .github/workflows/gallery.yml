@@ -420,9 +420,44 @@ jobs:
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
+            # the mesa generation law (the #flight-48624711976 class: the
+            # cache carried mesa 26.2.4 against the runner's own 26.0.8 GL
+            # stack — the blind dpkg -i rolled the stack and Xvfb died at
+            # bind on EVERY lane that rolled, 0/16 big lanes vs 16/16 sm
+            # lanes that never rolled): the cached debs install MISSING-ONLY,
+            # and the mesa family rides the runner's own generation — a deb
+            # whose version differs from the installed mesa core is SKIPPED
+            # (named), never rolled
+            MESACORE=$(dpkg-query -W -f='${Version}' libgl1-mesa-dri 2>/dev/null || true)
             if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-                echo "[apt_retry] installed from the cached debs: $need"
+              MISSING=""
+              for _deb in "$HOME"/aptdebs/*.deb; do
+                _pkg=$(dpkg-deb -f "$_deb" Package)
+                dpkg -s "$_pkg" >/dev/null 2>&1 && continue
+                case "$_pkg" in
+                  libgl1-mesa-dri|libglx-mesa0|mesa-vulkan-drivers)
+                    _v=$(dpkg-deb -f "$_deb" Version)
+                    if [ -n "$MESACORE" ] && [ "$_v" != "$MESACORE" ]; then
+                      echo "[apt_retry] generation law: $_pkg $_v != the runner's mesa core $MESACORE — skipped"
+                      continue
+                    fi ;;
+                esac
+                MISSING="$MISSING $_deb"
+              done
+              if [ -z "$MISSING" ]; then
+                echo "[apt_retry] all of $need already present — the generation law kept the runner's own mesa stack"
+                return 0
+              fi
+              _INST=""
+              for _deb in $MISSING; do
+                if sudo dpkg -i "$_deb" >/dev/null 2>&1; then
+                  _INST="$_INST $(dpkg-deb -f "$_deb" Package)"
+                else
+                  echo "[apt_retry] $_deb refused — named, skipped"
+                fi
+              done
+              if [ -n "$_INST" ]; then
+                echo "[apt_retry] installed from the cached debs:$_INST"
                 return 0
               fi
               # the partial-unpack heal (the broken-state law above)
@@ -438,7 +473,13 @@ jobs:
                  && timeout 10 getent ahosts archive.ubuntu.com >/dev/null 2>&1; then
                 sudo python3 scripts/visual/ubuntu-mirror-fallback.py /etc/apt
               fi
-              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $need; then
+              PINNED="$need"
+              for _p in libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers; do
+                case " $need " in *" $_p "*)
+                  if [ -n "$MESACORE" ]; then PINNED="$PINNED $_p=$MESACORE"; fi ;;
+                esac
+              done
+              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $PINNED; then
                 sudo rm -rf "$HOME/aptdebs/partial" "$HOME/aptdebs/lock"; sudo chmod -R a+rX "$HOME/aptdebs"
                 return 0
               fi
@@ -1561,9 +1602,44 @@ jobs:
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
+            # the mesa generation law (the #flight-48624711976 class: the
+            # cache carried mesa 26.2.4 against the runner's own 26.0.8 GL
+            # stack — the blind dpkg -i rolled the stack and Xvfb died at
+            # bind on EVERY lane that rolled, 0/16 big lanes vs 16/16 sm
+            # lanes that never rolled): the cached debs install MISSING-ONLY,
+            # and the mesa family rides the runner's own generation — a deb
+            # whose version differs from the installed mesa core is SKIPPED
+            # (named), never rolled
+            MESACORE=$(dpkg-query -W -f='${Version}' libgl1-mesa-dri 2>/dev/null || true)
             if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-                echo "[apt_retry] installed from the cached debs: $need"
+              MISSING=""
+              for _deb in "$HOME"/aptdebs/*.deb; do
+                _pkg=$(dpkg-deb -f "$_deb" Package)
+                dpkg -s "$_pkg" >/dev/null 2>&1 && continue
+                case "$_pkg" in
+                  libgl1-mesa-dri|libglx-mesa0|mesa-vulkan-drivers)
+                    _v=$(dpkg-deb -f "$_deb" Version)
+                    if [ -n "$MESACORE" ] && [ "$_v" != "$MESACORE" ]; then
+                      echo "[apt_retry] generation law: $_pkg $_v != the runner's mesa core $MESACORE — skipped"
+                      continue
+                    fi ;;
+                esac
+                MISSING="$MISSING $_deb"
+              done
+              if [ -z "$MISSING" ]; then
+                echo "[apt_retry] all of $need already present — the generation law kept the runner's own mesa stack"
+                return 0
+              fi
+              _INST=""
+              for _deb in $MISSING; do
+                if sudo dpkg -i "$_deb" >/dev/null 2>&1; then
+                  _INST="$_INST $(dpkg-deb -f "$_deb" Package)"
+                else
+                  echo "[apt_retry] $_deb refused — named, skipped"
+                fi
+              done
+              if [ -n "$_INST" ]; then
+                echo "[apt_retry] installed from the cached debs:$_INST"
                 return 0
               fi
               # the partial-unpack heal (the broken-state law above)
@@ -1579,7 +1655,13 @@ jobs:
                  && timeout 10 getent ahosts archive.ubuntu.com >/dev/null 2>&1; then
                 sudo python3 scripts/visual/ubuntu-mirror-fallback.py /etc/apt
               fi
-              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $need; then
+              PINNED="$need"
+              for _p in libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers; do
+                case " $need " in *" $_p "*)
+                  if [ -n "$MESACORE" ]; then PINNED="$PINNED $_p=$MESACORE"; fi ;;
+                esac
+              done
+              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $PINNED; then
                 sudo rm -rf "$HOME/aptdebs/partial" "$HOME/aptdebs/lock"; sudo chmod -R a+rX "$HOME/aptdebs"
                 return 0
               fi
@@ -1592,20 +1674,22 @@ jobs:
           if [ -n "${NEED:-}" ]; then
             apt_retry $NEED
           fi
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          # the display-open readiness law (the #s4 18b12930 class: the apt
-          # heal's service-restart storm races the X socket bind — a blind
-          # sleep 1 is not readiness): poll until the display opens, restart
-          # Xvfb if it died mid-ladder, never gate on a guess
+          # the stale-lock law (the #s0 8a946e5a flight: Xvfb #1 died inside
+          # ~2s and left /tmp/.X99-lock — every restart then hits "Server is
+          # already active for display 99" forever): remove the lock before
+          # EVERY start, keep Xvfb's stderr (the death reason is never
+          # invisible again), and poll until the display opens
+          rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err &
           export DISPLAY=:99
           for _i in 1 2 3 4 5 6 7 8; do
             if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
               echo "[display_retry] :99 open on attempt $_i"; break
             fi
-            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"; tail -5 /tmp/xvfb-99.err 2>/dev/null || true; rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err & sleep 2; }
             sleep 2
           done
-          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || echo "[display_retry] :99 still closed — the client names its own death honestly"
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "[display_retry] :99 still closed — Xvfb's own stderr:"; tail -15 /tmp/xvfb-99.err 2>/dev/null || true; echo "[display_retry] the client names its own death honestly"; }
           export LIBGL_ALWAYS_SOFTWARE=1
           export GALLIUM_DRIVER=llvmpipe
           export LP_NUM_THREADS=4
@@ -2857,9 +2941,44 @@ jobs:
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
+            # the mesa generation law (the #flight-48624711976 class: the
+            # cache carried mesa 26.2.4 against the runner's own 26.0.8 GL
+            # stack — the blind dpkg -i rolled the stack and Xvfb died at
+            # bind on EVERY lane that rolled, 0/16 big lanes vs 16/16 sm
+            # lanes that never rolled): the cached debs install MISSING-ONLY,
+            # and the mesa family rides the runner's own generation — a deb
+            # whose version differs from the installed mesa core is SKIPPED
+            # (named), never rolled
+            MESACORE=$(dpkg-query -W -f='${Version}' libgl1-mesa-dri 2>/dev/null || true)
             if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-                echo "[apt_retry] installed from the cached debs: $need"
+              MISSING=""
+              for _deb in "$HOME"/aptdebs/*.deb; do
+                _pkg=$(dpkg-deb -f "$_deb" Package)
+                dpkg -s "$_pkg" >/dev/null 2>&1 && continue
+                case "$_pkg" in
+                  libgl1-mesa-dri|libglx-mesa0|mesa-vulkan-drivers)
+                    _v=$(dpkg-deb -f "$_deb" Version)
+                    if [ -n "$MESACORE" ] && [ "$_v" != "$MESACORE" ]; then
+                      echo "[apt_retry] generation law: $_pkg $_v != the runner's mesa core $MESACORE — skipped"
+                      continue
+                    fi ;;
+                esac
+                MISSING="$MISSING $_deb"
+              done
+              if [ -z "$MISSING" ]; then
+                echo "[apt_retry] all of $need already present — the generation law kept the runner's own mesa stack"
+                return 0
+              fi
+              _INST=""
+              for _deb in $MISSING; do
+                if sudo dpkg -i "$_deb" >/dev/null 2>&1; then
+                  _INST="$_INST $(dpkg-deb -f "$_deb" Package)"
+                else
+                  echo "[apt_retry] $_deb refused — named, skipped"
+                fi
+              done
+              if [ -n "$_INST" ]; then
+                echo "[apt_retry] installed from the cached debs:$_INST"
                 return 0
               fi
               # the partial-unpack heal (the broken-state law above)
@@ -2875,7 +2994,13 @@ jobs:
                  && timeout 10 getent ahosts archive.ubuntu.com >/dev/null 2>&1; then
                 sudo python3 scripts/visual/ubuntu-mirror-fallback.py /etc/apt
               fi
-              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $need; then
+              PINNED="$need"
+              for _p in libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers; do
+                case " $need " in *" $_p "*)
+                  if [ -n "$MESACORE" ]; then PINNED="$PINNED $_p=$MESACORE"; fi ;;
+                esac
+              done
+              if sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$HOME/aptdebs" install -y -qq $PINNED; then
                 sudo rm -rf "$HOME/aptdebs/partial" "$HOME/aptdebs/lock"; sudo chmod -R a+rX "$HOME/aptdebs"
                 return 0
               fi
@@ -2886,20 +3011,23 @@ jobs:
             return 1
           }
           apt_retry libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libxtst6 mesa-utils
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          # the GLX readiness law (the #s4 18b12930 class: "unable to open
-          # display :99" one second after the start — the socket bind raced
-          # the apt heal's service-restart storm): poll the display open,
-          # restart Xvfb if it died, THEN the probe reads the renderer
+          # the stale-lock law (the #s0 8a946e5a flight: Xvfb #1 died inside
+          # ~2s and left /tmp/.X99-lock — the ladder's restarts then hit
+          # "Server is already active for display 99" forever): remove the
+          # lock before EVERY start, keep Xvfb's stderr, poll the display
+          # open, restart with the lock removed, THEN the probe reads the
+          # renderer
+          rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err &
           export DISPLAY=:99
           for _i in 1 2 3 4 5 6 7 8; do
             if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
               echo "[display_retry] :99 open on attempt $_i"; break
             fi
-            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"; tail -5 /tmp/xvfb-99.err 2>/dev/null || true; rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err & sleep 2; }
             sleep 2
           done
-          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened (the Xvfb bind race survived the retry ladder)"; exit 1; }
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened (Xvfb's own stderr below)"; tail -15 /tmp/xvfb-99.err 2>/dev/null || true; exit 1; }
           GLXV=$(glxinfo -B 2>/dev/null | grep -c "GLX Visuals" || true)
           OPENGLV=$(glxinfo -B 2>/dev/null | grep -E "OpenGL version" || true)
           echo "GLX probe: visuals_block=$GLXV | $OPENGLV"
@@ -5069,20 +5197,22 @@ jobs:
             done
           fi
           dpkg -s libgl1-mesa-dri >/dev/null 2>&1 || { echo "mesa stack missing — the client cannot boot (the named 8/8 kill class)"; exit 1; }
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          # the display-open readiness law (the #s4 18b12930 class: the apt
-          # heal's service-restart storm races the X socket bind — a blind
-          # sleep 1 is not readiness): poll until the display opens, restart
-          # Xvfb if it died mid-ladder, never gate on a guess
+          # the stale-lock law (the #s0 8a946e5a flight: Xvfb #1 died inside
+          # ~2s and left /tmp/.X99-lock — every restart then hits "Server is
+          # already active for display 99" forever): remove the lock before
+          # EVERY start, keep Xvfb's stderr (the death reason is never
+          # invisible again), and poll until the display opens
+          rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err &
           export DISPLAY=:99
           for _i in 1 2 3 4 5 6 7 8; do
             if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
               echo "[display_retry] :99 open on attempt $_i"; break
             fi
-            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"; tail -5 /tmp/xvfb-99.err 2>/dev/null || true; rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err & sleep 2; }
             sleep 2
           done
-          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || echo "[display_retry] :99 still closed — the client names its own death honestly"
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "[display_retry] :99 still closed — Xvfb's own stderr:"; tail -15 /tmp/xvfb-99.err 2>/dev/null || true; echo "[display_retry] the client names its own death honestly"; }
           export LIBGL_ALWAYS_SOFTWARE=1
           export GALLIUM_DRIVER=llvmpipe
           export LP_NUM_THREADS=4
