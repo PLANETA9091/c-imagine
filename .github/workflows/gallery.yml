@@ -3010,24 +3010,53 @@ jobs:
             echo "[apt_retry] all attempts failed"
             return 1
           }
-          apt_retry libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libxtst6 mesa-utils
-          # the stale-lock law (the #s0 8a946e5a flight: Xvfb #1 died inside
-          # ~2s and left /tmp/.X99-lock — the ladder's restarts then hit
-          # "Server is already active for display 99" forever): remove the
-          # lock before EVERY start, keep Xvfb's stderr, poll the display
-          # open, restart with the lock removed, THEN the probe reads the
-          # renderer
-          rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err &
+          # THE DISPLAY-FIRST ORDER (the e30q flight's control pair: the
+          # truth lanes start Xvfb with NO apt activity before it and open
+          # 16/16 on the same image + mesa core; the big ours lanes ran the
+          # cached-debs install BEFORE Xvfb and the server hung at bind 16/16
+          # — alive, no socket, EMPTY stderr): the display comes up FIRST,
+          # the apt work rides after, the GL probe reads the FINAL stack
+          # either way. THE HANG-BREAKER: an Xvfb alive-but-never-binding is
+          # invisible to pgrep — the ladder's last attempt kills it, cleans
+          # the lock, and makes one fresh start. The stdout rides beside the
+          # stderr (the empty-stderr hang leaves stdout as the witness).
           export DISPLAY=:99
+          rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
           for _i in 1 2 3 4 5 6 7 8; do
             if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
               echo "[display_retry] :99 open on attempt $_i"; break
             fi
-            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"; tail -5 /tmp/xvfb-99.err 2>/dev/null || true; rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset 2>/tmp/xvfb-99.err & sleep 2; }
+            if ! pgrep -f "Xvfb :99" >/dev/null; then
+              echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"
+              tail -5 /tmp/xvfb-99.err /tmp/xvfb-99.out 2>/dev/null || true
+              rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+              sleep 2
+            elif [ "$_i" = 8 ]; then
+              echo "[display_retry] :99 still closed with Xvfb alive — the hang-breaker: kill, clean, one fresh start"
+              pkill -f "Xvfb :99" 2>/dev/null || true; sleep 1
+              rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+              sleep 2
+            fi
             sleep 2
           done
-          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened (Xvfb's own stderr below)"; tail -15 /tmp/xvfb-99.err 2>/dev/null || true; exit 1; }
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened (Xvfb's own output below)"; tail -15 /tmp/xvfb-99.out /tmp/xvfb-99.err 2>/dev/null || true; exit 1; }
+          apt_retry libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libxtst6 mesa-utils
+          # the display must survive the apt work (the hang mode's own test:
+          # if the install closed it, the breaker restarts before the probe)
+          if ! DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
+            echo "[display_retry] :99 closed after the apt work — the hang-breaker rides"
+            pkill -f "Xvfb :99" 2>/dev/null || true; sleep 1
+            rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+            Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+            for _i in 1 2 3 4 5 6 7 8; do
+              DISPLAY=:99 xdpyinfo >/dev/null 2>&1 && break
+              sleep 2
+            done
+          fi
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened after the apt work (Xvfb's own output below)"; tail -15 /tmp/xvfb-99.out /tmp/xvfb-99.err 2>/dev/null || true; exit 1; }
           GLXV=$(glxinfo -B 2>/dev/null | grep -c "GLX Visuals" || true)
           OPENGLV=$(glxinfo -B 2>/dev/null | grep -E "OpenGL version" || true)
           echo "GLX probe: visuals_block=$GLXV | $OPENGLV"
