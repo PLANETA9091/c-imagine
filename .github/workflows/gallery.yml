@@ -1593,8 +1593,19 @@ jobs:
             apt_retry $NEED
           fi
           Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          sleep 1
+          # the display-open readiness law (the #s4 18b12930 class: the apt
+          # heal's service-restart storm races the X socket bind — a blind
+          # sleep 1 is not readiness): poll until the display opens, restart
+          # Xvfb if it died mid-ladder, never gate on a guess
           export DISPLAY=:99
+          for _i in 1 2 3 4 5 6 7 8; do
+            if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
+              echo "[display_retry] :99 open on attempt $_i"; break
+            fi
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            sleep 2
+          done
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || echo "[display_retry] :99 still closed — the client names its own death honestly"
           export LIBGL_ALWAYS_SOFTWARE=1
           export GALLIUM_DRIVER=llvmpipe
           export LP_NUM_THREADS=4
@@ -2876,8 +2887,19 @@ jobs:
           }
           apt_retry libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libxtst6 mesa-utils
           Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          sleep 1
+          # the GLX readiness law (the #s4 18b12930 class: "unable to open
+          # display :99" one second after the start — the socket bind raced
+          # the apt heal's service-restart storm): poll the display open,
+          # restart Xvfb if it died, THEN the probe reads the renderer
           export DISPLAY=:99
+          for _i in 1 2 3 4 5 6 7 8; do
+            if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
+              echo "[display_retry] :99 open on attempt $_i"; break
+            fi
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            sleep 2
+          done
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened (the Xvfb bind race survived the retry ladder)"; exit 1; }
           GLXV=$(glxinfo -B 2>/dev/null | grep -c "GLX Visuals" || true)
           OPENGLV=$(glxinfo -B 2>/dev/null | grep -E "OpenGL version" || true)
           echo "GLX probe: visuals_block=$GLXV | $OPENGLV"
@@ -4213,7 +4235,7 @@ jobs:
             PG=991
             while [ "$PG" -le 1005 ]; do
               PF="$SC/gallery-farmersdelight-p$PG.tsv"
-              VN=$(grep -o "probe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
+              VN=$(grep -o "probe_[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
               if [ -z "$VN" ]; then
                 echo "probe page p$PG unreadable — the cycle SKIPS"
                 PG=$((PG + 1)); continue
@@ -4278,7 +4300,7 @@ jobs:
             PG=1007
             while [ "$PG" -le 1015 ]; do  # the nine-variant battery (p1007..p1015 — the v2proud page rides)
               PF="$SC/gallery-create-p$PG.tsv"
-              VN=$(grep -o "funnelprobe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^funnelprobe_//' || true)
+              VN=$(grep -o "funnelprobe_[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's/^funnelprobe_//' || true)
               if [ -z "$VN" ]; then
                 echo "funnel probe page p$PG unreadable — the cycle SKIPS"
                 PG=$((PG + 1)); continue
@@ -5048,8 +5070,19 @@ jobs:
           fi
           dpkg -s libgl1-mesa-dri >/dev/null 2>&1 || { echo "mesa stack missing — the client cannot boot (the named 8/8 kill class)"; exit 1; }
           Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-          sleep 1
+          # the display-open readiness law (the #s4 18b12930 class: the apt
+          # heal's service-restart storm races the X socket bind — a blind
+          # sleep 1 is not readiness): poll until the display opens, restart
+          # Xvfb if it died mid-ladder, never gate on a guess
           export DISPLAY=:99
+          for _i in 1 2 3 4 5 6 7 8; do
+            if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
+              echo "[display_retry] :99 open on attempt $_i"; break
+            fi
+            pgrep -f "Xvfb :99" >/dev/null || { echo "[display_retry] Xvfb :99 died — restarting"; Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset & sleep 2; }
+            sleep 2
+          done
+          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || echo "[display_retry] :99 still closed — the client names its own death honestly"
           export LIBGL_ALWAYS_SOFTWARE=1
           export GALLIUM_DRIVER=llvmpipe
           export LP_NUM_THREADS=4
