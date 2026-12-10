@@ -3018,16 +3018,21 @@ jobs:
           # but-never-binding inside that window, the truth/sm lanes with
           # NO pack load open 16/16): start Xvfb AFTER the fastBoot's own
           # completion marker, never inside the storm
+          # the settle marker = the paper's OWN Done ( line — the forensics
+          # flight aaca6a1b's receipt: the fastBoot's PAGE LANE READY rides
+          # MID-BOOT (the "Done (82.391s)" landed 16s later; the first Xvfb
+          # started inside the boot tail never bound, the breaker's restart
+          # AFTER the boot bound in 8s — the marker must be the boot's END)
           _SETTLE=0
-          for _i in $(seq 1 50); do
-            if grep -q "PAGE LANE READY\|^Done (" srv-wall/boot.log 2>/dev/null; then
+          for _i in $(seq 1 60); do
+            if grep -q "Done (" srv-wall/boot.log 2>/dev/null; then
               _SETTLE=$_i
-              echo "[fastboot] the pack load settled after $_SETTLE polls (~$((_SETTLE * 3))s)"
+              echo "[fastboot] the paper's own Done rode after $_SETTLE polls (~$((_SETTLE * 3))s)"
               break
             fi
             sleep 3
           done
-          [ "$_SETTLE" != "0" ] || echo "[fastboot] the settle marker missing after 150s — starting Xvfb anyway (the honest receipt rides)"
+          [ "$_SETTLE" != "0" ] || echo "[fastboot] the Done marker missing after 180s — starting Xvfb anyway (the honest receipt rides)"
           # THE DISPLAY-FIRST ORDER (the e30q flight's control pair: the
           # truth lanes start Xvfb with NO apt activity before it and open
           # 16/16 on the same image + mesa core; the big ours lanes ran the
@@ -3060,7 +3065,18 @@ jobs:
             fi
             sleep 5
           done
-          DISPLAY=:99 xdpyinfo >/dev/null 2>&1 || { echo "GLX probe FAILED — the display :99 never opened"; bash scripts/visual/xvfb-forensics.sh || true; exit 1; }
+          _UP=""
+          for _i in 1 2 3 4 5; do
+            if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then _UP=1; break; fi
+            sleep 3
+          done
+          if [ -z "$_UP" ]; then
+            echo "GLX probe FAILED — the display :99 never opened; the xdpyinfo error itself:"
+            DISPLAY=:99 timeout 8 xdpyinfo 2>&1 | head -4 || true
+            bash scripts/visual/xvfb-forensics.sh || true
+            exit 1
+          fi
+          echo "[display_retry] :99 verified open + answering"
           apt_retry libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libxtst6 mesa-utils
           # the display must survive the apt work (the hang mode's own test:
           # if the install closed it, the breaker restarts before the probe)
