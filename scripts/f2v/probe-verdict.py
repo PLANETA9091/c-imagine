@@ -62,11 +62,17 @@ Selftest: --selftest builds seven synthetic triplets (sky gradient + a
 gray wall + a drifting cloud + a flickering flame + a wanderer; the chain
 arch drawn into a1/a2 for the restoring variants, the board-only silhouette
 for ctl) and asserts the class receipt names exactly the drawn set.
+--selftest --family funnel rides the same core on the FUNNEL-SLOT battery
+(15-e30l): the funnel silhouette drawn with the slot's dark column for the
+restoring variants, the brass slot for the still-absent set; the SLOT DARK
+measure (the stable pixels whose display-present color rides dark) is the
+e30k verifier's battery form.
 """
 import argparse
 import glob
 import json
 import os
+import shutil
 import sys
 
 from PIL import Image, ImageDraw
@@ -74,6 +80,39 @@ from PIL import Image, ImageDraw
 VARIANTS = ["ctl", "zbox", "yin", "uvfull", "uvopaque", "down", "xshift", "uvstrip", "uvrow", "uvtile", "uvdot",
             "zminus", "zfront", "zback", "uvstretch"]
 PAGE0 = 990
+# 15-e30l THE FUNNEL-SLOT BATTERY (the same stable pair-diff core, the
+# funnel family): the belt funnel's slot planes die on 26.3 (the #728/#729
+# class — the slot renders brass, the ae flight-deterministic 88366);
+# funnel-probe.py derives the eight variants into the create ns pages
+# p1007..p1014, the shots ride probe-funnel-<variant>-*.png, and the
+# per-variant measure gains the SLOT DARK count: the stable pixels whose
+# DISPLAY-PRESENT color rides dark (is_dark on a1/a2) — the slot's dark
+# column visible in the ours crop, the e30k verifier's battery form. ctl
+# expects the brass slot (the class reproduces: dark ABSENT); a restoring
+# variant's slot renders dark (dark PRESENT, >= MIN_SLOT).
+FUNNEL_VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge"]
+FUNNEL_PAGE0 = 1006
+FUNNEL_NS = "create"
+FUNNEL_STEM = "probe-funnel"
+# the slot-dark gate: the slot spans ~1000 px at the per-variant vantage
+# when alive; the shell's own dark texture seams ride ~tens (the #728
+# witness's own share) — MIN_SLOT separates the restored column from the
+# seams. The receipt names the measured values; the flight's read compares
+# every variant against ctl's OWN dark baseline.
+MIN_SLOT = 100
+# the slot's own darkness law (the funnel family): the witness's measured
+# colors — the dark slot interior rides lum ~42-90, the brass body lum
+# ~120-170 (the #728 crop's own averages (40,42,44) vs (136,143,138)) —
+# the e14 is_dark threshold (150) cannot separate brass from dark (the
+# brass rides under it too), so the funnel family reads the slot's own
+# measured boundary: the slot-dark = the stable pixel whose display-present
+# color carries lum < SLOT_DARK_LUM.
+SLOT_DARK_LUM = 110
+
+
+def is_slot_dark(px):
+    r, g, b = px[0], px[1], px[2]
+    return (r + g + b) / 3 < SLOT_DARK_LUM
 # the stability constants: a display pixel must move STRONGLY against the
 # post-kill background in both display shots (D_OUT) and hold still between
 # them (D_STILL). The gray band floor (lum ~123) moves ~0 between shots —
@@ -214,10 +253,12 @@ def stable_mask(a1, a2, b1, b2):
     return mask
 
 
-def measure_variant(a1_path, a2_path, b1_path, b2_path):
+def measure_variant(a1_path, a2_path, b1_path, b2_path, slot=False):
     """One variant's quadruplet -> the receipt cell. Never raises: an
     unreadable leg names itself (the honest receipt) and the verdict falls
-    to ABSENT."""
+    to ABSENT. slot=True (the funnel family) adds the SLOT DARK count: the
+    stable pixels whose display-present color rides dark (is_dark on a1) —
+    the slot's dark column visible in the ours crop, the e30l verifier."""
     cell = {"a1": os.path.basename(a1_path), "a2": os.path.basename(a2_path),
             "b1": os.path.basename(b1_path), "b2": os.path.basename(b2_path)}
     try:
@@ -247,6 +288,11 @@ def measure_variant(a1_path, a2_path, b1_path, b2_path):
     big, box = largest_component(mask)
     cell.update({"stable_px": n, "largest": big, "bbox": box})
     cell["verdict"] = "PRESENT" if big >= MIN_CONTENT else "ABSENT"
+    if slot:
+        dark_px = sum(1 for y in range(h) for x in range(w)
+                      if mask[y][x] and is_slot_dark(p1[x, y]))
+        cell["slot_dark_px"] = dark_px
+        cell["slot"] = "PRESENT" if dark_px >= MIN_SLOT else "ABSENT"
     return cell
 
 
@@ -285,9 +331,10 @@ def ctl_arch(cell):
             "verdict": "PRESENT" if n >= MIN_CONTENT else "ABSENT"}
 
 
-def read_probe_page(scenes_dir, page):
+def read_probe_page(scenes_dir, page, family="sign"):
     """One per-variant page -> (variant, cell(x,y,z), vantage str)."""
-    path = os.path.join(scenes_dir, f"gallery-farmersdelight-p{page}.tsv")
+    ns = FUNNEL_NS if family == "funnel" else "farmersdelight"
+    path = os.path.join(scenes_dir, f"gallery-{ns}-p{page}.tsv")
     if not os.path.isfile(path):
         return None
     vantage = None
@@ -302,29 +349,34 @@ def read_probe_page(scenes_dir, page):
     if row is None:
         return None
     state = row[3]
-    variant = state.split("#qprobe_")[-1].split("[")[0] if "#qprobe_" in state else None
+    marker = "#qfprobe_" if family == "funnel" else "#qprobe_"
+    variant = state.split(marker)[-1].split("[")[0] if marker in state else None
     return {"variant": variant, "cell": row[:3], "state": state,
             "vantage": vantage, "page": page, "path": path}
 
 
-def run_battery(scenes_dir, shots_dir, wide=None):
+def run_battery(scenes_dir, shots_dir, wide=None, family="sign"):
+    variants = FUNNEL_VARIANTS if family == "funnel" else VARIANTS
+    page0 = FUNNEL_PAGE0 if family == "funnel" else PAGE0
+    stem_name = FUNNEL_STEM if family == "funnel" else "probe-sign"
     cells = []
     ctl_cell = None
-    for i, name in enumerate(VARIANTS):
-        page = read_probe_page(scenes_dir, PAGE0 + 1 + i)
+    for i, name in enumerate(variants):
+        page = read_probe_page(scenes_dir, page0 + 1 + i, family)
         if page is None or page["variant"] != name:
-            cells.append({"variant": name, "page": PAGE0 + 1 + i,
+            cells.append({"variant": name, "page": page0 + 1 + i,
                           "error": "the per-variant page is missing or mismatched",
                           "verdict": "ABSENT", "stable_px": 0, "largest": 0})
             continue
-        stem = os.path.join(shots_dir, f"probe-sign-{name}")
-        cell = measure_variant(f"{stem}-a1.png", f"{stem}-a2.png", f"{stem}-b1.png", f"{stem}-b2.png")
+        stem = os.path.join(shots_dir, f"{stem_name}-{name}")
+        cell = measure_variant(f"{stem}-a1.png", f"{stem}-a2.png", f"{stem}-b1.png", f"{stem}-b2.png",
+                               slot=(family == "funnel"))
         cell["variant"] = name
         cell["page"] = page["page"]
         cell["cell"] = page["cell"]
         cell["vantage"] = page["vantage"]
         if name == "ctl":
-            # keep the mask aside for the arch zone (the class sub-measure)
+            # keep the mask aside for the arch zone (the sign class sub-measure)
             try:
                 a1 = Image.open(f"{stem}-a1.png").convert("RGB")
                 a2 = Image.open(f"{stem}-a2.png").convert("RGB")
@@ -337,28 +389,50 @@ def run_battery(scenes_dir, shots_dir, wide=None):
             ctl_cell = cell
         cells.append(cell)
     receipt = {
-        "instrument": "15-e15 stable pair-diff battery (a1/a2 - b; the "
+        "instrument": ("15-e30l funnel-slot stable pair-diff battery (a1/a2 - b; "
+                       "the per-variant pages' isolation law, the slot-dark measure)")
+                      if family == "funnel" else
+                      "15-e15 stable pair-diff battery (a1/a2 - b; the "
                       "per-variant pages' isolation law)",
+        "family": family,
         "shots_dir": shots_dir,
         "scenes_dir": scenes_dir,
         "wide_manual_frame": os.path.basename(wide) if wide else None,
         "cells": cells,
     }
     if ctl_cell is not None:
-        # the ctl silhouette = the FULL mesh (board + chains); the arch zone
-        # = its top CHAIN_FRAC rows. NOTE: ctl's mask rides the cell dict —
-        # pop it through ctl_arch (it pops its own copy)
-        arch = ctl_arch(ctl_cell)
-        receipt["class"] = {
-            "ctl": ctl_cell.get("verdict"),
-            "ctl_arch": arch,
-            "named": [c["variant"] for c in cells
-                      if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"],
-            "still_absent": [c["variant"] for c in cells
-                             if c["variant"] != "ctl" and c.get("verdict") != "PRESENT"],
-        }
+        if family == "funnel":
+            # the funnel class sub-measure rides the cell itself (the slot
+            # dark count was measured in measure_variant — no mask rewalk)
+            receipt["class"] = {
+                "ctl": ctl_cell.get("verdict"),
+                "ctl_slot": {"dark_px": ctl_cell.get("slot_dark_px", 0),
+                             "verdict": ctl_cell.get("slot", "ABSENT")},
+                "ctl_dark_baseline": ctl_cell.get("slot_dark_px", 0),
+                "named": [c["variant"] for c in cells
+                          if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"
+                          and c.get("slot") == "PRESENT"],
+                "restored_dark": {c["variant"]: c.get("slot_dark_px", 0) for c in cells
+                                  if c["variant"] != "ctl" and c.get("slot") == "PRESENT"},
+                "still_absent": [c["variant"] for c in cells
+                                 if c["variant"] != "ctl"
+                                 and (c.get("verdict") != "PRESENT" or c.get("slot") != "PRESENT")],
+            }
+        else:
+            # the ctl silhouette = the FULL mesh (board + chains); the arch zone
+            # = its top CHAIN_FRAC rows. NOTE: ctl's mask rides the cell dict —
+            # pop it through ctl_arch (it pops its own copy)
+            arch = ctl_arch(ctl_cell)
+            receipt["class"] = {
+                "ctl": ctl_cell.get("verdict"),
+                "ctl_arch": arch,
+                "named": [c["variant"] for c in cells
+                          if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"],
+                "still_absent": [c["variant"] for c in cells
+                                 if c["variant"] != "ctl" and c.get("verdict") != "PRESENT"],
+            }
     else:
-        receipt["class"] = {"ctl": None, "ctl_arch": None,
+        receipt["class"] = {"ctl": None, "ctl_arch": None, "ctl_slot": None,
                             "named": [], "still_absent": [],
                             "note": "the ctl triplet never arrived"}
     return receipt
@@ -471,27 +545,129 @@ def selftest():
     print("probe-verdict selftest: ALL OK (discrimination, missing legs, buried guard)")
 
 
+def selftest_funnel():
+    """The funnel family's discrimination (15-e30l): eight synthetic
+    quadruplets — the funnel silhouette drawn into a1/a2 for every variant;
+    the slot's DARK column drawn only for the restoring set (zbox, boxzero,
+    boxthin — the box-law route), the brass slot for the still-absent set
+    (ctl reproduces the class, uvfull/uvopaque/deep/zedge ride the controls).
+    The same noise laws ride: the drifting cloud, the flickering flame, the
+    wandering mob."""
+    tmp = "/tmp/probe-verdict-selftest-funnel"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(f"{tmp}/scenes", exist_ok=True)
+    os.makedirs(f"{tmp}/shots", exist_ok=True)
+    W, H = 640, 360
+    restoring = {"zbox", "boxzero", "boxthin"}
+    for i, name in enumerate(FUNNEL_VARIANTS):
+        page = f"{tmp}/scenes/gallery-{FUNNEL_NS}-p{FUNNEL_PAGE0 + 1 + i}.tsv"
+        x, y, z = -5 + 2 * i, -60, 9
+        with open(page, "w", encoding="utf-8") as f:
+            f.write(f"# vantage: {x + 0.5:g} {y + 1} {z - 8}\n")
+            f.write(f"cell\t{x}\t{y}\t{z}\t{FUNNEL_NS}:funnelprobe_{name}"
+                    f"[facing=north,powered=false,shape=retracted,waterlogged=false]"
+                    f"#qfprobe_{name}\t0\t0\n")
+
+        def base(frame):
+            im = Image.new("RGB", (W, H), (150, 190, 240))
+            d = ImageDraw.Draw(im)
+            d.rectangle([0, 300, W, H], fill=(123, 123, 114))     # the gray wall/floor
+            d.ellipse([frame * 2, 20, frame * 2 + 60, 45], fill=(235, 235, 235))  # the cloud
+            cx = W // 2 + (frame % 2) * 3                          # the flame flickers
+            d.rectangle([cx - 2, 280, cx + 2, 300], fill=(90, 60, 30))
+            d.ellipse([cx - 4, 270, cx + 4, 282], fill=(250, 180, 60))
+            mx = 40 + frame * 5                                    # the wanderer
+            d.rectangle([mx, 285, mx + 10, 300], fill=(60, 50, 45))
+            return im, d
+
+        # the funnel's frame anchor: a brass silhouette 90x120 centered;
+        # the slot = the 36x44 dark column in its lower half (the witness's
+        # own geometry: the vertical opening rides the body's center)
+        fx0, fx1 = W // 2 - 45, W // 2 + 45
+        fy0, fy1 = 200, 320
+        sx0, sx1 = W // 2 - 18, W // 2 + 18
+        sy0, sy1 = 240, 300
+        for fname, frame in (("a1", 0), ("a2", 1)):
+            im, d = base(frame)
+            d.rectangle([fx0, fy0, fx1, fy1], fill=(136, 143, 138))   # the brass shell
+            if name in restoring:
+                d.rectangle([sx0, sy0, sx1, sy1], fill=(40, 42, 44))  # the dark slot
+            im.save(f"{tmp}/shots/{FUNNEL_STEM}-{name}-{fname}.png")
+        for fname, frame in (("b1", 2), ("b2", 3)):
+            im, d = base(frame)
+            im.save(f"{tmp}/shots/{FUNNEL_STEM}-{name}-{fname}.png")
+
+    receipt = run_battery(f"{tmp}/scenes", f"{tmp}/shots", family="funnel")
+    vc = {c["variant"]: c.get("verdict") for c in receipt["cells"]}
+    sc = {c["variant"]: c.get("slot") for c in receipt["cells"]}
+    assert vc["ctl"] == "PRESENT", vc   # ctl's shell renders (the class: the body lives)
+    assert sc["ctl"] == "ABSENT", sc    # the class: the slot rides brass (dark ABSENT)
+    assert receipt["class"]["ctl_slot"]["dark_px"] < MIN_SLOT, receipt["class"]
+    for name in restoring:
+        assert vc[name] == "PRESENT" and sc[name] == "PRESENT", (name, vc, sc)
+    for name in ("uvfull", "uvopaque", "deep", "zedge"):
+        assert sc[name] == "ABSENT", (name, sc)
+    assert receipt["class"]["named"] == ["zbox", "boxzero", "boxthin"], receipt["class"]
+    assert receipt["class"]["still_absent"] == [v for v in FUNNEL_VARIANTS[1:] if v not in restoring], \
+        receipt["class"]
+    # the slot-alive ctl (the class-died scenario): the same shell + the dark
+    # slot drawn — the slot measure must now name PRESENT
+    for fname, frame in (("a1", 0), ("a2", 1)):
+        im, d = base(frame)
+        d.rectangle([fx0, fy0, fx1, fy1], fill=(136, 143, 138))
+        d.rectangle([sx0, sy0, sx1, sy1], fill=(40, 42, 44))
+        im.save(f"{tmp}/shots/{FUNNEL_STEM}-ctl-{fname}.png")
+    receipt4 = run_battery(f"{tmp}/scenes", f"{tmp}/shots", family="funnel")
+    ccell4 = next(c for c in receipt4["cells"] if c["variant"] == "ctl")
+    assert ccell4["verdict"] == "PRESENT", ccell4
+    assert ccell4["slot"] == "PRESENT" and ccell4["slot_dark_px"] >= MIN_SLOT, ccell4
+    # restore the brass-slot ctl (the class state) for the remaining asserts
+    for fname, frame in (("a1", 0), ("a2", 1)):
+        im, d = base(frame)
+        d.rectangle([fx0, fy0, fx1, fy1], fill=(136, 143, 138))
+        im.save(f"{tmp}/shots/{FUNNEL_STEM}-ctl-{fname}.png")
+    # the missing-leg law: an absent triplet names itself, never raises
+    os.remove(f"{tmp}/shots/{FUNNEL_STEM}-boxthin-a2.png")
+    receipt2 = run_battery(f"{tmp}/scenes", f"{tmp}/shots", family="funnel")
+    bcell = next(c for c in receipt2["cells"] if c["variant"] == "boxthin")
+    assert bcell.get("verdict") == "ABSENT" and "error" in bcell, bcell
+    # the buried guard: a full-dark a1 names BURIED
+    Image.new("RGB", (W, H), (10, 10, 10)).save(f"{tmp}/shots/{FUNNEL_STEM}-ctl-a1.png")
+    receipt3 = run_battery(f"{tmp}/scenes", f"{tmp}/shots", family="funnel")
+    ccell = next(c for c in receipt3["cells"] if c["variant"] == "ctl")
+    assert ccell.get("verdict") == "BURIED", ccell
+    print("probe-verdict funnel selftest: ALL OK (slot discrimination, missing legs, buried guard)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenes", default="srv-wall/c-imagine/scenes",
-                    help="the dir carrying the per-variant pages p991..p997")
+                    help="the dir carrying the per-variant pages")
     ap.add_argument("--shots", default="ours-shots",
-                    help="the dir carrying probe-sign-<variant>-a1/a2/b1/b2.png")
+                    help="the dir carrying probe-sign/probe-funnel-<variant>-a1/a2/b1/b2.png")
     ap.add_argument("--wide", default=None,
                     help="the wide-band manual frame (recorded, never parsed)")
     ap.add_argument("--out", default="diag-probe-sign.json")
+    ap.add_argument("--family", default="sign", choices=["sign", "funnel"],
+                    help="the battery family (sign = the 15-e14 chain planes, "
+                         "funnel = the 15-e30l slot planes)")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
-        selftest()
+        if args.family == "funnel":
+            selftest_funnel()
+        else:
+            selftest()
         return
-    receipt = run_battery(args.scenes, args.shots, args.wide)
+    receipt = run_battery(args.scenes, args.shots, args.wide, args.family)
     with open(args.out, "w") as f:
         json.dump(receipt, f, indent=1)
-    print(f"probe-verdict: {args.out}")
+    print(f"probe-verdict ({args.family}): {args.out}")
     for c in receipt["cells"]:
         line = (f"  {c['variant']:8s} {c.get('verdict', '?'):7s} "
                 f"stable={c.get('stable_px', 0):>6} largest={c.get('largest', 0):>6}")
+        if "slot_dark_px" in c:
+            line += f" slot_dark={c['slot_dark_px']:>5} slot={c.get('slot', '?')}"
         if "bbox" in c and c["bbox"]:
             b = c["bbox"]
             line += f" bbox=({b['x0']},{b['y0']})-({b['x1']},{b['y1']})"
@@ -499,10 +675,16 @@ def main():
             line += f" [{c['error']}]"
         print(line)
     cl = receipt.get("class", {})
-    arch = cl.get("ctl_arch") or {}
-    print(f"  class: ctl={cl.get('ctl')} ctl_arch={arch.get('verdict')} "
-          f"(arch_px={arch.get('arch_px')}) restored={cl.get('named')} "
-          f"still_absent={cl.get('still_absent')}")
+    if args.family == "funnel":
+        slot = cl.get("ctl_slot") or {}
+        print(f"  class: ctl={cl.get('ctl')} ctl_slot={slot.get('verdict')} "
+              f"(dark_px={slot.get('dark_px')}) restored={cl.get('named')} "
+              f"still_absent={cl.get('still_absent')}")
+    else:
+        arch = cl.get("ctl_arch") or {}
+        print(f"  class: ctl={cl.get('ctl')} ctl_arch={arch.get('verdict')} "
+              f"(arch_px={arch.get('arch_px')}) restored={cl.get('named')} "
+              f"still_absent={cl.get('still_absent')}")
 
 
 if __name__ == "__main__":

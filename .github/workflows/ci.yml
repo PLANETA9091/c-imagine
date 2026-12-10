@@ -179,6 +179,18 @@ jobs:
           # the flickering flame, the wandering mob; the missing-leg and
           # buried-camera guards named honestly)
           python3 scripts/f2v/probe-verdict.py --selftest
+      - name: funnel-probe selftests (15-e30l — the funnel-slot battery's own contract)
+        run: |
+          python3 -m pip install -q pillow
+          # the pack-side probe: the zero/thin slot-plane selectors, the eight
+          # e14-route variants (the box laws, the uv swaps, the z shifts), the
+          # wide band + the per-variant pages (the isolation law) + idempotence
+          python3 scripts/f2v/funnel-probe.py --selftest
+          # the verdict-side battery: the same stable pair-diff core on the
+          # funnel family (the SLOT DARK measure — the witness's own colors:
+          # the dark slot lum ~42-90 vs the brass body lum ~139) on synthetic
+          # quadruplets + the missing-leg and buried-camera guards
+          python3 scripts/f2v/probe-verdict.py --selftest --family funnel
       - name: hud, keyboard and menu selftests
         working-directory: paper-plugin
         run: |

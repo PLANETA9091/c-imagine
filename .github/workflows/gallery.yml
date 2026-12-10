@@ -1173,6 +1173,16 @@ jobs:
           # wrapper + the tile carry the chains, the 26.3 client source names
           # no filter — the kill is a live render fact this battery names).
           python3 scripts/f2v/sign-probe.py seed-pack
+          # 15-e30l THE FUNNEL-SLOT BATTERY inputs (report-only): the belt
+          # funnel's own captured mesh (the #728 p15 c0_r0 red, ae 88366
+          # flight-deterministic — the slot renders brass, the slot's inner
+          # planes die) rides the eight e14-route variations (#qfprobe_<v>
+          # rows + the meshes + the create ns pages p1007..p1014 + the wide
+          # p9991) — the wall-ours probe step shoots the quadruplets and the
+          # verdict names WHICH construction restores the slot's dark column
+          # (the e30k pre-registered instrument; the selectors' live receipt
+          # names the zero/thin family counts every flight).
+          python3 scripts/f2v/funnel-probe.py seed-pack
           # the 1.21.1 cow and pig art on 26.3's layouts, read from the real client jar
           pip install -q pillow
           EXTRA=$(find nfc -name 'client-*-extra.jar' | head -1)
@@ -4193,6 +4203,71 @@ jobs:
             rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
             echo "sign probe done (diagnostic: never gates)"
           fi   # 15-e14/e15 the s0-only probe battery
+          # 15-e30l THE FUNNEL-SLOT BATTERY (report-only, never gates; s0
+          # carries it — the other shards skip): the e14 route on the belt
+          # funnel's own captured mesh (the #728 p15 c0_r0 red, ae 88366
+          # flight-deterministic; the slot renders brass because the slot's
+          # inner planes die on 26.3 — the e30k witness). The create ns
+          # pages: the wide p9991 manual frame + the per-variant
+          # p1007..p1014 (ONE funnel + its own vantage each, the e16
+          # isolation law), the stable pair-diff quadruplet per variant
+          # (a1/a2 display-present, b1/b2 after the kill), and the verdict
+          # names WHICH construction restores the slot's dark column.
+          if [ "$SI" = "0" ]; then
+            mkdir -p gallery-report ours-shots
+            MF="srv-wall/c-imagine/scenes/gallery-create-p9991.tsv"
+            [ -f "$MF" ] || { echo "funnel probe manifest missing (a stale seed cache rode) — the probe SKIPS, never gates"; }
+          fi
+          if [ "$SI" = "0" ] && [ -n "${MF:-}" ] && [ -f "$MF" ]; then
+            SC="srv-wall/c-imagine/scenes"
+            rcon "gamerule advance_time false" "time set day" >/dev/null 2>&1 || true
+            # the wide manual frame (recorded, never parsed — the v1 lesson)
+            rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+            OUT=$(rcon "cim gallerypage create 9991")
+            echo "$OUT" | tee ours-rcon-probe-funnel.log
+            V=$(grep "^# vantage:" "$MF" | head -1 | awk '{print $3, $4, $5}')
+            rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
+            sleep 3   # the settle law (15-e13b: the shot never races the tp)
+            bash scripts/visual/shot.sh "ours-shots/probe-funnel.png" \
+              || echo "funnel probe wide shot failed (diagnostic tolerated)"
+            PG=1007
+            while [ "$PG" -le 1014 ]; do
+              PF="$SC/gallery-create-p$PG.tsv"
+              VN=$(grep -o "funnelprobe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^funnelprobe_//' || true)
+              if [ -z "$VN" ]; then
+                echo "funnel probe page p$PG unreadable — the cycle SKIPS"
+                PG=$((PG + 1)); continue
+              fi
+              rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+              POUT=$(rcon "cim gallerypage create $PG")
+              echo "$POUT" | tee "ours-rcon-probe-funnel-$VN.log"
+              echo "$POUT" | grep -q "gallerypage create p$PG -> placed=1" \
+                || echo "funnel probe $VN: placed marker missing — the verdict reads the shots honestly"
+              V=$(grep "^# vantage:" "$PF" | head -1 | awk '{print $3, $4, $5}')
+              rcon "tp cimviewer ${V:-0 -59 1} 0 0" >/dev/null 2>&1
+              sleep 3   # the settle law
+              bash scripts/visual/shot.sh "ours-shots/probe-funnel-$VN-a1.png" \
+                || echo "funnel probe $VN a1 shot failed (diagnostic tolerated)"
+              sleep 1
+              bash scripts/visual/shot.sh "ours-shots/probe-funnel-$VN-a2.png" \
+                || echo "funnel probe $VN a2 shot failed (diagnostic tolerated)"
+              rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+              sleep 2   # the world settles before the background pair
+              bash scripts/visual/shot.sh "ours-shots/probe-funnel-$VN-b1.png" \
+                || echo "funnel probe $VN b1 shot failed (diagnostic tolerated)"
+              sleep 1
+              bash scripts/visual/shot.sh "ours-shots/probe-funnel-$VN-b2.png" \
+                || echo "funnel probe $VN b2 shot failed (diagnostic tolerated)"
+              PG=$((PG + 1))
+            done
+            python3 scripts/f2v/probe-verdict.py --family funnel --scenes "$SC" --shots ours-shots \
+              --wide ours-shots/probe-funnel.png \
+              --out gallery-report/diag-probe-funnel.json \
+              || echo "funnel probe verdict unreadable — the shots ride the artifact for the manual read"
+            [ -f gallery-report/diag-probe-funnel.json ] && cat gallery-report/diag-probe-funnel.json || true
+            rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
+            echo "funnel probe done (diagnostic: never gates)"
+          fi   # 15-e30l the s0-only funnel-slot battery
 
       - name: INLINE pixel join — this shard's stride, gate-hard
         run: |

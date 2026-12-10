@@ -1,0 +1,617 @@
+#!/usr/bin/env python3
+"""15-e30l THE FUNNEL-SLOT BATTERY — the e14 route on the belt funnel's slot.
+
+THE CLASS (the #728 receipt, 15-e30k): the belt funnel's DARK SLOT renders
+BRASS on ours — the slot's inner faces die on 26.3's render path and the
+brass body behind shows through. The witness (the #728 s15 c0_r0 crop,
+read directly): truth = the brass funnel with the rim AND the dark slot
+(the vertical opening = the dark inner column); ours = the rim + the body
+brass with THE SLOT REGION RENDERED BRASS. The ae is flight-deterministic
+(88366 = 88366, two boots apart) — a real reproducible render defect, not
+a race, not a phase, not boot variance. The family unifies with the
+15-e14 thin-plane class (the hanging sign's chains: the same
+zero-thickness plane quads the battery measured live).
+
+THE BATTERY (the e14 route on the funnel's own captured mesh): eight
+variations of create:brass_belt_funnel[facing=north,powered=false,
+shape=retracted,waterlogged=false] ride the pack (the #qfprobe_<variant>
+rows + the meshes + the probe pages p1007..p1014 + the wide p9991); the
+wall-ours probe step shoots each variant in isolation (the stable
+pair-diff quadruplet a1/a2/b1/b2) and the verdict names WHICH construction
+restores the slot's dark column:
+
+  p0 ctl      the verbatim mesh (the class reproduces; the slot dark ABSENT)
+  p1 zbox     the slot planes as REAL 6-quad boxes, depth 1.0, centered on
+              each plane (the construction the hanging sign's BOARD rides
+              and renders live — the e30k pre-registered first read)
+  p2 boxzero  only the ZERO-THICKNESS interior planes as boxes — the
+              subgroup split (the real mesh's zero family: the chamber
+              walls + the nozzles' zero-x side planes)
+  p3 boxthin  only the THIN sliver quads (0 < min-dim < 0.15, the mouths'
+              top/bottom faces) as boxes — the subgroup split
+  p4 uvfull   the slot planes with the FULL tile uv (the alpha/cutout
+              discrimination)
+  p5 uvopaque the slot planes sampling the shell's own uv rect (the
+              presence control — the shell's faces render live)
+  p6 deep     the slot planes shifted +2 z (fully inside, off the shell's
+              north face — the face-proximity law)
+  p7 zedge    the slot planes shifted -0.02 off their exact plane
+              coordinates (the e18 exact-coordinate law)
+
+THE SELECTORS (mechanical, receipt-named): the shell = the bounding box of
+the brass_funnel_neutral rows; the ZERO family = the zero-thickness
+brass_funnel rows whose fixed coordinate rides the x/y axis inside the
+shell window (the z-fixed plates are the tube's own walls — the face the
+witness shows THROUGH the slot: they render, they are not the class); the
+THIN family = the sliver rows (0 < min-dim < 0.15, the mouths'
+top/bottom faces). The slot planes = zero ∪ thin. The real #728 mesh
+splits 11 zero + 8 thin = 19 slot planes (the receipt names the live
+counts every flight).
+
+Usage:
+  funnel-probe.py <seed-pack-dir> [--selftest]
+
+  <seed-pack-dir>  the seed job's seed-pack dir (f2v/ + scenes/); the
+  script reads the funnel mesh from f2v/quads/ (the state's row in
+  rows.tsv, the e30l receipt hash as the fallback), writes the eight
+  variant meshes next to it, appends the eight rows to f2v/visual-gallery.tsv
+  (the build resolves #qfprobe_<v> meshes and assigns the cmds), and
+  writes scenes/gallery-create-p9991.tsv (the wide band) plus the
+  per-variant pages gallery-create-p1007..p1014 (ONE row + its own
+  vantage each — the e16 isolation law).
+
+  Idempotent: re-running strips its own previous rows/files/pages first.
+"""
+import argparse
+import os
+import shutil
+import sys
+
+# the captured brass belt funnel (facing=north, retracted) mesh in the
+# seed's quads dir — the #728 receipt (the p15 c0_r0 red, ae 88366)
+FUNNEL_STATE = ("create:brass_belt_funnel[facing=north,powered=false,"
+                "shape=retracted,waterlogged=false]")
+FUNNEL_MESH = "029dd1ab8432b51f"
+VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge"]
+NS = "create"
+PAGE = 9991          # the wide band (the manual frame, recorded never parsed)
+PAGE0 = 1006         # the per-variant pages ride PAGE0 + 1 .. PAGE0 + len(VARIANTS)
+SOURCE_PAGE = 15     # the belt page the class was measured on (the p15 band)
+PICKS = 8
+CAM_BACK = 8         # the walk's own vantage distance (the proven-free z-line)
+SHELL_SPRITE = "create:block/funnel/brass_funnel_neutral"
+CHAMBER_SPRITE = "create:block/funnel/brass_funnel"
+NOZZLE_SPRITES = {"create:block/funnel/brass_funnel",
+                  "create:block/funnel/brass_funnel_unpowered"}
+ZERO_DIM = 1e-6      # below = the zero-thickness plane family
+THIN_DIM = 0.15      # above = a real box face, not a sliver
+BOX_DEPTH = 1.0      # the zbox box law (the board box's own depth class)
+
+
+# ---------------------------------------------------------------- helpers
+def read_rows(path):
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line and not line.startswith("#"):
+                rows.append(line.split("\t"))
+    return rows
+
+
+def write_rows(path, rows):
+    with open(path, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write("\t".join(r) + "\n")
+
+
+def vert_cols(px, py, pz, u, v):
+    return [f"{px:.4f}", f"{py:.4f}", f"{pz:.4f}", f"{u:.4f}", f"{v:.4f}"]
+
+
+def quad_row(sprite, mat, c2, verts, lights):
+    """One 41-col captured-mesh row: sprite, mat, c2, 4x(p,u), 12 shade,
+    4 alpha, block, sky. verts = [(px,py,pz,u,v) x4]."""
+    row = [sprite, str(mat), str(c2)]
+    for v in verts:
+        row += vert_cols(*v)
+    row += ["1.000"] * 12
+    row += ["1.000000"] * 4
+    row += [str(lights[0]), str(lights[1])]
+    return row
+
+
+def geom_bounds(rows):
+    xs, ys, zs = [], [], []
+    for r in rows:
+        for i in range(4):
+            o = 3 + i * 5
+            xs.append(float(r[o])); ys.append(float(r[o + 1])); zs.append(float(r[o + 2]))
+    return min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)
+
+
+def quad_min_dim(r):
+    """The quad's smallest axis span (0 = the zero-thickness plane family)."""
+    vs = [(float(r[3 + i * 5]), float(r[3 + i * 5 + 1]), float(r[3 + i * 5 + 2]))
+          for i in range(4)]
+    return (min(max(v[k] for v in vs) - min(v[k] for v in vs) for k in range(3)))
+
+
+def thin_axis(r):
+    """(axis, fixed coordinate) of the quad's thinnest axis."""
+    vs = [(float(r[3 + i * 5]), float(r[3 + i * 5 + 1]), float(r[3 + i * 5 + 2]))
+          for i in range(4)]
+    spans = [max(v[k] for v in vs) - min(v[k] for v in vs) for k in range(3)]
+    k = spans.index(min(spans))
+    return "xyz"[k], (min(v[k] for v in vs) + max(v[k] for v in vs)) / 2.0
+
+
+def uv_window(r):
+    us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+    vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+    return (min(us), min(vv), max(us), max(vv))
+
+
+def shift_rows(rows, dx=0.0, dy=0.0, dz=0.0):
+    out = []
+    for r in rows:
+        r2 = list(r)
+        for i in range(4):
+            o = 3 + i * 5
+            r2[o] = f"{float(r[o]) + dx:.4f}"
+            r2[o + 1] = f"{float(r[o + 1]) + dy:.4f}"
+            r2[o + 2] = f"{float(r[o + 2]) + dz:.4f}"
+        out.append(r2)
+    return out
+
+
+def reuv_rows(rows, rect, sprite=None):
+    """Rewrite the uv window of every quad to (u0,v0,u1,v1), preserving the
+    captured corner order (v0/v1 = the top edge with u DECREASING in x —
+    the mirrored-u convention; v2/v3 = the bottom). sprite swaps the row's
+    sprite (the uvopaque control samples the shell's own hosted region)."""
+    out = []
+    u0, v0, u1, v1 = rect
+    for r in rows:
+        r2 = list(r)
+        if sprite is not None:
+            r2[0] = sprite
+        # v0 (top-right), v1 (top-left), v2 (bottom-left), v3 (bottom-right)
+        r2[6] = f"{u1:.4f}"; r2[7] = f"{v0:.4f}"
+        r2[11] = f"{u0:.4f}"; r2[12] = f"{v0:.4f}"
+        r2[16] = f"{u0:.4f}"; r2[17] = f"{v1:.4f}"
+        r2[21] = f"{u1:.4f}"; r2[22] = f"{v1:.4f}"
+        out.append(r2)
+    return out
+
+
+# --------------------------------------------------------------- selectors
+def shell_bbox(rows):
+    """The outer shell's bounds = the bounding box of the neutral-sprite
+    rows (the funnel's outer box: the faces the witness shows around the
+    slot — they render live, they are the control)."""
+    sel = [r for r in rows if r[0] == SHELL_SPRITE]
+    if not sel:
+        raise SystemExit("funnel-probe: no shell (neutral-sprite) rows in the mesh")
+    return geom_bounds(sel)
+
+
+def zero_rows(rows, shell):
+    """The slot's ZERO family: the zero-thickness brass_funnel rows whose
+    fixed coordinate rides the x/y axis inside the shell window (the
+    z-fixed rows are the tube's own plates — they render, not the class).
+    Windows (the real-mesh law, tuned to the shell's own faces): x inside
+    [x0+1.5, x1-1.5] (the skirt's x 0/1/15/16 planes stay out), y inside
+    [y0-0.2, y1-0.5] (the nozzle bottoms ride y ~= the shell floor)."""
+    x0, y0, z0, x1, y1, z1 = shell
+    wx = (x0 + 1.5, x1 - 1.5)
+    wy = (y0 - 0.2, y1 - 0.5)
+    out = []
+    for r in rows:
+        if r[0] != CHAMBER_SPRITE:
+            continue
+        if quad_min_dim(r) >= ZERO_DIM:
+            continue
+        axis, c = thin_axis(r)
+        if axis not in ("x", "y"):
+            continue
+        lo, hi = wx if axis == "x" else wy
+        if lo <= c <= hi:
+            out.append(r)
+    return out
+
+
+def thin_rows(rows, shell):
+    """The slot's THIN family: the thin-but-not-zero sliver rows (the mouths'
+    families' slivers + side planes), either funnel sprite."""
+    out = []
+    for r in rows:
+        if r[0] not in NOZZLE_SPRITES:
+            continue
+        d = quad_min_dim(r)
+        if ZERO_DIM < d < THIN_DIM:
+            out.append(r)
+    return out
+
+
+# ------------------------------------------------------------ constructions
+def axis_box_rows(plane, depth=BOX_DEPTH):
+    """One thin plane -> the REAL 6-quad box (the board box's own
+    construction): the box centered on the plane's thin axis, depth-wide,
+    the plane's own span on the other two axes; every face rides the
+    plane's own uv window with the mirrored-u convention (u decreasing in
+    x, v decreasing in y — the captured front-plane law)."""
+    sprite = plane[0]
+    lights = (plane[39], plane[40])
+    u0, v0, u1, v1 = uv_window(plane)
+    vs = [(float(plane[3 + i * 5]), float(plane[3 + i * 5 + 1]), float(plane[3 + i * 5 + 2]))
+          for i in range(4)]
+    spans = [max(v[k] for v in vs) - min(v[k] for v in vs) for k in range(3)]
+    k = spans.index(min(spans))
+    lo = min(v[k] for v in vs)
+    hi = max(v[k] for v in vs)
+    c_lo = lo - (depth - (hi - lo)) / 2.0
+    c_hi = c_lo + depth
+    axis = "xyz"[k]
+    if axis == "z":                      # the plane spans x (horiz) x y (vert)
+        x0, x1 = min(v[0] for v in vs), max(v[0] for v in vs)
+        y0, y1 = min(v[1] for v in vs), max(v[1] for v in vs)
+        z0, z1 = c_lo, c_hi
+        faces = [
+            [(x1, y1, z1, u0, v0), (x0, y1, z1, u1, v0), (x0, y0, z1, u1, v1), (x1, y0, z1, u0, v1)],
+            [(x0, y1, z0, u0, v0), (x1, y1, z0, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
+            [(x0, y1, z1, u0, v0), (x0, y1, z0, u0, v1), (x0, y0, z0, u1, v1), (x0, y0, z1, u1, v0)],
+            [(x1, y1, z0, u0, v0), (x1, y1, z1, u0, v1), (x1, y0, z1, u1, v1), (x1, y0, z0, u1, v0)],
+            [(x0, y1, z0, u0, v0), (x1, y1, z0, u1, v0), (x1, y1, z1, u1, v1), (x0, y1, z1, u0, v1)],
+            [(x0, y0, z1, u0, v0), (x1, y0, z1, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
+        ]
+    elif axis == "x":                    # the plane spans z (horiz) x y (vert)
+        z0, z1 = min(v[2] for v in vs), max(v[2] for v in vs)
+        y0, y1 = min(v[1] for v in vs), max(v[1] for v in vs)
+        x0, x1 = c_lo, c_hi
+        faces = [
+            [(x0, y1, z1, u0, v0), (x0, y1, z0, u0, v1), (x0, y0, z0, u1, v1), (x0, y0, z1, u1, v0)],
+            [(x1, y1, z0, u0, v0), (x1, y1, z1, u0, v1), (x1, y0, z1, u1, v1), (x1, y0, z0, u1, v0)],
+            [(x0, y1, z0, u0, v0), (x1, y1, z0, u1, v0), (x1, y1, z1, u1, v1), (x0, y1, z1, u0, v1)],
+            [(x0, y0, z1, u0, v0), (x1, y0, z1, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
+            [(x0, y1, z1, u0, v0), (x0, y1, z0, u0, v1), (x1, y1, z0, u1, v1), (x1, y1, z1, u1, v0)],
+            [(x0, y0, z0, u0, v0), (x0, y0, z1, u0, v1), (x1, y0, z1, u1, v1), (x1, y0, z0, u1, v0)],
+        ]
+    else:                                # y-thin: the plane spans x (horiz) x z (depth)
+        x0, x1 = min(v[0] for v in vs), max(v[0] for v in vs)
+        z0, z1 = min(v[2] for v in vs), max(v[2] for v in vs)
+        y0, y1 = c_lo, c_hi
+        faces = [
+            [(x0, y0, z1, u0, v0), (x1, y0, z1, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
+            [(x1, y1, z0, u0, v0), (x0, y1, z0, u1, v0), (x0, y1, z1, u1, v1), (x1, y1, z1, u0, v1)],
+            [(x0, y1, z1, u0, v0), (x0, y1, z0, u0, v1), (x0, y0, z0, u1, v1), (x0, y0, z1, u1, v0)],
+            [(x1, y1, z0, u0, v0), (x1, y1, z1, u0, v1), (x1, y0, z1, u1, v1), (x1, y0, z0, u1, v0)],
+            [(x0, y1, z0, u0, v0), (x1, y1, z0, u1, v0), (x1, y1, z1, u1, v1), (x0, y1, z1, u0, v1)],
+            [(x0, y0, z1, u0, v0), (x1, y0, z1, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
+        ]
+    return [quad_row(sprite, 1, -1, f, lights) for f in faces]
+
+
+def zedge_shift(rows, shell):
+    """The exact-coordinate law (the e18 route): every slot plane moves
+    -0.02 along its own thin axis (the captured plane's identity shifted
+    off its exact coordinate)."""
+    out = []
+    for r in rows:
+        r2 = list(r)
+        axis, _c = thin_axis(r)
+        o = 3 + {"x": 0, "y": 1, "z": 2}[axis]
+        for i in range(4):
+            r2[o + i * 5] = f"{float(r2[o + i * 5]) - 0.02:.4f}"
+        out.append(r2)
+    return out
+
+
+def derive_variants(mesh_rows):
+    """The eight variant meshes: {name: [41-col rows]}."""
+    shell = shell_bbox(mesh_rows)
+    zero = zero_rows(mesh_rows, shell)
+    thin = thin_rows(mesh_rows, shell)
+    if not zero:
+        raise SystemExit("funnel-probe: no zero-thickness planes selected — the "
+                         "selector receipt would be empty (the honest abort)")
+    if not thin:
+        raise SystemExit("funnel-probe: no thin slivers selected — the "
+                         "selector receipt would be empty (the honest abort)")
+    slot = [list(r) for r in zero] + [list(r) for r in thin]
+    shell_uv = uv_window([r for r in mesh_rows if r[0] == SHELL_SPRITE][0])
+    out = {}
+    # p0 ctl: the verbatim mesh (the emission reproduces the class)
+    out["ctl"] = [list(r) for r in mesh_rows]
+    # p1 zbox: ALL slot planes as real boxes (the board box's own law)
+    out["zbox"] = [q for p in slot for q in axis_box_rows(p)]
+    # p2 boxzero: only the zero-thickness planes as boxes (the thin verbatim)
+    out["boxzero"] = [list(r) for r in mesh_rows if r not in zero and r not in thin] \
+        + [q for p in zero for q in axis_box_rows(p)]
+    # p3 boxthin: only the thin slivers as boxes (the zero planes verbatim)
+    out["boxthin"] = [list(r) for r in mesh_rows if r not in zero and r not in thin] \
+        + [q for p in thin for q in axis_box_rows(p)]
+    # p4 uvfull: the slot planes with the full tile uv (the alpha family)
+    out["uvfull"] = reuv_rows(slot, (0.0, 0.0, 16.0, 16.0))
+    # p5 uvopaque: the slot planes sampling the shell's own hosted region
+    out["uvopaque"] = reuv_rows(slot, shell_uv, sprite=SHELL_SPRITE)
+    # p6 deep: the slot planes +2 z (off the shell's north face)
+    out["deep"] = shift_rows(slot, dz=2.0)
+    # p7 zedge: the slot planes -0.02 off their exact coordinates
+    out["zedge"] = zedge_shift(slot, shell)
+    return out, {"zero": len(zero), "thin": len(thin), "slot": len(slot),
+                 "shell_bounds": [round(v, 3) for v in shell],
+                 "shell_uv": [round(v, 3) for v in shell_uv]}
+
+
+# ------------------------------------------------------------ pack writing
+def find_mesh(seed_dir):
+    """The funnel's captured mesh: the state's row in rows.tsv, the e30l
+    receipt hash as the fallback (the seed cache keeps the capture stable)."""
+    quads = os.path.join(seed_dir, "f2v", "quads")
+    rows_path = os.path.join(quads, "rows.tsv")
+    if os.path.isfile(rows_path):
+        for line in open(rows_path, encoding="utf-8"):
+            line = line.strip()
+            if not line or line.startswith("#") or "#" not in line:
+                continue
+            state, qh = line.split("#q", 1)
+            if state == FUNNEL_STATE:
+                path = os.path.join(quads, f"{qh}.tsv")
+                if os.path.isfile(path):
+                    return path
+    path = os.path.join(quads, f"{FUNNEL_MESH}.tsv")
+    if os.path.isfile(path):
+        return path
+    raise SystemExit(f"funnel-probe: the funnel mesh is missing "
+                     f"(rows.tsv lookup + the receipt hash {FUNNEL_MESH})")
+
+
+def source_cells(scenes_dir):
+    """The source page's own cell positions (the walk's loaded band)."""
+    path = os.path.join(scenes_dir, f"gallery-{NS}-p{SOURCE_PAGE}.tsv")
+    if not os.path.isfile(path):
+        raise SystemExit(f"funnel-probe: the source page manifest is missing: {path}")
+    cells = []
+    for line in open(path, encoding="utf-8"):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) >= 5 and parts[0] == "cell":
+            try:
+                cells.append((int(parts[1]), int(parts[2]), int(parts[3])))
+            except ValueError:
+                continue  # the header row names its columns 'x','y','z'
+    if not cells:
+        raise SystemExit("funnel-probe: the source page has no cell rows")
+    return cells
+
+
+def probe_cells(scenes_dir):
+    """Eight evenly-spaced cells of the band, sorted (x, y) so the order is
+    deterministic (the e14 law)."""
+    cells = sorted(set(source_cells(scenes_dir)))
+    n = len(cells)
+    picks = [cells[round(i * (n - 1) / (PICKS - 1))] for i in range(PICKS)]
+    seen = []
+    for c in picks:
+        if c not in seen:
+            seen.append(c)
+    return seen
+
+
+def variant_cell(scenes_dir, name):
+    cells = probe_cells(scenes_dir)
+    return cells[VARIANTS.index(name)]
+
+
+def variant_vantage(scenes_dir, name):
+    """The per-variant camera: the cell's own x center, cell.y + 1 (the eye
+    rides cell.y + 2.62), cell.z - CAM_BACK (the proven-free vantage
+    z-line), yaw 0 pitch 0 — the funnel faces north, the camera reads the
+    slot's front (the p15 band's own geometry)."""
+    x, y, z = variant_cell(scenes_dir, name)
+    return f"{x + 0.5:g} {y + 1} {z - CAM_BACK}"
+
+
+def probe_state(name):
+    return (f"{NS}:funnelprobe_{name}[facing=north,powered=false,"
+            f"shape=retracted,waterlogged=false]#qfprobe_{name}")
+
+
+def run(seed_dir):
+    gal = os.path.join(seed_dir, "f2v", "visual-gallery.tsv")
+    if not os.path.isfile(gal):
+        raise SystemExit(f"funnel-probe: visual-gallery.tsv missing: {gal}")
+    mesh_path = find_mesh(seed_dir)
+    mesh_rows = read_rows(mesh_path)
+    variants, sel = derive_variants(mesh_rows)
+    # strip the previous probe rows (idempotence — only its own family)
+    lines = open(gal, encoding="utf-8").read().splitlines()
+    kept = [ln for ln in lines if "#qfprobe_" not in ln]
+    with open(gal, "w", encoding="utf-8") as f:
+        for ln in kept:
+            f.write(ln + "\n")
+        for v in VARIANTS:
+            f.write(probe_state(v) + "\n")
+    quads = os.path.join(seed_dir, "f2v", "quads")
+    for v in VARIANTS:
+        write_rows(os.path.join(quads, f"fprobe_{v}.tsv"), variants[v])
+    scenes = os.path.join(seed_dir, "scenes")
+    os.makedirs(scenes, exist_ok=True)
+    cells = probe_cells(scenes)
+    src = source_cells(scenes)
+    mx = sum(c[0] for c in src) // len(src)
+    my = min(c[1] for c in src) + 1
+    mz = min(c[2] for c in src) - CAM_BACK
+    # the wide band (the manual frame, recorded never parsed)
+    with open(os.path.join(scenes, f"gallery-{NS}-p{PAGE}.tsv"), "w", encoding="utf-8") as f:
+        f.write(f"# vantage: {mx} {my} {mz}\n")
+        for (x, y, z), v in zip(cells, VARIANTS):
+            f.write("\t".join(["cell", str(x), str(y), str(z), probe_state(v), "", "", "", ""]) + "\n")
+    # the per-variant pages: ONE row + the variant's own vantage (the e16
+    # isolation law — each cycle places/shoots/kills ONE funnel at a time)
+    for i, v in enumerate(VARIANTS):
+        x, y, z = variant_cell(scenes, v)
+        with open(os.path.join(scenes, f"gallery-{NS}-p{PAGE0 + 1 + i}.tsv"), "w",
+                  encoding="utf-8") as f:
+            f.write(f"# vantage: {variant_vantage(scenes, v)}\n")
+            f.write("\t".join(["cell", str(x), str(y), str(z), probe_state(v), "", "", "", ""]) + "\n")
+    return sel
+
+
+def selftest():
+    tmp = "/tmp/funnel-probe-selftest"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(f"{tmp}/f2v/quads")
+    os.makedirs(f"{tmp}/scenes")
+    # a synthetic funnel mesh: the shell box (6 neutral zero-thickness
+    # faces), 3 zero-thickness planes (x/y-fixed), 4 thin slivers
+    # slivers (thin, y-fixed), 2 real-box fillers — one sprite family each
+    SF, SN, SB = CHAMBER_SPRITE, SHELL_SPRITE, "create:block/brass_block"
+    def row(sprite, verts, lights=("0", "14")):
+        r = [sprite, "1", "-1"]
+        for v in verts:
+            r += [f"{v[0]:.4f}", f"{v[1]:.4f}", f"{v[2]:.4f}", f"{v[3]:.4f}", f"{v[4]:.4f}"]
+        r += ["1.000"] * 12 + ["1.000000"] * 4 + [lights[0], lights[1]]
+        return r
+    mesh = [
+        # the shell box (neutral, zero-thickness faces of x 0..16, y -3..16, z 8..14)
+        row(SN, [(0, -3, 8, 0, 7), (16, -3, 8, 8, 7), (16, 16, 8, 8, 0), (0, 16, 8, 0, 0)]),
+        row(SN, [(16, -3, 14, 0, 7), (0, -3, 14, 8, 7), (0, 16, 14, 8, 0), (16, 16, 14, 0, 0)]),
+        row(SN, [(0, -3, 14, 8, 0), (0, -3, 8, 0, 0), (0, 16, 8, 0, 7), (0, 16, 14, 8, 7)]),
+        row(SN, [(16, -3, 8, 0, 7), (16, -3, 14, 8, 7), (16, 16, 14, 8, 0), (16, 16, 8, 0, 0)]),
+        row(SN, [(0, 16, 8, 0, 0), (16, 16, 8, 8, 0), (16, 16, 14, 8, 7), (0, 16, 14, 0, 7)]),
+        row(SN, [(0, -3, 14, 0, 7), (16, -3, 14, 8, 7), (16, -3, 8, 8, 0), (0, -3, 8, 0, 0)]),
+        # the zero-thickness planes (x/y-fixed — the ZERO family's law)
+        row(SF, [(2, 10.05, 8, 13, 7.5), (14, 10.05, 8, 16, 7.5), (14, 10.05, 14, 16, 13.5), (2, 10.05, 14, 13, 13.5)]),
+        row(SF, [(1.95, -3, 8, 13, 6), (1.95, -3, 14, 16, 6), (1.95, 10.05, 14, 16, 12.5), (1.95, 10.05, 8, 13, 12.5)]),
+        row(SF, [(14.05, -3, 8, 13, 9.5), (14.05, -3, 14, 16, 9.5), (14.05, 10.05, 14, 16, 16), (14.05, 10.05, 8, 13, 16)]),
+        # a z-fixed zero-thickness plate (the tube's own wall — NOT the class)
+        row(SF, [(2, -2, 12, 0, 0), (14, -2, 12, 6, 0), (14, 14, 12, 6, 8), (2, 14, 12, 0, 8)]),
+        # the thin slivers (0 < min-dim < 0.15, y-fixed — the THIN family)
+        row(SF, [(2, -2.95, 7.75, 6, 14), (5, -2.86, 7.75, 7.5, 14), (5, -2.86, 8.75, 7.5, 14.5), (2, -2.95, 8.75, 6, 14.5)], ("solid", "0")),
+        row(SF, [(5, -2.95, 7.75, 6, 14), (8, -2.86, 7.75, 7.5, 14), (8, -2.86, 8.75, 7.5, 14.5), (5, -2.95, 8.75, 6, 14.5)], ("solid", "0")),
+        row(SF, [(8, -2.95, 7.75, 6, 14), (11, -2.86, 7.75, 7.5, 14), (11, -2.86, 8.75, 7.5, 14.5), (8, -2.95, 8.75, 6, 14.5)], ("solid", "0")),
+        row(SF, [(11, -2.95, 7.75, 6, 14), (14, -2.86, 7.75, 7.5, 14), (14, -2.86, 8.75, 7.5, 14.5), (11, -2.95, 8.75, 6, 14.5)], ("solid", "0")),
+        # real-box fillers (the selectors must skip them)
+        row(SB, [(0, -5, 14, 0, 14), (16, -5, 14, 16, 14), (16, -5, 16, 16, 16), (0, -5, 16, 0, 16)]),
+        row(SB, [(0, -5, 16, 0, 8), (16, -5, 16, 16, 8), (16, -2, 16, 16, 16), (0, -2, 16, 0, 16)]),
+    ]
+    write_rows(f"{tmp}/f2v/quads/{FUNNEL_MESH}.tsv", mesh)
+    with open(f"{tmp}/f2v/quads/rows.tsv", "w") as f:
+        f.write(f"{FUNNEL_STATE}#q{FUNNEL_MESH}\n")
+    with open(f"{tmp}/f2v/visual-gallery.tsv", "w") as f:
+        f.write(f"{FUNNEL_STATE}#q{FUNNEL_MESH}\n")
+    # a synthetic p15 manifest: the 11x6 band at z 9 (the walk's own law)
+    with open(f"{tmp}/scenes/gallery-{NS}-p{SOURCE_PAGE}.tsv", "w") as f:
+        f.write("cell\tx\ty\tz\tstate\tdyn\tlight\n")
+        for x in range(-5, 6):
+            for k in range(6):
+                f.write(f"cell\t{x}\t{-60 + k}\t9\tcreate:stub[{k}]\t0\t0\n")
+
+    variants, sel = derive_variants(read_rows(f"{tmp}/f2v/quads/{FUNNEL_MESH}.tsv"))
+    assert sel["zero"] == 3, f"zero picks {sel['zero']} != 3"
+    assert sel["thin"] == 4, f"thin picks {sel['thin']} != 4"
+    assert set(variants) == set(VARIANTS), f"variant set mismatch: {set(variants)}"
+    for name, vr in variants.items():
+        for r in vr:
+            assert len(r) == 41, f"{name}: row width {len(r)}"
+    # ctl = verbatim
+    assert variants["ctl"] == mesh, "ctl must ride verbatim"
+    # the zbox bounds = the slot planes' bounds widened by the box depth on
+    # each plane's thin axis; the quad count = 7 planes x 6 faces
+    assert len(variants["zbox"]) == (sel["zero"] + sel["thin"]) * 6, len(variants["zbox"])
+    zb = geom_bounds(variants["zbox"])
+    assert zb[0] == 1.95 - 0.5 and zb[3] == 14.05 + 0.5, f"zbox x {zb[0]}..{zb[3]}"
+    # the thin slivers ride y — their z span stays the plane's own 7.75..8.75,
+    # the zero planes' z span 8..14 sets the box family's z reach
+    assert zb[2] == 7.75 and zb[5] == 14.0, f"zbox z {zb[2]}..{zb[5]}"
+    # boxzero = the verbatim mesh minus the zero planes plus their boxes
+    assert len(variants["boxzero"]) == len(mesh) - sel["zero"] - sel["thin"] \
+        + sel["zero"] * 6, len(variants["boxzero"])
+    # boxthin = the verbatim mesh minus the thin slivers plus their boxes
+    assert len(variants["boxthin"]) == len(mesh) - sel["zero"] - sel["thin"] \
+        + sel["thin"] * 6, len(variants["boxthin"])
+    # uvfull: the slot planes' uv window spans the full tile
+    us = [float(r[3 + i * 5 + 3]) for r in variants["uvfull"] for i in range(4)]
+    vv = [float(r[3 + i * 5 + 4]) for r in variants["uvfull"] for i in range(4)]
+    assert (min(us), min(vv), max(us), max(vv)) == (0.0, 0.0, 16.0, 16.0), "uvfull window"
+    assert len(variants["uvfull"]) == sel["zero"] + sel["thin"], "uvfull rides the slot planes only"
+    # uvopaque: the sprite swaps to the shell's own and the window = the shell's
+    for r in variants["uvopaque"]:
+        assert r[0] == SHELL_SPRITE, r[0]
+        w = uv_window(r)
+        assert w == tuple(sel["shell_uv"]), (w, sel["shell_uv"])
+    # deep: the slot planes shifted +2 z (the rest untouched)
+    db = geom_bounds(variants["deep"])
+    assert db[2] == 7.75 + 2.0 and db[5] == 14.0 + 2.0, f"deep z {db[2]}..{db[5]}"
+    assert len(variants["deep"]) == sel["zero"] + sel["thin"], "deep rides the slot planes only"
+    # zedge: every slot plane's thin-axis coordinate -0.02 (the e18 route);
+    # the mesh's own slot families: the zero planes' west/east walls ride x
+    # (1.95/14.05), the zero ceiling + the four thin mouths ride y
+    zr = variants["zedge"]
+    xs = sorted(round(thin_axis(r)[1], 4) for r in zr if thin_axis(r)[0] == "x")
+    assert xs == [round(1.95 - 0.02, 4), round(14.05 - 0.02, 4)], f"zedge x coords {xs}"
+    ys = sorted(round(thin_axis(r)[1], 4) for r in zr if thin_axis(r)[0] == "y")
+    assert ys[0] == round((-2.95 + -2.86) / 2 - 0.02, 4), f"zedge y coords {ys}"
+    assert ys[-1] == round(10.05 - 0.02, 4), f"zedge ceiling {ys[-1]}"
+    assert len(variants["zedge"]) == sel["zero"] + sel["thin"], "zedge rides the slot planes only"
+    # the full run writes into the tmp seed-pack
+    sel2 = run(tmp)
+    assert sel2 == sel, sel2
+    gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
+    assert len(gal) == 1 + len(VARIANTS), f"gallery rows after the run: {len(gal)}"
+    for i, v in enumerate(VARIANTS):
+        assert f"#qfprobe_{v}" in gal[1 + i], gal[1 + i]
+    for v in VARIANTS:
+        assert os.path.isfile(f"{tmp}/f2v/quads/fprobe_{v}.tsv")
+    assert os.path.isfile(f"{tmp}/scenes/gallery-{NS}-p{PAGE}.tsv")
+    # the wide band: 8 rows at the band's own cells + the walk's vantage law
+    wlines = open(f"{tmp}/scenes/gallery-{NS}-p{PAGE}.tsv").read().splitlines()
+    assert wlines[0] == "# vantage: 0 -59 1", wlines[0]
+    wrows = [ln for ln in wlines if not ln.startswith("#")]
+    assert len(wrows) == len(VARIANTS), len(wrows)
+    pos = [(int(r.split("\t")[1]), int(r.split("\t")[2])) for r in wrows]
+    assert pos == sorted(pos), pos
+    # the per-variant pages: one row each + the variant's own vantage
+    for i, name in enumerate(VARIANTS):
+        ppath = f"{tmp}/scenes/gallery-{NS}-p{PAGE0 + 1 + i}.tsv"
+        assert os.path.isfile(ppath), f"the per-variant page is missing: {ppath}"
+        plines = open(ppath, encoding="utf-8").read().splitlines()
+        assert plines[0].startswith("# vantage: "), plines[0]
+        rows_p = [ln for ln in plines if not ln.startswith("#")]
+        assert len(rows_p) == 1, f"{name}: the page must carry ONE row: {rows_p}"
+        assert f"#qfprobe_{name}" in rows_p[0], rows_p[0]
+        cx, cy, cz = variant_cell(f"{tmp}/scenes", name)
+        want = f"{cx + 0.5:g} {cy + 1} {cz - CAM_BACK}"
+        assert plines[0] == f"# vantage: {want}", (plines[0], want)
+    # idempotence: the second run strips and rewrites its own rows
+    run(tmp)
+    gal = open(f"{tmp}/f2v/visual-gallery.tsv").read().splitlines()
+    assert len(gal) == 1 + len(VARIANTS), f"rows after re-run: {len(gal)}"
+    for i, name in enumerate(VARIANTS):
+        ppath = f"{tmp}/scenes/gallery-{NS}-p{PAGE0 + 1 + i}.tsv"
+        assert os.path.isfile(ppath)  # the pages survive the re-run
+    print(f"funnel-probe selftest: ALL OK ({len(VARIANTS)} variants, the selector "
+          f"picks {sel['zero']}+{sel['thin']}, the box laws, the uv swaps, "
+          f"manifest, pages, idempotence)")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("seed_dir", nargs="?", default=None)
+    ap.add_argument("--selftest", action="store_true")
+    args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return
+    if not args.seed_dir:
+        raise SystemExit("usage: funnel-probe.py <seed-pack-dir>")
+    sel = run(args.seed_dir)
+    print(f"funnel-probe: {len(VARIANTS)} variants written into {args.seed_dir} "
+          f"(zero {sel['zero']} + thin {sel['thin']} slot planes; "
+          f"rows + meshes + the wide page p{PAGE} "
+          f"+ the per-variant pages p{PAGE0 + 1}..p{PAGE0 + len(VARIANTS)})")
+
+
+if __name__ == "__main__":
+    main()
