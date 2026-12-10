@@ -3309,12 +3309,14 @@ jobs:
           done
           case "$L" in *cimviewer*) echo "cim client joined: $L";;
             *)
-              # the session-401 law (the f6cdfb0d flight's 5-lane receipt:
-              # MinecraftClientHttpException 401 /player/attributes — the
-              # client's own services call dies on the async race; a
-              # transient by the 11-lane control): ONE relaunch, named
-              if grep -q "HTTP_ERROR\|status=401" visual-client/client.out 2>/dev/null; then
-                echo "[client_retry] the session-401 death named — one relaunch after 20s"
+              # the session-401 law (the f6cdfb0d + c3fc2f27 + ea6ddb2e
+              # receipts: the client's services call is SYNCHRONOUS on the
+              # boot path — the 401 AND the wall's connection-refused both
+              # kill; the call fires-or-skips by a per-boot coin flip —
+              # 11 lanes joined clean while 5 died on the same args). The
+              # relaunch ladder: up to THREE fresh boots, each a new flip.
+              for _R in 1 2 3; do
+                echo "[client_retry] the join failed — relaunch $_R/3 after 20s ($(grep -c 'HTTP_ERROR\|ConnectException\|status=401' visual-client/client.out 2>/dev/null || echo 0) auth receipts so far)"
                 pkill -f "visual-client" 2>/dev/null || true
                 sleep 20
                 setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
@@ -3323,8 +3325,9 @@ jobs:
                   case "$L" in *cimviewer*) break;; esac
                   sleep 1
                 done
-              fi
-              case "$L" in *cimviewer*) echo "cim client joined on the retry: $L";;
+                case "$L" in *cimviewer*) echo "cim client joined on relaunch $_R"; break;; esac
+              done
+              case "$L" in *cimviewer*) :;;
                 *) tail -30 visual-client/client.out; exit 1;; esac;;
           esac
           # Offer in play: Paper's status event does not cover the login
@@ -4970,6 +4973,12 @@ jobs:
                       print('  RED', row.get('state'), 'ae=%s' % row.get('ae'))
           PY
           echo "gate=$GATE"
+          # the client-auth story rides the report (the session-401 law's
+          # next-flight read: the ALIVE lanes' client.out tails — did their
+          # services call fire at all?)
+          for CO in visual-client/client.out truth-client/client.out; do
+            [ -f "$CO" ] && { echo "-- $CO (tail 40):"; tail -40 "$CO"; }
+          done > gallery-report/client-auth-tail.txt 2>/dev/null || true
           exit $GATE
 
       - name: shard gate JSON
