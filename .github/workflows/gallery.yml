@@ -1820,7 +1820,24 @@ jobs:
             sleep 1
           done
           case "$L" in *cimviewer*) echo "truth client joined: $L";;
-            *) tail -80 truth-client/client.out; exit 1;; esac
+            *)
+              # the session-401 law (the f6cdfb0d flight's receipt): ONE
+              # relaunch, named — the 1.21.1 client rides the same services
+              # call the 26.3 one died on
+              if grep -q "HTTP_ERROR\|status=401" truth-client/client.out 2>/dev/null; then
+                echo "[client_retry] the session-401 death named — one relaunch after 20s"
+                pkill -f "truth-client" 2>/dev/null || true
+                sleep 20
+                setsid bash -c "cd truth-client && $LAUNCH > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
+                for i in $(seq 1 90); do
+                  L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
+                  case "$L" in *cimviewer*) break;; esac
+                  sleep 1
+                done
+              fi
+              case "$L" in *cimviewer*) echo "truth client joined on the retry: $L";;
+                *) tail -80 truth-client/client.out; exit 1;; esac;;
+          esac
           for i in $(seq 1 30); do
             grep -qE "Loaded [0-9]+ advancements" truth-client/client.out 2>/dev/null && break
             sleep 1
@@ -3280,7 +3297,25 @@ jobs:
             sleep 1
           done
           case "$L" in *cimviewer*) echo "cim client joined: $L";;
-            *) tail -30 visual-client/client.out; exit 1;; esac
+            *)
+              # the session-401 law (the f6cdfb0d flight's 5-lane receipt:
+              # MinecraftClientHttpException 401 /player/attributes — the
+              # client's own services call dies on the async race; a
+              # transient by the 11-lane control): ONE relaunch, named
+              if grep -q "HTTP_ERROR\|status=401" visual-client/client.out 2>/dev/null; then
+                echo "[client_retry] the session-401 death named — one relaunch after 20s"
+                pkill -f "visual-client" 2>/dev/null || true
+                sleep 20
+                setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
+                for i in $(seq 1 90); do
+                  L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
+                  case "$L" in *cimviewer*) break;; esac
+                  sleep 1
+                done
+              fi
+              case "$L" in *cimviewer*) echo "cim client joined on the retry: $L";;
+                *) tail -30 visual-client/client.out; exit 1;; esac;;
+          esac
           # Offer in play: Paper's status event does not cover the login
           # configuration phase's server.properties pack. This sends the
           # same served ZIP and pinned SHA1 using the real player API.
