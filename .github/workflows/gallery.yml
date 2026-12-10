@@ -1191,8 +1191,8 @@ jobs:
           # 15-e30l THE FUNNEL-SLOT BATTERY inputs (report-only): the belt
           # funnel's own captured mesh (the #728 p15 c0_r0 red, ae 88366
           # flight-deterministic — the slot renders brass, the slot's inner
-          # planes die) rides the eight e14-route variations (#qfprobe_<v>
-          # rows + the meshes + the create ns pages p1007..p1014 + the wide
+          # planes die) rides the nine e14-route variations (#qfprobe_<v>
+          # rows + the meshes + the create ns pages p1007..p1015 + the wide
           # p9991) — the wall-ours probe step shoots the quadruplets and the
           # verdict names WHICH construction restores the slot's dark column
           # (the e30k pre-registered instrument; the selectors' live receipt
@@ -4254,7 +4254,7 @@ jobs:
           # flight-deterministic; the slot renders brass because the slot's
           # inner planes die on 26.3 — the e30k witness). The create ns
           # pages: the wide p9991 manual frame + the per-variant
-          # p1007..p1014 (ONE funnel + its own vantage each, the e16
+          # p1007..p1015 (ONE funnel + its own vantage each, the e16
           # isolation law), the stable pair-diff quadruplet per variant
           # (a1/a2 display-present, b1/b2 after the kill), and the verdict
           # names WHICH construction restores the slot's dark column.
@@ -4276,7 +4276,7 @@ jobs:
             bash scripts/visual/shot.sh "ours-shots/probe-funnel.png" \
               || echo "funnel probe wide shot failed (diagnostic tolerated)"
             PG=1007
-            while [ "$PG" -le 1014 ]; do
+            while [ "$PG" -le 1015 ]; do  # the nine-variant battery (p1007..p1015 — the v2proud page rides)
               PF="$SC/gallery-create-p$PG.tsv"
               VN=$(grep -o "funnelprobe_[a-z]*" "$PF" 2>/dev/null | head -1 | sed 's/^funnelprobe_//' || true)
               if [ -z "$VN" ]; then

@@ -83,14 +83,15 @@ PAGE0 = 990
 # 15-e30l THE FUNNEL-SLOT BATTERY (the same stable pair-diff core, the
 # funnel family): the belt funnel's slot planes die on 26.3 (the #728/#729
 # class — the slot renders brass, the ae flight-deterministic 88366);
-# funnel-probe.py derives the eight variants into the create ns pages
-# p1007..p1014, the shots ride probe-funnel-<variant>-*.png, and the
+# funnel-probe.py derives the nine variants into the create ns pages
+# p1007..p1015, the shots ride probe-funnel-<variant>-*.png, and the
 # per-variant measure gains the SLOT DARK count: the stable pixels whose
 # DISPLAY-PRESENT color rides dark (is_dark on a1/a2) — the slot's dark
 # column visible in the ours crop, the e30k verifier's battery form. ctl
 # expects the brass slot (the class reproduces: dark ABSENT); a restoring
 # variant's slot renders dark (dark PRESENT, >= MIN_SLOT).
-FUNNEL_VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge"]
+FUNNEL_VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge",
+                   "v2proud"]
 FUNNEL_PAGE0 = 1006
 FUNNEL_NS = "create"
 FUNNEL_STEM = "probe-funnel"
@@ -293,6 +294,22 @@ def measure_variant(a1_path, a2_path, b1_path, b2_path, slot=False):
                       if mask[y][x] and is_slot_dark(p1[x, y]))
         cell["slot_dark_px"] = dark_px
         cell["slot"] = "PRESENT" if dark_px >= MIN_SLOT else "ABSENT"
+        # the v2 verifier (the e30n pre-registration): the dark must be
+        # LOCALIZED — the opening region (the mask bbox's bins 3-8 of 16)
+        # carries the restored column; the below-mouths share (bins 11-13,
+        # the e30n read: the boxes' faces rendering where NOTHING is
+        # coplanar) can never masquerade as a restore. The 16-bin profile
+        # rides the receipt so the flight's read can re-window without a
+        # re-render.
+        y0, y1 = box["y0"], box["y1"]
+        hgt = max(1, y1 - y0 + 1)
+        bins = [0] * 16
+        for y in range(y0, y1 + 1):
+            b = min(15, (y - y0) * 16 // hgt)
+            bins[b] += sum(1 for x in range(w) if mask[y][x] and is_slot_dark(p1[x, y]))
+        cell["slot_dark_bins"] = bins
+        cell["opening_dark"] = sum(bins[3:9])    # the pre-registered opening region
+        cell["below_dark"] = sum(bins[11:14])    # the e30n below-mouths region
     return cell
 
 
@@ -403,12 +420,22 @@ def run_battery(scenes_dir, shots_dir, wide=None, family="sign"):
     if ctl_cell is not None:
         if family == "funnel":
             # the funnel class sub-measure rides the cell itself (the slot
-            # dark count was measured in measure_variant — no mask rewalk)
+            # dark count was measured in measure_variant — no mask rewalk).
+            # the v2 read (e30n): the opening_dark localization — the
+            # variant-vs-ctl delta INSIDE the opening region (bins 3-8 of
+            # the mask bbox), never the below-mouths share (reported
+            # separately, never summed into the verdict)
             receipt["class"] = {
                 "ctl": ctl_cell.get("verdict"),
                 "ctl_slot": {"dark_px": ctl_cell.get("slot_dark_px", 0),
                              "verdict": ctl_cell.get("slot", "ABSENT")},
                 "ctl_dark_baseline": ctl_cell.get("slot_dark_px", 0),
+                "ctl_opening_dark": ctl_cell.get("opening_dark", 0),
+                "ctl_below_dark": ctl_cell.get("below_dark", 0),
+                "opening_dark": {c["variant"]: c.get("opening_dark", 0) for c in cells
+                                 if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"},
+                "below_dark": {c["variant"]: c.get("below_dark", 0) for c in cells
+                               if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"},
                 "named": [c["variant"] for c in cells
                           if c["variant"] != "ctl" and c.get("verdict") == "PRESENT"
                           and c.get("slot") == "PRESENT"],
@@ -546,19 +573,22 @@ def selftest():
 
 
 def selftest_funnel():
-    """The funnel family's discrimination (15-e30l): eight synthetic
-    quadruplets — the funnel silhouette drawn into a1/a2 for every variant;
-    the slot's DARK column drawn only for the restoring set (zbox, boxzero,
-    boxthin — the box-law route), the brass slot for the still-absent set
-    (ctl reproduces the class, uvfull/uvopaque/deep/zedge ride the controls).
-    The same noise laws ride: the drifting cloud, the flickering flame, the
-    wandering mob."""
+    """The funnel family's discrimination (15-e30l, the v2 verifier riding
+    15-e30o): nine synthetic quadruplets — the funnel silhouette drawn into
+    a1/a2 for every variant; the slot's DARK column drawn only for the
+    restoring set (zbox, boxzero, boxthin, v2proud — the box-law route), the
+    brass slot for the still-absent set (ctl reproduces the class,
+    uvfull/uvopaque/deep/zedge ride the controls). The v2 verifier reads
+    the dark's LOCALIZATION: the opening region (bins 3-8 of the mask
+    bbox's 16-bin profile) carries the restore, the below-mouths share
+    (bins 11-13) reported separately. The same noise laws ride: the
+    drifting cloud, the flickering flame, the wandering mob."""
     tmp = "/tmp/probe-verdict-selftest-funnel"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(f"{tmp}/scenes", exist_ok=True)
     os.makedirs(f"{tmp}/shots", exist_ok=True)
     W, H = 640, 360
-    restoring = {"zbox", "boxzero", "boxthin"}
+    restoring = {"zbox", "boxzero", "boxthin", "v2proud"}
     for i, name in enumerate(FUNNEL_VARIANTS):
         page = f"{tmp}/scenes/gallery-{FUNNEL_NS}-p{FUNNEL_PAGE0 + 1 + i}.tsv"
         x, y, z = -5 + 2 * i, -60, 9
@@ -600,14 +630,23 @@ def selftest_funnel():
     receipt = run_battery(f"{tmp}/scenes", f"{tmp}/shots", family="funnel")
     vc = {c["variant"]: c.get("verdict") for c in receipt["cells"]}
     sc = {c["variant"]: c.get("slot") for c in receipt["cells"]}
+    od = {c["variant"]: c.get("opening_dark") for c in receipt["cells"]}
+    bins = {c["variant"]: c.get("slot_dark_bins") for c in receipt["cells"]}
+    # the profile accounts the total: bins sum == slot_dark_px everywhere
+    for name, bb in bins.items():
+        assert sum(bb) == next(c for c in receipt["cells"]
+                               if c["variant"] == name)["slot_dark_px"], (name, bb)
     assert vc["ctl"] == "PRESENT", vc   # ctl's shell renders (the class: the body lives)
     assert sc["ctl"] == "ABSENT", sc    # the class: the slot rides brass (dark ABSENT)
     assert receipt["class"]["ctl_slot"]["dark_px"] < MIN_SLOT, receipt["class"]
     for name in restoring:
         assert vc[name] == "PRESENT" and sc[name] == "PRESENT", (name, vc, sc)
+        # the v2 verifier: the dark lands INSIDE the opening region
+        assert od[name] >= MIN_SLOT, (name, od)
     for name in ("uvfull", "uvopaque", "deep", "zedge"):
         assert sc[name] == "ABSENT", (name, sc)
-    assert receipt["class"]["named"] == ["zbox", "boxzero", "boxthin"], receipt["class"]
+    assert receipt["class"]["named"] == sorted(restoring, key=FUNNEL_VARIANTS.index), \
+        receipt["class"]
     assert receipt["class"]["still_absent"] == [v for v in FUNNEL_VARIANTS[1:] if v not in restoring], \
         receipt["class"]
     # the slot-alive ctl (the class-died scenario): the same shell + the dark

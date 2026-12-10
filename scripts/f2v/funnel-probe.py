@@ -12,10 +12,10 @@ a race, not a phase, not boot variance. The family unifies with the
 15-e14 thin-plane class (the hanging sign's chains: the same
 zero-thickness plane quads the battery measured live).
 
-THE BATTERY (the e14 route on the funnel's own captured mesh): eight
+THE BATTERY (the e14 route on the funnel's own captured mesh): nine
 variations of create:brass_belt_funnel[facing=north,powered=false,
 shape=retracted,waterlogged=false] ride the pack (the #qfprobe_<variant>
-rows + the meshes + the probe pages p1007..p1014 + the wide p9991); the
+rows + the meshes + the probe pages p1007..p1015 + the wide p9991); the
 wall-ours probe step shoots each variant in isolation (the stable
 pair-diff quadruplet a1/a2/b1/b2) and the verdict names WHICH construction
 restores the slot's dark column:
@@ -37,6 +37,13 @@ restores the slot's dark column:
               north face — the face-proximity law)
   p7 zedge    the slot planes shifted -0.02 off their exact plane
               coordinates (the e18 exact-coordinate law)
+  p8 v2proud  the slot planes as REAL 6-quad boxes with the FRONT face one
+              unit forward (the z0 face at the plane's own z0 - 1.0 — the
+              e30n pre-registered v2 shape: the e30l boxes' faces at the
+              shell's front plane z=8 z-FOUGHT the front panel away, the
+              proud face renders where nothing is coplanar; the verifier
+              = the dark delta INSIDE the opening region, never the
+              below-mouths share)
 
 THE SELECTORS (mechanical, receipt-named): the shell = the bounding box of
 the brass_funnel_neutral rows; the ZERO family = the zero-thickness
@@ -53,11 +60,11 @@ Usage:
 
   <seed-pack-dir>  the seed job's seed-pack dir (f2v/ + scenes/); the
   script reads the funnel mesh from f2v/quads/ (the state's row in
-  rows.tsv, the e30l receipt hash as the fallback), writes the eight
-  variant meshes next to it, appends the eight rows to f2v/visual-gallery.tsv
+  rows.tsv, the e30l receipt hash as the fallback), writes the nine
+  variant meshes next to it, appends the nine rows to f2v/visual-gallery.tsv
   (the build resolves #qfprobe_<v> meshes and assigns the cmds), and
   writes scenes/gallery-create-p9991.tsv (the wide band) plus the
-  per-variant pages gallery-create-p1007..p1014 (ONE row + its own
+  per-variant pages gallery-create-p1007..p1015 (ONE row + its own
   vantage each — the e16 isolation law).
 
   Idempotent: re-running strips its own previous rows/files/pages first.
@@ -72,7 +79,8 @@ import sys
 FUNNEL_STATE = ("create:brass_belt_funnel[facing=north,powered=false,"
                 "shape=retracted,waterlogged=false]")
 FUNNEL_MESH = "029dd1ab8432b51f"
-VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge"]
+VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge",
+            "v2proud"]
 NS = "create"
 PAGE = 9991          # the wide band (the manual frame, recorded never parsed)
 PAGE0 = 1006         # the per-variant pages ride PAGE0 + 1 .. PAGE0 + len(VARIANTS)
@@ -86,6 +94,13 @@ NOZZLE_SPRITES = {"create:block/funnel/brass_funnel",
 ZERO_DIM = 1e-6      # below = the zero-thickness plane family
 THIN_DIM = 0.15      # above = a real box face, not a sliver
 BOX_DEPTH = 1.0      # the zbox box law (the board box's own depth class)
+PROUD_DEPTH = 1.0    # the v2proud law (the e30n pre-registration): the
+                     # box's FRONT (z0) face one unit forward — the e30l
+                     # boxes' faces AT the shell's front plane z=8 rode
+                     # exactly coplanar with the front panel and z-fought
+                     # away; the proud face renders where nothing is
+                     # coplanar. The back face stays on the plane's own
+                     # span (the coverage law).
 
 
 # ---------------------------------------------------------------- helpers
@@ -235,12 +250,14 @@ def thin_rows(rows, shell):
 
 
 # ------------------------------------------------------------ constructions
-def axis_box_rows(plane, depth=BOX_DEPTH):
+def axis_box_rows(plane, depth=BOX_DEPTH, proud=False):
     """One thin plane -> the REAL 6-quad box (the board box's own
     construction): the box centered on the plane's thin axis, depth-wide,
     the plane's own span on the other two axes; every face rides the
     plane's own uv window with the mirrored-u convention (u decreasing in
-    x, v decreasing in y — the captured front-plane law)."""
+    x, v decreasing in y — the captured front-plane law). proud=True
+    (the v2proud law, e30n): the box's FRONT (z0) face one unit forward
+    — the z-fight class dies where nothing is coplanar."""
     sprite = plane[0]
     lights = (plane[39], plane[40])
     u0, v0, u1, v1 = uv_window(plane)
@@ -257,6 +274,8 @@ def axis_box_rows(plane, depth=BOX_DEPTH):
         x0, x1 = min(v[0] for v in vs), max(v[0] for v in vs)
         y0, y1 = min(v[1] for v in vs), max(v[1] for v in vs)
         z0, z1 = c_lo, c_hi
+        if proud:                        # the front face one unit forward
+            z0 -= PROUD_DEPTH
         faces = [
             [(x1, y1, z1, u0, v0), (x0, y1, z1, u1, v0), (x0, y0, z1, u1, v1), (x1, y0, z1, u0, v1)],
             [(x0, y1, z0, u0, v0), (x1, y1, z0, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
@@ -269,6 +288,8 @@ def axis_box_rows(plane, depth=BOX_DEPTH):
         z0, z1 = min(v[2] for v in vs), max(v[2] for v in vs)
         y0, y1 = min(v[1] for v in vs), max(v[1] for v in vs)
         x0, x1 = c_lo, c_hi
+        if proud:                        # the front face one unit forward
+            z0 -= PROUD_DEPTH
         faces = [
             [(x0, y1, z1, u0, v0), (x0, y1, z0, u0, v1), (x0, y0, z0, u1, v1), (x0, y0, z1, u1, v0)],
             [(x1, y1, z0, u0, v0), (x1, y1, z1, u0, v1), (x1, y0, z1, u1, v1), (x1, y0, z0, u1, v0)],
@@ -281,6 +302,8 @@ def axis_box_rows(plane, depth=BOX_DEPTH):
         x0, x1 = min(v[0] for v in vs), max(v[0] for v in vs)
         z0, z1 = min(v[2] for v in vs), max(v[2] for v in vs)
         y0, y1 = c_lo, c_hi
+        if proud:                        # the front face one unit forward
+            z0 -= PROUD_DEPTH
         faces = [
             [(x0, y0, z1, u0, v0), (x1, y0, z1, u1, v0), (x1, y0, z0, u1, v1), (x0, y0, z0, u0, v1)],
             [(x1, y1, z0, u0, v0), (x0, y1, z0, u1, v0), (x0, y1, z1, u1, v1), (x1, y1, z1, u0, v1)],
@@ -308,7 +331,7 @@ def zedge_shift(rows, shell):
 
 
 def derive_variants(mesh_rows):
-    """The eight variant meshes: {name: [41-col rows]}."""
+    """The nine variant meshes: {name: [41-col rows]}."""
     shell = shell_bbox(mesh_rows)
     zero = zero_rows(mesh_rows, shell)
     thin = thin_rows(mesh_rows, shell)
@@ -339,6 +362,10 @@ def derive_variants(mesh_rows):
     out["deep"] = shift_rows(slot, dz=2.0)
     # p7 zedge: the slot planes -0.02 off their exact coordinates
     out["zedge"] = zedge_shift(slot, shell)
+    # p8 v2proud: the e30n pre-registered shape — all slot planes as real
+    # boxes with the FRONT face one unit forward (the z0 face off the
+    # shell's front plane z=8, the coplanar z-fight class dies)
+    out["v2proud"] = [q for p in slot for q in axis_box_rows(p, proud=True)]
     return out, {"zero": len(zero), "thin": len(thin), "slot": len(slot),
                  "shell_bounds": [round(v, 3) for v in shell],
                  "shell_uv": [round(v, 3) for v in shell_uv]}
@@ -400,7 +427,10 @@ def probe_cells(scenes_dir):
 
 def variant_cell(scenes_dir, name):
     cells = probe_cells(scenes_dir)
-    return cells[VARIANTS.index(name)]
+    # v2proud rides ctl's own cell (index 8 wraps to 0): the direct
+    # comparison site — same cell, same vantage line, separate pages
+    # (the e16 isolation law: ONE funnel at a time)
+    return cells[VARIANTS.index(name) % len(cells)]
 
 
 def variant_vantage(scenes_dir, name):
@@ -445,7 +475,10 @@ def run(seed_dir):
     # the wide band (the manual frame, recorded never parsed)
     with open(os.path.join(scenes, f"gallery-{NS}-p{PAGE}.tsv"), "w", encoding="utf-8") as f:
         f.write(f"# vantage: {mx} {my} {mz}\n")
-        for (x, y, z), v in zip(cells, VARIANTS):
+        # the wide band keeps the e30l EIGHT verbatim (byte-identical
+        # artifacts — the e30n receipt's own read); v2proud rides its own
+        # isolated page only (the e16 isolation law is the verdict's read)
+        for (x, y, z), v in zip(cells, VARIANTS[:len(cells)]):
             f.write("\t".join(["cell", str(x), str(y), str(z), probe_state(v), "", "", "", ""]) + "\n")
     # the per-variant pages: ONE row + the variant's own vantage (the e16
     # isolation law — each cycle places/shoots/kills ONE funnel at a time)
@@ -525,6 +558,20 @@ def selftest():
     # the thin slivers ride y — their z span stays the plane's own 7.75..8.75,
     # the zero planes' z span 8..14 sets the box family's z reach
     assert zb[2] == 7.75 and zb[5] == 14.0, f"zbox z {zb[2]}..{zb[5]}"
+    # p8 v2proud = the zbox construction + the FRONT face one unit forward:
+    # same quad count, same x/y spans, every box's z-min exactly -1.0
+    assert len(variants["v2proud"]) == (sel["zero"] + sel["thin"]) * 6, \
+        len(variants["v2proud"])
+    for zi, vp in zip(variants["zbox"], variants["v2proud"]):
+        zs = [float(vp[3 + i * 5 + 2]) for i in range(4)]
+        zz = [float(zi[3 + i * 5 + 2]) for i in range(4)]
+        assert min(zs) == min(zz) - PROUD_DEPTH, (min(zz), min(zs))
+        assert max(zs) == max(zz), (max(zz), max(zs))
+        xs = [float(vp[3 + i * 5]) for i in range(4)]
+        xi = [float(zi[3 + i * 5]) for i in range(4)]
+        assert (min(xs), max(xs)) == (min(xi), max(xi)), (xi, xs)
+    vp = geom_bounds(variants["v2proud"])
+    assert vp[2] == zb[2] - PROUD_DEPTH and vp[5] == zb[5], f"v2proud z {vp[2]}..{vp[5]}"
     # boxzero = the verbatim mesh minus the zero planes plus their boxes
     assert len(variants["boxzero"]) == len(mesh) - sel["zero"] - sel["thin"] \
         + sel["zero"] * 6, len(variants["boxzero"])
@@ -569,7 +616,7 @@ def selftest():
     wlines = open(f"{tmp}/scenes/gallery-{NS}-p{PAGE}.tsv").read().splitlines()
     assert wlines[0] == "# vantage: 0 -59 1", wlines[0]
     wrows = [ln for ln in wlines if not ln.startswith("#")]
-    assert len(wrows) == len(VARIANTS), len(wrows)
+    assert len(wrows) == min(len(VARIANTS), PICKS), len(wrows)
     pos = [(int(r.split("\t")[1]), int(r.split("\t")[2])) for r in wrows]
     assert pos == sorted(pos), pos
     # the per-variant pages: one row each + the variant's own vantage
