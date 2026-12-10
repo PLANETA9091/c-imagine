@@ -3010,6 +3010,24 @@ jobs:
             echo "[apt_retry] all attempts failed"
             return 1
           }
+          # THE FASTBOOT SETTLE LAW (the forensics flight 95da262d's
+          # receipt: the boot.log names the pack load's own window — "FAST
+          # BOOT ... PAGE ASSEMBLED ... PAGE LANE READY", the 100617-entry
+          # node table rides ~60-75s of full-CPU churn — and the Xvfb's
+          # startup races it and loses: the e30q/e30r hang mode was alive-
+          # but-never-binding inside that window, the truth/sm lanes with
+          # NO pack load open 16/16): start Xvfb AFTER the fastBoot's own
+          # completion marker, never inside the storm
+          _SETTLE=0
+          for _i in $(seq 1 50); do
+            if grep -q "PAGE LANE READY\|^Done (" srv-wall/boot.log 2>/dev/null; then
+              _SETTLE=$_i
+              echo "[fastboot] the pack load settled after $_SETTLE polls (~$((_SETTLE * 3))s)"
+              break
+            fi
+            sleep 3
+          done
+          [ "$_SETTLE" != "0" ] || echo "[fastboot] the settle marker missing after 150s — starting Xvfb anyway (the honest receipt rides)"
           # THE DISPLAY-FIRST ORDER (the e30q flight's control pair: the
           # truth lanes start Xvfb with NO apt activity before it and open
           # 16/16 on the same image + mesa core; the big ours lanes ran the
@@ -3022,23 +3040,23 @@ jobs:
           # stderr (the empty-stderr hang leaves stdout as the witness).
           export DISPLAY=:99
           rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -logfile /tmp/xvfb-99.log >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
-          for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+          for _i in $(seq 1 16); do
             if DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
               echo "[display_retry] :99 open on attempt $_i"; break
             fi
             if ! pgrep -f "Xvfb :99" >/dev/null; then
               echo "[display_retry] Xvfb :99 died — removing the stale lock, restarting"
-              tail -5 /tmp/xvfb-99.err /tmp/xvfb-99.out /tmp/xvfb-99.log 2>/dev/null || true
+              tail -5 /tmp/xvfb-99.err /tmp/xvfb-99.out 2>/dev/null || true
               rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -logfile /tmp/xvfb-99.log >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
-              sleep 2
-            elif [ "$_i" = 12 ]; then
+              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+              sleep 3
+            elif [ "$_i" = 16 ]; then
               echo "[display_retry] :99 still closed with Xvfb alive — the hang-breaker: kill, clean, one fresh start"
               pkill -f "Xvfb :99" 2>/dev/null || true; sleep 1
               rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -logfile /tmp/xvfb-99.log >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
-              sleep 2
+              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+              sleep 3
             fi
             sleep 5
           done
@@ -3050,7 +3068,7 @@ jobs:
             echo "[display_retry] :99 closed after the apt work — the hang-breaker rides"
             pkill -f "Xvfb :99" 2>/dev/null || true; sleep 1
             rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-            Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -logfile /tmp/xvfb-99.log >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
+            Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb-99.out 2>/tmp/xvfb-99.err &
             for _i in 1 2 3 4 5 6 7 8; do
               DISPLAY=:99 xdpyinfo >/dev/null 2>&1 && break
               sleep 2
