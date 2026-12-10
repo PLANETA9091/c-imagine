@@ -406,17 +406,32 @@ jobs:
             # THE RUNNER DNS INCIDENT (43046583185 + rerun: all 8 ours shards died at
             # apt with "Temporary failure resolving security.ubuntu.com" — exit 100,
             # the GL stack never installed, the client never launched). The failure
-            # is on the runner's resolver, not the repo; ride it out: up to 4 tries
+            # is on the runner's resolver, not the repo; ride it out: up to 6 tries
             # with a 30s gap, Acquire::Retries for the packet-level retries.
+            # 15-e30m THE PARTIAL-UNPACK LAW (the #728 s11 + the #730 s4/s12/s5
+            # recurrence: "E: Unmet dependencies. Try 'apt --fix-broken install'"
+            # through the whole ladder): a FAILED dpkg -i of the cached debs
+            # leaves the dpkg state BROKEN (unconfigured packages, unsatisfied
+            # deps) and every later apt-get install dies with Unmet
+            # dependencies — the old one-liner `dpkg -i && apt-get` fused the
+            # two steps so the failure landed mid-state. The heal rides BEFORE
+            # the online attempts: dpkg --configure -a finishes the unpacked
+            # set, apt-get --fix-broken install closes the dep graph.
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
-            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1 && sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              echo "[apt_retry] installed from the cached debs: $need"
-              return 0
+            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+                echo "[apt_retry] installed from the cached debs: $need"
+                return 0
+              fi
+              # the partial-unpack heal (the broken-state law above)
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
             fi
             sudo mkdir -p "$HOME/aptdebs/partial"
-            for i in 1 2 3 4; do
+            for i in 1 2 3 4 5 6; do
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
+              sudo apt-get -o Acquire::Retries=5 --fix-broken install -y -qq >/dev/null 2>&1 || true
               # Keep apt's signed security suite on the official archive if
               # only the security host fails DNS; retries alone cannot fix it.
               if ! timeout 10 getent ahosts security.ubuntu.com >/dev/null 2>&1 \
@@ -1532,17 +1547,32 @@ jobs:
             # THE RUNNER DNS INCIDENT (43046583185 + rerun: all 8 ours shards died at
             # apt with "Temporary failure resolving security.ubuntu.com" — exit 100,
             # the GL stack never installed, the client never launched). The failure
-            # is on the runner's resolver, not the repo; ride it out: up to 4 tries
+            # is on the runner's resolver, not the repo; ride it out: up to 6 tries
             # with a 30s gap, Acquire::Retries for the packet-level retries.
+            # 15-e30m THE PARTIAL-UNPACK LAW (the #728 s11 + the #730 s4/s12/s5
+            # recurrence: "E: Unmet dependencies. Try 'apt --fix-broken install'"
+            # through the whole ladder): a FAILED dpkg -i of the cached debs
+            # leaves the dpkg state BROKEN (unconfigured packages, unsatisfied
+            # deps) and every later apt-get install dies with Unmet
+            # dependencies — the old one-liner `dpkg -i && apt-get` fused the
+            # two steps so the failure landed mid-state. The heal rides BEFORE
+            # the online attempts: dpkg --configure -a finishes the unpacked
+            # set, apt-get --fix-broken install closes the dep graph.
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
-            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1 && sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              echo "[apt_retry] installed from the cached debs: $need"
-              return 0
+            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+                echo "[apt_retry] installed from the cached debs: $need"
+                return 0
+              fi
+              # the partial-unpack heal (the broken-state law above)
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
             fi
             sudo mkdir -p "$HOME/aptdebs/partial"
-            for i in 1 2 3 4; do
+            for i in 1 2 3 4 5 6; do
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
+              sudo apt-get -o Acquire::Retries=5 --fix-broken install -y -qq >/dev/null 2>&1 || true
               # Keep apt's signed security suite on the official archive if
               # only the security host fails DNS; retries alone cannot fix it.
               if ! timeout 10 getent ahosts security.ubuntu.com >/dev/null 2>&1 \
@@ -2802,17 +2832,32 @@ jobs:
             # THE RUNNER DNS INCIDENT (43046583185 + rerun: all 8 ours shards died at
             # apt with "Temporary failure resolving security.ubuntu.com" — exit 100,
             # the GL stack never installed, the client never launched). The failure
-            # is on the runner's resolver, not the repo; ride it out: up to 4 tries
+            # is on the runner's resolver, not the repo; ride it out: up to 6 tries
             # with a 30s gap, Acquire::Retries for the packet-level retries.
+            # 15-e30m THE PARTIAL-UNPACK LAW (the #728 s11 + the #730 s4/s12/s5
+            # recurrence: "E: Unmet dependencies. Try 'apt --fix-broken install'"
+            # through the whole ladder): a FAILED dpkg -i of the cached debs
+            # leaves the dpkg state BROKEN (unconfigured packages, unsatisfied
+            # deps) and every later apt-get install dies with Unmet
+            # dependencies — the old one-liner `dpkg -i && apt-get` fused the
+            # two steps so the failure landed mid-state. The heal rides BEFORE
+            # the online attempts: dpkg --configure -a finishes the unpacked
+            # set, apt-get --fix-broken install closes the dep graph.
             local need="$*"
             # PERF (fast-gallery): the mirror took 6.5 min on one runner (run 44343933723
             # s0) and seconds on another; a cached .deb set (restored above) installs offline.
-            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1 && sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
-              echo "[apt_retry] installed from the cached debs: $need"
-              return 0
+            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+              if sudo dpkg -i "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+                echo "[apt_retry] installed from the cached debs: $need"
+                return 0
+              fi
+              # the partial-unpack heal (the broken-state law above)
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
             fi
             sudo mkdir -p "$HOME/aptdebs/partial"
-            for i in 1 2 3 4; do
+            for i in 1 2 3 4 5 6; do
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
+              sudo apt-get -o Acquire::Retries=5 --fix-broken install -y -qq >/dev/null 2>&1 || true
               # Keep apt's signed security suite on the official archive if
               # only the security host fails DNS; retries alone cannot fix it.
               if ! timeout 10 getent ahosts security.ubuntu.com >/dev/null 2>&1 \
