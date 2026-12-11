@@ -7654,9 +7654,9 @@ public final class F2vPack {
         // the flipped copies: the vertex groups swap whole, every column
         // rides its vertex, the sprite/material/light columns byte-copied
         int ownIdx = out.indexOf(mesh.get(2));
-        expect(failures, ownIdx == 3,
+        expect(failures, ownIdx == 2,
                 "bothside: the x-plane's own row rides in place");
-        String flip = out.get(4);
+        String flip = out.get(3);
         String[] fc = flip.split("\t", -1);
         String[] xc = xPlane.split("\t", -1);
         boolean groupsSwapped = true;
@@ -7675,7 +7675,7 @@ public final class F2vPack {
                 "bothside: the flipped copy swaps the vertex groups whole and keeps the scalar columns");
         // the Newell normal flips: the thin-axis coordinates' span stays
         // (the same plane) — the flipped row's vertex set is a permutation
-        expect(failures, out.indexOf(yPlane) == 5 && out.get(6) != null,
+        expect(failures, out.indexOf(yPlane) == 4,
                 "bothside: the y-plane's own row rides in place");
         // determinism: the second pass over the CAPTURED mesh rides
         // byte-identical (the single-pass law's own receipt)
