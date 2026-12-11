@@ -4561,6 +4561,10 @@ jobs:
               --out gallery-report/diag-probe-funnel.json \
               || echo "funnel probe verdict unreadable — the shots ride the artifact for the manual read"
             [ -f gallery-report/diag-probe-funnel.json ] && cat gallery-report/diag-probe-funnel.json || true
+            # the crop witness law (the e30x receipt: the battery's receipts
+            # carry the counts; the column's SHAPE needs the crops — the
+            # probe shots ride the report artifact for the visual read)
+            cp ours-shots/probe-funnel*.png gallery-report/ 2>/dev/null || true
             rcon "kill @e[type=!player]" >/dev/null 2>&1 || true
             echo "funnel probe done (diagnostic: never gates)"
           fi   # 15-e30l the s0-only funnel-slot battery
