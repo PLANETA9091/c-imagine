@@ -83,15 +83,15 @@ PAGE0 = 990
 # 15-e30l THE FUNNEL-SLOT BATTERY (the same stable pair-diff core, the
 # funnel family): the belt funnel's slot planes die on 26.3 (the #728/#729
 # class — the slot renders brass, the ae flight-deterministic 88366);
-# funnel-probe.py derives the eleven variants into the create ns pages
-# p1007..p1017, the shots ride probe-funnel-<variant>-*.png, and the
+# funnel-probe.py derives the twelve variants into the create ns pages
+# p1007..p1018, the shots ride probe-funnel-<variant>-*.png, and the
 # per-variant measure gains the SLOT DARK count: the stable pixels whose
 # DISPLAY-PRESENT color rides dark (is_dark on a1/a2) — the slot's dark
 # column visible in the ours crop, the e30k verifier's battery form. ctl
 # expects the brass slot (the class reproduces: dark ABSENT); a restoring
 # variant's slot renders dark (dark PRESENT, >= MIN_SLOT).
 FUNNEL_VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge",
-                   "v2proud", "boxslab", "uvstretch"]
+                   "v2proud", "boxslab", "uvstretch", "bothsides"]
 FUNNEL_PAGE0 = 1006
 FUNNEL_NS = "create"
 FUNNEL_STEM = "probe-funnel"
@@ -574,11 +574,13 @@ def selftest():
 
 def selftest_funnel():
     """The funnel family's discrimination (15-e30l, the v2 verifier riding
-    15-e30o): eleven synthetic quadruplets — the funnel silhouette drawn into
+    15-e30o): twelve synthetic quadruplets — the funnel silhouette drawn into
     a1/a2 for every variant; the slot's DARK column drawn only for the
     restoring set (zbox, boxzero, boxthin, v2proud, boxslab — the box-law
     route: the e34 witness measured the boxes rendering the dark column,
-    the e35 slab leg pre-registers the same route at the faithful depth),
+    the e35 slab leg pre-registers the same route at the faithful depth;
+    bothsides — the e37 winding-side route: the flipped copies render the
+    away-winding rows from the walk's vantage at the plane's own position),
     the brass slot for the still-absent set (ctl reproduces the class,
     uvfull/uvopaque/deep/zedge ride the controls, uvstretch rides UNMEASURED
     until its flight — the honest default). The v2 verifier reads
@@ -591,7 +593,7 @@ def selftest_funnel():
     os.makedirs(f"{tmp}/scenes", exist_ok=True)
     os.makedirs(f"{tmp}/shots", exist_ok=True)
     W, H = 640, 360
-    restoring = {"zbox", "boxzero", "boxthin", "v2proud", "boxslab"}
+    restoring = {"zbox", "boxzero", "boxthin", "v2proud", "boxslab", "bothsides"}
     for i, name in enumerate(FUNNEL_VARIANTS):
         page = f"{tmp}/scenes/gallery-{FUNNEL_NS}-p{FUNNEL_PAGE0 + 1 + i}.tsv"
         x, y, z = -5 + 2 * i, -60, 9

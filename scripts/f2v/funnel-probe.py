@@ -12,10 +12,10 @@ a race, not a phase, not boot variance. The family unifies with the
 15-e14 thin-plane class (the hanging sign's chains: the same
 zero-thickness plane quads the battery measured live).
 
-THE BATTERY (the e14 route on the funnel's own captured mesh): eleven
+THE BATTERY (the e14 route on the funnel's own captured mesh): twelve
 variations of create:brass_belt_funnel[facing=north,powered=false,
 shape=retracted,waterlogged=false] ride the pack (the #qfprobe_<variant>
-rows + the meshes + the probe pages p1007..p1017 + the wide p9991); the
+rows + the meshes + the probe pages p1007..p1018 + the wide p9991); the
 wall-ours probe step shoots each variant in isolation (the stable
 pair-diff quadruplet a1/a2/b1/b2) and the verdict names WHICH construction
 restores the slot's dark column:
@@ -58,6 +58,18 @@ restores the slot's dark column:
               preserves the face<->texel mapping exactly; a missing tile
               rides the planes UNCHANGED (the honest absence, the receipt
               names the sprites)
+  p11 bothsides each slot plane TWICE — its own winding + the flipped
+              copy (the vertex order reversed): the single-face element
+              replay renders only the winding's side (the e37 WINDING-SIDE
+              LAW: the rotated south face's world normal = the captured
+              winding's Newell normal; the client culls the back), and the
+              away-winding rows die from the walk's vantage — the thin
+              mouths ride 8/8 backface, the zero family 5/11. The truth's
+              own BER drew the chamber interior both-sided (the dump
+              carries both windings where both were drawn); the both-side
+              replay renders the plane from ANY vantage at its OWN
+              position — the cull axis isolated (no geometry, no window,
+              no parallax)
 
 15-e35 THE DIG RECEIPT (the offline discriminator dig, the e34b lever
 (c)): the row-level features do NOT name the funnel kill — the WINDOW
@@ -115,7 +127,7 @@ FUNNEL_STATE = ("create:brass_belt_funnel[facing=north,powered=false,"
                 "shape=retracted,waterlogged=false]")
 FUNNEL_MESH = "029dd1ab8432b51f"
 VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge",
-            "v2proud", "boxslab", "uvstretch"]
+            "v2proud", "boxslab", "uvstretch", "bothsides"]
 NS = "create"
 PAGE = 9991          # the wide band (the manual frame, recorded never parsed)
 PAGE0 = 1006         # the per-variant pages ride PAGE0 + 1 .. PAGE0 + len(VARIANTS)
@@ -461,6 +473,46 @@ def stretch_to_full_tile(slot_rows, seed_dir, aliases):
     return out, missing
 
 
+def flip_winding(rows):
+    """The winding-flip copies (the e37 bothsides law): every row's vertex
+    order reversed (v3,v2,v1,v0 with the uv/shade/alpha/light columns
+    riding their vertices) — the Newell normal flips, so the replay's
+    single-face element faces the OTHER side. The bothsides variant rides
+    each slot plane TWICE (the plane's own winding + the flipped copy):
+    the truth's own BER renderer drew the chamber interior both-sided (the
+    capture's dump carries both windings where both were drawn — the
+    measured 4.95/8.00/11.05 duplicate pairs), and the recorder's
+    canonical order loses the draw-side for the away-winding rows (the
+    thin mouths 8/8 backface). The both-side replay renders the plane
+    from ANY vantage at its OWN position (no geometry, no parallax, no
+    window change — the cull axis isolated)."""
+    out = []
+    for r in rows:
+        r2 = list(r)
+        for i in range(4):
+            src = 3 + (3 - i) * 5
+            dst = 3 + i * 5
+            for k in range(5):
+                r2[dst + k] = r[src + k]
+        out.append(r2)
+    return out
+
+
+def newell_of(row):
+    """The row's Newell normal (the e37 winding law's own probe-side form —
+    the same formula the emitter's ObjMesh.normal rides)."""
+    vs = [(float(row[3 + i * 5]), float(row[4 + i * 5]), float(row[5 + i * 5]))
+          for i in range(4)]
+    nx = ny = nz = 0.0
+    for i in range(4):
+        a = vs[i]
+        b = vs[(i + 1) % 4]
+        nx += (a[1] - b[1]) * (a[2] + b[2])
+        ny += (a[2] - b[2]) * (a[0] + b[0])
+        nz += (a[0] - b[0]) * (a[1] + b[1])
+    return (nx, ny, nz)
+
+
 def derive_variants(mesh_rows, seed_dir=None):
     """The eleven variant meshes: {name: [41-col rows]}. The stretch leg
     (uvstretch) needs the seed dir's quads/textures + sprite-aliases.tsv
@@ -515,6 +567,10 @@ def derive_variants(mesh_rows, seed_dir=None):
     else:
         out["uvstretch"] = [list(r) for r in slot]
         missing = sorted({r[0] for r in slot})
+    # p11 bothsides: the e37 winding-flip route — each slot plane rides
+    # TWICE (its own winding + the flipped copy): the both-side replay at
+    # the plane's own position (the cull axis isolated, no geometry)
+    out["bothsides"] = [list(r) for r in slot] + flip_winding(slot)
     return out, {"zero": len(zero), "thin": len(thin), "slot": len(slot),
                  "shell_bounds": [round(v, 3) for v in shell],
                  "shell_uv": [round(v, 3) for v in shell_uv],
@@ -849,6 +905,28 @@ def selftest():
                   round(max(us), 4), round(max(vv), 4)))
     assert len({r[0] for r in uv}) == len(wins), \
         (len({r[0] for r in uv}), len(wins))
+    # p11 bothsides: the winding-flip route (the e37 law) — each slot
+    # plane twice: the original + the flipped copy; the flip swaps the
+    # vertex GROUPS (every column rides its vertex), the Newell normal
+    # flips sign, the position set stays byte-equal
+    bs = variants["bothsides"]
+    assert len(bs) == (sel["zero"] + sel["thin"]) * 2, len(bs)
+    for j, src in enumerate(slot_planes):
+        own = bs[j]
+        flip = bs[len(slot_planes) + j]
+        assert own == src, (j, "the own-winding row rides verbatim")
+        assert flip[0] == src[0] and flip[1] == src[1] and flip[2] == src[2], \
+            (j, "the sprite/material/c2 columns ride verbatim")
+        for i in range(4):
+            k = 3 - i
+            for col in range(5):
+                assert flip[3 + i * 5 + col] == src[3 + k * 5 + col], \
+                    (j, i, col, "the vertex groups swap whole")
+        n_own = newell_of(src)
+        n_flip = newell_of(flip)
+        for axis in range(3):
+            assert abs(n_own[axis] + n_flip[axis]) < 1e-9, \
+                (j, axis, n_own, n_flip, "the winding must flip")
     # the full run writes into the tmp seed-pack
     sel2 = run(tmp)
     assert sel2 == sel, sel2
@@ -887,7 +965,7 @@ def selftest():
         assert os.path.isfile(ppath)  # the pages survive the re-run
     print(f"funnel-probe selftest: ALL OK ({len(VARIANTS)} variants, the selector "
           f"picks {sel['zero']}+{sel['thin']}, the box laws, the slab depth, "
-          f"the stretch tiles, the uv swaps, manifest, pages, idempotence)")
+          f"the stretch tiles, the winding flips, the uv swaps, manifest, pages, idempotence)")
 
 
 def main():
