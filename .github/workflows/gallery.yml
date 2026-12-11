@@ -4474,9 +4474,13 @@ jobs:
             bash scripts/visual/shot.sh "ours-shots/probe-sign.png" \
               || echo "probe wide shot failed (diagnostic tolerated)"
             python3 -c "import PIL" 2>/dev/null || pip install -q pillow || true
-            # the v2 battery: ten isolated place/shoot/kill cycles (15-e16)
+            # the v2 battery: fifteen isolated place/shoot/kill cycles (15-e16
+            # ..e19; the count rides the seed's pages, never the comment)
             PG=991
-            while [ "$PG" -le 1005 ]; do
+            # 15-e36 the battery-follows-its-own-pages law (the funnel
+            # step's own form): the enumeration rides the seed's manifests,
+            # never a hardcoded count; the 1049 ceiling = the runaway guard
+            while [ -f "$SC/gallery-farmersdelight-p$PG.tsv" ] && [ "$PG" -le 1049 ]; do
               PF="$SC/gallery-farmersdelight-p$PG.tsv"
               VN=$(grep -o "probe_[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's/^probe_//')
               if [ -z "$VN" ]; then
@@ -4519,8 +4523,9 @@ jobs:
           # flight-deterministic; the slot renders brass because the slot's
           # inner planes die on 26.3 — the e30k witness). The create ns
           # pages: the wide p9991 manual frame + the per-variant
-          # p1007..p1015 (ONE funnel + its own vantage each, the e16
-          # isolation law), the stable pair-diff quadruplet per variant
+          # p1007..p1017 (ONE funnel + its own vantage each, the e16
+          # isolation law; the e35 legs boxslab/uvstretch ride p1016/p1017),
+          # the stable pair-diff quadruplet per variant
           # (a1/a2 display-present, b1/b2 after the kill), and the verdict
           # names WHICH construction restores the slot's dark column.
           if [ "$SI" = "0" ]; then
@@ -4541,7 +4546,15 @@ jobs:
             bash scripts/visual/shot.sh "ours-shots/probe-funnel.png" \
               || echo "funnel probe wide shot failed (diagnostic tolerated)"
             PG=1007
-            while [ "$PG" -le 1015 ]; do  # the nine-variant battery (p1007..p1015 — the v2proud page rides)
+            # 15-e36 THE BATTERY FOLLOWS ITS OWN PAGES (the e33 law's
+            # workflow form: the instrument's enumeration rides the seed's
+            # own manifests, never a hardcoded count — the e35 legs
+            # boxslab/uvstretch rode p1016/p1017 and the fixed -le 1015
+            # bound shot them ABSENT-by-workflow, the honest absence that
+            # names the harness gap, not the render). The loop walks the
+            # pages the seed actually wrote (the funnel-probe receipt's own
+            # page set), the 1099 ceiling = the runaway guard.
+            while [ -f "$SC/gallery-create-p$PG.tsv" ] && [ "$PG" -le 1099 ]; do
               PF="$SC/gallery-create-p$PG.tsv"
               VN=$(grep -o "funnelprobe_[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's/^funnelprobe_//' || true)
               if [ -z "$VN" ]; then

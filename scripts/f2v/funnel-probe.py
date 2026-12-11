@@ -92,7 +92,7 @@ Usage:
   variant meshes next to it, appends the nine rows to f2v/visual-gallery.tsv
   (the build resolves #qfprobe_<v> meshes and assigns the cmds), and
   writes scenes/gallery-create-p9991.tsv (the wide band) plus the
-  per-variant pages gallery-create-p1007..p1015 (ONE row + its own
+  per-variant pages gallery-create-p1007..p1017 (ONE row + its own
   vantage each — the e16 isolation law).
 
   Idempotent: re-running strips its own previous rows/files/pages first.
