@@ -4828,7 +4828,10 @@ public final class GalleryPack {
             // plates) ride (0,15) against the dominant (0,14) — ratio
             // 1.0714 the clamp kills today.
             String lightBakeKey = null;
-            if (!capturedColorsBaked && rowTint == null && meanKey == null
+            // the captured colors carry the SHADE (orthogonal to the
+            // lightmap pin's delta) — the light bake composes on top of
+            // them, so the capturedColorsBaked gate does NOT apply here
+            if (rowTint == null && meanKey == null
                     && rowFlags[1] == -1 && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
                     && (rb + rs) > litBlock + litSky && stateKey.contains("funnel")) {
                 double ratio = (rb + rs) / (double) Math.max(1, litBlock + litSky);
