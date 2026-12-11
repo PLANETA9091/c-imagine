@@ -3872,10 +3872,20 @@ public final class GalleryPack {
      *  boxzero law — REAL 6-quad boxes, depth 1.0 centered on the plane's
      *  thin axis, every face riding the plane's own uv window with the
      *  mirrored-u convention). Depth 1.0 measured the column restore live
-     *  (the +623 opening-region dark delta, the body verbatim); the all-19
-     *  and the proud-front shapes measured the mesh-integrity death — this
-     *  constant IS the measured-safe shape. */
+     *  in the battery's crop (the +623 opening-region dark delta); the
+     *  BLOCK-LANE AE JUDGE named the cost: the 0be7137a flight's funnel
+     *  rows DOUBLED (the 88378 anchor -> 164687, the family 9 -> 33 rows) —
+     *  the boxes render but the +-0.5 slab's parallax mismatches the
+     *  truth's zero-thickness plane. THE AE IS THE JUDGE — the law rides
+     *  GATED OFF (the 14-e278 door-composition precedent: the method and
+     *  its fixture stay, the algebra is receipted, the LIVE path is off)
+     *  until the depth law's own battery leg (the thin-slab construction)
+     *  pre-registers the faithful geometry. */
     static final double DEPLANE_BOX_DEPTH = 1.0;
+    /** 15-e34b THE LIVE GATE: the boxify's live path is OFF (the ae judge's
+     *  verdict); the method + the fixture stay for the depth law's next
+     *  battery. */
+    static final boolean DEPLANE_LIVE = false;
 
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
@@ -4134,6 +4144,16 @@ public final class GalleryPack {
         if (doorRows != null) {
             capturedRows = doorRows;
         }
+        // 15-e34b THE LIVE GATE (the ae judge's verdict): the boxify's live
+        // path is OFF — the 0be7137a flight's funnel rows doubled (the
+        // 88378 anchor -> 164687; the family 9 -> 33) — the depth-1.0
+        // slabs render the column but the +-0.5 parallax mismatches the
+        // truth's zero-thickness planes. The method + the fixture stay
+        // (the algebra is receipted); the depth law's own battery leg (the
+        // thin-slab construction) pre-registers the faithful geometry
+        // before any live return. The scope/bypass laws in the comment
+        // below stay as the next flight's design record.
+        //
         // 15-e34 THE DEGENERATE-PLANE BOXIFY (the e330 skip's measured
         // successor — the funnel-slot battery's fix law): the truth's own
         // interior perpendicular planes ride as real boxes instead of the
@@ -4143,21 +4163,14 @@ public final class GalleryPack {
         // population rides 34.77% of all captured rows and the green
         // machines contradict a broad kill (their interior planes render
         // today), so the discriminator's gap stays honest and the ladder
-        // widens BY RECEIPT (the next flight reads the p15 belt page's ae
-        // collapse — the pre-registered judge — before any family joins).
-        // The expansion rides BEFORE the row loop so the census, the
-        // rebase, the sprite grouping and the tint gate all see exactly
-        // the rows the battery's meshes rode (the measured pipeline).
-        // THE BATTERY'S OWN PAGES BYPASS: the funnelprobe_* states serve
-        // the battery's offline constructions (ctl = the class's
-        // reproduction, the box variants = the measured shapes) — the law
-        // mutating them would destroy the instrument's control; the block
-        // lane's REAL funnel states are the law's measured surface. BLOCK
-        // CHANNEL ONLY: the battery measured the block lane (the
-        // funnel is a block); the item channel's flat-icon quads keep the
-        // e330 skip. The zeroArea skip below stays as the collinear-row
-        // safety net.
-        if (block && stateKey.contains("funnel") && !stateKey.contains("funnelprobe")) {
+        // widens BY RECEIPT. The expansion rides BEFORE the row loop so
+        // the census, the rebase, the sprite grouping and the tint gate
+        // all see exactly the rows the battery's meshes rode. THE
+        // BATTERY'S OWN PAGES BYPASS (the funnelprobe_* states serve the
+        // battery's offline constructions — the law mutating them would
+        // destroy the instrument's control). BLOCK CHANNEL ONLY.
+        if (DEPLANE_LIVE && block && stateKey.contains("funnel")
+                && !stateKey.contains("funnelprobe")) {
             capturedRows = boxifyZeroPlanes(stateKey, capturedRows, warnings);
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
