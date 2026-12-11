@@ -12,10 +12,10 @@ a race, not a phase, not boot variance. The family unifies with the
 15-e14 thin-plane class (the hanging sign's chains: the same
 zero-thickness plane quads the battery measured live).
 
-THE BATTERY (the e14 route on the funnel's own captured mesh): nine
+THE BATTERY (the e14 route on the funnel's own captured mesh): eleven
 variations of create:brass_belt_funnel[facing=north,powered=false,
 shape=retracted,waterlogged=false] ride the pack (the #qfprobe_<variant>
-rows + the meshes + the probe pages p1007..p1015 + the wide p9991); the
+rows + the meshes + the probe pages p1007..p1017 + the wide p9991); the
 wall-ours probe step shoots each variant in isolation (the stable
 pair-diff quadruplet a1/a2/b1/b2) and the verdict names WHICH construction
 restores the slot's dark column:
@@ -44,6 +44,34 @@ restores the slot's dark column:
               proud face renders where nothing is coplanar; the verifier
               = the dark delta INSIDE the opening region, never the
               below-mouths share)
+  p9 boxslab  the ZERO family as boxes at the ObjMesh materializer's own
+              DEPTH (0.02, the plane +-0.01: the faithful geometry, the
+              parallax under the gate-visible threshold) — the e34b
+              pre-registered lever (a): the failed e34 depth-1.0 law's own
+              scope at the faithful depth; the ae judge (the p15 anchor)
+              reads whether the parallax was the ONLY regression
+  p10 uvstretch the slot planes at their OWN position (depth 0) re-pointed
+              to the derived stretched tiles with the FULL-TILE window
+              (0,0)-(16,16) — the e34b lever (b), the e21 uvstretch cell's
+              shape (the sign battery measured the full-tile window LIVE
+              at any z): the per-(sprite, window) nearest-neighbor stretch
+              preserves the face<->texel mapping exactly; a missing tile
+              rides the planes UNCHANGED (the honest absence, the receipt
+              names the sprites)
+
+15-e35 THE DIG RECEIPT (the offline discriminator dig, the e34b lever
+(c)): the row-level features do NOT name the funnel kill — the WINDOW
+ALPHA law is falsified for this class (78.4% of the dying planes ride
+FULLY-OPAQUE uv windows vs 92.5% living — the e21 mixed-window law does
+not generalize here), the ENCLOSURE (closed-cavity) hypothesis is
+falsified (the dying planes are the MOST open: 48.6% ride zero
+buttressed edges vs 17.7% living), the legacy 41-col capture schema
+rides 100% of the dying meshes but also 18.1k LIVING interior rows (a
+correlate, not the law), and the light/shade/span/position tables all
+ride overlapping distributions. The two depth legs (boxslab/uvstretch)
+measure WHICH mechanism restores the planes: the slab leg reads the
+parallax-depth axis, the uvstretch leg reads the sampler-window axis on
+the captured planes at their own position.
 
 THE SELECTORS (mechanical, receipt-named): the shell = the bounding box of
 the brass_funnel_neutral rows; the ZERO family = the zero-thickness
@@ -70,9 +98,16 @@ Usage:
   Idempotent: re-running strips its own previous rows/files/pages first.
 """
 import argparse
+import hashlib
 import os
+import re
 import shutil
 import sys
+
+try:
+    from PIL import Image
+except ImportError:          # the stretch leg degrades to the honest absence
+    Image = None
 
 # the captured brass belt funnel (facing=north, retracted) mesh in the
 # seed's quads dir — the #728 receipt (the p15 c0_r0 red, ae 88366)
@@ -80,7 +115,7 @@ FUNNEL_STATE = ("create:brass_belt_funnel[facing=north,powered=false,"
                 "shape=retracted,waterlogged=false]")
 FUNNEL_MESH = "029dd1ab8432b51f"
 VARIANTS = ["ctl", "zbox", "boxzero", "boxthin", "uvfull", "uvopaque", "deep", "zedge",
-            "v2proud"]
+            "v2proud", "boxslab", "uvstretch"]
 NS = "create"
 PAGE = 9991          # the wide band (the manual frame, recorded never parsed)
 PAGE0 = 1006         # the per-variant pages ride PAGE0 + 1 .. PAGE0 + len(VARIANTS)
@@ -101,6 +136,14 @@ PROUD_DEPTH = 1.0    # the v2proud law (the e30n pre-registration): the
                      # away; the proud face renders where nothing is
                      # coplanar. The back face stays on the plane's own
                      # span (the coverage law).
+SLAB_DEPTH = 0.02    # the boxslab law (the e34b pre-registered lever (a)):
+                     # the ObjMesh materializer's own DEPTH — the plane
+                     # +-0.01, the faithful geometry, the parallax under
+                     # the gate-visible threshold. The e34 flight's
+                     # depth-1.0 slabs rendered the column but the +-0.5
+                     # parallax scored WORSE than the brass-through they
+                     # replaced; the slab leg reads whether the depth was
+                     # the ONLY regression.
 
 
 # ---------------------------------------------------------------- helpers
@@ -330,8 +373,98 @@ def zedge_shift(rows, shell):
     return out
 
 
-def derive_variants(mesh_rows):
-    """The nine variant meshes: {name: [41-col rows]}."""
+def read_sprite_aliases(seed_dir):
+    """The capture's own alias table (quads/sprite-aliases.tsv): the native
+    sprite -> ~<capture hash> mapping (capture-fingerprint's contract)."""
+    path = os.path.join(seed_dir, "f2v", "quads", "sprite-aliases.tsv")
+    out = {}
+    if os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 2:
+                out[parts[0]] = parts[1]
+    return out
+
+
+def stretch_to_full_tile(slot_rows, seed_dir, aliases):
+    """The depth-0 route (the e34b lever (b), the e21 uvstretch cell's
+    shape): every slot plane rides its OWN position, re-pointed to the
+    derived stretched tile with the FULL-TILE window (0,0)-(16,16). The
+    per-(sprite, window) nearest-neighbor stretch preserves the
+    face<->texel mapping exactly (the stretch factor cancels the window
+    change: every face unit samples its own source texel, the texel
+    boundaries land at the same face positions — the e19 doc). The
+    derived tile rides the 16-hex digest law (sha1 of the base name + the
+    window — the e20 name law's own format, deterministic, idempotent).
+    A missing tile/alias/PIL rides the plane UNCHANGED (the honest
+    absence; the receipt names the sprites via the selector receipt's
+    uvstretch_missing list)."""
+    out = []
+    missing = []
+    if Image is None:
+        return [list(r) for r in slot_rows], [r[0] for r in slot_rows]
+    quads = os.path.join(seed_dir, "f2v", "quads")
+    tiles = {}
+    for r in slot_rows:
+        r2 = list(r)
+        sprite = r[0]
+        us = [float(r[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
+        u0, u1 = min(us), max(us)
+        v0, v1 = min(vv), max(vv)
+        key = (sprite, round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4))
+        entry = tiles.get(key)
+        if entry is None:
+            base = aliases.get(sprite, sprite.lstrip("~")).lstrip("~")
+            src_path = os.path.join(quads, "textures", f"{base}.png")
+            if not os.path.isfile(src_path):
+                missing.append(sprite)
+                tiles[key] = None
+            else:
+                src = Image.open(src_path).convert("RGBA")
+                sw, sh = src.size
+                x0 = int(round(u0 * sw / 16.0))
+                x1 = int(round(u1 * sw / 16.0))
+                y0 = int(round(v0 * sh / 16.0))
+                y1 = int(round(v1 * sh / 16.0))
+                dst = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+                dp = dst.load()
+                sp = src.load()
+                span_w = max(1, x1 - x0)
+                span_h = max(1, y1 - y0)
+                for Y in range(sh):
+                    sy = y0 + min(span_h - 1, Y * span_h // sh)
+                    for X in range(sw):
+                        sx = x0 + min(span_w - 1, X * span_w // sw)
+                        dp[X, Y] = sp[sx, sy]
+                digest = hashlib.sha1(
+                    f"{base}stretch:{u0:.4f},{v0:.4f},{u1:.4f},{v1:.4f}".encode()
+                ).hexdigest()[:16]
+                dst_path = os.path.join(quads, "textures", f"{digest}.png")
+                dst.save(dst_path)
+                entry = f"~{digest}"
+                tiles[key] = entry
+        if entry is None:
+            out.append(r2)          # the honest absence: the plane unchanged
+            continue
+        r2[0] = entry
+        # the full-tile window in the mirrored-u convention (v0/v1 = the
+        # top edge with u DECREASING in x; v2/v3 = the bottom) — the
+        # sign-probe stretch's own corner order
+        for i in range(4):
+            r2[6 + i * 5] = f"{0.0 if i in (1, 2) else 16.0:.4f}"
+            r2[7 + i * 5] = f"{0.0 if i >= 2 else 16.0:.4f}"
+        out.append(r2)
+    return out, missing
+
+
+def derive_variants(mesh_rows, seed_dir=None):
+    """The eleven variant meshes: {name: [41-col rows]}. The stretch leg
+    (uvstretch) needs the seed dir's quads/textures + sprite-aliases.tsv
+    (a None seed dir or a missing tile rides the honest absence)."""
     shell = shell_bbox(mesh_rows)
     zero = zero_rows(mesh_rows, shell)
     thin = thin_rows(mesh_rows, shell)
@@ -366,9 +499,26 @@ def derive_variants(mesh_rows):
     # boxes with the FRONT face one unit forward (the z0 face off the
     # shell's front plane z=8, the coplanar z-fight class dies)
     out["v2proud"] = [q for p in slot for q in axis_box_rows(p, proud=True)]
+    # p9 boxslab: the e34b lever (a) — boxzero's own scope at the faithful
+    # slab depth (the plane +-0.01, the ObjMesh materializer's own depth
+    # class): the A/B against the failed e34 depth-1.0 law is pure depth
+    out["boxslab"] = [list(r) for r in mesh_rows if r not in zero and r not in thin] \
+        + [q for p in zero for q in axis_box_rows(p, depth=SLAB_DEPTH)]
+    # p10 uvstretch: the e34b lever (b) — the depth-0 route, the planes at
+    # their OWN position on the derived stretched tiles + the full-tile
+    # window (the e21 shape); a missing tile rides the planes unchanged
+    # (the honest absence the receipt names)
+    missing = []
+    if seed_dir is not None:
+        aliases = read_sprite_aliases(seed_dir)
+        out["uvstretch"], missing = stretch_to_full_tile(slot, seed_dir, aliases)
+    else:
+        out["uvstretch"] = [list(r) for r in slot]
+        missing = sorted({r[0] for r in slot})
     return out, {"zero": len(zero), "thin": len(thin), "slot": len(slot),
                  "shell_bounds": [round(v, 3) for v in shell],
-                 "shell_uv": [round(v, 3) for v in shell_uv]}
+                 "shell_uv": [round(v, 3) for v in shell_uv],
+                 "uvstretch_missing": sorted(set(missing))}
 
 
 # ------------------------------------------------------------ pack writing
@@ -429,7 +579,8 @@ def variant_cell(scenes_dir, name):
     cells = probe_cells(scenes_dir)
     # v2proud rides ctl's own cell (index 8 wraps to 0): the direct
     # comparison site — same cell, same vantage line, separate pages
-    # (the e16 isolation law: ONE funnel at a time)
+    # (the e16 isolation law: ONE funnel at a time); the e35 legs ride
+    # the wrap's own cells (boxslab -> 1, uvstretch -> 2)
     return cells[VARIANTS.index(name) % len(cells)]
 
 
@@ -453,7 +604,7 @@ def run(seed_dir):
         raise SystemExit(f"funnel-probe: visual-gallery.tsv missing: {gal}")
     mesh_path = find_mesh(seed_dir)
     mesh_rows = read_rows(mesh_path)
-    variants, sel = derive_variants(mesh_rows)
+    variants, sel = derive_variants(mesh_rows, seed_dir=seed_dir)
     # strip the previous probe rows (idempotence — only its own family)
     lines = open(gal, encoding="utf-8").read().splitlines()
     kept = [ln for ln in lines if "#qfprobe_" not in ln]
@@ -499,7 +650,10 @@ def selftest():
     # a synthetic funnel mesh: the shell box (6 neutral zero-thickness
     # faces), 3 zero-thickness planes (x/y-fixed), 4 thin slivers
     # slivers (thin, y-fixed), 2 real-box fillers — one sprite family each
+    # + the chamber sprite's OWN tile + alias (the uvstretch leg's inputs,
+    # the capture-fingerprint contract's fixture form)
     SF, SN, SB = CHAMBER_SPRITE, SHELL_SPRITE, "create:block/brass_block"
+
     def row(sprite, verts, lights=("0", "14")):
         r = [sprite, "1", "-1"]
         for v in verts:
@@ -534,6 +688,19 @@ def selftest():
         f.write(f"{FUNNEL_STATE}#q{FUNNEL_MESH}\n")
     with open(f"{tmp}/f2v/visual-gallery.tsv", "w") as f:
         f.write(f"{FUNNEL_STATE}#q{FUNNEL_MESH}\n")
+    # the chamber sprite's own tile + alias (the uvstretch leg's inputs):
+    # a 16x16 tile whose texel color encodes its own coords (x*16, y*16, 7)
+    # — the stretch mapping is assertable texel-exact
+    os.makedirs(f"{tmp}/f2v/quads/textures", exist_ok=True)
+    tile = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    tp = tile.load()
+    for ty in range(16):
+        for tx in range(16):
+            tp[tx, ty] = (tx * 16, ty * 16, 7, 255)
+    TILE_HEX = "0123456789abcdef"
+    tile.save(f"{tmp}/f2v/quads/textures/{TILE_HEX}.png")
+    with open(f"{tmp}/f2v/quads/sprite-aliases.tsv", "w") as f:
+        f.write(f"# native sprite\tdecoded capture\n{CHAMBER_SPRITE}\t~{TILE_HEX}\n")
     # a synthetic p15 manifest: the 11x6 band at z 9 (the walk's own law)
     with open(f"{tmp}/scenes/gallery-{NS}-p{SOURCE_PAGE}.tsv", "w") as f:
         f.write("cell\tx\ty\tz\tstate\tdyn\tlight\n")
@@ -541,7 +708,8 @@ def selftest():
             for k in range(6):
                 f.write(f"cell\t{x}\t{-60 + k}\t9\tcreate:stub[{k}]\t0\t0\n")
 
-    variants, sel = derive_variants(read_rows(f"{tmp}/f2v/quads/{FUNNEL_MESH}.tsv"))
+    variants, sel = derive_variants(read_rows(f"{tmp}/f2v/quads/{FUNNEL_MESH}.tsv"),
+                                    seed_dir=tmp)
     assert sel["zero"] == 3, f"zero picks {sel['zero']} != 3"
     assert sel["thin"] == 4, f"thin picks {sel['thin']} != 4"
     assert set(variants) == set(VARIANTS), f"variant set mismatch: {set(variants)}"
@@ -602,6 +770,85 @@ def selftest():
     assert ys[0] == round((-2.95 + -2.86) / 2 - 0.02, 4), f"zedge y coords {ys}"
     assert ys[-1] == round(10.05 - 0.02, 4), f"zedge ceiling {ys[-1]}"
     assert len(variants["zedge"]) == sel["zero"] + sel["thin"], "zedge rides the slot planes only"
+    # p9 boxslab: boxzero's own scope at the slab depth (the e34b lever (a))
+    # — the row count = boxzero's, the slab boxes' thin-axis span = 0.02
+    # centered on the plane's own coordinate, the body verbatim
+    assert len(variants["boxslab"]) == len(mesh) - sel["zero"] - sel["thin"] \
+        + sel["zero"] * 6, len(variants["boxslab"])
+    slab = variants["boxslab"][-sel["zero"] * 6:]
+    assert len(slab) == sel["zero"] * 6, len(slab)
+    zero_planes = zero_rows(mesh, shell_bbox(mesh))
+    zc = sorted(round(thin_axis(p)[1], 4) for p in zero_planes)
+    sc = []
+    for bi in range(0, len(slab), 6):
+        box = slab[bi:bi + 6]
+        ax = thin_axis(box[0])[0]
+        o = {"x": 0, "y": 1, "z": 2}[ax]
+        vals = [float(r[3 + i * 5 + o]) for r in box for i in range(4)]
+        lo, hi = min(vals), max(vals)
+        # the box's thin-axis span = the slab depth (each FACE stays a flat
+        # rect — the e34 single-pass law's own fact; the extent lives in the
+        # 6-face group, never in one quad)
+        assert abs((hi - lo) - SLAB_DEPTH) < 1e-6, (hi - lo, ax)
+        sc.append(round((lo + hi) / 2, 4))
+    sc = sorted(sc)
+    assert zc == sc, (zc, sc)
+    # the slab family's bounds stay inside the zero planes' own bounds
+    # +-0.01 (the faithful geometry — the plane's own spans kept, the depth
+    # the only widening, no proud face)
+    sb = geom_bounds(slab)
+    zb0 = geom_bounds([list(r) for r in zero_planes])
+    for k in range(6):
+        assert zb0[k] - 0.0101 <= sb[k] <= zb0[k] + 0.0101, (k, sb, zb0)
+    # p10 uvstretch: the planes at their OWN position (byte-equal x/y/z)
+    # on the derived stretched tiles + the full-tile window (the e21 shape)
+    uv = variants["uvstretch"]
+    assert len(uv) == sel["zero"] + sel["thin"], len(uv)
+    assert sel["uvstretch_missing"] == [], sel["uvstretch_missing"]
+    slot_planes = zero_planes + thin_rows(mesh, shell_bbox(mesh))
+    for src, r in zip(slot_planes, uv):
+        for i in range(4):
+            assert r[3 + i * 5] == src[3 + i * 5] \
+                and r[4 + i * 5] == src[4 + i * 5] \
+                and r[5 + i * 5] == src[5 + i * 5], (src[3:8], r[3:8])
+        assert re.fullmatch(r"~[0-9a-f]{16}", r[0]), r[0]
+        w = uv_window(r)
+        assert w == (0.0, 0.0, 16.0, 16.0), w
+    # the derived tiles exist and carry the stretch texel-exact: the
+    # derived texel (X,Y) = the source texel (x0 + X*span_w//sw,
+    # y0 + Y*span_h//sh) — the e19/e20 verification's own form
+    for src, r in zip(slot_planes, uv):
+        us = [float(src[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(src[3 + i * 5 + 4]) for i in range(4)]
+        u0, u1, v0, v1 = min(us), max(us), min(vv), max(vv)
+        x0 = int(round(u0 * 16 / 16.0))
+        x1 = int(round(u1 * 16 / 16.0))
+        y0 = int(round(v0 * 16 / 16.0))
+        y1 = int(round(v1 * 16 / 16.0))
+        span_w = max(1, x1 - x0)
+        span_h = max(1, y1 - y0)
+        digest = hashlib.sha1(
+            f"{TILE_HEX}stretch:{u0:.4f},{v0:.4f},{u1:.4f},{v1:.4f}".encode()
+        ).hexdigest()[:16]
+        assert r[0] == f"~{digest}", (r[0], digest)
+        dtile = Image.open(f"{tmp}/f2v/quads/textures/{digest}.png").convert("RGBA")
+        assert dtile.size == (16, 16), dtile.size
+        assert dtile.getpixel((0, 0)) == tp[x0, y0], \
+            (dtile.getpixel((0, 0)), tp[x0, y0])
+        sx = x0 + min(span_w - 1, 15 * span_w // 16)
+        sy = y0 + min(span_h - 1, 15 * span_h // 16)
+        assert dtile.getpixel((15, 15)) == tp[sx, sy], \
+            (dtile.getpixel((15, 15)), tp[sx, sy])
+    # the stretch is per-(sprite, window): the derived tile count rides the
+    # slot's own distinct (sprite, window) pairs (the per-window stretch law)
+    wins = set()
+    for src in slot_planes:
+        us = [float(src[3 + i * 5 + 3]) for i in range(4)]
+        vv = [float(src[3 + i * 5 + 4]) for i in range(4)]
+        wins.add((src[0], round(min(us), 4), round(min(vv), 4),
+                  round(max(us), 4), round(max(vv), 4)))
+    assert len({r[0] for r in uv}) == len(wins), \
+        (len({r[0] for r in uv}), len(wins))
     # the full run writes into the tmp seed-pack
     sel2 = run(tmp)
     assert sel2 == sel, sel2
@@ -639,8 +886,8 @@ def selftest():
         ppath = f"{tmp}/scenes/gallery-{NS}-p{PAGE0 + 1 + i}.tsv"
         assert os.path.isfile(ppath)  # the pages survive the re-run
     print(f"funnel-probe selftest: ALL OK ({len(VARIANTS)} variants, the selector "
-          f"picks {sel['zero']}+{sel['thin']}, the box laws, the uv swaps, "
-          f"manifest, pages, idempotence)")
+          f"picks {sel['zero']}+{sel['thin']}, the box laws, the slab depth, "
+          f"the stretch tiles, the uv swaps, manifest, pages, idempotence)")
 
 
 def main():

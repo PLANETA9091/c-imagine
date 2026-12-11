@@ -3882,6 +3882,16 @@ public final class GalleryPack {
      *  until the depth law's own battery leg (the thin-slab construction)
      *  pre-registers the faithful geometry. */
     static final double DEPLANE_BOX_DEPTH = 1.0;
+    /** 15-e35 THE SLAB DEPTH PRE-REGISTRATION (the e34b lever (a)): the
+     *  ObjMesh materializer's own DEPTH class — the plane +-0.01, the
+     *  faithful geometry, the parallax under the gate-visible threshold.
+     *  The battery's boxslab leg (p1016) rides this construction against
+     *  the failed e34 depth-1.0 law (the A/B is pure depth: the same
+     *  scope, the same uv/mirror/clamp algebra, 0.02 instead of 1.0). The
+     *  LIVE return (the slab depth into this law's own scope) happens
+     *  ONLY on the slab leg's ae read — the p15 anchor's verdict, the
+     *  e34b judge's own contract. */
+    static final double DEPLANE_SLAB_DEPTH = 0.02;
     /** 15-e34b THE LIVE GATE: the boxify's live path is OFF (the ae judge's
      *  verdict); the method + the fixture stay for the depth law's next
      *  battery. */

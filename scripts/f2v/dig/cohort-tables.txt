@@ -1,0 +1,84 @@
+rows: 122871
+
+== THE TILE ALPHA INSIDE THE ROW'S UV WINDOW (the e21 axis) ==
+  DYING      n=   1112  {'fully-opaque': '872 (78.4%)', 'mixed(50-95)': '176 (15.8%)', 'mostly-transparent(<50)': '64 (5.8%)'}
+  RED-OTHER  n=  15555  {'fully-opaque': '9914 (63.7%)', 'fully-transparent': '2899 (18.6%)', 'mixed(50-95)': '1720 (11.1%)', 'mostly-transparent(<50)': '920 (5.9%)', 'no-tile': '100 (0.6%)', 'mostly-opaque(95+)': '2 (0.0%)'}
+  LIVING     n= 106204  {'fully-opaque': '98254 (92.5%)', 'mixed(50-95)': '3523 (3.3%)', 'mostly-transparent(<50)': '2184 (2.1%)', 'fully-transparent': '2128 (2.0%)', 'no-tile': '97 (0.1%)', 'mostly-opaque(95+)': '18 (0.0%)'}
+
+== THE MATERIAL COLUMN ==
+  DYING      n=   1112  {'0': '1112 (100.0%)'}
+  RED-OTHER  n=  15555  {'0': '11047 (71.0%)', '1': '4508 (29.0%)'}
+  LIVING     n= 106204  {'0': '103597 (97.5%)', '1': '2607 (2.5%)'}
+
+== THE C2 COLUMN ==
+  DYING      n=   1112  {'-1': '1112 (100.0%)'}
+  RED-OTHER  n=  15555  {'-1': '14948 (96.1%)', '1': '338 (2.2%)', '0': '269 (1.7%)'}
+  LIVING     n= 106204  {'-1': '103474 (97.4%)', '1': '1555 (1.5%)', '0': '1175 (1.1%)'}
+
+== THE THIN AXIS ==
+  DYING      n=   1112  {'x': '744 (66.9%)', 'y': '368 (33.1%)'}
+  RED-OTHER  n=  15555  {'x': '8704 (56.0%)', 'y': '6851 (44.0%)'}
+  LIVING     n= 106204  {'x': '62613 (59.0%)', 'y': '43591 (41.0%)'}
+
+== THE OTHER-AXES BOUNDARY TOUCH (0=fully enclosed) ==
+  DYING      n=   1112  {'0': '664 (59.7%)', '1': '360 (32.4%)', '2': '88 (7.9%)'}
+  RED-OTHER  n=  15555  {'1': '7069 (45.4%)', '0': '5303 (34.1%)', '2': '3183 (20.5%)'}
+  LIVING     n= 106204  {'2': '42194 (39.7%)', '1': '33037 (31.1%)', '0': '30973 (29.2%)'}
+
+== THE NORMALIZED PLANE POSITION (the thin axis in the mesh bbox) ==
+  DYING      n=   1112  {'near-edge(10-25%)': '440 (39.6%)', 'edge(<=10%)': '304 (27.3%)', 'mid': '264 (23.7%)', 'center(40-60%)': '104 (9.4%)'}
+  RED-OTHER  n=  15555  {'near-edge(10-25%)': '5118 (32.9%)', 'mid': '4335 (27.9%)', 'edge(<=10%)': '3910 (25.1%)', 'center(40-60%)': '2192 (14.1%)'}
+  LIVING     n= 106204  {'near-edge(10-25%)': '39437 (37.1%)', 'mid': '28315 (26.7%)', 'center(40-60%)': '24320 (22.9%)', 'edge(<=10%)': '14132 (13.3%)'}
+
+== THE LIGHT COLUMNS (block/sky) ==
+  DYING      n=   1112  {'0/15': '617 (55.5%)', 'solid/0': '256 (23.0%)', '0/14': '222 (20.0%)', '0/0': '17 (1.5%)'}
+  RED-OTHER  n=  15555  {'0/15': '3644 (23.4%)', 'solid/0': '3581 (23.0%)', 'cutout/0': '3440 (22.1%)', '0/14': '1448 (9.3%)', 'cutout/5': '670 (4.3%)', 'solid/1': '328 (2.1%)', 'cutout/6': '305 (2.0%)', 'cutout/15': '298 (1.9%)'}
+  LIVING     n= 106204  {'solid/0': '57320 (54.0%)', 'cutout/0': '19615 (18.5%)', '0/15': '4029 (3.8%)', '0/14': '3987 (3.8%)', 'cutout/13': '1440 (1.4%)', 'cutout/11': '1247 (1.2%)', 'cutout/15': '1215 (1.1%)', 'translucent/5': '1177 (1.1%)'}
+
+== THE SHADE COLUMN MIN ==
+  DYING      n=   1112  {0.6: '389 (35.0%)', 0.52: '256 (23.0%)', 1.0: '205 (18.4%)', 0.5: '142 (12.8%)', 0.33: '35 (3.1%)', 0.28: '26 (2.3%)', 0.1: '17 (1.5%)', 0.31: '16 (1.4%)'}
+  RED-OTHER  n=  15555  {1.0: '7557 (48.6%)', 0.6: '3548 (22.8%)', 0.5: '1783 (11.5%)', 0.52: '930 (6.0%)', 0.4: '252 (1.6%)', 0.36: '242 (1.6%)', 0.06: '152 (1.0%)', 0.48: '148 (1.0%)'}
+  LIVING     n= 106204  {0.6: '41388 (39.0%)', 1.0: '28149 (26.5%)', 0.5: '9493 (8.9%)', 0.52: '8014 (7.5%)', 0.36: '5610 (5.3%)', 0.4: '4045 (3.8%)', 0.48: '897 (0.8%)', 0.3: '817 (0.8%)'}
+
+== THE TOP SPRITES PER COHORT ==
+  DYING      n=   1112  top: [('block/funnel/brass_funnel', 408), ('block/funnel/funnel_back', 192), ('block/funnel/andesite_funnel', 152), ('block/funnel/andesite_funnel_unpowered', 50), ('block/funnel/andesite_funnel_powered', 50), ('block/funnel/brass_funnel_unpowered', 50), ('block/funnel/brass_funnel_powered', 50), ('block/andesite_block', 48), ('block/brass_block', 48), ('block/funnel/andesite_funnel_neutral', 32)]
+  RED-OTHER  n=  15555  top: [('block/barnacles', 2658), ('block/models/leds', 792), ('block/backpack_modules', 636), ('block/rope', 495), ('block/backpack_border', 383), ('block/models/energy_cube', 320), ('block/charger', 280), ('block/bogey/wheel', 262), ('block/funnel/brass_funnel', 240), ('d146c3d3a0c9be7c', 224)]
+  LIVING     n= 106204  top: [('block/palettes/stone_types', 40736), ('block/spruce_planks', 3128), ('block/faucet', 3088), ('block/candle_holder', 2842), ('block/backpack_modules', 2737), ('block/rope', 2547), ('block/backpack_border', 2033), ('block/nixie_tube', 1854), ('block/backpack_cloth', 1428), ('block/sail/frame', 1120)]
+
+== THE ALPHA-COLUMN MIN (the row's own alpha) ==
+  DYING      n=   1112  {'1.0': '1112 (100.0%)'}
+  RED-OTHER  n=  15555  {'1.0': '15555 (100.0%)'}
+  LIVING     n= 106204  {'1.0': '106196 (100.0%)', '<1.0': '8 (0.0%)'}
+
+== THE SEPARATION MATRIX: alpha bucket x cohort (row % within cohort) ==
+  fully-opaque             DYING: 78.4%  RED-OTHER: 63.7%  LIVING: 92.5%
+  mixed(50-95)             DYING: 15.8%  RED-OTHER: 11.1%  LIVING:  3.3%
+  fully-transparent        DYING:  0.0%  RED-OTHER: 18.6%  LIVING:  2.0%
+  mostly-transparent(<50)  DYING:  5.8%  RED-OTHER:  5.9%  LIVING:  2.1%
+  no-tile                  DYING:  0.0%  RED-OTHER:  0.6%  LIVING:  0.1%
+  mostly-opaque(95+)       DYING:  0.0%  RED-OTHER:  0.0%  LIVING:  0.0%
+
+== 15-e35 APPENDIX: THE SCHEMA x COHORT (the leg-2 follow-up read) ==
+MESH COUNTS: DYING 64 meshes = 100% 41-col legacy; LIVING 14973 meshes =
+93.0% 42-col + 7.0% 41-col; RED-OTHER 1039 meshes = 55.5% 41-col.
+MATERIAL (schema-aware): DYING 100% rides the 41-col cutout default with
+NO named alpha contract (alphaMaterial=null, the 14-cy.1 law); LIVING
+rides solid 57.2% / cutout 22.5% / named 2.3% + 41-col default 17.0%.
+THE CORRELATE'S LIMIT: 18,100 LIVING interior rows ride 41-col legacy
+meshes and RENDER GREEN (create:water_wheel 3936 rows, bells, crafters,
+cogwheels, create:brass_funnel 344 rows — the same sprite family as the
+dying belt funnel) — the schema correlates with the dying class but is
+NOT the law.
+
+== THE ENCLOSURE READ (leg 3, the closed-cavity hypothesis FALSIFIED) ==
+buttressed edges of 4 — DYING: 0/4 48.6% 1/4 7.2% 2/4 40.6% 3/4 1.4%
+4/4 2.2% (mean 1.01); LIVING: 0/4 17.7% 1/4 30.2% 2/4 47.9% 3/4 1.2%
+4/4 3.0%; RED-OTHER: 0/4 37.0% 1/4 11.4% 2/4 43.7% 3/4 2.8% 4/4 5.2%.
+The dying planes are the MOST open-structure population — the enclosed
+cavity mechanism is dead.
+
+== THE SPAN READ ==
+DYING: span_a med 13.07 p90 16.0 max 19.0; span_b med 4.10 p90 15.8;
+LIVING: span_a med 8.0 p90 16.0 max 42.4; span_b med 8.0 p90 12.0 —
+overlapping distributions, no separation. Mesh sizes: DYING med 54 rows
+(the belt funnel's own 58-row class), RED-OTHER med 15.
