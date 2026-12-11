@@ -7644,10 +7644,13 @@ public final class F2vPack {
                     new String(entries.get("assets/c-imagine/models/gallery/lb.json"), StandardCharsets.UTF_8))
                     .getAsJsonObject();
             JsonObject textures = model.getAsJsonObject("textures");
+            // the naming law: the element's texture ref rides the model's
+            // OWN key ("#l0" — the lightBakeKey), the hosted PATH (the
+            // value) carries the _cimtint_l sibling name
             boolean brightRebound = false;
             boolean dimRaw = false;
             int bakedSiblings = 0;
-            for (String tex : textures.keySet()) {
+            for (String tex : textures.values()) {
                 if (tex.contains("_cimtint_l")) {
                     bakedSiblings++;
                 }
@@ -7658,12 +7661,12 @@ public final class F2vPack {
                 JsonObject el = elements.get(i).getAsJsonObject();
                 String texRef = el.getAsJsonObject("faces").getAsJsonObject("south")
                         .get("texture").getAsString();
-                if (texRef.contains("_cimtint_l")) {
+                if (texRef.startsWith("#l")) {
                     brightRebound = true;
-                    String bakedName = textures.get(texRef.substring(1)).getAsString();
-                    expect(failures, bakedName.contains("_cimtint_l"),
+                    String bakedPath = textures.get(texRef.substring(1)).getAsString();
+                    expect(failures, bakedPath.contains("_cimtint_l"),
                             "light bake: the sibling hosts under the _l name");
-                } else if (texRef.equals("#q0")) {
+                } else if (texRef.startsWith("#q")) {
                     dimRaw = true;
                 }
             }
