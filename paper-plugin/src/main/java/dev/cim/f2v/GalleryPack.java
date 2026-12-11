@@ -3828,6 +3828,130 @@ public final class GalleryPack {
         return itemQuadMap;
     }
 
+    /**
+     * 15-e39 THE BOTH-SIDES ZERO-PLANE REPLAY — THE WINDING-SIDE LAW'S OWN
+     * FIX (the e37 law, the p1018 battery leg's pre-registered route).
+     * THE MESH FACTS (the dig + the winding table, the real #728 mesh at
+     * the walk's own vantage): every captured quad replays as ONE
+     * south-faced zero-depth element Euler-rotated into (ex, ey, n) — the
+     * rotated face's world normal = the captured winding's Newell normal
+     * ({@link ObjMesh} element()); the client culls the face's back, so a
+     * row renders only from its winding side; the funnel's slot planes
+     * ride 13/19 away-windings (the thin mouths 8/8 — the recorder's
+     * canonical order lost the BER's draw-side; the truth's own BER
+     * rendered both-sided). THE LAW: the scope's interior perpendicular
+     * rows ride TWICE — the row verbatim (its own winding) + the flipped
+     * copy (the vertex GROUPS swapped whole: v3,v2,v1,v0 with every
+     * column riding its vertex — the Newell normal flips sign, the
+     * position set byte-equal); the z-const rows and the boundary planes
+     * ride verbatim (the proven-live classes); the sprite/material/shade/
+     * alpha/light columns byte-copied. ZERO geometry change — no parallax,
+     * no new silhouette, no clamp; the single-pass semantics hold (the
+     * transform consumes the CAPTURED mesh once; the flipped copies' own
+     * normals are the mirror, a re-pass would flip them back). THE
+     * RECEIPT rides the pack-build warnings (the 14-e162 provenance
+     * contract): one named line per touched mesh, never silent. THE
+     * BATTERY'S PRE-REGISTRATION (the fixed p1018 read, the 48868857751
+     * flight): opening_dark 1666 / stable 5570 = the boxzero-level
+     * restore with NO geometry. THE JUDGE: the p15 anchor + the family's
+     * rows (the e34/e38 lesson rides: the presence read does not predict
+     * the match — the verdict is the only match instrument).
+     */
+    static List<String> bothSideZeroPlanes(String stateKey, List<String> rows, List<String> warnings) {
+        // the mesh's own bounding box (the interior law's frame — the
+        // same selector the boxify law rides)
+        double[] bbox = null;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                continue;
+            }
+            try {
+                for (int i = 0; i < 4; i++) {
+                    double x = Double.parseDouble(c[3 + i * 5]);
+                    double y = Double.parseDouble(c[4 + i * 5]);
+                    double z = Double.parseDouble(c[5 + i * 5]);
+                    if (bbox == null) {
+                        bbox = new double[]{x, x, y, y, z, z};
+                    } else {
+                        bbox[0] = Math.min(bbox[0], x);
+                        bbox[1] = Math.max(bbox[1], x);
+                        bbox[2] = Math.min(bbox[2], y);
+                        bbox[3] = Math.max(bbox[3], y);
+                        bbox[4] = Math.min(bbox[4], z);
+                        bbox[5] = Math.max(bbox[5], z);
+                    }
+                }
+            } catch (NumberFormatException bad) {
+                // a non-numeric row rides untouched
+            }
+        }
+        List<String> out = new ArrayList<>(rows.size());
+        int flipped = 0;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                out.add(line);
+                continue;
+            }
+            double[][] vs = new double[4][3];
+            boolean numeric = true;
+            for (int i = 0; i < 4 && numeric; i++) {
+                try {
+                    vs[i][0] = Double.parseDouble(c[3 + i * 5]);
+                    vs[i][1] = Double.parseDouble(c[4 + i * 5]);
+                    vs[i][2] = Double.parseDouble(c[5 + i * 5]);
+                } catch (NumberFormatException bad) {
+                    numeric = false;
+                }
+            }
+            double[] span = new double[3];
+            if (numeric) {
+                for (int k = 0; k < 3; k++) {
+                    double lo = vs[0][k], hi = vs[0][k];
+                    for (int i = 1; i < 4; i++) {
+                        lo = Math.min(lo, vs[i][k]);
+                        hi = Math.max(hi, vs[i][k]);
+                    }
+                    span[k] = hi - lo;
+                }
+            }
+            int k = span[0] <= span[1] ? 0 : 1;
+            double lo = vs[0][k], hi = vs[0][k];
+            for (int i = 1; i < 4; i++) {
+                lo = Math.min(lo, vs[i][k]);
+                hi = Math.max(hi, vs[i][k]);
+            }
+            boolean boundary = bbox == null
+                    || lo <= bbox[k * 2] + 1e-9 || hi >= bbox[k * 2 + 1] - 1e-9;
+            if (!numeric || Math.min(span[0], Math.min(span[1], span[2])) >= DEPLANE_ZERO_DIM
+                    || boundary
+                    || (span[2] <= span[0] && span[2] <= span[1])) {
+                out.add(line);
+                continue;
+            }
+            // THE BOTH-SIDE REPLAY: the row verbatim + the flipped copy
+            // (the vertex groups swapped whole, every column rides its
+            // vertex — the Newell normal flips, the position set stays)
+            out.add(line);
+            String[] r = c.clone();
+            for (int i = 0; i < 4; i++) {
+                int src = 3 + (3 - i) * 5;
+                int dst = 3 + i * 5;
+                for (int col = 0; col < 5; col++) {
+                    r[dst + col] = c[src + col];
+                }
+            }
+            out.add(String.join("\t", r));
+            flipped++;
+        }
+        if (flipped > 0 && warnings != null) {
+            warnings.add("deplane-both " + stateKey + ": interior perpendicular planes ride both sides ("
+                    + rows.size() + " rows -> " + out.size() + ", flipped " + flipped + ")");
+        }
+        return out;
+    }
+
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
@@ -3893,15 +4017,16 @@ public final class GalleryPack {
      *  depth-1.0 boxzero's 1662), stable 5652 (the mesh integrity held) —
      *  the e34b pre-registration's condition read TRUE. */
     static final double DEPLANE_SLAB_DEPTH = 0.02;
-    /** 15-e38 THE LIVE RETURN (the e34b judge's own contract, condition
-     *  met): the boxify's live path rides the SLAB depth — the faithful
-     *  geometry the p1016 battery leg pre-registered (the parallax was
-     *  the e34 depth-1.0's ONLY regression; the slab keeps both-side
-     *  rendering under the gate-visible threshold). The scope law is
-     *  unchanged (the funnel family, the interior perpendicular class,
-     *  block channel only, the battery's own pages bypass, the single-pass
-     *  semantics, the receipt rides the warnings); the p15 anchor
-     *  (88372 +-tens band) and the family's 26 rows are THE JUDGE. */
+    /** 15-e39 THE LIVE LAW SWITCH (the judge's receipt, honest): the
+     *  slab-depth live return REGRESSED (the 48868857751 flight: the
+     *  family 26 -> 27 rows, the mixed aes — the north rows improved, the
+     *  side rows regressed on the +-0.01 parallax) — the boxify's
+     *  geometry route gates OFF (the third repetition of the e34b lesson:
+     *  dark-PRESENT != the match). The live law rides the BOTH-SIDES
+     *  route instead (the zero-depth double-face replay the fixed p1018
+     *  leg pre-registered: opening_dark 1666 = the boxzero-level restore
+     *  with NO geometry — no parallax, the side rows' regression source
+     *  removed). The scope law is unchanged; the p15 anchor judges. */
     static final boolean DEPLANE_LIVE = true;
 
     /**
@@ -4191,7 +4316,11 @@ public final class GalleryPack {
         // destroy the instrument's control). BLOCK CHANNEL ONLY.
         if (DEPLANE_LIVE && block && stateKey.contains("funnel")
                 && !stateKey.contains("funnelprobe")) {
-            capturedRows = boxifyZeroPlanes(stateKey, capturedRows, warnings);
+            // 15-e39 the live law = the BOTH-SIDES replay (the zero-depth
+            // double-face route the p1018 leg pre-registered); the boxify
+            // method + its fixture stay gated off (the e34/e38 algebra
+            // receipts, the third judge's verdict).
+            capturedRows = bothSideZeroPlanes(stateKey, capturedRows, warnings);
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
         List<int[]> flags = new ArrayList<>();

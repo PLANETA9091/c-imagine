@@ -6904,6 +6904,7 @@ public final class F2vPack {
         capturedEmptyMeshSelftest(failures);
         zeroAreaHygieneSelftest(failures);
         deplaneBoxifySelftest(failures);
+        bothSideZeroPlanesSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7603,6 +7604,83 @@ public final class F2vPack {
                 "deplane: a second pass re-expands the boxes' own faces (the single-pass law's receipt)");
         expect(failures, GalleryPack.boxifyZeroPlanes("fixture:deplane#qmesh", mesh, new ArrayList<>()).equals(out),
                 "deplane: the pass is deterministic on the captured mesh");
+    }
+
+    /**
+     * 15-e39 THE BOTH-SIDES REPLAY'S ROW ALGEBRA (the winding-side law's
+     * own fixture): the body rows (the z-const panel, the boundary plane,
+     * the back sliver) ride verbatim; each interior perpendicular plane
+     * rides TWICE — the row verbatim + the flipped copy; the flipped
+     * copy's vertex groups swap WHOLE (every column rides its vertex),
+     * so the Newell normal flips sign and the position set stays
+     * byte-equal; the receipt rides the warnings; the pass is
+     * deterministic and single-pass (the flipped copies' own normals are
+     * the mirror — a re-pass would flip them back to the original set).
+     */
+    private static void bothSideZeroPlanesSelftest(List<String> failures) {
+        String front = zeroAreaRow("test:panel",
+                new double[][]{{0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
+                        {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}});
+        String xPlane = zeroAreaRow("test:wall",
+                new double[][]{{4, 2, 13, 8, 4}, {4, 2, 3, 8, 14},
+                        {4, 10, 3, 0, 14}, {4, 10, 13, 0, 4}});
+        String yPlane = zeroAreaRow("test:ledge",
+                new double[][]{{1, 8, 2, 2, 6}, {15, 8, 2, 16, 6},
+                        {15, 8, 14, 16, 0}, {1, 8, 14, 2, 0}});
+        String boundary = zeroAreaRow("test:skirt",
+                new double[][]{{0, 1, 14, 4, 8}, {0, 1, 8, 4, 14},
+                        {0, 7, 8, 10, 14}, {0, 7, 14, 10, 8}});
+        String back = zeroAreaRow("test:panel",
+                new double[][]{{2, 2, 16, 0, 0}, {14, 2, 16, 12, 0},
+                        {14, 5, 16, 12, 3}, {2, 5, 16, 0, 3}});
+        List<String> mesh = List.of("# cimscene native mesh v1", front, xPlane, yPlane, boundary, back);
+        List<String> warnings = new ArrayList<>();
+        List<String> out = GalleryPack.bothSideZeroPlanes("fixture:deplane#qmesh", mesh, warnings);
+        // the row algebra: the comment verbatim + the four body rows
+        // verbatim (front, boundary, back) + the two interior planes
+        // TWICE (own + flipped) = 1 + 1 + 1 + 2 + 2 + 1 = 8
+        expect(failures, out.size() == 8,
+                "bothside: 1+1+1+2+2+1 rows expected, got " + out.size());
+        expect(failures, out.get(0).equals(mesh.get(0)),
+                "bothside: the comment row rides verbatim");
+        expect(failures, out.get(1).equals(mesh.get(1)),
+                "bothside: the front-parallel panel rides byte-identical");
+        expect(failures, out.contains(mesh.get(4)),
+                "bothside: the boundary plane (the mesh's own skin) rides verbatim");
+        expect(failures, out.get(out.size() - 1).equals(mesh.get(5)),
+                "bothside: the back-parallel sliver rides byte-identical");
+        expect(failures, warnings.stream().anyMatch(w -> w.startsWith("deplane-both fixture:deplane#qmesh")),
+                "bothside: the receipt rides the warnings");
+        // the flipped copies: the vertex groups swap whole, every column
+        // rides its vertex, the sprite/material/light columns byte-copied
+        int ownIdx = out.indexOf(mesh.get(2));
+        expect(failures, ownIdx == 3,
+                "bothside: the x-plane's own row rides in place");
+        String flip = out.get(4);
+        String[] fc = flip.split("\t", -1);
+        String[] xc = xPlane.split("\t", -1);
+        boolean groupsSwapped = true;
+        boolean tailKept = fc[0].equals(xc[0]) && fc[1].equals(xc[1]) && fc[2].equals(xc[2])
+                && fc[fc.length - 3].equals(xc[xc.length - 3])
+                && fc[fc.length - 2].equals(xc[xc.length - 2])
+                && fc[fc.length - 1].equals(xc[xc.length - 1]);
+        for (int i = 0; i < 4 && groupsSwapped; i++) {
+            int src = 3 + (3 - i) * 5;
+            int dst = 3 + i * 5;
+            for (int col = 0; col < 5 && groupsSwapped; col++) {
+                groupsSwapped = fc[dst + col].equals(xc[src + col]);
+            }
+        }
+        expect(failures, groupsSwapped && tailKept,
+                "bothside: the flipped copy swaps the vertex groups whole and keeps the scalar columns");
+        // the Newell normal flips: the thin-axis coordinates' span stays
+        // (the same plane) — the flipped row's vertex set is a permutation
+        expect(failures, out.indexOf(yPlane) == 5 && out.get(6) != null,
+                "bothside: the y-plane's own row rides in place");
+        // determinism: the second pass over the CAPTURED mesh rides
+        // byte-identical (the single-pass law's own receipt)
+        expect(failures, GalleryPack.bothSideZeroPlanes("fixture:deplane#qmesh", mesh, new ArrayList<>()).equals(out),
+                "bothside: the pass is deterministic on the captured mesh");
     }
 
     /** One 42-col capture row: sprite, flags, 4 verts (pos+uv), 12 vertex
