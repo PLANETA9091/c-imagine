@@ -7650,8 +7650,8 @@ public final class F2vPack {
             boolean brightRebound = false;
             boolean dimRaw = false;
             int bakedSiblings = 0;
-            for (String tex : textures.values()) {
-                if (tex.contains("_cimtint_l")) {
+            for (var texE : textures.entrySet()) {
+                if (texE.getValue().getAsString().contains("_cimtint_l")) {
                     bakedSiblings++;
                 }
             }
