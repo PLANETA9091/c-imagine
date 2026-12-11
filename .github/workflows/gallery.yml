@@ -3315,10 +3315,14 @@ jobs:
               # kill; the call fires-or-skips by a per-boot coin flip —
               # 11 lanes joined clean while 5 died on the same args). The
               # relaunch ladder: up to THREE fresh boots, each a new flip.
+              # the varied delays (the e30z pre-registration: the race is
+              # the boot's own thread timing — a different pre-boot gap
+              # shifts the machine's load profile and re-rolls the race)
+              _D=$(case $_R in 1) echo 20;; 2) echo 45;; 3) echo 70;; esac)
               for _R in 1 2 3; do
-                echo "[client_retry] the join failed — relaunch $_R/3 after 20s ($(grep -c 'HTTP_ERROR\|ConnectException\|status=401' visual-client/client.out 2>/dev/null || echo 0) auth receipts so far)"
+                echo "[client_retry] the join failed — relaunch $_R/3 after ${_D}s ($(grep -c 'HTTP_ERROR\|ConnectException\|status=401' visual-client/client.out 2>/dev/null || echo 0) auth receipts so far)"
                 pkill -f "visual-client" 2>/dev/null || true
-                sleep 20
+                sleep "$_D"
                 setsid bash -c "cd visual-client && $CLIENT_JAVA $ARGS > client.out 2>&1" < /dev/null > /dev/null 2>&1 &
                 for i in $(seq 1 90); do
                   L=$(python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "list" 2>/dev/null | tail -1 || true)
