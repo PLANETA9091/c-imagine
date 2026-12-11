@@ -7635,10 +7635,10 @@ public final class F2vPack {
             Files.write(quads.resolve(hash + ".tsv"), String.join("\n", mesh).getBytes(StandardCharsets.UTF_8));
             List<String> warnings = new ArrayList<>();
             TreeMap<String, byte[]> entries = new TreeMap<>();
-            String ref = GalleryPack.synthesizeQuadModel(List.of(), hash,
+            String ref = GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(), hash,
                     "assets/c-imagine/models/gallery/lb.json", "c-imagine:gallery/lb",
-                    entries, warnings, true, Map.of(), "create:brass_belt_funnel[facing=north]", 0,
-                    new int[3], Map.of(), null, null);
+                    entries, warnings, true, java.util.Collections.<String, double[]>emptyMap(), "create:brass_belt_funnel[facing=north]", 0,
+                    new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
             expect(failures, ref != null, "light bake: the funnel mesh synthesizes");
             JsonObject model = JsonParser.parseString(
                     new String(entries.get("assets/c-imagine/models/gallery/lb.json"), StandardCharsets.UTF_8))
@@ -7672,10 +7672,10 @@ public final class F2vPack {
             expect(failures, dimRaw, "light bake: the (0,14) row rides raw");
             // the scope law: the SAME mesh under a non-funnel state rides raw
             TreeMap<String, byte[]> entries2 = new TreeMap<>();
-            String ref2 = GalleryPack.synthesizeQuadModel(List.of(), hash,
+            String ref2 = GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(), hash,
                     "assets/c-imagine/models/gallery/lb2.json", "c-imagine:gallery/lb2",
-                    entries2, warnings, true, Map.of(), "minecraft:stone", 0,
-                    new int[3], Map.of(), null, null);
+                    entries2, warnings, true, java.util.Collections.<String, double[]>emptyMap(), "minecraft:stone", 0,
+                    new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
             expect(failures, ref2 != null, "light bake: the non-funnel mesh synthesizes");
             JsonObject model2 = JsonParser.parseString(
                     new String(entries2.get("assets/c-imagine/models/gallery/lb2.json"), StandardCharsets.UTF_8))

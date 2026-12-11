@@ -4261,13 +4261,13 @@ public final class GalleryPack {
         return out;
     }
 
-    private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
-                                              TreeMap<String, byte[]> entries,
-                                              List<String> warnings, boolean block,
-                                              Map<String, double[]> tintTable,
-                                              String stateKey, int lightGroup, int[] lightOut,
-                                              Map<String, double[]> ringTable, JsonObject itemGuiDisplay,
-                                              String itemGuiLight) throws IOException {
+    static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
+                                      TreeMap<String, byte[]> entries,
+                                      List<String> warnings, boolean block,
+                                      Map<String, double[]> tintTable,
+                                      String stateKey, int lightGroup, int[] lightOut,
+                                      Map<String, double[]> ringTable, JsonObject itemGuiDisplay,
+                                      String itemGuiLight) throws IOException {
         Path file = quadDir == null ? null : quadDir.resolve(hash + ".tsv");
         if (file == null || !java.nio.file.Files.isRegularFile(file)) {
             warnings.add("gallery: quad mesh missing: " + hash);
