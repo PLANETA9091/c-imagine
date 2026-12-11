@@ -567,10 +567,18 @@ def derive_variants(mesh_rows, seed_dir=None):
     else:
         out["uvstretch"] = [list(r) for r in slot]
         missing = sorted({r[0] for r in slot})
-    # p11 bothsides: the e37 winding-flip route — each slot plane rides
-    # TWICE (its own winding + the flipped copy): the both-side replay at
-    # the plane's own position (the cull axis isolated, no geometry)
-    out["bothsides"] = [list(r) for r in slot] + flip_winding(slot)
+    # p11 bothsides: the e37 winding-flip route — the body verbatim minus
+    # the slot planes, and each slot plane rides TWICE in its place (its
+    # own winding + the flipped copy): the both-side replay at the plane's
+    # own position (the cull axis isolated, no geometry). THE E38 DESIGN
+    # CORRECTION (the 48861280141 flight's honest read): the first shape
+    # rode the slot planes ONLY (no body) and the probe's opening region
+    # measured the BACKGROUND, not the column (opening_dark 85 = the dead
+    # control level while the rows themselves rendered 617 stable px) —
+    # the boxzero design (the body + the construction in the planes'
+    # place) is the measure's own frame.
+    out["bothsides"] = [list(r) for r in mesh_rows if r not in zero and r not in thin] \
+        + [list(r) for r in slot] + flip_winding(slot)
     return out, {"zero": len(zero), "thin": len(thin), "slot": len(slot),
                  "shell_bounds": [round(v, 3) for v in shell],
                  "shell_uv": [round(v, 3) for v in shell_uv],
@@ -910,10 +918,14 @@ def selftest():
     # vertex GROUPS (every column rides its vertex), the Newell normal
     # flips sign, the position set stays byte-equal
     bs = variants["bothsides"]
-    assert len(bs) == (sel["zero"] + sel["thin"]) * 2, len(bs)
+    # the e38 design: the body verbatim minus the slot planes, then the
+    # slot planes twice (the boxzero frame + the winding flips)
+    assert len(bs) == len(mesh) - sel["zero"] - sel["thin"] \
+        + (sel["zero"] + sel["thin"]) * 2, len(bs)
+    body_n = len(mesh) - sel["zero"] - sel["thin"]
     for j, src in enumerate(slot_planes):
-        own = bs[j]
-        flip = bs[len(slot_planes) + j]
+        own = bs[body_n + j]
+        flip = bs[body_n + len(slot_planes) + j]
         assert own == src, (j, "the own-winding row rides verbatim")
         assert flip[0] == src[0] and flip[1] == src[1] and flip[2] == src[2], \
             (j, "the sprite/material/c2 columns ride verbatim")

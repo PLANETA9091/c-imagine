@@ -3885,17 +3885,24 @@ public final class GalleryPack {
     /** 15-e35 THE SLAB DEPTH PRE-REGISTRATION (the e34b lever (a)): the
      *  ObjMesh materializer's own DEPTH class — the plane +-0.01, the
      *  faithful geometry, the parallax under the gate-visible threshold.
-     *  The battery's boxslab leg (p1016) rides this construction against
+     *  The battery's boxslab leg (p1016) rode this construction against
      *  the failed e34 depth-1.0 law (the A/B is pure depth: the same
      *  scope, the same uv/mirror/clamp algebra, 0.02 instead of 1.0). The
-     *  LIVE return (the slab depth into this law's own scope) happens
-     *  ONLY on the slab leg's ae read — the p15 anchor's verdict, the
-     *  e34b judge's own contract. */
+     *  p1016 read (the 48854212463 flight): opening_dark 1694 = the
+     *  battery's highest restore (+655 over ctl's 1039, +32 over the
+     *  depth-1.0 boxzero's 1662), stable 5652 (the mesh integrity held) —
+     *  the e34b pre-registration's condition read TRUE. */
     static final double DEPLANE_SLAB_DEPTH = 0.02;
-    /** 15-e34b THE LIVE GATE: the boxify's live path is OFF (the ae judge's
-     *  verdict); the method + the fixture stay for the depth law's next
-     *  battery. */
-    static final boolean DEPLANE_LIVE = false;
+    /** 15-e38 THE LIVE RETURN (the e34b judge's own contract, condition
+     *  met): the boxify's live path rides the SLAB depth — the faithful
+     *  geometry the p1016 battery leg pre-registered (the parallax was
+     *  the e34 depth-1.0's ONLY regression; the slab keeps both-side
+     *  rendering under the gate-visible threshold). The scope law is
+     *  unchanged (the funnel family, the interior perpendicular class,
+     *  block channel only, the battery's own pages bypass, the single-pass
+     *  semantics, the receipt rides the warnings); the p15 anchor
+     *  (88372 +-tens band) and the family's 26 rows are THE JUDGE. */
+    static final boolean DEPLANE_LIVE = true;
 
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
@@ -4012,8 +4019,11 @@ public final class GalleryPack {
                 out.add(line);
                 continue;
             }
-            double cLo = lo - (DEPLANE_BOX_DEPTH - (hi - lo)) / 2.0;
-            double cHi = cLo + DEPLANE_BOX_DEPTH;
+            // 15-e38 THE LIVE LAW RIDES THE SLAB DEPTH (the faithful
+            // geometry the p1016 leg pre-registered) — the e34 depth-1.0
+            // constant stays for the battery's own zbox law.
+            double cLo = lo - (DEPLANE_SLAB_DEPTH - (hi - lo)) / 2.0;
+            double cHi = cLo + DEPLANE_SLAB_DEPTH;
             // THE CLAMP LAW: the box's thin-axis span clamps to the mesh's
             // own bounding box — an outer wall's box clamps its proud face
             // AT the truth's plane position (no overhang outside the
@@ -4098,7 +4108,7 @@ public final class GalleryPack {
         }
         if (any && warnings != null) {
             warnings.add("deplane " + stateKey + ": zero-thickness planes boxified ("
-                    + rows.size() + " rows -> " + out.size() + ", depth " + DEPLANE_BOX_DEPTH + ")");
+                    + rows.size() + " rows -> " + out.size() + ", depth " + DEPLANE_SLAB_DEPTH + ")");
         }
         return out;
     }

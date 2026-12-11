@@ -7577,9 +7577,9 @@ public final class F2vPack {
                 "deplane: 2 interior planes x 6 box rows ride, got " + boxRows);
         double[][] wall = groups.get("test:wall");
         expect(failures, wall != null
-                        && Math.abs((wall[1][0] - wall[0][0]) - 1.0) < 1e-6
-                        && Math.abs(wall[0][0] - 3.5) < 1e-6,
-                "deplane: the interior x-plane's box centers on the plane at the full depth 1.0");
+                        && Math.abs((wall[1][0] - wall[0][0]) - 0.02) < 1e-6
+                        && Math.abs(wall[0][0] - 3.99) < 1e-6,
+                "deplane: the interior x-plane's box centers on the plane at the slab depth 0.02 (the e38 live law)");
         expect(failures, wall != null
                         && Math.abs(wall[0][1] - 2) < 1e-6 && Math.abs(wall[1][1] - 10) < 1e-6,
                 "deplane: the box keeps the plane's own y span");
@@ -7588,9 +7588,9 @@ public final class F2vPack {
                 "deplane: the box keeps the plane's own z span");
         double[][] ledge = groups.get("test:ledge");
         expect(failures, ledge != null
-                        && Math.abs((ledge[1][1] - ledge[0][1]) - 1.0) < 1e-6
-                        && Math.abs(ledge[0][1] - 7.5) < 1e-6,
-                "deplane: the interior y-plane's box centers on the plane at the full depth 1.0");
+                        && Math.abs((ledge[1][1] - ledge[0][1]) - 0.02) < 1e-6
+                        && Math.abs(ledge[0][1] - 7.99) < 1e-6,
+                "deplane: the interior y-plane's box centers on the plane at the slab depth 0.02 (the e38 live law)");
         expect(failures, ledge != null
                         && Math.abs(ledge[0][0] - 1) < 1e-6 && Math.abs(ledge[1][0] - 15) < 1e-6,
                 "deplane: the ledge's box keeps its own x span");
