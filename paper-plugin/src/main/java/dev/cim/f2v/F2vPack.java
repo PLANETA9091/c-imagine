@@ -6903,6 +6903,7 @@ public final class F2vPack {
         capturedAlphaSelftest(failures);
         capturedEmptyMeshSelftest(failures);
         zeroAreaHygieneSelftest(failures);
+        deplaneBoxifySelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7498,6 +7499,110 @@ public final class F2vPack {
             ObjMesh.resetBaker();
             deleteRecursively(root);
         }
+    }
+
+    /** 15-e34 THE DEGENERATE-PLANE BOXIFY's own fixture (the funnel-slot
+     * battery's fix law, the crop witness's verdict): the INTERIOR
+     * perpendicular class (x/y-const flat rects strictly inside the mesh
+     * bbox) expands to the measured box construction, the front-parallel
+     * class (z-const) and the BOUNDARY planes (the mesh's own skin — the
+     * wall-floor class) ride verbatim, the columns byte-copy, the pass is
+     * deterministic, the receipt rides the warnings. */
+    private static void deplaneBoxifySelftest(List<String> failures) {
+        // the mesh: a z-const front panel (16x6 at z=8), an x-const interior
+        // plane (at x=4, spanning y 2..10 x z 3..13), a y-const interior
+        // plane (at y=8, spanning x 1..15 x z 2..14), an x-const BOUNDARY
+        // plane (at x=0 — the mesh's own skin, the wall-floor class), a
+        // z-const back sliver.
+        String front = zeroAreaRow("test:panel",
+                new double[][]{{0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
+                        {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}});
+        String xPlane = zeroAreaRow("test:wall",
+                new double[][]{{4, 2, 13, 8, 4}, {4, 2, 3, 8, 14},
+                        {4, 10, 3, 0, 14}, {4, 10, 13, 0, 4}});
+        String yPlane = zeroAreaRow("test:ledge",
+                new double[][]{{1, 8, 2, 2, 6}, {15, 8, 2, 16, 6},
+                        {15, 8, 14, 16, 0}, {1, 8, 14, 2, 0}});
+        String boundary = zeroAreaRow("test:skirt",
+                new double[][]{{0, 1, 14, 4, 8}, {0, 1, 8, 4, 14},
+                        {0, 7, 8, 10, 14}, {0, 7, 14, 10, 8}});
+        String back = zeroAreaRow("test:panel",
+                new double[][]{{2, 2, 16, 0, 0}, {14, 2, 16, 12, 0},
+                        {14, 5, 16, 12, 3}, {2, 5, 16, 0, 3}});
+        List<String> mesh = List.of("# cimscene native mesh v1", front, xPlane, yPlane, boundary, back);
+        List<String> warnings = new ArrayList<>();
+        List<String> out = GalleryPack.boxifyZeroPlanes("fixture:deplane#qmesh", mesh, warnings);
+        // the row algebra: the comment verbatim, front verbatim, xPlane -> 6,
+        // yPlane -> 6, boundary VERBATIM (the mesh's own skin), back
+        // verbatim = 1+1+6+6+1+1
+        expect(failures, out.size() == 16,
+                "deplane: 1+1+6+6+1+1 rows expected, got " + out.size());
+        expect(failures, out.get(0).equals(mesh.get(0)),
+                "deplane: the comment row rides verbatim");
+        expect(failures, out.get(1).equals(mesh.get(1)),
+                "deplane: the front-parallel panel rides byte-identical");
+        expect(failures, out.contains(mesh.get(4)),
+                "deplane: the boundary plane (the mesh's own skin) rides verbatim");
+        expect(failures, out.get(out.size() - 1).equals(mesh.get(5)),
+                "deplane: the back-parallel sliver rides byte-identical");
+        expect(failures, warnings.stream().anyMatch(w -> w.startsWith("deplane fixture:deplane#qmesh")),
+                "deplane: the receipt rides the warnings");
+        // the box rows: every row keeps its arity; each plane's SIX rows
+        // aggregate to the box's own bbox (a single face is a flat rect —
+        // the box's spans live in the group, not the row)
+        Map<String, double[][]> groups = new TreeMap<>();
+        int boxRows = 0;
+        for (String r : out) {
+            String[] c = r.split("\t", -1);
+            if (c.length < 23) {
+                continue; // the comment row and other short rows ride verbatim
+            }
+            expect(failures, c.length == 42, "deplane: the box rows keep the 42-col shape");
+            if (!c[0].equals("test:wall") && !c[0].equals("test:ledge")) {
+                continue;
+            }
+            boxRows++;
+            double[][] lh = groups.computeIfAbsent(c[0], k -> new double[][]{
+                    {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE},
+                    {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE}});
+            for (int i = 0; i < 4; i++) {
+                for (int k = 0; k < 3; k++) {
+                    double v = Double.parseDouble(c[3 + i * 5 + k]);
+                    lh[0][k] = Math.min(lh[0][k], v);
+                    lh[1][k] = Math.max(lh[1][k], v);
+                }
+            }
+        }
+        expect(failures, boxRows == 12,
+                "deplane: 2 interior planes x 6 box rows ride, got " + boxRows);
+        double[][] wall = groups.get("test:wall");
+        expect(failures, wall != null
+                        && Math.abs((wall[1][0] - wall[0][0]) - 1.0) < 1e-6
+                        && Math.abs(wall[0][0] - 3.5) < 1e-6,
+                "deplane: the interior x-plane's box centers on the plane at the full depth 1.0");
+        expect(failures, wall != null
+                        && Math.abs(wall[0][1] - 2) < 1e-6 && Math.abs(wall[1][1] - 10) < 1e-6,
+                "deplane: the box keeps the plane's own y span");
+        expect(failures, wall != null
+                        && Math.abs(wall[0][2] - 3) < 1e-6 && Math.abs(wall[1][2] - 13) < 1e-6,
+                "deplane: the box keeps the plane's own z span");
+        double[][] ledge = groups.get("test:ledge");
+        expect(failures, ledge != null
+                        && Math.abs((ledge[1][1] - ledge[0][1]) - 1.0) < 1e-6
+                        && Math.abs(ledge[0][1] - 7.5) < 1e-6,
+                "deplane: the interior y-plane's box centers on the plane at the full depth 1.0");
+        expect(failures, ledge != null
+                        && Math.abs(ledge[0][0] - 1) < 1e-6 && Math.abs(ledge[1][0] - 15) < 1e-6,
+                "deplane: the ledge's box keeps its own x span");
+        // SINGLE-PASS semantics: the transform consumes the CAPTURED mesh
+        // (the emitter never rides its own output) — a re-pass over the
+        // output would re-expand the boxes' own flat faces; the fixture
+        // receipts that shape honestly instead of asserting a fixed point.
+        List<String> twice = GalleryPack.boxifyZeroPlanes("fixture:deplane#qmesh", out, new ArrayList<>());
+        expect(failures, twice.size() > out.size(),
+                "deplane: a second pass re-expands the boxes' own faces (the single-pass law's receipt)");
+        expect(failures, GalleryPack.boxifyZeroPlanes("fixture:deplane#qmesh", mesh, new ArrayList<>()).equals(out),
+                "deplane: the pass is deterministic on the captured mesh");
     }
 
     /** One 42-col capture row: sprite, flags, 4 verts (pos+uv), 12 vertex

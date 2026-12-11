@@ -3863,6 +3863,226 @@ public final class GalleryPack {
      *  carries "front", and the flat sprites measured a UNIFORM truth/ours
      *  x1.92 (MAD 0.004-0.011) in the GUI while GREEN on the wall lane.
      *  Null = no resolvable chain = today's inheritance, byte-identical. */
+
+    /** 15-e34 THE DEGENERATE-PLANE LAW: a captured quad whose smallest axis
+     *  span rides under this line is a zero-thickness plane. The battery
+     *  selector's own line (scripts/f2v/funnel-probe.py ZERO_DIM). */
+    static final double DEPLANE_ZERO_DIM = 1e-6;
+    /** 15-e34 THE BOX DEPTH: the battery's measured construction (the
+     *  boxzero law — REAL 6-quad boxes, depth 1.0 centered on the plane's
+     *  thin axis, every face riding the plane's own uv window with the
+     *  mirrored-u convention). Depth 1.0 measured the column restore live
+     *  (the +623 opening-region dark delta, the body verbatim); the all-19
+     *  and the proud-front shapes measured the mesh-integrity death — this
+     *  constant IS the measured-safe shape. */
+    static final double DEPLANE_BOX_DEPTH = 1.0;
+
+    /**
+     * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
+     * LAW (the crop witness's verdict, the e330 skip's measured successor
+     * for the PERPENDICULAR class). THE MESH FACT (the real #728 capture's
+     * row census): EVERY captured quad is a flat rect (one zero axis
+     * span) — the renderer emits flat geometry. The classes split by the
+     * THIN AXIS: the front-parallel rows (z-const) RENDER (the funnel's
+     * shell panels, the tube's back wall seen through the slot — the
+     * battery's witness); the PERPENDICULAR rows (x/y-const) DIE (the
+     * funnel's 11 chamber planes = the class; the cage bars' sides, the
+     * door edges, the rope/brace beams' flanks — the perpendicular faces
+     * of every captured thin box). The battery measured the restore LIVE:
+     * the dead planes rebuilt as real boxes render (their faces carry the
+     * plane's own uv window), the body rides verbatim, the class's dark
+     * column comes back; the proud-front and the all-axes shapes measured
+     * the mesh-integrity death — DEPTH 1.0 CENTERED is the measured-safe
+     * construction. THE LAW: every block-channel row whose smallest axis
+     * span is under {@link #DEPLANE_ZERO_DIM}, whose thin axis rides x/y,
+     * AND whose plane rides STRICTLY INSIDE the mesh's own bounding box
+     * (the interior law — the boundary planes are the proven-live class)
+     * expands to the 6-quad box ({@link #DEPLANE_BOX_DEPTH} centered
+     * on the thin axis, the plane's own span on the other two axes, the
+     * mirrored-u corner order ported from funnel-probe's axis_box_rows,
+     * the sprite/material/shade/alpha/light columns byte-copied), every
+     * box vertex CLAMPED to the mesh's own bounding box (no overhang
+     * outside the mesh's captured extent, no new silhouette).
+     * The z-const rows ride verbatim (the proven-live class); the item
+     * channel stays at the e330 skip (its own battery rides later).
+     * SINGLE-PASS semantics: the transform consumes the CAPTURED mesh file
+     * once per build (the box's own faces are flat rects too — a second
+     * pass over the OUTPUT would re-expand them, and the emitter never
+     * rides one). The receipt rides the pack-build warnings (the 14-e162
+     * provenance contract): one named line per touched mesh, never silent.
+     */
+    static List<String> boxifyZeroPlanes(String stateKey, List<String> rows, List<String> warnings) {
+        // the mesh's own bounding box (the clamp law's frame) — computed
+        // over ALL rows first (the captured extent = the truth's extent)
+        double[] bbox = null;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                continue;
+            }
+            try {
+                for (int i = 0; i < 4; i++) {
+                    double x = Double.parseDouble(c[3 + i * 5]);
+                    double y = Double.parseDouble(c[4 + i * 5]);
+                    double z = Double.parseDouble(c[5 + i * 5]);
+                    if (bbox == null) {
+                        bbox = new double[]{x, x, y, y, z, z};
+                    } else {
+                        bbox[0] = Math.min(bbox[0], x);
+                        bbox[1] = Math.max(bbox[1], x);
+                        bbox[2] = Math.min(bbox[2], y);
+                        bbox[3] = Math.max(bbox[3], y);
+                        bbox[4] = Math.min(bbox[4], z);
+                        bbox[5] = Math.max(bbox[5], z);
+                    }
+                }
+            } catch (NumberFormatException bad) {
+                // a non-numeric row rides untouched
+            }
+        }
+        boolean any = false;
+        List<String> out = new ArrayList<>(rows.size());
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                out.add(line);
+                continue;
+            }
+            double[][] vs = new double[4][3];
+            boolean numeric = true;
+            for (int i = 0; i < 4 && numeric; i++) {
+                try {
+                    vs[i][0] = Double.parseDouble(c[3 + i * 5]);
+                    vs[i][1] = Double.parseDouble(c[4 + i * 5]);
+                    vs[i][2] = Double.parseDouble(c[5 + i * 5]);
+                } catch (NumberFormatException bad) {
+                    numeric = false;
+                }
+            }
+            double[] span = new double[3];
+            if (numeric) {
+                for (int k = 0; k < 3; k++) {
+                    double lo = vs[0][k], hi = vs[0][k];
+                    for (int i = 1; i < 4; i++) {
+                        lo = Math.min(lo, vs[i][k]);
+                        hi = Math.max(hi, vs[i][k]);
+                    }
+                    span[k] = hi - lo;
+                }
+            }
+            int k = span[0] <= span[1] ? 0 : 1;
+            double lo = vs[0][k], hi = vs[0][k];
+            for (int i = 1; i < 4; i++) {
+                lo = Math.min(lo, vs[i][k]);
+                hi = Math.max(hi, vs[i][k]);
+            }
+            // THE CLASS LINE: a flat rect whose thin axis is PERPENDICULAR
+            // to the capture's front axis (x/y-const) AND whose plane rides
+            // STRICTLY INSIDE the mesh's own bounding box (the interior
+            // law). The boundary planes (the wall floors, the mesh's outer
+            // skin — the funnel's skirt at x=0/16, the belt casing at
+            // y=-5) are the proven-live class (the wall pages render green
+            // on their y-const floors): verbatim. The interior planes are
+            // the battery's dying class (the 11 chamber planes): boxified.
+            boolean boundary = bbox == null
+                    || lo <= bbox[k * 2] + 1e-9 || hi >= bbox[k * 2 + 1] - 1e-9;
+            if (!numeric || Math.min(span[0], Math.min(span[1], span[2])) >= DEPLANE_ZERO_DIM
+                    || boundary
+                    || (span[2] <= span[0] && span[2] <= span[1])) {
+                out.add(line);
+                continue;
+            }
+            double cLo = lo - (DEPLANE_BOX_DEPTH - (hi - lo)) / 2.0;
+            double cHi = cLo + DEPLANE_BOX_DEPTH;
+            // THE CLAMP LAW: the box's thin-axis span clamps to the mesh's
+            // own bounding box — an outer wall's box clamps its proud face
+            // AT the truth's plane position (no overhang outside the
+            // mesh's captured extent, no new silhouette); an interior box
+            // rides the full depth. The clamp never degenerates the box:
+            // the plane's own coordinate is inside the bbox, so the
+            // clamped span >= the depth/2.
+            if (bbox != null) {
+                cLo = Math.max(cLo, bbox[k * 2]);
+                cHi = Math.min(cHi, bbox[k * 2 + 1]);
+                if (cHi - cLo < DEPLANE_ZERO_DIM) {
+                    cLo = lo;
+                    cHi = lo;
+                }
+            }
+            // the plane's own uv window + the mirrored-u convention: v0/v1
+            // = the top edge with u DECREASING in x (the captured front-
+            // plane law), v2/v3 = the bottom (funnel-probe's reuv doc).
+            double u0 = Double.parseDouble(c[8]), v0 = Double.parseDouble(c[9]);
+            for (int i = 1; i < 4; i++) {
+                u0 = Math.min(u0, Double.parseDouble(c[8 + i * 5]));
+                v0 = Math.min(v0, Double.parseDouble(c[9 + i * 5]));
+            }
+            double u1 = u0, v1 = v0;
+            for (int i = 0; i < 4; i++) {
+                u1 = Math.max(u1, Double.parseDouble(c[8 + i * 5]));
+                v1 = Math.max(v1, Double.parseDouble(c[9 + i * 5]));
+            }
+            // the other two axes' spans (the box keeps the plane's own span)
+            double[] ext = new double[6]; // x0,x1,y0,y1,z0,z1
+            for (int a = 0; a < 3; a++) {
+                double l = vs[0][a], h = vs[0][a];
+                for (int i = 1; i < 4; i++) {
+                    l = Math.min(l, vs[i][a]);
+                    h = Math.max(h, vs[i][a]);
+                }
+                ext[a * 2] = l;
+                ext[a * 2 + 1] = h;
+            }
+            if (k == 0) {
+                ext[0] = cLo;
+                ext[1] = cHi;
+            } else {
+                ext[2] = cLo;
+                ext[3] = cHi;
+            }
+            double x0 = ext[0], x1 = ext[1], y0 = ext[2], y1 = ext[3], z0 = ext[4], z1 = ext[5];
+            double[][][] faces;
+            if (k == 0) {
+                // x-thin: the plane spans z (horiz) x y (vert).
+                faces = new double[][][]{
+                    {{x0, y1, z1, u0, v0}, {x0, y1, z0, u0, v1}, {x0, y0, z0, u1, v1}, {x0, y0, z1, u1, v0}},
+                    {{x1, y1, z0, u0, v0}, {x1, y1, z1, u0, v1}, {x1, y0, z1, u1, v1}, {x1, y0, z0, u1, v0}},
+                    {{x0, y1, z0, u0, v0}, {x1, y1, z0, u1, v0}, {x1, y1, z1, u1, v1}, {x0, y1, z1, u0, v1}},
+                    {{x0, y0, z1, u0, v0}, {x1, y0, z1, u1, v0}, {x1, y0, z0, u1, v1}, {x0, y0, z0, u0, v1}},
+                    {{x0, y1, z1, u0, v0}, {x0, y1, z0, u0, v1}, {x1, y1, z0, u1, v1}, {x1, y1, z1, u1, v0}},
+                    {{x0, y0, z0, u0, v0}, {x0, y0, z1, u0, v1}, {x1, y0, z1, u1, v1}, {x1, y0, z0, u1, v0}},
+                };
+            } else {
+                // y-thin: the plane spans x (horiz) x z (depth).
+                faces = new double[][][]{
+                    {{x0, y0, z1, u0, v0}, {x1, y0, z1, u1, v0}, {x1, y0, z0, u1, v1}, {x0, y0, z0, u0, v1}},
+                    {{x1, y1, z0, u0, v0}, {x0, y1, z0, u1, v0}, {x0, y1, z1, u1, v1}, {x1, y1, z1, u0, v1}},
+                    {{x0, y1, z1, u0, v0}, {x0, y1, z0, u0, v1}, {x0, y0, z0, u1, v1}, {x0, y0, z1, u1, v0}},
+                    {{x1, y1, z0, u0, v0}, {x1, y1, z1, u0, v1}, {x1, y0, z1, u1, v1}, {x1, y0, z0, u1, v0}},
+                    {{x0, y1, z0, u0, v0}, {x1, y1, z0, u1, v0}, {x1, y1, z1, u1, v1}, {x0, y1, z1, u0, v1}},
+                    {{x0, y0, z1, u0, v0}, {x1, y0, z1, u1, v0}, {x1, y0, z0, u1, v1}, {x0, y0, z0, u0, v1}},
+                };
+            }
+            for (double[][] f : faces) {
+                String[] r = c.clone();
+                for (int i = 0; i < 4; i++) {
+                    r[3 + i * 5] = String.format(java.util.Locale.ROOT, "%.4f", f[i][0]);
+                    r[4 + i * 5] = String.format(java.util.Locale.ROOT, "%.4f", f[i][1]);
+                    r[5 + i * 5] = String.format(java.util.Locale.ROOT, "%.4f", f[i][2]);
+                    r[6 + i * 5] = String.format(java.util.Locale.ROOT, "%.4f", f[i][3]);
+                    r[7 + i * 5] = String.format(java.util.Locale.ROOT, "%.4f", f[i][4]);
+                }
+                out.add(String.join("\t", r));
+            }
+            any = true;
+        }
+        if (any && warnings != null) {
+            warnings.add("deplane " + stateKey + ": zero-thickness planes boxified ("
+                    + rows.size() + " rows -> " + out.size() + ", depth " + DEPLANE_BOX_DEPTH + ")");
+        }
+        return out;
+    }
+
     private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
@@ -3913,6 +4133,32 @@ public final class GalleryPack {
                 : null;
         if (doorRows != null) {
             capturedRows = doorRows;
+        }
+        // 15-e34 THE DEGENERATE-PLANE BOXIFY (the e330 skip's measured
+        // successor — the funnel-slot battery's fix law): the truth's own
+        // interior perpendicular planes ride as real boxes instead of the
+        // dead from==to elements the e330 hygiene skipped. THE SCOPE LAW:
+        // the funnel family ONLY (stateKey carries "funnel") — the
+        // battery's measured anchor class; the broad interior-perpendicular
+        // population rides 34.77% of all captured rows and the green
+        // machines contradict a broad kill (their interior planes render
+        // today), so the discriminator's gap stays honest and the ladder
+        // widens BY RECEIPT (the next flight reads the p15 belt page's ae
+        // collapse — the pre-registered judge — before any family joins).
+        // The expansion rides BEFORE the row loop so the census, the
+        // rebase, the sprite grouping and the tint gate all see exactly
+        // the rows the battery's meshes rode (the measured pipeline).
+        // THE BATTERY'S OWN PAGES BYPASS: the funnelprobe_* states serve
+        // the battery's offline constructions (ctl = the class's
+        // reproduction, the box variants = the measured shapes) — the law
+        // mutating them would destroy the instrument's control; the block
+        // lane's REAL funnel states are the law's measured surface. BLOCK
+        // CHANNEL ONLY: the battery measured the block lane (the
+        // funnel is a block); the item channel's flat-icon quads keep the
+        // e330 skip. The zeroArea skip below stays as the collinear-row
+        // safety net.
+        if (block && stateKey.contains("funnel") && !stateKey.contains("funnelprobe")) {
+            capturedRows = boxifyZeroPlanes(stateKey, capturedRows, warnings);
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
         List<int[]> flags = new ArrayList<>();
