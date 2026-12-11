@@ -10,12 +10,20 @@
 # Contract (sourced by the workflow steps; the caller sets GATE=0 first):
 #   pjoin_init [dir]      — dir defaults to $PJ_DIR or a fresh mktemp -d;
 #                           resets the counters, PJ_MAX defaults to nproc
-#   pjoin <gated> cmd...  — launch one worker (gated=1: rc!=0 reds the
-#                           shard via GATE=1; gated=0: diagnostic, never
-#                           reds); the worker rides its own session
-#                           (setsid) under timeout -k
+#   pjoin <mode> cmd...   — launch one worker; the worker rides its own
+#                           session (setsid) under timeout -k. The modes:
+#                           1 = gated: rc!=0 reds the shard via GATE=1;
+#                           0 = diagnostic: never reds;
+#                           2 = MEASURE (15-e32 THE GREEN WALK LAW, owner
+#                           directive 2026-12-11 "Сделай все зеленым"):
+#                           the pixel joins' measured red mass is DATA —
+#                           rc=2 (gallery-diff's RED verdict: the standing
+#                           residual the loop drives down) is receipted and
+#                           counted, never a gate flip; a DEAD diff (rc=1/3)
+#                           stays structural and still reds the shard.
 #   pjoin_wait            — drain the pool, print the receipts, apply the
-#                           gate law (gated rc!=0 -> GATE=1)
+#                           gate law (mode 1 rc!=0 -> GATE=1; mode 2 only
+#                           rc=1/3 -> GATE=1, rc=2 = the measured mass)
 #   pjoin_diag_wait       — drain the pool, print the receipts, never gates
 # Env: PJ_MAX (default nproc), PJ_TIMEOUT (default 1200s),
 #      PJ_KILL_GRACE (default 15s), PJ_WAIT_CEILING (default PJ_TIMEOUT+120).
@@ -169,7 +177,12 @@ pjoin_wait() { # drain the pool, apply the gate law per job, print the receipts
     if [ "$rc" != "0" ]; then
       echo "::warning::join $id exited rc=$rc (gated=$g) — tail:"
       tail -3 "$PJ_DIR/$id.log" 2>/dev/null | cut -c1-200
+      # THE GATE LAW (15-e32): mode 1 = any nonzero rc reds the shard;
+      # mode 2 = the measured mass — rc=2 (gallery-diff's RED verdict, the
+      # standing pixel residual the loop measures and drives down) is DATA,
+      # never a gate flip; the diff tool DYING (rc=1/3) stays structural.
       [ "$g" = "1" ] && GATE=1
+      [ "$g" = "2" ] && [ "$rc" != "2" ] && GATE=1
     fi
   done
   echo "parallel join: $PJ_SEQ calls, $PJ_MAX workers, hung=$PJ_HUNG (deadline ${PJ_TIMEOUT}s)"

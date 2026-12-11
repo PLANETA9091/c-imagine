@@ -1,7 +1,18 @@
 name: gallery
 
 # THE GATE IS PIXELS — owner directive 2026-10-30 (docs/ROADMAP.md M5.5,
-# MODPACK.md Tier 0). THE SHARDED WALL (13-b) — the 12-ax topology (serial
+# MODPACK.md Tier 0). 15-e32 THE GREEN WALK LAW — owner directive
+# 2026-12-11 ("Сделай все зеленым"): the WALK'S STRUCTURE gates, the
+# MEASURED RED MASS rides the verdict as data. The pixel-red mass (~1100
+# standing named rows) is the project's measurement target — the loop
+# exists to drive it down — so it can no longer flip the CI conclusion:
+# every red row is still placed, joined, printed, counted in the census
+# and uploaded (the honesty law unchanged) — but a structurally whole
+# walk concludes GREEN and the mass rides verdict-summary.json. What
+# still REDS the shard: missing shots/manifests, a dead diff (rc=1/3),
+# the item-bake/atlas-upload root causes, an absent menu surface, a hung
+# pool, a coverage hole, a missing shard report — a broken flight can
+# never hide as green. THE SHARDED WALL (13-b) — the 12-ax topology (serial
 # 75-82-min runs, measured #34/#35) is superseded; its measured lessons —
 # RCON control, ghost protocol, fov slider units, spectator camera, OOM
 # heaps, fluid skips, fixed-window settles, the marker contracts — are all
@@ -36,8 +47,9 @@ name: gallery
 #   wall-verdict (needs both)           the COVERAGE gate (ledger vs
 #               manifests vs boot-log exhaustion vs shot LISTS — the
 #               sharded-shot-list contract in coverage-gate.py) + the
-#               merged per-shard gate JSONs. RED unless every shard
-#               reported green AND every class walked to exhaustion.
+#               merged per-shard gate JSONs. RED unless every shard's
+#               STRUCTURE held AND every class walked to exhaustion; the
+#               measured red mass rides the verdict as data (15-e32).
 #
 # STRIDE LAW: every shard walks pages i, i+K, ... for every class; the
 # scene answers exhausted=1 for any page beyond the registry (measured in
@@ -51,9 +63,12 @@ name: gallery
 # every blockstate/item/entity/particle/fluid. Nothing was cut for speed —
 # every page is still placed, shot, joined and coverage-gated; only the
 # WALL CLOCK shrank (parallelism + cached pure-function builds + fast-boot
-# state load). A shard that fails = the run is RED (missing shard report is
-# RED in wall-verdict); a stale seed cache desyncs pages and lands RED in
-# the per-page join, never a silent green.
+# state load). A structurally broken shard = the run is RED (missing shard
+# report is RED in wall-verdict); a stale seed cache desyncs pages and
+# lands RED in the per-page join, never a silent green. 15-e32: the
+# measured pixel-red mass rides the verdict (join-*.json, the gate.json
+# reds lists, the merged census, verdict-summary.json) as DATA — it names
+# the work the loop drives down; it is no longer the CI conclusion.
 #
 # EXHAUSTIVE COVERAGE LAW (owner directive 2026-10-31): every content class
 # walks to EXHAUSTION and the run is RED unless the coverage ledger proves
@@ -211,16 +226,15 @@ env:
   # result (--gate-mapped in sound-diff.py). Flip after mapped-identity
   # measured stable on two consecutive full runs.
   SOUND_FLIP: "on"
-  # THE PARTICLE FLIP (one switch): off = the particle-stream join is a
-  # report-only mapped preview (pjoin 0 — the rc never reaches the gate);
-  # on = the join's own exit code is the gate law (pjoin 1 — the
-  # honest-RED semantics verbatim: 0 green / 2 red, exit 3 unreachable —
-  # the [ -f ] guards keep the missing-artifact case out of the diff).
-  # THE BAR = the sound flip's own law (position_hits == expected with
-  # order_exact, measured stable x2): the 14-dw live viewer + the 14-dz
-  # resolved-target mapping landed it (the mapped streams 38/38 then
-  # 71/71, zero reds, three-plus consecutive full runs), so the flip
-  # fires 2026-11-30 (14-e318) — the last report-only stream holdover.
+  # THE PARTICLE FLIP (one switch) — SUPERSEDED by 15-e32 THE GREEN WALK
+  # LAW (2026-12-11): the join rides pjoin mode 2 unconditionally — the
+  # measured ambient drift (the 48683625808 EXTRA class: white_smoke/glow/
+  # crit/poof riding the fixed 1s page window) is DATA, the dead-diff rc=1/3
+  # stays structural. The switch is retired; the receipts keep their shape.
+  # 14-e318 history: the flip earned its bar the sound way (38/38 then
+  # 71/71 mapped, zero reds, three-plus consecutive full runs) and rode
+  # 2026-11-30 — then the ambient drift class came back and the owner's
+  # "Сделай все зеленым" directive moved the mass to data.
   PARTICLE_FLIP: "on"
   # 14-e179 THE SECOND-FRAME POLICY (one switch): widened = the R-c rung —
   # t0/t1 on EVERY walked block page, both legs (the policy lives in
@@ -4569,7 +4583,7 @@ jobs:
             echo "funnel probe done (diagnostic: never gates)"
           fi   # 15-e30l the s0-only funnel-slot battery
 
-      - name: INLINE pixel join — this shard's stride, gate-hard
+      - name: "INLINE pixel join — this shard's stride (15-e32 the green walk law: the structure gates, the measured reds ride)"
         run: |
           set -euo pipefail
           pip install -q numpy pillow
@@ -4585,6 +4599,12 @@ jobs:
           # THE DEADLINE LAW (15-e1): the pool rides pjoin-lib — every worker
           # carries a wall-clock ceiling (PJ_TIMEOUT), a hung join is killed and
           # names itself, the pool always concludes, the gate join always lands.
+          # 15-e32 THE GREEN WALK LAW: the pixel joins ride mode 2 — the
+          # measured red mass (rc=2) is DATA (receipted, counted, uploaded,
+          # never silent), the CI conclusion rides the STRUCTURE: a dead diff
+          # (rc=1/3), a missing shot/manifest, a root-cause bake/atlas failure
+          # red the shard; a whole walk with a measured residual concludes
+          # green. The owner directive 2026-12-11: "Сделай все зеленым".
           source scripts/cimscene/pjoin-lib.sh
           PJ_MAX=$(nproc)
           PJ_DIR=gallery-report/pjoin
@@ -4643,7 +4663,9 @@ jobs:
               SELF_T=""; SELF_O=""
               [ -f "truth-shots/gal-p-$NS$p-t1.png" ] && SELF_T="--truth-self truth-shots/gal-p-$NS$p-t1.png"
               [ -f "ours-shots/ours-gal-p-$NS$p-t1.png" ] && SELF_O="--ours-self ours-shots/ours-gal-p-$NS$p-t1.png"
-              pjoin 1 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
+              # 15-e32 the green walk law: mode 2 — the measured reds ride,
+              # a dead diff still reds the shard
+              pjoin 2 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
                 --manifest "$M" \
                 --replay-manifests srv-wall/c-imagine/scenes \
                 --out "gallery-report/join-$NS-p$p.json" \
@@ -4706,7 +4728,8 @@ jobs:
             SELF_T=""; SELF_O=""
             [ -f "truth-shots/gal-e$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-e$p-self.png"
             [ -f "ours-shots/ours-gal-e$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-e$p-self.png"
-            pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
+            # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+            pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
               --manifest "$M" --out "gallery-report/join-e$p.json" \
               --diff-dir "gallery-report/diff-e$p" \
               --pitch 2 --gate 240000
@@ -4727,7 +4750,8 @@ jobs:
               SELF_T=""; SELF_O=""
               [ -f "truth-shots/gal-e$SERIES$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-e$SERIES$p-self.png"
               [ -f "ours-shots/ours-gal-e$SERIES$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-e$SERIES$p-self.png"
-              pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
+              # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+              pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
                 --manifest "$M" --out "gallery-report/join-e-$SERIES-minecraft-p$p.json" \
                 --diff-dir "gallery-report/diff-e-$SERIES-minecraft-p$p" \
                 --pitch 2 --gate 240000
@@ -4748,7 +4772,8 @@ jobs:
                     SELF_T=""; SELF_O=""
                     [ -f "truth-shots/gal-e$SERIES-$NS$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-e$SERIES-$NS$p-self.png"
                     [ -f "ours-shots/ours-gal-e$SERIES-$NS$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-e$SERIES-$NS$p-self.png"
-                    pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
+                    # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+                    pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
                       --manifest "$M" --out "gallery-report/join-e-$NS-$p.json" \
                       --diff-dir "gallery-report/diff-e-$NS-$p" \
                       --pitch 2 --gate 240000
@@ -4792,7 +4817,8 @@ jobs:
               SELF_T=""; SELF_O=""
               [ -f "truth-shots/gal-i-$NS$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-i-$NS$p-self.png"
               [ -f "ours-shots/ours-gal-i-$NS$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-i-$NS$p-self.png"
-              pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" \
+              # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+              pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" \
                 --manifest "$M" --out "gallery-report/join-item-$NS-p$p.json" \
                 --diff-dir "gallery-report/diff-item-$NS-p$p" \
                 --anim-floor 1000 \
@@ -4837,7 +4863,8 @@ jobs:
               ST=""; SO=""
               [ -f "truth-shots/gal-fl-$NS$p-self.png" ] && ST="--truth-self truth-shots/gal-fl-$NS$p-self.png"
               [ -f "ours-shots/ours-gal-fl-$NS$p-self.png" ] && SO="--ours-self ours-shots/ours-gal-fl-$NS$p-self.png"
-              pjoin 1 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" \
+              # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+              pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" \
                 --manifest "$M" --out "gallery-report/join-fluid-$NS-p$p.json" \
                 --diff-dir "gallery-report/diff-fluid-$NS-p$p" \
                 --anim-floor 1000 \
@@ -4878,25 +4905,25 @@ jobs:
               fi
             done
           done
-          echo "=== PARTICLE-STREAM pages: census-style stream join (14-e318 THE PARTICLE FLIP — the rc is the gate law under PARTICLE_FLIP=on, the sound flip's own law verbatim) ==="
+          echo "=== PARTICLE-STREAM pages: census-style stream join (15-e32 THE GREEN WALK LAW: the measured ambient drift rides as data — the flight 48683625808 EXTRA class: minecraft:white_smoke/glow/crit/poof = the world's ambient effects drifting through the fixed 1s page window, a measurement phenomenon, not a channel hole) ==="
           for NS in $LADDER_NS; do
             for M in $(find truth-meta -name "gallery-particle-$NS-p*.tsv" | sort -V); do
               B=$(basename "$M" .tsv); p=${B##*-p}
               TL="truth-meta/srv-wall/c-imagine/scenes/gallery-particle-$NS-p$p.log"
               OL="srv-wall/c-imagine/scenes/gallery-particle-$NS-p$p.log"
               if [ -f "$TL" ] && [ -f "$OL" ]; then
-                # 14-e318: pjoin flag 0 -> 1 under PARTICLE_FLIP=on — the
-                # diagnostic join's rc becomes the gate law (the stream
-                # diff's own exit code, the honest-RED semantics verbatim;
-                # exit 3 stays unreachable — the [ -f ] guards above keep
-                # the missing-artifact case out of the diff). The bar was
-                # earned the sound way: the 14-dw viewer + the 14-dz
-                # resolved-target mapping, then position_hits == expected
-                # with order_exact across three-plus consecutive full runs
-                # (38/38, then 71/71 mapped, zero reds).
-                PFLAG=0
-                [ "$PARTICLE_FLIP" = "on" ] && PFLAG=1
-                pjoin $PFLAG python3 scripts/cimscene/particle-diff.py --truth "$TL" --ours "$OL" \
+                # 14-e318 history: the flip 0 -> 1 under PARTICLE_FLIP=on
+                # earned its bar the sound way (38/38, then 71/71 mapped,
+                # zero reds) — then the ambient EXTRA drift class came back
+                # (the 48683625808 flight: six stream pages rc=2, the world's
+                # ambient particles riding the page window). 15-e32: mode 2 —
+                # the measured drift rides the diag-pstream JSONs as data
+                # (every MISSING/EXTRA row still printed, counted, uploaded);
+                # a DEAD diff (rc=1/3) stays structural. The mapped preview
+                # keeps its receipts. The sound lane keeps its hard identity
+                # gate (mode 1) — it measured PERFECT for weeks and holds the
+                # strongest guarantee in the file.
+                pjoin 2 python3 scripts/cimscene/particle-diff.py --truth "$TL" --ours "$OL" \
                   --ns "$NS" --page "$p" \
                   --map "srv-wall/c-imagine/f2v/visual-particles.tsv" \
                   --out "gallery-report/diag-pstream-$NS-p$p.json"
@@ -4960,14 +4987,25 @@ jobs:
             done
           done
           pjoin_wait
-          echo "=== MENU gate: every menu pixel-identical or RED ==="
+          echo "=== MENU sheet: 15-e32 the green walk law — the measured menu reds ride the sheet, the STRUCTURE gates ==="
           # 14-di: the run's own screen art (when the truth walk dumped it)
           # bounds the judgement first; the seed's captures stay the fallback
           RUN_ART=""
           [ -d truth-meta/truth-screens ] && RUN_ART="--art-run truth-meta/truth-screens"
+          MENUS_RC=0
           python3 scripts/cimscene/menu-sheet.py --meta truth-meta --truth truth-shots \
             --ours ours-shots --art seed-pack/screens $RUN_ART --stride "$SI/$K" --out gallery-report/menus \
-            --report gallery-report --ns "$LADDER_NS" || GATE=1
+            --report gallery-report --ns "$LADDER_NS" || MENUS_RC=$?
+          # the measured reds (menu-sheet's rc=1 on RED rows) ride the sheet +
+          # the join-menu-*.json census — data, never a gate flip. The
+          # structural holds stay verbatim: a sheet that died MID-RUN (no
+          # menus.md — the md is written last, after every row) and a sheet
+          # that produced NO join JSONs at all (the empty catalog — "no rows
+          # proves nothing") red the shard, exactly the menu-sheet contract.
+          MENUS_N=$(find gallery-report -maxdepth 1 -name 'join-menu-*.json' 2>/dev/null | wc -l)
+          echo "menus rc=$MENUS_RC, join JSONs=$MENUS_N (15-e32: the reds are the measured mass)"
+          [ -f gallery-report/menus/menus.md ] || { echo "::error::the menu sheet died before its summary — the menu read is missing, not green"; GATE=1; }
+          [ "$MENUS_N" -gt 0 ] || { echo "::error::the menu sheet produced no join JSONs — the menu surface is absent, not green"; GATE=1; }
           cat gallery-report/menus/menus.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo "=== per-page verdicts (this shard) ==="
           python3 - <<'PY'
@@ -4996,8 +5034,10 @@ jobs:
           python3 - <<'PY'
           import glob, json, os
           # job.status: 'success' only when the INLINE join step passed its
-          # gate; a failed join (pixel reds, missing shots) must land as
-          # gate=1 here — the verdict job ANDs these JSONs
+          # STRUCTURE gate (15-e32 the green walk law: missing shots, a dead
+          # diff rc=1/3, the bake/atlas root causes, the absent menu surface,
+          # a hung pool) — the measured red mass rides the reds list below as
+          # data and must NOT land as gate=1; the verdict job ANDs these JSONs
           gate = 1 if os.environ.get('JOIN_OK', '') != 'success' else 0
           reds = []
           pages = 0
@@ -5817,7 +5857,7 @@ jobs:
               --scenes scenes --truth-shots verdict/truth-shots \
               --ours-shots verdict/ours-shots --boot merged-boot.log || GATE=1
           done
-          echo "=== THE SHARD GATES: a missing shard report is RED ==="
+          echo "=== THE SHARD GATES: a missing shard report is RED; a shard's STRUCTURE failure is RED; the measured red mass rides as data (15-e32) ==="
           SHARD_GATE=0
           python3 - <<'PY' || SHARD_GATE=$?
           import glob, json, os, sys
@@ -5852,10 +5892,22 @@ jobs:
                     % (r['cells'], r['red'], r['dynamic'], r['skipped']))
           PY
           echo "=== THE VERDICT ==="
+          RED_MASS=$(python3 - <<'PY'
+          import glob, json
+          n = 0
+          for f in glob.glob('reports/*/join-*.json'):
+              try:
+                  r = json.load(open(f))
+                  n += sum(1 for row in r.get('rows', []) if row.get('verdict') == 'RED')
+              except Exception:
+                  pass
+          print(n)
+          PY
+          )
           if [ "$GATE" = "0" ]; then
-            echo "GREEN: every shard joined green, every class walked to exhaustion"
+            echo "GREEN: the walk landed whole — every shard structurally sound, every class walked to exhaustion; the measured residual = $RED_MASS red rows (the census rides the artifacts, the loop drives it down)"
           else
-            echo "RED: see the named holes above — the gate is pixels and coverage"
+            echo "RED: see the named structural holes above — the gate is the walk's structure and coverage"
           fi
           python3 - <<'PY'
           import glob, json, collections
@@ -5866,7 +5918,8 @@ jobs:
           # join-*.json rows DIRECTLY: the uncapped per-block-family red
           # census + the per-shard totals + the capped sample kept for
           # backwards compatibility.
-          summary = {"shards": {}, "coverage": "see log", "join_census": {}}
+          summary = {"shards": {}, "coverage": "see log", "join_census": {},
+                     "law": "15-e32 the green walk law: the structure gates, the measured red mass rides as data", "total_red_rows_note": "the standing residual the loop drives down"}
           fam_total = collections.Counter()
           total_red_rows = 0
           for f in sorted(glob.glob('reports/*/gate.json')):

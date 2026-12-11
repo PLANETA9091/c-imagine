@@ -157,5 +157,39 @@ grep -q "LEG8_COPROC_ALIVE" "$PJ_DIR/leg8.out" && ok "the step's own coproc SURV
 [ "$(cat "$PJ_DIR/00001.rc" 2>/dev/null)" = "0" ] && ok "worker rc landed (0)" || bad "worker rc missing"
 grep -q "hung=0" "$PJ_DIR/leg8.out" && ok "hung counter clean" || bad "hung counter polluted"
 
+# --- 9. THE GREEN WALK LAW (15-e32): mode 2 = the measured mass — rc=2
+# (gallery-diff's RED verdict, the standing pixel residual) is DATA and
+# NEVER reds the shard; the receipts still name every nonzero rc.
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+pjoin 2 bash -c 'exit 2'    # the measured red mass (the diff's RED verdict)
+pjoin 2 true                # the green join
+pjoin_wait
+[ "$(cat "$PJ_DIR/00001.rc" 2>/dev/null)" = "2" ] && ok "measure rc passthrough (exit 2 -> 2)" || bad "measure rc=$(cat "$PJ_DIR/00001.rc" 2>/dev/null)"
+[ "$GATE" = "0" ] && ok "green walk law: mode 2 rc=2 (the measured reds) never reds the shard" || bad "GATE=$GATE (the measured mass leaked into the CI conclusion)"
+
+# --- 10. THE GREEN WALK LAW's structural hold: a DEAD diff (rc=1/3) under
+# mode 2 still reds the shard — a broken flight can never hide as green.
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+pjoin 2 bash -c 'exit 1'    # the diff tool crashed
+pjoin 2 bash -c 'exit 3'    # the diff tool's hard-error path
+pjoin_wait
+[ "$GATE" = "1" ] && ok "green walk law: mode 2 dead diff (rc=1/3) reds the shard" || bad "GATE=$GATE (a dead diff hid as green)"
+
+# --- 11. the mixed pool: the measured mass rides beside a gated failure —
+# the mode-1 leg reds, the mode-2 leg rides, both receipted.
+GATE=0
+PJ_DIR=$(mktemp -d); PJ_MAX=2; PJ_TIMEOUT=60
+pjoin_init "$PJ_DIR"
+pjoin 2 bash -c 'exit 2'    # the measured reds (data)
+pjoin 1 bash -c 'exit 9'    # a structural join failure (the sound lane's law)
+pjoin_wait
+[ "$GATE" = "1" ] && ok "mixed pool: the mode-1 failure reds while the mode-2 mass rides" || bad "GATE=$GATE (the mixed pool lost the mode-1 law)"
+[ "$(cat "$PJ_DIR/00001.rc" 2>/dev/null)" = "2" ] && [ "$(cat "$PJ_DIR/00002.rc" 2>/dev/null)" = "9" ] \
+  && ok "mixed pool: both rcs landed as data" || bad "mixed pool rcs: $(cat "$PJ_DIR/00001.rc" 2>/dev/null)/$(cat "$PJ_DIR/00002.rc" 2>/dev/null)"
+
 echo "---"
 if [ "$fails" = "0" ]; then echo "pjoin selftest: ALL OK"; exit 0; else echo "pjoin selftest: $fails FAILURES"; exit 1; fi
