@@ -7633,21 +7633,26 @@ public final class F2vPack {
         String back = zeroAreaRow("test:panel",
                 new double[][]{{2, 2, 16, 0, 0}, {14, 2, 16, 12, 0},
                         {14, 5, 16, 12, 3}, {2, 5, 16, 0, 3}});
-        List<String> mesh = List.of("# cimscene native mesh v1", front, xPlane, yPlane, boundary, back);
+        // the THIN family's row (the e40 scope widening): a 0.05-thick
+        // x-const sliver strictly inside the bbox — rides the flip
+        String thin = zeroAreaRow("test:sliver",
+                new double[][]{{7, 2, 13, 8, 4}, {7, 2, 3, 8, 14},
+                        {7.05, 10, 3, 0, 14}, {7.05, 10, 13, 0, 4}});
+        List<String> mesh = List.of("# cimscene native mesh v1", front, xPlane, yPlane, thin, boundary, back);
         List<String> warnings = new ArrayList<>();
         List<String> out = GalleryPack.bothSideZeroPlanes("fixture:deplane#qmesh", mesh, warnings);
         // the row algebra: the comment verbatim + the four body rows
-        // verbatim (front, boundary, back) + the two interior planes
-        // TWICE (own + flipped) = 1 + 1 + 1 + 2 + 2 + 1 = 8
-        expect(failures, out.size() == 8,
-                "bothside: 1+1+1+2+2+1 rows expected, got " + out.size());
+        // verbatim (front, boundary, back) + the two interior planes and
+        // the thin sliver TWICE (own + flipped) = 1+1+2+2+2+1+1 = 10
+        expect(failures, out.size() == 10,
+                "bothside: 1+1+2+2+2+1+1 rows expected, got " + out.size());
         expect(failures, out.get(0).equals(mesh.get(0)),
                 "bothside: the comment row rides verbatim");
         expect(failures, out.get(1).equals(mesh.get(1)),
                 "bothside: the front-parallel panel rides byte-identical");
-        expect(failures, out.contains(mesh.get(4)),
+        expect(failures, out.contains(mesh.get(5)),
                 "bothside: the boundary plane (the mesh's own skin) rides verbatim");
-        expect(failures, out.get(out.size() - 1).equals(mesh.get(5)),
+        expect(failures, out.get(out.size() - 1).equals(mesh.get(6)),
                 "bothside: the back-parallel sliver rides byte-identical");
         expect(failures, warnings.stream().anyMatch(w -> w.startsWith("deplane-both fixture:deplane#qmesh")),
                 "bothside: the receipt rides the warnings");
@@ -7677,6 +7682,22 @@ public final class F2vPack {
         // (the same plane) — the flipped row's vertex set is a permutation
         expect(failures, out.indexOf(yPlane) == 4,
                 "bothside: the y-plane's own row rides in place");
+        // the e40 thin scope: the 0.05 sliver rides the flip too
+        expect(failures, out.indexOf(thin) == 6,
+                "bothside: the thin sliver's own row rides in place");
+        String thinFlip = out.get(7);
+        String[] tc = thin.split("\t", -1);
+        String[] tfc = thinFlip.split("\t", -1);
+        boolean thinSwapped = tc[0].equals(tfc[0]);
+        for (int i = 0; i < 4 && thinSwapped; i++) {
+            int src = 3 + (3 - i) * 5;
+            int dst = 3 + i * 5;
+            for (int col = 0; col < 5 && thinSwapped; col++) {
+                thinSwapped = tfc[dst + col].equals(tc[src + col]);
+            }
+        }
+        expect(failures, thinSwapped,
+                "bothside: the thin sliver's flipped copy swaps the vertex groups whole");
         // determinism: the second pass over the CAPTURED mesh rides
         // byte-identical (the single-pass law's own receipt)
         expect(failures, GalleryPack.bothSideZeroPlanes("fixture:deplane#qmesh", mesh, new ArrayList<>()).equals(out),

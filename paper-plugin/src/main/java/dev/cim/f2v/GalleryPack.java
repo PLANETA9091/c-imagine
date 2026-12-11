@@ -3853,9 +3853,15 @@ public final class GalleryPack {
      * contract): one named line per touched mesh, never silent. THE
      * BATTERY'S PRE-REGISTRATION (the fixed p1018 read, the 48868857751
      * flight): opening_dark 1666 / stable 5570 = the boxzero-level
-     * restore with NO geometry. THE JUDGE: the p15 anchor + the family's
-     * rows (the e34/e38 lesson rides: the presence read does not predict
-     * the match — the verdict is the only match instrument).
+     * restore with NO geometry. THE JUDGE (the 64cb17e7 flight's
+     * receipt): the replay fired (112 states, flipped 10-22 rows each)
+     * and read NEUTRAL — the anchor 88372 byte-equal, the family's 26
+     * rows back from the slab-live's 27, the residual 1682 standing; the
+     * zero-only flips the tube plates occlude. 15-e40 THE SCOPE WIDENS
+     * to the thin family ({@link #DEPLANE_THIN_DIM}): the mouths' 8/8
+     * away-windings are the dominant dying class their min-dim keeps out
+     * of the zero-only selector. THE MATCH JUDGE still rides: the next
+     * flight's anchor + the family's rows.
      */
     static List<String> bothSideZeroPlanes(String stateKey, List<String> rows, List<String> warnings) {
         // the mesh's own bounding box (the interior law's frame — the
@@ -3924,7 +3930,7 @@ public final class GalleryPack {
             }
             boolean boundary = bbox == null
                     || lo <= bbox[k * 2] + 1e-9 || hi >= bbox[k * 2 + 1] - 1e-9;
-            if (!numeric || Math.min(span[0], Math.min(span[1], span[2])) >= DEPLANE_ZERO_DIM
+            if (!numeric || Math.min(span[0], Math.min(span[1], span[2])) >= DEPLANE_THIN_DIM
                     || boundary
                     || (span[2] <= span[0] && span[2] <= span[1])) {
                 out.add(line);
@@ -4017,6 +4023,17 @@ public final class GalleryPack {
      *  depth-1.0 boxzero's 1662), stable 5652 (the mesh integrity held) —
      *  the e34b pre-registration's condition read TRUE. */
     static final double DEPLANE_SLAB_DEPTH = 0.02;
+    /** 15-e40 THE BOTH-SIDES SCOPE'S THIN THRESHOLD (the e39 judge's
+     *  receipt's own lever): the winding-side law's dying class rides the
+     *  THIN slivers too — the funnel's mouths ride 8/8 away-windings (the
+     *  dominant dark column's source) and their min-dim (~0.04) sits
+     *  above the zero threshold, so the e39 zero-only replay flipped
+     *  22 rows whose flips the tube plates occlude (the anchor
+     *  byte-equal — the neutral read). The both-sides replay's selector
+     *  widens to the battery's own THIN family threshold (0.15, the
+     *  e30l THIN_DIM's own class): the interior perpendicular rows with
+     *  min span under 0.15 ride the flip (the mouths included). */
+    static final double DEPLANE_THIN_DIM = 0.15;
     /** 15-e39 THE LIVE LAW SWITCH (the judge's receipt, honest): the
      *  slab-depth live return REGRESSED (the 48868857751 flight: the
      *  family 26 -> 27 rows, the mixed aes — the north rows improved, the
