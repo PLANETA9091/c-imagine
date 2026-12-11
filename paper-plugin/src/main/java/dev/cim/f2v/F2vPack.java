@@ -6905,6 +6905,7 @@ public final class F2vPack {
         zeroAreaHygieneSelftest(failures);
         deplaneBoxifySelftest(failures);
         bothSideZeroPlanesSelftest(failures);
+        lightRatioBakeSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7604,6 +7605,91 @@ public final class F2vPack {
                 "deplane: a second pass re-expands the boxes' own faces (the single-pass law's receipt)");
         expect(failures, GalleryPack.boxifyZeroPlanes("fixture:deplane#qmesh", mesh, new ArrayList<>()).equals(out),
                 "deplane: the pass is deterministic on the captured mesh");
+    }
+
+    /**
+     * 15-e43 THE LIGHT-RATIO BAKE (the e42 receipt's lever): a funnel
+     * state's mesh mixing a (0,14) dominant row with a (0,15) brighter row
+     * bakes the ratio into the brighter row's tint-bake sibling — the
+     * row's faces rebind to the sibling (the sprite path swaps to the
+     * _cimtint_l<factor> name), the (0,14) rows ride raw, and the non-
+     * funnel scope rides raw too (the stateKey law).
+     */
+    private static void lightRatioBakeSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-light-bake");
+        String hash = "0123456789abcdef";
+        try {
+            Path quads = root.resolve("quads");
+            Files.createDirectories(quads);
+            GalleryPack.setQuadDir(quads);
+            // a (0,14) row + a (0,15) row: the mesh's dominant pin = (0,14)
+            // (the census law's own tie), the (0,15) row's ratio 15/14 =
+            // 1.0714 — the bake's own input
+            String dim = zeroAreaRow("test:plate", new double[][]{
+                    {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0}, {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}});
+            String dimRow = dim.substring(0, dim.length() - 2) + "14";  // the tail (0,15) -> (0,14)
+            String brightRow = zeroAreaRow("test:plate", new double[][]{
+                    {0, 7, 12, 0, 0}, {16, 7, 12, 16, 0}, {16, 13, 12, 16, 6}, {0, 13, 12, 0, 6}});
+            // the bright row rides its own (0,15) tail (zeroAreaRow's own)
+            List<String> mesh = List.of("# cimscene native mesh v1", dimRow, brightRow);
+            Files.write(quads.resolve(hash + ".tsv"), String.join("\n", mesh).getBytes(StandardCharsets.UTF_8));
+            List<String> warnings = new ArrayList<>();
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            String ref = GalleryPack.synthesizeQuadModel(List.of(), hash,
+                    "assets/c-imagine/models/gallery/lb.json", "c-imagine:gallery/lb",
+                    entries, warnings, true, Map.of(), "create:brass_belt_funnel[facing=north]", 0,
+                    new int[3], Map.of(), null, null);
+            expect(failures, ref != null, "light bake: the funnel mesh synthesizes");
+            JsonObject model = JsonParser.parseString(
+                    new String(entries.get("assets/c-imagine/models/gallery/lb.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            JsonObject textures = model.getAsJsonObject("textures");
+            boolean brightRebound = false;
+            boolean dimRaw = false;
+            int bakedSiblings = 0;
+            for (String tex : textures.keySet()) {
+                if (tex.contains("_cimtint_l")) {
+                    bakedSiblings++;
+                }
+            }
+            JsonArray elements = model.getAsJsonArray("elements");
+            expect(failures, elements.size() == 2, "light bake: the two rows ride two elements");
+            for (int i = 0; i < elements.size(); i++) {
+                JsonObject el = elements.get(i).getAsJsonObject();
+                String texRef = el.getAsJsonObject("faces").getAsJsonObject("south")
+                        .get("texture").getAsString();
+                if (texRef.contains("_cimtint_l")) {
+                    brightRebound = true;
+                    String bakedName = textures.get(texRef.substring(1)).getAsString();
+                    expect(failures, bakedName.contains("_cimtint_l"),
+                            "light bake: the sibling hosts under the _l name");
+                } else if (texRef.equals("#q0")) {
+                    dimRaw = true;
+                }
+            }
+            expect(failures, bakedSiblings == 1, "light bake: exactly one baked sibling hosted");
+            expect(failures, brightRebound, "light bake: the (0,15) row's faces rebind to the baked sibling");
+            expect(failures, dimRaw, "light bake: the (0,14) row rides raw");
+            // the scope law: the SAME mesh under a non-funnel state rides raw
+            TreeMap<String, byte[]> entries2 = new TreeMap<>();
+            String ref2 = GalleryPack.synthesizeQuadModel(List.of(), hash,
+                    "assets/c-imagine/models/gallery/lb2.json", "c-imagine:gallery/lb2",
+                    entries2, warnings, true, Map.of(), "minecraft:stone", 0,
+                    new int[3], Map.of(), null, null);
+            expect(failures, ref2 != null, "light bake: the non-funnel mesh synthesizes");
+            JsonObject model2 = JsonParser.parseString(
+                    new String(entries2.get("assets/c-imagine/models/gallery/lb2.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            boolean anyBaked = false;
+            for (String tex : model2.getAsJsonObject("textures").keySet()) {
+                if (tex.contains("_cimtint_l")) {
+                    anyBaked = true;
+                }
+            }
+            expect(failures, !anyBaked, "light bake: the non-funnel scope rides raw (the stateKey law)");
+        } finally {
+            GalleryPack.setQuadDir(null);
+        }
     }
 
     /**

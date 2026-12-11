@@ -3958,7 +3958,7 @@ public final class GalleryPack {
         return out;
     }
 
-    private static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
+    static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                               TreeMap<String, byte[]> entries,
                                               List<String> warnings, boolean block,
                                               Map<String, double[]> tintTable,
@@ -4815,6 +4815,36 @@ public final class GalleryPack {
                     }
                 }
             }
+            // 15-e43 THE LIGHT-RATIO BAKE (the e42 receipt's lever): the
+            // rows whose captured pair is BRIGHTER than the mesh's dominant
+            // pin (the 14-e19 ratio's 1.0 clamp kills the brightening — the
+            // vanilla tint's 0-1 range) bake the ratio into the tint-bake
+            // sibling (the 14-ea5 mean-bake's own machinery with the ratio
+            // as a scalar multiplier). The funnel-family scope first (the
+            // same stateKey law the deplane routes ride); the row's faces
+            // rebind to the baked sibling; the light tint stays null (the
+            // bake owns the brightness, never a double multiply). THE
+            // ANCHOR'S OWN CENSUS: 6 of the 58 rows (the tube's brass
+            // plates) ride (0,15) against the dominant (0,14) — ratio
+            // 1.0714 the clamp kills today.
+            String lightBakeKey = null;
+            if (!capturedColorsBaked && rowTint == null && meanKey == null
+                    && rowFlags[1] == -1 && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
+                    && (rb + rs) > litBlock + litSky && stateKey.contains("funnel")) {
+                double ratio = (rb + rs) / (double) Math.max(1, litBlock + litSky);
+                String hosted = rowKeys.get(i) == null ? null : textures.get(rowKeys.get(i));
+                if (hosted != null && !hosted.contains(TINT_SUFFIX)) {
+                    float factor = (float) Math.min(ratio, 2.0);
+                    String suffix = TINT_SUFFIX + "_l" + Integer.toHexString(
+                            Math.max(1, Math.min(255, (int) Math.round(factor * 128.0))));
+                    String sib = bakeTintedSprite(jars, hosted, new double[]{factor, factor, factor},
+                            suffix, entries, null);
+                    if (sib != null) {
+                        lightBakeKey = "l" + textures.size();
+                        textures.put(lightBakeKey, sib);
+                    }
+                }
+            }
             for (var value : ObjMesh.toElements(List.of(faces.get(i)), k)) {
                 JsonObject el = value.getAsJsonObject();
                 if (flags.get(i)[0] == 0) {
@@ -4831,6 +4861,14 @@ public final class GalleryPack {
                         JsonObject f2 = fe2.getValue().getAsJsonObject();
                         if (f2.has("texture") && f2.get("texture").getAsString().equals("#" + rowKeys.get(i))) {
                             f2.addProperty("texture", "#" + meanKey);
+                        }
+                    }
+                }
+                if (lightBakeKey != null && el.has("faces")) {
+                    for (var fe2 : el.getAsJsonObject("faces").entrySet()) {
+                        JsonObject f2 = fe2.getValue().getAsJsonObject();
+                        if (f2.has("texture") && f2.get("texture").getAsString().equals("#" + rowKeys.get(i))) {
+                            f2.addProperty("texture", "#" + lightBakeKey);
                         }
                     }
                 }
