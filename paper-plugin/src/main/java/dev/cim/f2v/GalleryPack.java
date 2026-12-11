@@ -4579,7 +4579,8 @@ public final class GalleryPack {
         if (faces.isEmpty()) {
             return null;
         }
-        if (lightOut != null && lightOut.length >= 3) {
+        long bestPair = -1;
+        {
             long best = -1;
             int bestN = -1;
             for (var e : litCounts.entrySet()) {
@@ -4588,14 +4589,29 @@ public final class GalleryPack {
                     best = e.getKey();
                 }
             }
-            if (best >= 0) {
-                lightOut[0] = (int) (best / 16);
-                lightOut[1] = (int) (best % 16);
-            } else {
-                lightOut[0] = -1;
-                lightOut[1] = -1;
+            bestPair = best;
+            if (lightOut != null && lightOut.length >= 3) {
+                if (best >= 0) {
+                    lightOut[0] = (int) (best / 16);
+                    lightOut[1] = (int) (best % 16);
+                } else {
+                    lightOut[0] = -1;
+                    lightOut[1] = -1;
+                }
+                lightOut[2] = hasFullbright ? 1 : 0;
             }
-            lightOut[2] = hasFullbright ? 1 : 0;
+        }
+        // 15-e43d THE CENSUS'S OWN WIRE (the dead-condition fix): the local
+        // litBlock/litSky stayed -1 forever — the 14-e19 per-quad ratio
+        // path and the 15-e43 light bake both read them and never fired
+        // (the mechanism's own census ran, the pin never reached the
+        // readers). The wire SCOPES to the funnel family first (the same
+        // stateKey law the deplane routes ride; the broad activation = the
+        // ladder's own receipt — the ratio tints' blast radius stays
+        // measured-first).
+        if (bestPair >= 0 && stateKey.contains("funnel")) {
+            litBlock = (int) (bestPair / 16);
+            litSky = (int) (bestPair % 16);
         }
         double k = ObjMesh.fitElements(faces);
         // 14-da TINT GATE v2 (the P&L of runs 42500812578 = 14-cy.1, 42504059937
