@@ -4034,17 +4034,23 @@ public final class GalleryPack {
      *  e30l THIN_DIM's own class): the interior perpendicular rows with
      *  min span under 0.15 ride the flip (the mouths included). */
     static final double DEPLANE_THIN_DIM = 0.15;
-    /** 15-e39 THE LIVE LAW SWITCH (the judge's receipt, honest): the
-     *  slab-depth live return REGRESSED (the 48868857751 flight: the
-     *  family 26 -> 27 rows, the mixed aes — the north rows improved, the
-     *  side rows regressed on the +-0.01 parallax) — the boxify's
-     *  geometry route gates OFF (the third repetition of the e34b lesson:
-     *  dark-PRESENT != the match). The live law rides the BOTH-SIDES
-     *  route instead (the zero-depth double-face replay the fixed p1018
-     *  leg pre-registered: opening_dark 1666 = the boxzero-level restore
-     *  with NO geometry — no parallax, the side rows' regression source
-     *  removed). The scope law is unchanged; the p15 anchor judges. */
-    static final boolean DEPLANE_LIVE = true;
+    /** 15-e41 THE LIVE GATE OFF (the three judge flights' honest verdict):
+     *  the both-sides route read NEUTRAL twice (the e39 zero-only flight:
+     *  the anchor 88372 byte-equal, the family back to 26; the e40 thin
+     *  flight: the SAME three s15 rows at the SAME values — the thin
+     *  flips added nothing) — the flipped copies' renders never reach the
+     *  family's ae (the tube plates + the funnel's own front panel
+     *  occlude them; the probe cell's +627 dark rides the probe's own
+     *  vantage, not the live band's). The transform costs the pack size
+     *  for a null ae read: the gate OFF (the e278/e34b/e39 precedent),
+     *  the methods + the fixtures stay (the algebra receipted). THE NEXT
+     *  LEVER (pre-registered, the dig's leg 4): the PER-ROW LIGHT PIN
+     *  SPLIT — the interior rows captured at (0,14) replay at the mesh's
+     *  dominant (0,15) pin (the 14-dz law's per-mesh census), the truth's
+     *  interior darkness rides the sky-14 dimming the pin loses; the
+     *  #fb companion mechanism (the 14-cy.2 fullbright split's own route)
+     *  carries the per-row pins. */
+    static final boolean DEPLANE_LIVE = false;
 
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
@@ -4333,10 +4339,10 @@ public final class GalleryPack {
         // destroy the instrument's control). BLOCK CHANNEL ONLY.
         if (DEPLANE_LIVE && block && stateKey.contains("funnel")
                 && !stateKey.contains("funnelprobe")) {
-            // 15-e39 the live law = the BOTH-SIDES replay (the zero-depth
-            // double-face route the p1018 leg pre-registered); the boxify
-            // method + its fixture stay gated off (the e34/e38 algebra
-            // receipts, the third judge's verdict).
+            // 15-e39/e40 the both-sides replay (the zero-depth double-face
+            // route) — GATED OFF by the e41 verdict (the three judge
+            // flights' neutral read: the flips never reach the family's
+            // ae); the method + its fixture stay (the algebra receipted).
             capturedRows = bothSideZeroPlanes(stateKey, capturedRows, warnings);
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
