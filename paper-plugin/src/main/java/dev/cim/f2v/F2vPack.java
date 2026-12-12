@@ -7796,15 +7796,51 @@ public final class F2vPack {
                 "create:brass_belt_funnel[facing=north,powered=false]", mesh, warnings2);
         expect(failures, out2.equals(out),
                 "cavityshade: the pass is deterministic");
-        // the scope law: the non-funnel key rides raw; the funnelprobe
-        // key rides raw
-        List<String> outStone = GalleryPack.cavityShadePlanes("minecraft:stone", mesh, new ArrayList<>());
-        expect(failures, outStone.equals(mesh),
-                "cavityshade: the non-funnel scope rides raw (the stateKey law)");
-        List<String> outProbe = GalleryPack.cavityShadePlanes(
-                "create:funnelprobe_v2proud", mesh, new ArrayList<>());
-        expect(failures, outProbe.equals(mesh),
-                "cavityshade: the battery's own pages bypass (the instrument's control)");
+        // 15-e45b THE SCOPE LAW THROUGH THE REAL GATE (the light-bake
+        // fixture's own pattern): the stateKey law lives at the CALL SITE
+        // (the method is the pure transform) — the synthesizeQuadModel
+        // route carries the gate, and the warnings receipt names which
+        // keys fired: the funnel-north key fires, the non-funnel key and
+        // the battery's own funnelprobe key ride raw (the instrument's
+        // control).
+        Path root = Files.createTempDirectory("f2v-cavity-scope");
+        String hash = "0123456789abcdef";
+        try {
+            Path quads = root.resolve("quads");
+            Files.createDirectories(quads);
+            GalleryPack.setQuadDir(quads);
+            Files.write(quads.resolve(hash + ".tsv"),
+                    String.join("\n", mesh).getBytes(StandardCharsets.UTF_8));
+            List<String> wFunnel = new ArrayList<>();
+            GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(),
+                    hash, "assets/c-imagine/models/gallery/cs-f.json", "c-imagine:gallery/cs-f",
+                    new TreeMap<>(), wFunnel, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
+                    0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, wFunnel.stream().anyMatch(w -> w.startsWith("cavityshade")),
+                    "cavityshade: the funnel-north key fires the gate");
+            List<String> wStone = new ArrayList<>();
+            GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(),
+                    hash, "assets/c-imagine/models/gallery/cs-s.json", "c-imagine:gallery/cs-s",
+                    new TreeMap<>(), wStone, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "minecraft:stone", 0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, wStone.stream().noneMatch(w -> w.startsWith("cavityshade")),
+                    "cavityshade: the non-funnel key rides raw (the stateKey law)");
+            List<String> wProbe = new ArrayList<>();
+            GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(),
+                    hash, "assets/c-imagine/models/gallery/cs-p.json", "c-imagine:gallery/cs-p",
+                    new TreeMap<>(), wProbe, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "create:funnelprobe_v2proud", 0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, wProbe.stream().noneMatch(w -> w.startsWith("cavityshade")),
+                    "cavityshade: the battery's own pages bypass (the instrument's control)");
+        } finally {
+            GalleryPack.setQuadDir(null);
+        }
     }
 
     /**
