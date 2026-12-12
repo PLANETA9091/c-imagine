@@ -2679,6 +2679,9 @@ public final class GalleryPack {
         rebaseCache = null;
         rebaseLedger = null;
         rebaseContentDims.clear();
+        // 15-e46: the regional bake's cache keys ride the per-build entries
+        // (the sibling PNGs ship per build) — the cache resets with the rest
+        regionalBakeCache.clear();
     }
 
     // ---- 15-e22 the per-mixed-window-quad full-tile rebase --------------------
@@ -4100,6 +4103,33 @@ public final class GalleryPack {
      * rides the census JSON. */
     static final double[] CAVITY_K_NORTH = {0.347, 0.427, 0.687};
 
+    /** 15-e46 THE REGIONAL SHADE ROUTE (the dig's leg 6 — the e45d
+     * pre-registration's own lever, the alpha-clipped SPRITE-REGION bake):
+     * the contested-row law's regional resolution. The e45d judge measured
+     * the whole-row scale regressing its own population (the anchor
+     * 88372 -> 94646): a cavity row's quads span beyond the slot's
+     * see-through window, the row multiplier darkens the matched exterior
+     * pixels too. The regional form keys the factor by the MOUTH'S OWN
+     * TEXELS: the front plate's transparent texels (the sprite alpha the
+     * capture itself carries) name the slot window in world space exactly;
+     * each strict-interior cavity row's sprite bakes a per-row sibling
+     * ({@code _cimtint_c<hash8>} — the 14-ea5 machinery's regional form)
+     * premultiplied by {@link #CAVITY_K_NORTH} ONLY inside the window's
+     * texels; the row's exterior texels byte-ride. THE MEASURED READ (the
+     * regional-attribution-e46.json instrument, the 48959045418 gate-off
+     * baseline): the anchor's mouth window x[2.49,13.51] y[-2.52,9.51] on
+     * the front plane names 156 transparent texels; the frontmost
+     * pixel-level prediction fixed=525 broken=9 predicted delta=-52267 on
+     * the anchor's 88372 (-59%). THE SCOPE = the funnel family's
+     * north-facing states (the e45 scope law verbatim; the route self-
+     * scopes harder — a state whose front plate names no alpha window
+     * rides verbatim, the pushing/pulling/east/west meshes' mouths face
+     * away or ride geometry the alpha law cannot name). THE EXCLUSIVITY:
+     * one shade mechanism live at a time (the ladder's own gate law) —
+     * the route requires the e45 row-scale gate OFF. The judge flight
+     * decides keep vs off (the e41/e43/e45 verdict law). */
+    static final boolean CAVITY_REGIONAL_LIVE = true;
+
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
      * LAW (the crop witness's verdict, the e330 skip's measured successor
@@ -4443,6 +4473,577 @@ public final class GalleryPack {
         return out;
     }
 
+    // ---- 15-e46 THE REGIONAL SHADE ROUTE (the dig's leg 6) -----------------
+    // The alpha-clipped sprite-region bake: the mouth's own texels gate the
+    // factor. The laws below mirror the regional-attribution-e46.json
+    // instrument byte-for-byte (the planar uv inverse, the orthographic-z
+    // extrusion, the alpha<8 transparent-texel law, the exact-extent frame).
+
+    /** The mesh's exact extent: EVERY vertex of EVERY row feeds (the 15-e45
+     * strict-interior frame's own law — the boxify's last-vertex seed masked
+     * first-row extremes once). Null for a row-less mesh. */
+    static double[] meshExtentRows(List<String> rows) {
+        double[] bbox = null;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                continue;
+            }
+            try {
+                for (int i = 0; i < 4; i++) {
+                    double x = Double.parseDouble(c[3 + i * 5]);
+                    double y = Double.parseDouble(c[4 + i * 5]);
+                    double z = Double.parseDouble(c[5 + i * 5]);
+                    if (bbox == null) {
+                        bbox = new double[]{x, x, y, y, z, z};
+                    }
+                    bbox[0] = Math.min(bbox[0], x);
+                    bbox[1] = Math.max(bbox[1], x);
+                    bbox[2] = Math.min(bbox[2], y);
+                    bbox[3] = Math.max(bbox[3], y);
+                    bbox[4] = Math.min(bbox[4], z);
+                    bbox[5] = Math.max(bbox[5], z);
+                }
+            } catch (NumberFormatException bad) {
+                // a non-numeric row feeds nothing
+            }
+        }
+        return bbox;
+    }
+
+    /** The row's four vertices, or null when the columns do not parse. */
+    private static double[][] rowVertices(String[] c) {
+        double[][] vs = new double[4][3];
+        for (int i = 0; i < 4; i++) {
+            try {
+                vs[i][0] = Double.parseDouble(c[3 + i * 5]);
+                vs[i][1] = Double.parseDouble(c[4 + i * 5]);
+                vs[i][2] = Double.parseDouble(c[5 + i * 5]);
+            } catch (NumberFormatException bad) {
+                return null;
+            }
+        }
+        return vs;
+    }
+
+    /** Strict interior on every axis (the e45 cavity row's own frame). */
+    private static boolean strictlyInside(double[][] vs, double[] bbox) {
+        for (double[] v : vs) {
+            for (int k = 0; k < 3; k++) {
+                if (!(v[k] > bbox[k * 2] + 1e-7 && v[k] < bbox[k * 2 + 1] - 1e-7)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 15-e46 THE MOUTH SCAN: the front plates' transparent texels name the
+     * slot window. The front plate = a z-const row riding the mesh's
+     * minimum z-const plane, boundary (not strict-interior — the funnel's
+     * south face toward the camera; the tube flanks reach further front on
+     * non-const planes and are not the panel). Each plate's sprite alpha
+     * (alpha < 8 — the capture's own transparent texels, read through the
+     * native-alias-then-jar law the hosting rides) contributes the
+     * transparent texels INSIDE the row's own uv window (texels outside
+     * belong to other quads of the same sprite — the affine extrapolation
+     * would name windows this quad never renders, the e46 clip law), each
+     * mapped through the plate's planar uv inverse into a world (x,y) rect
+     * clamped to the plate's own vertex extent. The rects ride the
+     * orthographic-z extrusion (the depth spread of this class rides
+     * 0.24-0.5 blocks against an 8.5-block camera throw: <=5% parallax,
+     * measured by the instrument's recall read). Rect = {x0, x1, y0, y1}.
+     */
+    static List<double[]> regionalMouthRects(List<Path> jars, TreeMap<String, byte[]> entries,
+                                             List<String> rows, double[] bbox,
+                                             List<String> warnings) throws IOException {
+        List<double[]> rects = new ArrayList<>();
+        if (bbox == null) {
+            return rects;
+        }
+        // the front plane: the minimum z among the z-const BOUNDARY rows
+        Double frontZ = null;
+        List<String[]> fronts = new ArrayList<>();
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                continue;
+            }
+            double[][] vs = rowVertices(c);
+            if (vs == null) {
+                continue;
+            }
+            boolean zconst = Math.abs(vs[0][2] - vs[1][2]) < 1e-6
+                    && Math.abs(vs[1][2] - vs[2][2]) < 1e-6
+                    && Math.abs(vs[2][2] - vs[3][2]) < 1e-6
+                    && Math.abs(vs[3][2] - vs[0][2]) < 1e-6;
+            if (!zconst || strictlyInside(vs, bbox)) {
+                continue;
+            }
+            if (frontZ == null || vs[0][2] < frontZ) {
+                frontZ = vs[0][2];
+            }
+            fronts.add(c);
+        }
+        for (String[] c : fronts) {
+            double[][] vs = rowVertices(c);
+            if (vs == null || Math.abs(vs[0][2] - frontZ) > 1e-6) {
+                continue;
+            }
+            byte[] png = regionalSpritePng(jars, entries, c[0]);
+            if (png == null) {
+                continue;
+            }
+            java.awt.image.BufferedImage img;
+            try {
+                img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+            } catch (Exception bad) {
+                img = null;
+            }
+            if (img == null) {
+                continue;
+            }
+            int w = img.getWidth();
+            int h = img.getHeight();
+            double[][] uvs = new double[4][2];
+            boolean uvOk = true;
+            for (int i = 0; i < 4 && uvOk; i++) {
+                try {
+                    uvs[i][0] = Double.parseDouble(c[6 + i * 5]);
+                    uvs[i][1] = Double.parseDouble(c[7 + i * 5]);
+                } catch (NumberFormatException bad) {
+                    uvOk = false;
+                }
+            }
+            if (!uvOk) {
+                continue;
+            }
+            // the planar uv inverse on the z-const plate's own (x,y) frame
+            double[][] A = planarUvFit(vs, uvs, 2);
+            if (A == null) {
+                continue;
+            }
+            double[] uwin = quadUvWindow(c);
+            if (uwin == null) {
+                continue;
+            }
+            int texels = 0;
+            double x0 = Double.MAX_VALUE;
+            double x1 = -Double.MAX_VALUE;
+            double y0 = Double.MAX_VALUE;
+            double y1 = -Double.MAX_VALUE;
+            for (int ty = 0; ty < h; ty++) {
+                for (int tx = 0; tx < w; tx++) {
+                    if ((img.getRGB(tx, ty) >>> 24) >= 8) {
+                        continue;
+                    }
+                    double u = (tx + 0.5) * 16.0 / w;
+                    double v = (ty + 0.5) * 16.0 / h;
+                    if (u < uwin[0] - 1e-9 || u > uwin[2] + 1e-9
+                            || v < uwin[1] - 1e-9 || v > uwin[3] + 1e-9) {
+                        continue;
+                    }
+                    // uv -> world (x,y): the 2x2 inverse
+                    double du = u - A[0][2];
+                    double dv = v - A[1][2];
+                    double det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+                    if (Math.abs(det) < 1e-12) {
+                        continue;
+                    }
+                    double wx = (A[1][1] * du - A[0][1] * dv) / det;
+                    double wy = (A[0][0] * dv - A[1][0] * du) / det;
+                    double vxlo = Double.MAX_VALUE;
+                    double vxhi = -Double.MAX_VALUE;
+                    double vylo = Double.MAX_VALUE;
+                    double vyhi = -Double.MAX_VALUE;
+                    for (double[] vv : vs) {
+                        vxlo = Math.min(vxlo, vv[0]);
+                        vxhi = Math.max(vxhi, vv[0]);
+                        vylo = Math.min(vylo, vv[1]);
+                        vyhi = Math.max(vyhi, vv[1]);
+                    }
+                    wx = Math.max(vxlo, Math.min(vxhi, wx));
+                    wy = Math.max(vylo, Math.min(vyhi, wy));
+                    x0 = Math.min(x0, wx);
+                    x1 = Math.max(x1, wx);
+                    y0 = Math.min(y0, wy);
+                    y1 = Math.max(y1, wy);
+                    texels++;
+                }
+            }
+            if (texels > 0) {
+                rects.add(new double[]{x0, x1, y0, y1});
+            }
+        }
+        return rects;
+    }
+
+    /**
+     * The sprite source PNG through the hosting's own law: the native
+     * capture alias first (the observed atlas's pixels are authoritative —
+     * the hostSprite law), the derived {@code ~hex} tiles from the quad
+     * dump, then the hosted entries, then the jars. Null = the honest
+     * absence (the row rides unbaked).
+     */
+    static byte[] regionalSpritePng(List<Path> jars, TreeMap<String, byte[]> entries,
+                                    String sprite) throws IOException {
+        String ref = sprite;
+        if (!sprite.startsWith("~")) {
+            String alias = nativeSpriteAlias(sprite);
+            if (alias != null) {
+                ref = alias;
+            }
+        }
+        if (ref.startsWith("~")) {
+            if (!ref.matches("~[0-9a-f]{16}") || quadDir == null) {
+                return null;
+            }
+            Path png = quadDir.resolve("textures").resolve(ref.substring(1) + ".png");
+            if (!java.nio.file.Files.isRegularFile(png)) {
+                return null;
+            }
+            return java.nio.file.Files.readAllBytes(png);
+        }
+        String path = spritePathPng(ref);
+        byte[] raw = entries.containsKey(path) ? entries.get(path)
+                : readPngFromJars(jars, path);
+        return raw;
+    }
+
+    /**
+     * The planar uv fit from the vertices AND their uv columns (the
+     * captured flat rect's own frame; the fixed axis rides the row's
+     * minimum span — {@code vs} rows ride (x,y,z), {@code uvs} rows ride
+     * (u,v)). The fit solves the 2x2 from two independent vertex pairs and
+     * verifies on all four (residual < 0.05 — the instrument's own fit
+     * law); every pair order falls back before the row rides unbaked.
+     * A = {{du/da, du/db, offU}, {dv/da, dv/db, offV}} in the
+     * {@code fixAxis}-stripped world frame.
+     */
+    static double[][] planarUvFit(double[][] vs, double[][] uvs, int fixAxis) {
+        int aAxis = fixAxis == 0 ? 1 : 0;
+        int bAxis = fixAxis == 2 ? 1 : 2;
+        int[][] pairs = {{0, 1}, {0, 2}, {0, 3}};
+        for (int[] pr : pairs) {
+            double[] p = vs[pr[0]];
+            double[] q = vs[pr[1]];
+            double[] pu = uvs[pr[0]];
+            double[] qu = uvs[pr[1]];
+            double da = q[aAxis] - p[aAxis];
+            double db = q[bAxis] - p[bAxis];
+            if (Math.abs(da * db) < 1e-12 && Math.abs(da) + Math.abs(db) < 1e-9) {
+                continue;
+            }
+            double du = qu[0] - pu[0];
+            double dv = qu[1] - pu[1];
+            // uv = M@[a,b] + c with M 2x2 — the pair gives one equation per
+            // axis; the full 2x2 needs the OTHER pair. Solve the 2x2 from
+            // the pair's own two axes: du = m00*da + m01*db cannot split —
+            // use the two-point form only when one axis carries the whole
+            // mapping (the axis-aligned captured quads' own shape).
+            if (Math.abs(da) > 1e-9 && Math.abs(db) < 1e-9) {
+                double m00 = du / da;
+                double m10 = dv / da;
+                double[][] A = new double[2][3];
+                A[0][aAxis == 0 ? 0 : 1] = m00;
+                A[1][aAxis == 0 ? 0 : 1] = m10;
+                A[0][2] = pu[0] - m00 * p[aAxis];
+                A[1][2] = pu[1] - m10 * p[aAxis];
+                if (planarUvResidual(vs, uvs, A, aAxis, bAxis, fixAxis) < 0.05) {
+                    return A;
+                }
+            } else if (Math.abs(db) > 1e-9 && Math.abs(da) < 1e-9) {
+                double m01 = du / db;
+                double m11 = dv / db;
+                double[][] A = new double[2][3];
+                A[0][bAxis == 1 ? 1 : 2] = m01;
+                A[1][bAxis == 1 ? 1 : 2] = m11;
+                A[0][2] = pu[0] - m01 * p[bAxis];
+                A[1][2] = pu[1] - m11 * p[bAxis];
+                if (planarUvResidual(vs, uvs, A, aAxis, bAxis, fixAxis) < 0.05) {
+                    return A;
+                }
+            } else {
+                // the general 2x2: both free axes carry the mapping — one
+                // pair gives one equation per uv axis (underdetermined), the
+                // SECOND independent pair closes the system
+                for (int[] pr2 : pairs) {
+                    if (pr2[0] == pr[0] && pr2[1] == pr[1]) {
+                        continue;
+                    }
+                    double[] r = vs[pr2[0]];
+                    double[] s = vs[pr2[1]];
+                    double[] ru = uvs[pr2[0]];
+                    double[] su = uvs[pr2[1]];
+                    double da2 = s[aAxis] - r[aAxis];
+                    double db2 = s[bAxis] - r[bAxis];
+                    // matrix [[da, db],[da2, db2]] @ [m00;m01] = [du;du2]
+                    double detM = da * db2 - db * da2;
+                    if (Math.abs(detM) < 1e-12) {
+                        continue;
+                    }
+                    double du2 = su[0] - ru[0];
+                    double dv2 = su[1] - ru[1];
+                    double m00 = (du * db2 - db * du2) / detM;
+                    double m01 = (da * du2 - du * da2) / detM;
+                    double m10 = (dv * db2 - db * dv2) / detM;
+                    double m11 = (da * dv2 - dv * da2) / detM;
+                    double[][] A = new double[2][3];
+                    A[0][aAxis] = m00;
+                    A[0][bAxis] = m01;
+                    A[1][aAxis] = m10;
+                    A[1][bAxis] = m11;
+                    A[0][2] = pu[0] - m00 * p[aAxis] - m01 * p[bAxis];
+                    A[1][2] = pu[1] - m10 * p[aAxis] - m11 * p[bAxis];
+                    if (planarUvResidual(vs, uvs, A, aAxis, bAxis, fixAxis) < 0.05) {
+                        return A;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The fit's residual: max |uv_predicted - uv_captured| over the four vertices. */
+    private static double planarUvResidual(double[][] vs, double[][] uvs,
+                                           double[][] A, int aAxis, int bAxis, int fixAxis) {
+        double worst = 0;
+        for (int i = 0; i < 4; i++) {
+            double u = A[0][aAxis] * vs[i][aAxis] + A[0][bAxis] * vs[i][bAxis] + A[0][2];
+            double v = A[1][aAxis] * vs[i][aAxis] + A[1][bAxis] * vs[i][bAxis] + A[1][2];
+            worst = Math.max(worst, Math.abs(u - uvs[i][0]));
+            worst = Math.max(worst, Math.abs(v - uvs[i][1]));
+        }
+        return worst;
+    }
+
+    /** Build-time cache: (sprite ref + the mask's sha1) -> the baked sibling ref. */
+    private static final java.util.Map<String, String> regionalBakeCache =
+            new java.util.HashMap<>();
+
+    /**
+     * 15-e46 THE PER-ROW REGIONAL BAKE (the contested-row law's regional
+     * resolution): a strict-interior cavity row (the e45 row law: every
+     * vertex strictly inside the mesh's extent, the captured mean RGB under
+     * the 0.995 fullbright line, the light tail not (15,15), the color tail
+     * present) whose sprite carries texels INSIDE the mouth's window bakes
+     * a sibling PNG premultiplied by {@link #CAVITY_K_NORTH} ONLY inside
+     * those texels (the multiplyPng rounding law verbatim: Math.round on
+     * the double product, clamped to [0,255]; the alpha byte-rides) and
+     * re-references the row. The row's exterior texels byte-ride — the
+     * matched pixels the whole-row scale broke stay matched. Rows sharing
+     * the sprite ref AND the mask share one sibling (the bake-once law);
+     * rows whose mask comes out empty ride verbatim; a missing sprite PNG
+     * rides verbatim (the honest-absence contract). Single-pass semantics:
+     * the route's siblings carry the regional marker (the idempotence
+     * guard) — a re-pass rides them verbatim, byte-identical output.
+     */
+    static void regionalCavityRow(String stateKey, String[] c, double[] bbox,
+                                  List<double[]> rects, List<Path> jars,
+                                  TreeMap<String, byte[]> entries,
+                                  List<String> warnings) throws IOException {
+        if (c.length < 35 || rects.isEmpty()) {
+            return;
+        }
+        // the idempotence guard (the bakeCompositeTextures suffix law's own
+        // shape): the route's siblings carry the regional marker — a re-pass
+        // rides them verbatim (the mask is geometric, not alpha-based: the
+        // sibling's untouched alpha would re-mask and double-premultiply)
+        if (c[0].contains(TINT_SUFFIX + "_c")
+                || c[0].matches(WRAPPER_NS + ":block/items/captured_[0-9a-f]{16}_c[0-9a-f]{8}")) {
+            return;
+        }
+        double[][] vs = rowVertices(c);
+        if (vs == null || !strictlyInside(vs, bbox)) {
+            return;
+        }
+        double mean = 0;
+        double[] rgb = new double[12];
+        boolean colorsOk = true;
+        for (int i = 0; i < 12 && colorsOk; i++) {
+            try {
+                rgb[i] = Double.parseDouble(c[23 + i]);
+                mean += rgb[i];
+            } catch (NumberFormatException bad) {
+                colorsOk = false;
+            }
+        }
+        if (!colorsOk || mean / 12.0 >= 0.995) {
+            return;
+        }
+        if ((c.length == 41 || c.length == 42)
+                && "15".equals(c[c.length - 2].trim()) && "15".equals(c[c.length - 1].trim())) {
+            return;
+        }
+        double[][] uvs = new double[4][2];
+        for (int i = 0; i < 4; i++) {
+            try {
+                uvs[i][0] = Double.parseDouble(c[6 + i * 5]);
+                uvs[i][1] = Double.parseDouble(c[7 + i * 5]);
+            } catch (NumberFormatException bad) {
+                return;
+            }
+        }
+        // the row's plane frame: the minimum-span axis rides fixed
+        double[] spans = new double[3];
+        for (int k = 0; k < 3; k++) {
+            double lo = Double.MAX_VALUE;
+            double hi = -Double.MAX_VALUE;
+            for (double[] v : vs) {
+                lo = Math.min(lo, v[k]);
+                hi = Math.max(hi, v[k]);
+            }
+            spans[k] = hi - lo;
+        }
+        int fixAxis = 0;
+        if (spans[1] < spans[fixAxis]) {
+            fixAxis = 1;
+        }
+        if (spans[2] < spans[fixAxis]) {
+            fixAxis = 2;
+        }
+        double[][] A = planarUvFit(vs, uvs, fixAxis);
+        if (A == null) {
+            return;
+        }
+        int aAxis = fixAxis == 0 ? 1 : 0;
+        int bAxis = fixAxis == 2 ? 1 : 2;
+        byte[] src = regionalSpritePng(jars, entries, c[0]);
+        if (src == null) {
+            return;
+        }
+        java.awt.image.BufferedImage img;
+        try {
+            img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(src));
+        } catch (Exception bad) {
+            return;
+        }
+        if (img == null) {
+            return;
+        }
+        int w = img.getWidth();
+        int h = img.getHeight();
+        boolean[][] mask = new boolean[h][w];
+        int masked = 0;
+        for (int ty = 0; ty < h; ty++) {
+            for (int tx = 0; tx < w; tx++) {
+                double u = (tx + 0.5) * 16.0 / w;
+                double v = (ty + 0.5) * 16.0 / h;
+                // uv -> the plane's free-axis coords (the 2x2 inverse), then
+                // the world position on the plane (the fixed axis rides the
+                // vertices' own plane)
+                double du = u - A[0][2];
+                double dv = v - A[1][2];
+                double det = A[0][aAxis] * A[1][bAxis] - A[0][bAxis] * A[1][aAxis];
+                if (Math.abs(det) < 1e-12) {
+                    return;
+                }
+                double ca = (A[1][bAxis] * du - A[0][bAxis] * dv) / det;
+                double cb = (A[0][aAxis] * dv - A[1][aAxis] * du) / det;
+                double[] world = new double[3];
+                world[fixAxis] = vs[0][fixAxis];
+                world[aAxis] = ca;
+                world[bAxis] = cb;
+                double wx = world[0];
+                double wy = world[1];
+                for (double[] rc : rects) {
+                    if (wx >= rc[0] - 1e-9 && wx <= rc[1] + 1e-9
+                            && wy >= rc[2] - 1e-9 && wy <= rc[3] + 1e-9) {
+                        mask[ty][tx] = true;
+                        masked++;
+                        break;
+                    }
+                }
+            }
+        }
+        if (masked == 0) {
+            return;
+        }
+        String key = c[0] + "\0" + F2vPack.sha1Hex(
+                (stateKey + "|" + w + "x" + h + "|" + maskBits(mask)).getBytes(StandardCharsets.UTF_8))
+                .substring(0, 8);
+        String sibling = regionalBakeCache.get(key);
+        if (sibling == null) {
+            sibling = bakeRegionalSibling(c[0], img, mask, jars, entries);
+            if (sibling == null) {
+                regionalBakeCache.put(key, "");
+                return;
+            }
+            regionalBakeCache.put(key, sibling);
+        }
+        if (sibling.isEmpty()) {
+            return;
+        }
+        c[0] = sibling;
+    }
+
+    /** The mask's stable bit string (row-major). */
+    private static String maskBits(boolean[][] mask) {
+        StringBuilder sb = new StringBuilder();
+        for (boolean[] row : mask) {
+            for (boolean m : row) {
+                sb.append(m ? '1' : '0');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The sibling bake: the source PNG premultiplied inside the mask, the
+     * alpha byte-rides. Named refs host at their own sibling path (the
+     * bakeTintedSprite law); derived {@code ~hex} refs host under the
+     * wrapper namespace as captured_<hash>_c<hash8> (the hostSprite's
+     * captured-tile law). Null = the honest absence.
+     */
+    private static String bakeRegionalSibling(String ref, java.awt.image.BufferedImage img,
+                                              boolean[][] mask, List<Path> jars,
+                                              TreeMap<String, byte[]> entries) throws IOException {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = img.getRGB(x, y);
+                if (!mask[y][x]) {
+                    out.setRGB(x, y, argb);
+                    continue;
+                }
+                int a = (argb >>> 24) & 0xFF;
+                int r = (argb >>> 16) & 0xFF;
+                int g = (argb >>> 8) & 0xFF;
+                int b = argb & 0xFF;
+                out.setRGB(x, y, (a << 24)
+                        | (clamp255(r * CAVITY_K_NORTH[0]) << 16)
+                        | (clamp255(g * CAVITY_K_NORTH[1]) << 8)
+                        | clamp255(b * CAVITY_K_NORTH[2]));
+            }
+        }
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(out, "png", bos);
+        byte[] baked = bos.toByteArray();
+        if (ref.startsWith("~")) {
+            if (!ref.matches("~[0-9a-f]{16}")) {
+                return null;
+            }
+            String hex = F2vPack.sha1Hex((ref + "|" + w + "x" + h + "|" + maskBits(mask))
+                    .getBytes(StandardCharsets.UTF_8)).substring(0, 8);
+            String key = "items/captured_" + ref.substring(1) + "_c" + hex;
+            String hosted = "assets/" + WRAPPER_NS + "/textures/block/" + key + ".png";
+            entries.put(hosted, baked);
+            return WRAPPER_NS + ":block/" + key;
+        }
+        String siblingRef = ref + TINT_SUFFIX + "_c";
+        // the per-sprite+mask hash keeps two different masks of one sprite
+        // from colliding (the state-keyed bake's own collision law)
+        String hex = F2vPack.sha1Hex((ref + "|" + w + "x" + h + "|" + maskBits(mask))
+                .getBytes(StandardCharsets.UTF_8)).substring(0, 8);
+        siblingRef += hex;
+        entries.put(spritePathPng(siblingRef), baked);
+        return siblingRef;
+    }
+
     static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                       TreeMap<String, byte[]> entries,
                                       List<String> warnings, boolean block,
@@ -4536,6 +5137,22 @@ public final class GalleryPack {
         if (CAVITY_LIVE && block && stateKey.contains("funnel")
                 && !stateKey.contains("funnelprobe") && stateKey.contains("facing=north")) {
             capturedRows = cavityShadePlanes(stateKey, capturedRows, warnings);
+        }
+        // 15-e46 THE REGIONAL MOUTH SCAN (the dig's leg 6): the front
+        // plates' transparent texels name the slot window once per mesh;
+        // the cavity rows bake their sprite siblings inside the loop below.
+        // The exclusivity law: one shade mechanism live at a time (the
+        // e45 row-scale route stays the ladder's gate-off state).
+        double[] regionalBbox = null;
+        List<double[]> mouthRects = java.util.Collections.emptyList();
+        if (CAVITY_REGIONAL_LIVE && !CAVITY_LIVE && block && stateKey.contains("funnel")
+                && !stateKey.contains("funnelprobe") && stateKey.contains("facing=north")) {
+            regionalBbox = meshExtentRows(capturedRows);
+            mouthRects = regionalMouthRects(jars, entries, capturedRows, regionalBbox, warnings);
+            if (!mouthRects.isEmpty()) {
+                warnings.add("regionshade " + stateKey + ": mouth "
+                        + mouthRects.size() + " rect(s) from the front plate's own texels");
+            }
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
         List<int[]> flags = new ArrayList<>();
@@ -4633,6 +5250,13 @@ public final class GalleryPack {
                         c[0] = rebased;
                     }
                 }
+            }
+            // 15-e46 THE PER-ROW REGIONAL BAKE: rides AFTER the rebase (the
+            // mask reads the row's CURRENT ref/uvs — the derived tile's own
+            // texel space when the mixed-window law re-hosted it) and BEFORE
+            // the sprite-key grouping (the sibling ref keys its own texture).
+            if (regionalBbox != null && !mouthRects.isEmpty()) {
+                regionalCavityRow(stateKey, c, regionalBbox, mouthRects, jars, entries, warnings);
             }
             String spriteKey = c[0] + "\0" + (alphaMaterial == null ? "legacy" : alphaMaterial);
             String key = keyOf.get(spriteKey);
@@ -5883,7 +6507,11 @@ public final class GalleryPack {
             return hostVanillaSprite(jars, sprite, entries, warnings);
         }
         String png = spritePathPng(sprite);
-        byte[] bytes = readPngFromJars(jars, png);
+        // 15-e46: entries first (the 14-ea5 law bakeTintedSprite already
+        // rides — the re-hosted and the generated siblings never exist in
+        // any jar; the regional bake's own siblings land here)
+        byte[] bytes = entries.containsKey(png) ? entries.get(png)
+                : readPngFromJars(jars, png);
         boolean blockPath = !sprite.startsWith("@") && spritePathOf(sprite).startsWith("block/");
         if (bytes == null) {
             warnings.add("gallery: quad sprite missing: " + sprite);

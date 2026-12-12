@@ -6907,6 +6907,7 @@ public final class F2vPack {
         bothSideZeroPlanesSelftest(failures);
         lightRatioBakeSelftest(failures);
         cavityShadeSelftest(failures);
+        regionalShadeSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7844,16 +7845,221 @@ public final class F2vPack {
     }
 
     /**
-     * 15-e39 THE BOTH-SIDES REPLAY'S ROW ALGEBRA (the winding-side law's
-     * own fixture): the body rows (the z-const panel, the boundary plane,
-     * the back sliver) ride verbatim; each interior perpendicular plane
-     * rides TWICE — the row verbatim + the flipped copy; the flipped
-     * copy's vertex groups swap WHOLE (every column rides its vertex),
-     * so the Newell normal flips sign and the position set stays
-     * byte-equal; the receipt rides the warnings; the pass is
-     * deterministic and single-pass (the flipped copies' own normals are
-     * the mirror — a re-pass would flip them back to the original set).
+     * 15-e46 THE REGIONAL SHADE ROUTE'S OWN FIXTURE (the dig's leg 6, the
+     * alpha-clipped sprite-region bake's row algebra): the front plate's
+     * transparent texels (the capture's own alpha) name the mouth rect; the
+     * strict-interior cavity rows bake sprite siblings premultiplied by the
+     * measured factor ONLY inside the window's texels — the row's exterior
+     * texels byte-ride (the contested-row law's own read), two identity-
+     * mapped cavity rows share one sibling (the bake-once law), and the
+     * scope law rides the real call site (the funnel-north key fires, the
+     * non-funnel key and the battery's own funnelprobe key ride raw, the
+     * receipt rides the gates' own state).
      */
+    private static void regionalShadeSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-regional");
+        try {
+            Path quads = root.resolve("quads");
+            Files.createDirectories(quads.resolve("textures"));
+            GalleryPack.setQuadDir(quads);
+            // the front plate's tile: 16x16, the 8x8 hole at texels 4..11
+            // both axes (alpha 0), the opaque frame elsewhere (100,100,100)
+            java.awt.image.BufferedImage plate =
+                    new java.awt.image.BufferedImage(16, 16,
+                            java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    plate.setRGB(x, y, (x >= 4 && x < 12 && y >= 4 && y < 12)
+                            ? 0 : 0xFF646464);
+                }
+            }
+            Files.write(quads.resolve("textures").resolve("aaaaaaaaaaaaaaaa.png"),
+                    pngEncode(plate));
+            // the cavity sprite: 16x16 fully opaque (200,150,100)
+            java.awt.image.BufferedImage cav =
+                    new java.awt.image.BufferedImage(16, 16,
+                            java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    // (200,150,100) opaque — the premultiply's own source law
+                    cav.setRGB(x, y, 0xFFC89664);
+                }
+            }
+            Files.write(quads.resolve("textures").resolve("bbbbbbbbbbbbbbbb.png"),
+                    pngEncode(cav));
+            // the back plate's tile (the frame gray) — its row extends the
+            // mesh's extent past the cavity rows (the strict-interior law's
+            // own frame: a cavity row ON the extent rides boundary)
+            java.awt.image.BufferedImage back =
+                    new java.awt.image.BufferedImage(16, 16,
+                            java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    back.setRGB(x, y, 0xFF646464);
+                }
+            }
+            Files.write(quads.resolve("textures").resolve("cccccccccccccccc.png"),
+                    pngEncode(back));
+            // the mesh: the plate (z-const at z=8, boundary), two identity-
+            // mapped cavity rows at z=12/12.5 (strict interior, one sprite),
+            // the back plate at z=14 (the extent's own boundary)
+            String plateRow = cavityRow("~aaaaaaaaaaaaaaaa", new double[][]{
+                    {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
+                    {16, 16, 8, 16, 16}, {0, 16, 8, 0, 16}}, 0.6, 0.6, 0.6, "0", "14");
+            String cavRow1 = cavityRow("~bbbbbbbbbbbbbbbb", new double[][]{
+                    {4, 4, 12, 4, 4}, {12, 4, 12, 12, 4},
+                    {12, 12, 12, 12, 12}, {4, 12, 12, 4, 12}}, 0.6, 0.6, 0.6, "0", "14");
+            String cavRow2 = cavityRow("~bbbbbbbbbbbbbbbb", new double[][]{
+                    {4, 4, 12.5, 4, 4}, {12, 4, 12.5, 12, 4},
+                    {12, 12, 12.5, 12, 12}, {4, 12, 12.5, 4, 12}}, 0.6, 0.6, 0.6, "0", "14");
+            String backRow = cavityRow("~cccccccccccccccc", new double[][]{
+                    {0, 0, 14, 0, 0}, {16, 0, 14, 16, 0},
+                    {16, 16, 14, 16, 16}, {0, 16, 14, 0, 16}}, 0.6, 0.6, 0.6, "0", "14");
+            List<String> mesh = List.of("# cimscene native mesh v1",
+                    plateRow, cavRow1, cavRow2, backRow);
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            List<Path> noJars = java.util.Collections.emptyList();
+            double[] bbox = GalleryPack.meshExtentRows(mesh);
+            expect(failures, bbox != null && Math.abs(bbox[4] - 8.0) < 1e-9
+                            && Math.abs(bbox[5] - 14.0) < 1e-9,
+                    "regionshade: the exact-extent frame rides (z 8..14)");
+            List<String> scanWarnings = new ArrayList<>();
+            java.util.List<double[]> rects = GalleryPack.regionalMouthRects(
+                    noJars, entries, mesh, bbox, scanWarnings);
+            expect(failures, rects.size() == 1,
+                    "regionshade: the plate's hole names one mouth rect, got " + rects.size());
+            expect(failures, rects.size() == 1
+                            && Math.abs(rects.get(0)[0] - 4.5) < 1e-9
+                            && Math.abs(rects.get(0)[1] - 11.5) < 1e-9
+                            && Math.abs(rects.get(0)[2] - 4.5) < 1e-9
+                            && Math.abs(rects.get(0)[3] - 11.5) < 1e-9,
+                    "regionshade: the rect rides the hole texels' own centers [4.5,11.5]^2");
+            // the direct row bake: the mask = the hole's own texels (identity
+            // mapping), the sibling premultiplies ONLY those texels
+            String[] c1 = cavRow1.split("\t", -1);
+            List<String> bakeWarnings = new ArrayList<>();
+            GalleryPack.regionalCavityRow(
+                    "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
+                    c1, bbox, rects, noJars, entries, bakeWarnings);
+            expect(failures, c1[0].contains("captured_bbbbbbbbbbbbbbbb_c")
+                            || c1[0].contains("_cimtint_c"),
+                    "regionshade: the cavity row re-references its baked sibling, got " + c1[0]);
+            String siblingRef = c1[0];
+            String siblingPath;
+            if (siblingRef.startsWith("~")) {
+                siblingPath = "textures/" + siblingRef.substring(1) + ".png";
+            } else {
+                // the ref form ns:path -> assets/ns/textures/path.png
+                int colon = siblingRef.indexOf(':');
+                siblingPath = "assets/" + siblingRef.substring(0, colon)
+                        + "/textures/" + siblingRef.substring(colon + 1) + ".png";
+            }
+            byte[] siblingPng = entries.get(siblingPath);
+            expect(failures, siblingPng != null,
+                    "regionshade: the sibling PNG ships in the entries at " + siblingPath);
+            if (siblingPng != null) {
+                java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(
+                        new java.io.ByteArrayInputStream(siblingPng));
+                expect(failures, img != null && img.getWidth() == 16 && img.getHeight() == 16,
+                        "regionshade: the sibling keeps the source's own dims");
+                if (img != null) {
+                    // the masked texel: 200*0.347 -> round 69; 150*0.427 -> 64;
+                    // 100*0.687 -> round 68.7 -> 69; the alpha byte-rides
+                    int masked = img.getRGB(4, 4);
+                    expect(failures,
+                            ((masked >>> 16) & 0xFF) == 69 && ((masked >>> 8) & 0xFF) == 64
+                                    && (masked & 0xFF) == 69 && ((masked >>> 24) & 0xFF) == 255,
+                            "regionshade: the masked texel premultiplies per channel (69/64/69/255), got "
+                                    + Integer.toHexString(masked));
+                    // the exterior texel byte-rides (the contested-row law)
+                    int outer = img.getRGB(0, 0);
+                    expect(failures,
+                            ((outer >>> 16) & 0xFF) == 200 && ((outer >>> 8) & 0xFF) == 150
+                                    && (outer & 0xFF) == 100 && ((outer >>> 24) & 0xFF) == 255,
+                            "regionshade: the exterior texel byte-rides (200/150/100/255), got "
+                                    + Integer.toHexString(outer));
+                }
+            }
+            // the bake-once law: the second identity row shares the sibling
+            String[] c2 = cavRow2.split("\t", -1);
+            GalleryPack.regionalCavityRow(
+                    "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
+                    c2, bbox, rects, noJars, entries, bakeWarnings);
+            expect(failures, c2[0].equals(siblingRef),
+                    "regionshade: the second cavity row shares the first's sibling (bake-once)");
+            // the re-pass law: the sibling's own alpha feeds an EMPTY mask
+            // (the bake touched RGB only) — the sibling re-passes verbatim
+            String[] rePass = cavRow1.replace("~bbbbbbbbbbbbbbbb", siblingRef).split("\t", -1);
+            GalleryPack.regionalCavityRow(
+                    "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
+                    rePass, bbox, rects, noJars, entries, bakeWarnings);
+            expect(failures, rePass[0].equals(siblingRef),
+                    "regionshade: the sibling re-passes verbatim (single-pass semantics)");
+            // THE SCOPE LAW THROUGH THE REAL GATE (the e45 fixture's own
+            // pattern): the route lives at the synthesizeQuadModel call site.
+            // The fresh-build boundary: setQuadDir resets the per-build bake
+            // cache (the sibling PNGs ship per build — the direct calls above
+            // ran their own build), the scope call bakes its own siblings.
+            GalleryPack.setQuadDir(quads);
+            String hash = "0123456789abcdef";
+            Files.write(quads.resolve(hash + ".tsv"),
+                    String.join("\n", mesh).getBytes(StandardCharsets.UTF_8));
+            List<String> wFunnel = new ArrayList<>();
+            TreeMap<String, byte[]> modelEntries = new TreeMap<>();
+            GalleryPack.synthesizeQuadModel(noJars, hash,
+                    "assets/c-imagine/models/gallery/rs-f.json", "c-imagine:gallery/rs-f",
+                    modelEntries, wFunnel, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
+                    0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            boolean regionalFired = wFunnel.stream().anyMatch(w -> w.startsWith("regionshade"));
+            expect(failures, regionalFired == (GalleryPack.CAVITY_REGIONAL_LIVE && !GalleryPack.CAVITY_LIVE),
+                    "regionshade: the funnel-north key rides the gates' own state");
+            expect(failures, wFunnel.stream().noneMatch(w -> w.contains("quad sprite missing")),
+                    "regionshade: the baked siblings host cleanly (no missing-sprite fallback)");
+            if (regionalFired) {
+                // the built model's texture map carries the sibling ref (the
+                // baked region renders; the raw tile stays for the untinted)
+                boolean modelCarriesSibling = false;
+                for (byte[] e : modelEntries.values()) {
+                    String s = new String(e, StandardCharsets.UTF_8);
+                    if (s.contains("captured_bbbbbbbbbbbbbbbb_c") || s.contains("_cimtint_c")) {
+                        modelCarriesSibling = true;
+                        break;
+                    }
+                }
+                expect(failures, modelCarriesSibling,
+                        "regionshade: the built model references the baked sibling");
+            }
+            List<String> wStone = new ArrayList<>();
+            GalleryPack.synthesizeQuadModel(noJars, hash,
+                    "assets/c-imagine/models/gallery/rs-s.json", "c-imagine:gallery/rs-s",
+                    new TreeMap<>(), wStone, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "minecraft:stone", 0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, wStone.stream().noneMatch(w -> w.startsWith("regionshade")),
+                    "regionshade: the non-funnel key rides raw (the stateKey law)");
+            List<String> wProbe = new ArrayList<>();
+            GalleryPack.synthesizeQuadModel(noJars, hash,
+                    "assets/c-imagine/models/gallery/rs-p.json", "c-imagine:gallery/rs-p",
+                    new TreeMap<>(), wProbe, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "create:funnelprobe_v2proud", 0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, wProbe.stream().noneMatch(w -> w.startsWith("regionshade")),
+                    "regionshade: the battery's own pages bypass (the instrument's control)");
+        } finally {
+            GalleryPack.setQuadDir(null);
+        }
+    }
+
+    /** The fixture's own PNG encoder (the pack build's ImageIO law). */
+    private static byte[] pngEncode(java.awt.image.BufferedImage img) throws IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", bos);
+        return bos.toByteArray();
+    }
     private static void bothSideZeroPlanesSelftest(List<String> failures) {
         String front = zeroAreaRow("test:panel",
                 new double[][]{{0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
