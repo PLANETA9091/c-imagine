@@ -4128,7 +4128,44 @@ public final class GalleryPack {
      * one shade mechanism live at a time (the ladder's own gate law) —
      * the route requires the e45 row-scale gate OFF. The judge flight
      * decides keep vs off (the e41/e43/e45 verdict law). */
-    static final boolean CAVITY_REGIONAL_LIVE = true;
+    static final boolean CAVITY_REGIONAL_LIVE = false;
+
+    /** 15-e47 THE REGIONAL JUDGE'S READ (flight 48967852563, all five
+     * workflows SUCCESS) — the leg 6 verdict PARKED by its own law (the
+     * e45d precedent): the bake regressed its OWN anchor population. THE
+     * MEASURED DECOMPOSITION (the judge's crops vs the 48959045418
+     * gate-off crops, the winning hypotheses reproduced byte-exact:
+     * 88372/91555 re-derived from the diff PNGs, 77231/96299 the same):
+     * (a) the anchor retracted ae 88372 -> 91555 (+3183) — the truth crop
+     * is BYTE-IDENTICAL across the two flights and the delta rides
+     * ENTIRELY on 74 mask-aligned changed pixels, ALL 74 worse, ZERO
+     * better (per-pixel L1 median 16 -> 73; the pixels were the cell's
+     * CLOSEST — ours luma 39 vs truth 45, ALREADY DARKER — and the bake
+     * crushed them to 19); (b) the sibling extended ae 77231 -> 96299
+     * (+19068) — at the UNCHANGED shift (-1,0) the raw ae is 100939
+     * (+23708 ours-side only, truth-only contribution 0), the fit
+     * candidate clawed back to 96299; the red-row ledger rides its churn
+     * band (1682 <-> 1681, the family counts identical). THE LAW (the
+     * wrong-surface bake): the sprite-mask population (strict-interior +
+     * mean < 0.995 texels inside the mouth window) selects the front
+     * plate's OWN dark rim/edge texels — the plate renders those texels
+     * ITSELF and they were already within 16 L1/px of the truth; the deep
+     * cavity population the e45 factor solved (0.347/0.427/0.687) lives
+     * on OTHER quads' surfaces behind the hole (the flap/back/tube rows
+     * the e46 recall measured 59-93%), whose sprites the per-sprite mask
+     * cannot separate from the plate's rim texels. The regional factor
+     * premultiplied the wrong surface: darkening the matched rim away
+     * from the truth and never touching the mismatched interior. THE
+     * PRE-REGISTERED LEG 7 (the per-quad regional): the sibling keyed by
+     * the QUAD's own uv window — the bake applies ONLY to quads whose
+     * window intersects the mouth rect's projection on the quad's OWN
+     * plane, the mask = that intersection in the quad's texel space; the
+     * front plate's window covers the mouth rect but its texels are the
+     * rim the plate itself renders — the leg 7 route must name the
+     * see-through population per quad (the quad whose window texels ride
+     * alpha-0 under the quad's own mapping), not per sprite. The method
+     * + fixture stay (the algebra receipted; the fixture rides the
+     * gates' own state). */
 
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
