@@ -7735,7 +7735,7 @@ public final class F2vPack {
      * re-scale — the boxify law verbatim); the scope law reads on the
      * stateKey (the non-funnel and the funnelprobe keys ride raw).
      */
-    private static void cavityShadeSelftest(List<String> failures) {
+    private static void cavityShadeSelftest(List<String> failures) throws IOException {
         // the mesh: a boundary panel (x 0..16 — the mesh's own skin), a
         // strict-interior plate (x 4..12, y 2..5, z 10..13 — the cavity),
         // a fullbright interior row (the mean at the 0.995 line), a
