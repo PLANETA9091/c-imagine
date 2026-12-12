@@ -7818,8 +7818,8 @@ public final class F2vPack {
                     java.util.Collections.<String, double[]>emptyMap(),
                     "create:brass_belt_funnel[facing=north,powered=false,shape=retracted]",
                     0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
-            expect(failures, wFunnel.stream().anyMatch(w -> w.startsWith("cavityshade")),
-                    "cavityshade: the funnel-north key fires the gate");
+            expect(failures, wFunnel.stream().anyMatch(w -> w.startsWith("cavityshade")) == GalleryPack.CAVITY_LIVE,
+                    "cavityshade: the funnel-north key rides the gate's own state (fires live, raw under the judge's gate-off)");
             List<String> wStone = new ArrayList<>();
             GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(),
                     hash, "assets/c-imagine/models/gallery/cs-s.json", "c-imagine:gallery/cs-s",

@@ -4078,7 +4078,20 @@ public final class GalleryPack {
      * stay strict-interior and non-fullbright — a re-pass would
      * re-scale; the transform consumes the CAPTURED mesh once per build
      * (the boxify law verbatim). */
-    static final boolean CAVITY_LIVE = true;
+    /** 15-e45d THE GATE OFF (the judge's receipt, the ladder's own law):
+     *  the whole-row shade scale REGRESSED its own measured population
+     *  (the anchor 88372 -> 94646, the extended +49268) while the scope
+     *  held byte-exact (the west/east rows untouched, no new red rows) —
+     *  the strict-interior rows' quads span beyond the slot's
+     *  see-through window, the whole-row scale darkens the matched
+     *  exterior pixels too (THE CONTESTED-ROW LAW: a row serving the
+     *  slot's dark see-through region AND the matched exterior face
+     *  cannot ride a per-row multiplier — the contested-texture law's
+     *  row-space twin). The method + the fixture + the factor table
+     *  stay (the algebra receipted); the live path waits for the
+     *  REGIONAL leg (the sprite-region bake keyed by the mouth's own
+     *  texels — the pre-registered lever). */
+    static final boolean CAVITY_LIVE = false;
     /** 15-e45 THE MEASURED FACTOR: the pooled per-channel median
      * truth/ours over the three north rows' deep-divergent population
      * (2457 px; the census mask law: divergent, both legs content, truth
