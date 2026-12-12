@@ -4167,6 +4167,57 @@ public final class GalleryPack {
      * + fixture stay (the algebra receipted; the fixture rides the
      * gates' own state). */
 
+    /** 15-e48 THE LEG-7 VERDICT (the ground-truth byte diff — the per-quad
+     * pre-registration REFUTED at the architecture level, the regional leg
+     * CLOSES): the judge's own pack (the 48967852563 build, the regional
+     * route ON) diffed byte-for-byte against the parked build (the
+     * 48996969131, the route OFF). THE ESTABLISHED: (1) the route baked
+     * SEVEN regional siblings for the anchor's model — the derived tile's
+     * (captured_0e34b5a06a273ba4_cce1d6691, 144 premultiplied texels = the
+     * simulator's row-19 mask EXACT), the funnel_back's (funnel_back_
+     * cimtint_c37e705e4, 110 texels = the row-31 mask EXACT), and the five
+     * shared-tile masks (captured_d2410c257dae92cb_c<hash8>_cimalpha_
+     * solid x5); the simulator (scripts/f2v/regional-route-e48.py,
+     * the route's gates mirrored line-for-line: strictlyInside, the mean
+     * filter, the (15,15) skip, planarUvFit's residual law, the per-texel
+     * world x/y box test) predicted EIGHT baking rows (19/31/37/42/43/49/
+     * 54/55, masks 110-144) — the bake count converged, the mask texel
+     * counts converged byte-exact for the two models the pack names. (2)
+     * NO MODEL FACE REFERENCES ANY REGIONAL SIBLING: the sheet grouping
+     * (objcut/sheet24/29) owns every face (cimcut24 20 faces, cimcut29
+     * 30, the q-keys 8); the sibling refs sit in the texture map UNUSED —
+     * the bake's content reaches the render only through the sheet merge
+     * (sheet24 diff vs the parked build: 48506 premultiplied texels, the
+     * tube-row slots carry 588/588 FULL-slot premultiplication at 64px/uv
+     * scale). (3) THE RENDER'S VERDICT unchanged from the crops: 152 crop
+     * pixels changed, ALL on the matched population (+6400 L1); the
+     * census population (905 px, the factor's own solved population,
+     * truth<80/ours>55, L1 132557) BYTE-UNTOUCHED (delta 0 exact) — while
+     * the premultiply demonstrably reached the census-rendering rows'
+     * full sheet slots. THE LAW (the sheet-display indirection): the
+     * bake's reach is decided by THREE transforms the sprite-level mask
+     * cannot see — the native-alias tile grid (the capture's observed
+     * pixels, not the jar sprite the instrument modeled), the sheet-slot
+     * placement (the face refs never point at the siblings), and the
+     * entity display transform (the model frame the census pixels render
+     * through). A mask computed on the capture-mesh uv frame cannot name
+     * which sheet texels render which crop pixels; the e46 instrument's
+     * fixed=525 prediction and the leg-7 simulator share the same blind
+     * axis. THE VERDICT: the per-quad uv-window regional is not
+     * repairable by a mask law — the mechanism needs to ride the RENDER'S
+     * OWN frame (the post-merge sheet-slot bake keyed by the display
+     * transform), a different route. CAVITY_REGIONAL_LIVE=false stands
+     * PERMANENTLY (the method + fixture stay as the receipted algebra).
+     * THE FUNNEL LADDER CLOSES at the anchor 88372 with the eight-leg
+     * ladder (slab, flips, gate-off, light bake, light-ratio clamp,
+     * whole-row, regional, leg-7 ground truth); the census fix has no
+     * surviving sprite-bake mechanism. THE PIVOT (pre-registered): the
+     * campaign's top family supplementaries:timber_brace (49 rows, the
+     * ae 78859..146702 spread, the light_level 0-15 axis x flipped/
+     * has_block) — the row-level dissection opens the next cycle with the
+     * dig's transferable toolkit (the chain-plane class, the deplane
+     * boxify, the contested-row law, the sheet-indirection). */
+
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
      * LAW (the crop witness's verdict, the e330 skip's measured successor
