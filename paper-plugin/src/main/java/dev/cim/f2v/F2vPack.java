@@ -6906,6 +6906,7 @@ public final class F2vPack {
         deplaneBoxifySelftest(failures);
         bothSideZeroPlanesSelftest(failures);
         lightRatioBakeSelftest(failures);
+        cavityShadeSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7693,6 +7694,117 @@ public final class F2vPack {
         } finally {
             GalleryPack.setQuadDir(null);
         }
+    }
+
+    /** 15-e45 the fixture's own row builder: the 42-col colored capture
+     * row (sprite, flags, 4 verts, 12 rgb, 4 alpha, material, light). */
+    private static String cavityRow(String sprite, double[][] verts, double r, double g, double b,
+                                    String lb, String ls) {
+        StringBuilder sb = new StringBuilder(sprite).append("\t1\t-1");
+        for (double[] v : verts) {
+            sb.append("\t").append(v[0]).append("\t").append(v[1]).append("\t")
+                    .append(v[2]).append("\t").append(v[3]).append("\t").append(v[4]);
+        }
+        for (int i = 0; i < 4; i++) {
+            sb.append("\t").append(r).append("\t").append(g).append("\t").append(b);
+        }
+        for (int i = 0; i < 4; i++) {
+            sb.append("\t1.000000");
+        }
+        return sb.append("\tcutout\t").append(lb).append("\t").append(ls).toString();
+    }
+
+    /** 15-e45 the fixture's own 23-col legacy row (no color/alpha tail). */
+    private static String cavityLegacyRow(String sprite, double[][] verts) {
+        StringBuilder sb = new StringBuilder(sprite).append("\t1\t-1");
+        for (double[] v : verts) {
+            sb.append("\t").append(v[0]).append("\t").append(v[1]).append("\t")
+                    .append(v[2]).append("\t").append(v[3]).append("\t").append(v[4]);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 15-e45 THE CAVITY-SHADE ROUTE'S ROW ALGEBRA (the dig's leg 5, the
+     * shade axis' own fixture): the strict-interior (cavity) rows scale
+     * their captured RGB columns by the measured per-channel factor; the
+     * boundary rows (the mesh's own skin), the fullbright-art rows (the
+     * mean at/over 0.995), the (15,15) light-tail rows and the legacy
+     * 23-col rows ride byte-identical; the receipt rides the warnings;
+     * the pass is deterministic and single-pass (a re-pass would
+     * re-scale — the boxify law verbatim); the scope law reads on the
+     * stateKey (the non-funnel and the funnelprobe keys ride raw).
+     */
+    private static void cavityShadeSelftest(List<String> failures) {
+        // the mesh: a boundary panel (x 0..16 — the mesh's own skin), a
+        // strict-interior plate (x 4..12, y 2..5, z 10..13 — the cavity),
+        // a fullbright interior row (the mean at the 0.995 line), a
+        // (15,15) interior row, a legacy 23-col interior row (no color
+        // tail — out of reach).
+        String boundary = cavityRow("test:panel",
+                new double[][]{{0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
+                        {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}},
+                0.6, 0.6, 0.6, "0", "14");
+        String cavity = cavityRow("test:plate", new double[][]{
+                {4, 2, 13, 0, 0}, {12, 2, 13, 8, 0}, {12, 5, 13, 8, 3}, {4, 5, 13, 0, 3}},
+                0.6, 0.6, 0.6, "0", "14");
+        String fullbright = cavityRow("test:art", new double[][]{
+                {4, 6, 13, 0, 0}, {12, 6, 13, 8, 0}, {12, 9, 13, 8, 3}, {4, 9, 13, 0, 3}},
+                1.0, 1.0, 1.0, "0", "14");
+        String fullbrightTail = cavityRow("test:art2", new double[][]{
+                {4, 10, 13, 0, 0}, {12, 10, 13, 8, 0}, {12, 12, 13, 8, 3}, {4, 12, 13, 0, 3}},
+                0.6, 0.6, 0.6, "15", "15");
+        String legacy = cavityLegacyRow("test:legacy", new double[][]{
+                {4, 13, 14, 0, 0}, {12, 13, 14, 8, 0}, {12, 14, 14, 8, 3}, {4, 14, 14, 0, 3}});
+        List<String> mesh = List.of("# cimscene native mesh v1",
+                boundary, cavity, fullbright, fullbrightTail, legacy);
+        List<String> warnings = new ArrayList<>();
+        List<String> out = GalleryPack.cavityShadePlanes(
+                "create:brass_belt_funnel[facing=north,powered=false]", mesh, warnings);
+        expect(failures, out.size() == mesh.size(),
+                "cavityshade: the row count rides (no expansion), got " + out.size());
+        expect(failures, out.get(0).equals(mesh.get(0)),
+                "cavityshade: the comment row rides verbatim");
+        expect(failures, out.get(1).equals(mesh.get(1)),
+                "cavityshade: the boundary panel (the mesh's own skin) rides byte-identical");
+        // the cavity row: 0.6 * {0.347, 0.427, 0.687} = 0.2082/0.2562/0.4122
+        String[] cc = out.get(2).split("\t", -1);
+        expect(failures, cc.length == 42, "cavityshade: the cavity row keeps its arity");
+        expect(failures, cc[23].equals("0.208") && cc[24].equals("0.256") && cc[25].equals("0.412"),
+                "cavityshade: the cavity row's first vertex scales per channel, got "
+                        + cc[23] + "/" + cc[24] + "/" + cc[25]);
+        expect(failures, cc[32].equals("0.208") && cc[33].equals("0.256") && cc[34].equals("0.412"),
+                "cavityshade: the last vertex's rgb scales too");
+        expect(failures, cc[35].equals("1.000000") && cc[39].equals("cutout")
+                        && cc[40].equals("0") && cc[41].equals("14"),
+                "cavityshade: the alpha/material/light columns byte-ride");
+        expect(failures, out.get(3).equals(mesh.get(3)),
+                "cavityshade: the fullbright-art row (mean 1.0) rides byte-identical");
+        expect(failures, out.get(4).equals(mesh.get(4)),
+                "cavityshade: the (15,15) light-tail row rides byte-identical");
+        expect(failures, out.get(5).equals(mesh.get(5)),
+                "cavityshade: the legacy 23-col row rides byte-identical");
+        expect(failures, warnings.stream().anyMatch(
+                        w -> w.startsWith("cavityshade create:brass_belt_funnel[facing=north")),
+                "cavityshade: the receipt rides the warnings");
+        // the pass is deterministic (two first-passes byte-equal; the
+        // single-pass semantics ride the method's contract — a re-pass on
+        // the SCALED mesh re-scales, the transform consumes the CAPTURED
+        // mesh once per build)
+        List<String> warnings2 = new ArrayList<>();
+        List<String> out2 = GalleryPack.cavityShadePlanes(
+                "create:brass_belt_funnel[facing=north,powered=false]", mesh, warnings2);
+        expect(failures, out2.equals(out),
+                "cavityshade: the pass is deterministic");
+        // the scope law: the non-funnel key rides raw; the funnelprobe
+        // key rides raw
+        List<String> outStone = GalleryPack.cavityShadePlanes("minecraft:stone", mesh, new ArrayList<>());
+        expect(failures, outStone.equals(mesh),
+                "cavityshade: the non-funnel scope rides raw (the stateKey law)");
+        List<String> outProbe = GalleryPack.cavityShadePlanes(
+                "create:funnelprobe_v2proud", mesh, new ArrayList<>());
+        expect(failures, outProbe.equals(mesh),
+                "cavityshade: the battery's own pages bypass (the instrument's control)");
     }
 
     /**

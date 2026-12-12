@@ -4052,6 +4052,41 @@ public final class GalleryPack {
      *  carries the per-row pins. */
     static final boolean DEPLANE_LIVE = false;
 
+    /** 15-e45 THE CAVITY-SHADE ROUTE (the dig's leg 5 — the e44
+     * pre-registration's own lever, the SHADE axis executed): the pixel
+     * census (the report-15 diff crops of the 48901441472 flight, the
+     * verdict's own best_ae replicated byte-exact on 11/14 cells) named
+     * the class: the funnel's slot-cavity interior — the truth renders
+     * the cavity's showing geometry at the corridor's own AO/ambient
+     * shade the seed capture cannot carry (the deep population's
+     * per-pixel ratio truth/ours pools to 0.347/0.427/0.687 over the
+     * three north rows' 2457 deep pixels — the bluish deep-shade the
+     * corridor's slot walls cast), while the shell control matches at
+     * 0.90-0.97 (the frames-matching law the ring class rides). The
+     * five-flight ladder (the slab regressed, the flips occluded, the
+     * gate-off byte-stable, the light bake neutral) exhausted the
+     * geometry/winding/light axes; the shade axis rides the row-space
+     * RGB scale on the strict-interior (cavity) rows — the same
+     * insertion point the deplane routes ride (before the row parse, so
+     * the census, the rebase, the sprite grouping and the tint gate all
+     * see the scaled rows). Zero geometry, zero winding — the shade
+     * axis' own shape. THE SCOPE = the funnel family's north-facing
+     * states first (the measured population: the anchor 88372 +
+     * pushing/pulling; the east/west rows' delta rides mixed/mild in the
+     * same census — the ladder widens BY RECEIPT). Block channel only,
+     * the battery's pages bypass. SINGLE-PASS semantics: the scaled rows
+     * stay strict-interior and non-fullbright — a re-pass would
+     * re-scale; the transform consumes the CAPTURED mesh once per build
+     * (the boxify law verbatim). */
+    static final boolean CAVITY_LIVE = true;
+    /** 15-e45 THE MEASURED FACTOR: the pooled per-channel median
+     * truth/ours over the three north rows' deep-divergent population
+     * (2457 px; the census mask law: divergent, both legs content, truth
+     * luma < 80, ours luma > 55). The predicted deep luma 41.4 vs the
+     * truth's 44.0 — the median's own honesty; the population's spread
+     * rides the census JSON. */
+    static final double[] CAVITY_K_NORTH = {0.347, 0.427, 0.687};
+
     /**
      * 15-e34 THE DEGENERATE-PLANE BOXIFY — THE FUNNEL-SLOT BATTERY'S FIX
      * LAW (the crop witness's verdict, the e330 skip's measured successor
@@ -4261,6 +4296,140 @@ public final class GalleryPack {
         return out;
     }
 
+    /**
+     * 15-e45 THE CAVITY-SHADE ROUTE (the dig's leg 5, the shade axis): the
+     * funnel family's north-facing states' strict-interior (cavity) rows
+     * scale their captured shade columns by the measured per-channel
+     * factor ({@link #CAVITY_K_NORTH}) — the corridor's AO/ambient shade
+     * the seed capture cannot carry, replayed row-space. THE ROW LAW: the
+     * quad is STRICTLY INTERIOR (every vertex strictly inside the mesh's
+     * own bounding box on every axis — the boxify's interior frame,
+     * all-axes here: the cavity includes the z-const tube plates the
+     * census attributes the deep pixels to), the captured mean RGB under
+     * the fullbright line (0.995 — the ring class's own art law), the
+     * light tail not (15,15) (the 14-cz.1 law). THE COLUMNS: 23-34 scale
+     * per channel (23,26,29,32 = r; 24,27,30,33 = g; 25,28,31,34 = b),
+     * clamped to [0,1], the capture's own 3-decimal precision; the alpha,
+     * the light tail and every other column byte-ride. The receipt rides
+     * the pack-build warnings (the 14-e162 provenance contract). Rows
+     * without the color tail (the legacy 23-col shape) and non-numeric
+     * rows ride verbatim (out of reach of any shade route).
+     */
+    static List<String> cavityShadePlanes(String stateKey, List<String> rows, List<String> warnings) {
+        // the mesh's own bounding box (the strict-interior law's frame —
+        // the same pattern the boxify law rides)
+        double[] bbox = null;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 23) {
+                continue;
+            }
+            try {
+                for (int i = 0; i < 4; i++) {
+                    double x = Double.parseDouble(c[3 + i * 5]);
+                    double y = Double.parseDouble(c[4 + i * 5]);
+                    double z = Double.parseDouble(c[5 + i * 5]);
+                    if (bbox == null) {
+                        bbox = new double[]{x, x, y, y, z, z};
+                    }
+                    // 15-e45: every vertex of EVERY row feeds the extent
+                    // (the boxify's init pattern only seeds from the last
+                    // vertex — the latent first-row extreme the funnel's
+                    // own row order happened to mask; this route's law
+                    // reads strict interior, the extent must be exact)
+                    bbox[0] = Math.min(bbox[0], x);
+                    bbox[1] = Math.max(bbox[1], x);
+                    bbox[2] = Math.min(bbox[2], y);
+                    bbox[3] = Math.max(bbox[3], y);
+                    bbox[4] = Math.min(bbox[4], z);
+                    bbox[5] = Math.max(bbox[5], z);
+                }
+            } catch (NumberFormatException bad) {
+                // a non-numeric row rides untouched
+            }
+        }
+        if (bbox == null) {
+            return rows;
+        }
+        List<String> out = new ArrayList<>(rows.size());
+        int scaled = 0;
+        for (String line : rows) {
+            String[] c = line.split("\t", -1);
+            if (c.length < 35) {
+                out.add(line);
+                continue;
+            }
+            double[][] vs = new double[4][3];
+            boolean numeric = true;
+            for (int i = 0; i < 4 && numeric; i++) {
+                try {
+                    vs[i][0] = Double.parseDouble(c[3 + i * 5]);
+                    vs[i][1] = Double.parseDouble(c[4 + i * 5]);
+                    vs[i][2] = Double.parseDouble(c[5 + i * 5]);
+                } catch (NumberFormatException bad) {
+                    numeric = false;
+                }
+            }
+            if (!numeric) {
+                out.add(line);
+                continue;
+            }
+            boolean strict = true;
+            for (int i = 0; i < 4 && strict; i++) {
+                for (int k = 0; k < 3; k++) {
+                    if (!(vs[i][k] > bbox[k * 2] + 1e-7 && vs[i][k] < bbox[k * 2 + 1] - 1e-7)) {
+                        strict = false;
+                        break;
+                    }
+                }
+            }
+            if (!strict) {
+                out.add(line);
+                continue;
+            }
+            double mean = 0;
+            double[] rgb = new double[12];
+            boolean colorsOk = true;
+            for (int i = 0; i < 12 && colorsOk; i++) {
+                try {
+                    rgb[i] = Double.parseDouble(c[23 + i]);
+                    mean += rgb[i];
+                } catch (NumberFormatException bad) {
+                    colorsOk = false;
+                }
+            }
+            if (!colorsOk) {
+                out.add(line);
+                continue;
+            }
+            mean /= 12.0;
+            if (mean >= 0.995) {
+                out.add(line);
+                continue;
+            }
+            if ((c.length == 41 || c.length == 42)
+                    && "15".equals(c[c.length - 2].trim()) && "15".equals(c[c.length - 1].trim())) {
+                out.add(line);
+                continue;
+            }
+            String[] r = c.clone();
+            for (int v = 0; v < 4; v++) {
+                for (int ch = 0; ch < 3; ch++) {
+                    double scaled = Math.max(0.0, Math.min(1.0, rgb[v * 3 + ch] * CAVITY_K_NORTH[ch]));
+                    r[23 + v * 3 + ch] = String.format(java.util.Locale.ROOT, "%.3f", scaled);
+                }
+            }
+            out.add(String.join("\t", r));
+            scaled++;
+        }
+        if (scaled > 0 && warnings != null) {
+            warnings.add("cavityshade " + stateKey + ": " + scaled + "/" + rows.size()
+                    + " cavity rows scaled (k=" + CAVITY_K_NORTH[0] + "," + CAVITY_K_NORTH[1]
+                    + "," + CAVITY_K_NORTH[2] + ")");
+        }
+        return out;
+    }
+
     static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
                                       TreeMap<String, byte[]> entries,
                                       List<String> warnings, boolean block,
@@ -4344,6 +4513,16 @@ public final class GalleryPack {
             // flights' neutral read: the flips never reach the family's
             // ae); the method + its fixture stay (the algebra receipted).
             capturedRows = bothSideZeroPlanes(stateKey, capturedRows, warnings);
+        }
+        // 15-e45 THE CAVITY-SHADE GATE (the dig's leg 5, the shade axis):
+        // the funnel family's north-facing states ride the measured
+        // corridor-shade scale on their strict-interior (cavity) rows —
+        // the census's own population (the anchor 88372, the deep
+        // ratio 0.347/0.427/0.687); the east/west/south rows and the
+        // battery's pages ride verbatim (the scope law).
+        if (CAVITY_LIVE && block && stateKey.contains("funnel")
+                && !stateKey.contains("funnelprobe") && stateKey.contains("facing=north")) {
+            capturedRows = cavityShadePlanes(stateKey, capturedRows, warnings);
         }
         List<ObjMesh.Face> faces = new ArrayList<>();
         List<int[]> flags = new ArrayList<>();
