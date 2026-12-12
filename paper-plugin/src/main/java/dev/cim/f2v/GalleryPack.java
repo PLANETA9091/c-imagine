@@ -4415,8 +4415,8 @@ public final class GalleryPack {
             String[] r = c.clone();
             for (int v = 0; v < 4; v++) {
                 for (int ch = 0; ch < 3; ch++) {
-                    double scaled = Math.max(0.0, Math.min(1.0, rgb[v * 3 + ch] * CAVITY_K_NORTH[ch]));
-                    r[23 + v * 3 + ch] = String.format(java.util.Locale.ROOT, "%.3f", scaled);
+                    double shaded = Math.max(0.0, Math.min(1.0, rgb[v * 3 + ch] * CAVITY_K_NORTH[ch]));
+                    r[23 + v * 3 + ch] = String.format(java.util.Locale.ROOT, "%.3f", shaded);
                 }
             }
             out.add(String.join("\t", r));
