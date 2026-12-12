@@ -6908,6 +6908,7 @@ public final class F2vPack {
         lightRatioBakeSelftest(failures);
         cavityShadeSelftest(failures);
         regionalShadeSelftest(failures);
+        texelRectSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7064,6 +7065,187 @@ public final class F2vPack {
         CarrierPlan none = planCarriers(List.of("fakemod:mp"), List.of(), List.of(), false);
         expect(failures, none.effective().stream().anyMatch(b -> b.moddedBlockId().equals("fakemod:mp") && !b.isDisplay()),
                 "planner: without display-only ids a block keeps its note slot");
+    }
+
+    /** 15-e49 the texel-rect fixture's own 42-col row builder: the per-vertex
+     * shade rides the 12 rgb columns (corner i = cornerShade[i] on rgb). */
+    private static String texelRow(String sprite, double[][] verts, double[] cornerShade) {
+        StringBuilder sb = new StringBuilder(sprite).append("\t1\t-1");
+        for (double[] v : verts) {
+            sb.append("\t").append(v[0]).append("\t").append(v[1]).append("\t")
+                    .append(v[2]).append("\t").append(v[3]).append("\t").append(v[4]);
+        }
+        for (int i = 0; i < 4; i++) {
+            sb.append("\t").append(cornerShade[i]).append("\t").append(cornerShade[i])
+                    .append("\t").append(cornerShade[i]);
+        }
+        for (int i = 0; i < 4; i++) {
+            sb.append("\t1.000000");
+        }
+        return sb.append("\tcutout\t0\t14").toString();
+    }
+
+    /**
+     * 15-e49 THE TEXEL-RECT FIXTURE (the timber_brace pivot's leg): the
+     * screen-grid tile pre-quantizes the sprite's texel lattice (the 61px
+     * full-cell slot = 3.8125 px/texel) while the truth samples the native
+     * 16-texel sprite live — the measured +1px median frame-opening drift,
+     * the ae riding every texel boundary. The texel-grid route rasterizes
+     * the texel-aligned window at 1 tile px = 1 sprite texel; the element's
+     * rect rides the polygon's TRUE bounds; the client's upscale then runs
+     * THE SAME SAMPLING the truth's atlas runs. Asserts: the slots = the
+     * 16px texel tiles (0.25 uv units wide, not the legacy 61px 0.953125),
+     * the tile pixels = the sprite texel x the per-vertex shade ramp at the
+     * texel centres, the sprite's alpha-0 texel rides, and the scope law
+     * (the non-brace stateKey keeps the legacy slot byte-stable).
+     */
+    private static void texelRectSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-texel-rect");
+        String hash = "0123456789abcdef";
+        try {
+            Path quads = root.resolve("quads");
+            Files.createDirectories(quads.resolve("textures"));
+            GalleryPack.setQuadDir(quads);
+            // the captured tile: 16x16, one transparent texel at (0,0), the
+            // rest opaque 0x665544 — the rows reference it by the ~hex shape
+            String hex = "0123456789abcdef";
+            java.awt.image.BufferedImage tile = new java.awt.image.BufferedImage(
+                    16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    tile.setRGB(x, y, (x == 0 && y == 0) ? 0x00000000 : 0xFF665544);
+                }
+            }
+            javax.imageio.ImageIO.write(tile, "png",
+                    quads.resolve("textures").resolve(hex + ".png").toFile());
+            // two full-cell z-plane rows with the full-tile uv [0,16]: the
+            // gradient row (the tb z-face's own 0.8/0.478 corner ramp) and
+            // the uniform-colored row (0.95 — colored() needs < 0.995, a
+            // 1.0 row rides the rect path and never materializes)
+            double[][] verts = {{0, 0, 8, 0, 0}, {16, 0, 8, 16, 0},
+                    {16, 16, 8, 16, 16}, {0, 16, 8, 0, 16}};
+            String grad = texelRow("~" + hex, verts, new double[]{0.8, 0.478, 0.478, 0.8});
+            String uni = texelRow("~" + hex, verts, new double[]{0.95, 0.95, 0.95, 0.95});
+            List<String> mesh = List.of("# cimscene native mesh v1", grad, uni);
+            Files.write(quads.resolve(hash + ".tsv"),
+                    String.join("\n", mesh).getBytes(StandardCharsets.UTF_8));
+            ObjMesh.resetBaker();
+            List<String> warnings = new ArrayList<>();
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            String ref = GalleryPack.synthesizeQuadModel(
+                    java.util.Collections.<java.nio.file.Path>emptyList(), hash,
+                    "assets/c-imagine/models/gallery/tx.json", "c-imagine:gallery/tx",
+                    entries, warnings, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "supplementaries:timber_brace[flipped=false,has_block=false,light_level=0,waterlogged=false]",
+                    0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
+            expect(failures, ref != null, "texel rect: the mesh synthesizes");
+            JsonObject model = JsonParser.parseString(new String(
+                    entries.get("assets/c-imagine/models/gallery/tx.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            JsonArray elements = model.getAsJsonArray("elements");
+            expect(failures, elements.size() == 2,
+                    "texel rect: the two rows ride two elements, got " + elements.size());
+            double[][] slotWin = new double[2][];
+            for (int i = 0; i < elements.size(); i++) {
+                JsonObject el = elements.get(i).getAsJsonObject();
+                expect(failures, !el.has(ObjMesh.POLY),
+                        "texel rect: the row " + i + " materializes to a rect");
+                JsonArray uv = el.getAsJsonObject("faces").getAsJsonObject("south")
+                        .getAsJsonArray("uv");
+                slotWin[i] = new double[]{uv.get(0).getAsDouble(), uv.get(1).getAsDouble(),
+                        uv.get(2).getAsDouble(), uv.get(3).getAsDouble()};
+                double w = slotWin[i][2] - slotWin[i][0];
+                double h = slotWin[i][3] - slotWin[i][1];
+                expect(failures, Math.abs(w - 16.0 * 16 / 1024) < 1e-9
+                                && Math.abs(h - 16.0 * 16 / 1024) < 1e-9,
+                        "texel rect: the row " + i + " tile = the 16px texel slot (0.25 uv), got "
+                                + w + "x" + h);
+                // the rect rides the polygon's TRUE bounds: from/to span the
+                // full 16 units on the a/b axes (no floor/ceil widening)
+                JsonArray from = el.getAsJsonArray("from");
+                JsonArray to = el.getAsJsonArray("to");
+                double spanA = Math.abs(to.get(0).getAsDouble() - from.get(0).getAsDouble());
+                double spanB = Math.abs(to.get(1).getAsDouble() - from.get(1).getAsDouble());
+                expect(failures, Math.abs(spanA - 16.0) < 1e-6 && Math.abs(spanB - 16.0) < 1e-6,
+                        "texel rect: the row " + i + " rect rides the true 16-unit bounds, got "
+                                + spanA + "x" + spanB);
+            }
+            // the sheet tiles: decode sheet0, read both slots, assert the
+            // sprite texel x the ramp at the texel centres
+            byte[] sheetBytes = entries.get(
+                    "assets/c-imagine/textures/block/objcut/sheet0.png");
+            expect(failures, sheetBytes != null, "texel rect: the sheet hosts");
+            java.awt.image.BufferedImage sheet = javax.imageio.ImageIO.read(
+                    new java.io.ByteArrayInputStream(sheetBytes));
+            int sx0 = (int) Math.round(slotWin[0][0] / 16.0 * 1024);
+            int sy0 = (int) Math.round(slotWin[0][1] / 16.0 * 1024);
+            int ux0 = (int) Math.round(slotWin[1][0] / 16.0 * 1024);
+            int uy0 = (int) Math.round(slotWin[1][1] / 16.0 * 1024);
+            for (int[] probe : new int[][]{{0, 0}, {15, 0}, {7, 3}, {15, 15}}) {
+                double ramp = 0.8 - (probe[0] + 0.5) / 16.0 * 0.322;
+                int argb = sheet.getRGB(sx0 + probe[0], sy0 + probe[1]);
+                int r = Math.round((float) (0x66 * ramp));
+                int g = Math.round((float) (0x55 * ramp));
+                int b = Math.round((float) (0x44 * ramp));
+                expect(failures, ((argb >> 16) & 255) == r && ((argb >> 8) & 255) == g && (argb & 255) == b,
+                        "texel rect: the gradient tile px " + probe[0] + "," + probe[1]
+                                + " = the texel x the ramp, got " + Integer.toHexString(argb)
+                                + " want " + Integer.toHexString(r) + "/" + Integer.toHexString(g)
+                                + "/" + Integer.toHexString(b));
+                int uargb = sheet.getRGB(ux0 + probe[0], uy0 + probe[1]);
+                int ur = Math.round((float) (0x66 * 0.95));
+                int ug = Math.round((float) (0x55 * 0.95));
+                int ub = Math.round((float) (0x44 * 0.95));
+                expect(failures, ((uargb >> 16) & 255) == ur && ((uargb >> 8) & 255) == ug
+                                && (uargb & 255) == ub,
+                        "texel rect: the uniform tile px rides the texel x 0.95, got "
+                                + Integer.toHexString(uargb) + " want "
+                                + Integer.toHexString(ur) + "/" + Integer.toHexString(ug)
+                                + "/" + Integer.toHexString(ub));
+            }
+            // the sprite's alpha-0 texel rides the tile: the tile row j
+            // samples the sprite row 15-j (the winding's own b direction),
+            // so the sprite's (0,0) transparent texel lands at the tile
+            // (0,15)
+            expect(failures, (sheet.getRGB(sx0, sy0 + 15) >>> 24) == 0,
+                    "texel rect: the sprite's alpha-0 texel rides the tile");
+            // the scope law: the SAME mesh under a non-brace state keeps the
+            // legacy screen-grid slot (the snap/legacy slot != the 16px tile)
+            ObjMesh.resetBaker();
+            TreeMap<String, byte[]> entries2 = new TreeMap<>();
+            GalleryPack.synthesizeQuadModel(
+                    java.util.Collections.<java.nio.file.Path>emptyList(), hash,
+                    "assets/c-imagine/models/gallery/tx2.json", "c-imagine:gallery/tx2",
+                    entries2, warnings, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "minecraft:stone", 0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries2);
+            JsonObject model2 = JsonParser.parseString(new String(
+                    entries2.get("assets/c-imagine/models/gallery/tx2.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            JsonArray elements2 = model2.getAsJsonArray("elements");
+            expect(failures, elements2.size() == 2, "texel rect: the control mesh rides two elements");
+            boolean legacySlot = false;
+            for (int i = 0; i < elements2.size(); i++) {
+                JsonObject el = elements2.get(i).getAsJsonObject();
+                if (!el.has("faces")) {
+                    continue;
+                }
+                JsonArray uv = el.getAsJsonObject("faces").getAsJsonObject("south")
+                        .getAsJsonArray("uv");
+                double w = uv.get(2).getAsDouble() - uv.get(0).getAsDouble();
+                if (Math.abs(w - 16.0 * 16 / 1024) > 1e-9) {
+                    legacySlot = true;
+                }
+            }
+            expect(failures, legacySlot,
+                    "texel rect: the non-brace scope keeps the legacy screen-grid slot");
+        } finally {
+            GalleryPack.setQuadDir(null);
+        }
     }
 
     /** 14-e330 THE COMPOUND-KEY LAW: the calibrator's compound rows

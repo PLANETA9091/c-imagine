@@ -44,6 +44,12 @@ final class ObjMesh {
     private static final double MIN = -16.0;
     private static final double MAX = 32.0;
 
+    /** 15-e49: the uv-window texel-alignment epsilon — the capture's
+     * 1/64-texel anti-bleed inset snaps to the texel lattice (1/32 covers
+     * it twice over; a genuine sub-window at 1/32+ off keeps the legacy
+     * screen-grid raster). */
+    private static final double TEXEL_SNAP_EPS = 1.0 / 32.0;
+
     private static final int ATLAS_WIDTH = 256;
 
     private ObjMesh() {
@@ -500,7 +506,13 @@ final class ObjMesh {
     static void materialize(JsonArray elements, Map<String, String> textures, SpriteReader reader,
                             String spriteNs, Map<String, byte[]> entries,
                             List<String> warnings) throws IOException {
-        materialize(elements, textures, reader, spriteNs, entries, warnings, false);
+        materialize(elements, textures, reader, spriteNs, entries, warnings, false, false);
+    }
+
+    static void materialize(JsonArray elements, Map<String, String> textures, SpriteReader reader,
+                            String spriteNs, Map<String, byte[]> entries,
+                            List<String> warnings, boolean wallChannel) throws IOException {
+        materialize(elements, textures, reader, spriteNs, entries, warnings, wallChannel, false);
     }
 
     /**
@@ -526,7 +538,7 @@ final class ObjMesh {
      */
     static void materialize(JsonArray elements, Map<String, String> textures, SpriteReader reader,
                             String spriteNs, Map<String, byte[]> entries,
-                            List<String> warnings, boolean wallChannel) throws IOException {
+                            List<String> warnings, boolean wallChannel, boolean texelRect) throws IOException {
         int droppedZeroArea = 0;
         for (java.util.Iterator<com.google.gson.JsonElement> it = elements.iterator(); it.hasNext();) {
             JsonObject el = it.next().getAsJsonObject();
@@ -537,7 +549,7 @@ final class ObjMesh {
             String ref = poly.get("tex").getAsString();
             String sprite = textures.get(ref.startsWith("#") ? ref.substring(1) : ref);
             BufferedImage src = BAKER.image(sprite, reader, warnings);
-            Cell cell = new Cell(el, poly, src, wallChannel);
+            Cell cell = new Cell(el, poly, src, wallChannel, texelRect);
             if (cell.zeroArea) {
                 droppedZeroArea++;
                 it.remove();
@@ -720,7 +732,7 @@ final class ObjMesh {
         int x;
         int y;
 
-        Cell(JsonObject el, JsonObject poly, BufferedImage src, boolean wallChannel) {
+        Cell(JsonObject el, JsonObject poly, BufferedImage src, boolean wallChannel, boolean texelGrid) {
             this.el = el;
             this.src = src;
             tex = poly.get("tex").getAsString();
@@ -784,6 +796,69 @@ final class ObjMesh {
             // the honest residual this law cannot touch — it is the phase
             // lottery the join's shift search already absorbs the integer part
             // of.
+            // 15-e49 THE TEXEL-GRID CELL (the timber_brace pivot's leg): a
+            // polygon whose uv window is TEXEL-ALIGNED (every window bound
+            // within 1/32 texel of an integer — the capture's 1/64-texel
+            // anti-bleed inset snaps) rasterizes at its OWN texel grid (1
+            // tile px = 1 sprite texel) instead of the screen grid. THE
+            // MEASURED LAW (the e49 dissection, the flight 49007324956's
+            // crops): the screen-grid tile (the 61px full-cell slot =
+            // 3.8125 px/texel, non-commensurate) pre-quantizes every sprite
+            // texel boundary to the tile's integer lattice, while the truth
+            // samples the native 16-texel sprite live at 3.783 px/texel —
+            // the per-boundary drift accumulates to the measured +1px
+            // median frame-opening offset (top/left; bottom/right 0 — the
+            // anisotropic stretch), the ae riding EVERY texel boundary
+            // (the brace's whole diagonal staircase). The texel-grid tile
+            // carries the sprite's native lattice; the client's live
+            // upscale (16 texels -> the face's projected span) runs THE
+            // SAME SAMPLING the truth's atlas runs, and the rect rides the
+            // polygon's TRUE bounds (no floor/ceil widening — the snapped
+            // path's 61px rect renders 0.5px wider than the truth's 60.5px
+            // projection). The interpolated vertex colour (the captured
+            // shade gradient) samples at the texel centres — a linear ramp
+            // is exact at any point, the residual = the NEAREST layer's own
+            // per-fragment law (the 14-cc receipt).
+            boolean texelAligned = false;
+            int twTex = 0;
+            int thTex = 0;
+            if (texelGrid) {
+                double uMin = Double.MAX_VALUE;
+                double uMax = -Double.MAX_VALUE;
+                double vMin = Double.MAX_VALUE;
+                double vMax = -Double.MAX_VALUE;
+                for (double[] q : uvs) {
+                    uMin = Math.min(uMin, q[0]);
+                    uMax = Math.max(uMax, q[0]);
+                    vMin = Math.min(vMin, q[1]);
+                    vMax = Math.max(vMax, q[1]);
+                }
+                boolean aligned = true;
+                for (double[] q : uvs) {
+                    if (Math.abs(q[0] - Math.round(q[0])) > TEXEL_SNAP_EPS
+                            || Math.abs(q[1] - Math.round(q[1])) > TEXEL_SNAP_EPS) {
+                        aligned = false;
+                        break;
+                    }
+                }
+                if (aligned) {
+                    int tw2 = (int) Math.round(uMax) - (int) Math.round(uMin);
+                    int th2 = (int) Math.round(vMax) - (int) Math.round(vMin);
+                    if (tw2 >= 1 && th2 >= 1 && tw2 <= 512 && th2 <= 512) {
+                        texelAligned = true;
+                        twTex = tw2;
+                        thTex = th2;
+                    }
+                }
+            }
+            if (texelAligned) {
+                a0 = aMin;
+                a1 = aMax;
+                b0 = bMin;
+                b1 = bMax;
+                pw = twTex;
+                ph = thTex;
+            } else {
             double aLo = aMin;
             double aHi = aMax;
             double bLo = bMin;
@@ -858,6 +933,7 @@ final class ObjMesh {
             // reintroduced the minify.
             pw = Math.max(2, Math.min(184, (int) Math.round((a1 - a0) * ppu)));
             ph = Math.max(2, Math.min(184, (int) Math.round((b1 - b0) * ppu)));
+            }
             }
         }
 

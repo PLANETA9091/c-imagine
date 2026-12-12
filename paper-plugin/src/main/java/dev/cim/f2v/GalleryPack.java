@@ -5813,10 +5813,21 @@ public final class GalleryPack {
         // 14-e281: the wall channel rides the screen-grid tile snap —
         // the gallery block lane only, and only at the identity shrink
         // (k > 1 rescales the frame and breaks the snap's depth map).
+        // 15-e49 THE TEXEL-RECT SCOPE (the timber_brace pivot's leg): the
+        // screen-grid tile pre-quantizes the sprite's texel lattice (the
+        // 61px full-cell slot = 3.8125 px/texel vs the truth's live
+        // 3.783 px/texel sampling) — the measured +1px median frame-opening
+        // drift and the ae riding every texel boundary. The texel-grid
+        // route (ObjMesh TEXEL_SNAP_EPS law) rides the family first, the
+        // honest ladder's per-family scope (the funnel routes' own law) —
+        // the MEASURED family only (the 49-row timber_brace census); the
+        // timber_cross_brace sibling (16 rows, the same frame_block loader)
+        // rides the pre-registered widening leg after the judge's read.
+        boolean texelRectScope = block && k == 1 && stateKey.contains("timber_brace");
         ObjMesh.materialize(elements, textures, sprite -> {
             byte[] hosted = entries.get(spritePathPng(sprite));
             return hosted != null ? hosted : readPngFromJars(jars, spritePathPng(sprite));
-        }, WRAPPER_NS, entries, warnings, block && k == 1);
+        }, WRAPPER_NS, entries, warnings, block && k == 1, texelRectScope);
         // 14-bs: the door sprites sample their own exact tiles (the atlas
         // layouts/mip chains differ between the legs) — the q-path composites
         // carry the same direct sprite windows
