@@ -715,12 +715,17 @@ public final class GalleryPack {
      *
      * <p>SCOPE = THE DATA: the route rides exactly where the harvest table
      * ({@code /f2v/pixelroute/rows.tsv} + the sibling PNGs, emitted by
-     * scripts/f2v/pixelroute-e52.py) names scoped cells — today the e52
-     * pre-registration family supplementaries:barnacles (17 RED rows, the
-     * uniform dark-floor class). States without a capture row keep every
-     * legacy channel unchanged. The pick = the 14-e167 per-cell preference
-     * (the compound {@code state@<page>:c<col>,r<row>} spelling the
-     * placement reads FIRST), no pick-law change, no CimPlugin change.</p>
+     * scripts/f2v/pixelroute-e52.py) names scoped cells — the e52 kept
+     * family supplementaries:barnacles (17 rows, the uniform dark-floor
+     * class) PLUS the 15-e53 widening biomesoplenty:barnacles (31 rows,
+     * the same family on the bop namespace: the harvest's 31/31 byte-exact
+     * AE mirrors on the e52 flight #772). The table only ever WIDENS: the
+     * union law keeps every committed row verbatim and the next harvest
+     * adds the fresh RED census cells. States without a capture row keep
+     * every legacy channel unchanged. The pick = the 14-e167 per-cell
+     * preference (the compound {@code state@<page>:c<col>,r<row>} spelling
+     * the placement reads FIRST), no pick-law change, no CimPlugin
+     * change.</p>
      *
      * <p>LIGHT LAW: the pixels carry the truth's own grade (lightmap, AO,
      * shade, fog) — the composite model renders them as-is (the 14-cz
@@ -733,6 +738,27 @@ public final class GalleryPack {
      * then drops every pixel row and the pack is byte-neutral to the
      * pre-route state (the legacy rows' emission order and cmds never
      * moved: the pixel rows append AFTER the loop).</p>
+     *
+     * <p>15-e53 THE CALIBRATION PARK LAW (the study receipt
+     * download/pixelroute-e53-study.json): the e52 landing pre-registered
+     * the tile pre-multiply calibration (the bake brightens the crop by
+     * the measured inverse of the display-diffuse grade so the shading
+     * restores the truth's values). THE STUDY REFUTED IT — THE
+     * BRIGHT-MASS CEILING: the route's plane renders O = clip(round(f*T))
+     * with f ~= 1/1.335 (the measured uniform grade), so a truth pixel
+     * above 255*f (~191) can NEVER be restored (the tile caps at 255) —
+     * and the barnacles crops carry 21,982/52,809 bright px (42%): the
+     * simulated per-row pre-multiply totals 680,457 ae and the 4/3
+     * constant 796,510 vs the flight's own 119,020 — 5.7x/6.7x WORSE, the
+     * ceiling deficit alone 1,359,638. The grade is uniform (f* fits
+     * 0.745..0.7825, the join's own 1.324..1.347 band) so no scalar beats
+     * the luma norm's min() rescue anyway; the outlier rows (18-20k) ride
+     * luma_scale IN the band — the per-cell resample/phase, the e49 law's
+     * own territory, not the grade. The lever parks REFUTED; the route
+     * stands at the norm-rescued GREEN level and the route's
+     * "shade:false does not disable the item shader diffuse" law (the
+     * funnel branch's measured comment) closes the last source-side
+     * lever.</p>
      */
     static final boolean PIXEL_CAPTURE_LIVE = true;
 

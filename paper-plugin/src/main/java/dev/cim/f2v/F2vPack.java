@@ -7372,15 +7372,18 @@ public final class F2vPack {
                                 + Integer.toHexString(argb & 0xFFFFFF)
                                 + " want " + Integer.toHexString(want));
             }
-            // the REAL classpath table (the committed harvest): 17 rows, the
-            // e52 scope, every state the barnacles family
+            // the REAL classpath table (the committed harvest): 48 rows,
+            // the e52 scope kept verbatim + the e53 widening (both
+            // barnacles families), every row with a valid rect
             GalleryPack.pixelCaptureOverride = null;
             List<GalleryPack.PixelCapture> real = GalleryPack.pixelCaptures();
-            expect(failures, real.size() == 17,
-                    "pixel route: the harvest table rides 17 rows, got " + real.size());
+            expect(failures, real.size() == 48,
+                    "pixel route: the harvest table rides 48 rows (17 kept"
+                            + " + 31 widened), got " + real.size());
             boolean allFamily = true;
             for (GalleryPack.PixelCapture r : real) {
-                if (!r.state().startsWith("supplementaries:barnacles")) {
+                if (!r.state().startsWith("supplementaries:barnacles")
+                        && !r.state().startsWith("biomesoplenty:barnacles")) {
                     allFamily = false;
                 }
                 if (!r.stateId().equals(r.state() + "@" + r.cellKey())) {
@@ -7391,7 +7394,9 @@ public final class F2vPack {
                 }
             }
             expect(failures, allFamily,
-                    "pixel route: every harvest row = the e52 scope with a valid rect");
+                    "pixel route: every harvest row = the two barnacles"
+                            + " families (the e52 kept + the e53 widened)"
+                            + " with a valid rect");
         } finally {
             GalleryPack.pixelCaptureOverride = null;
             GalleryPack.pixelPngOverride = null;

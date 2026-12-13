@@ -19,10 +19,15 @@ darkening, the fog) rides IN the pixels by construction — the bake-and-replay
 defect the e50 receipt named becomes the FIDELITY ITSELF.
 
 WHAT THIS SCRIPT DOES (the automatic capture + analysis chain):
+  0. THE UNION LAW (15-e53): the existing rows.tsv rows ride VERBATIM
+     (the same state, cellKey, png and rect — the committed capture stays
+     the capture), and the scoped families' RED rows are ADDED for the
+     cells not already scoped. The route only ever widens.
   1. Pulls the newest successful gallery run's report artifacts (the join's
      own outputs) via the GitHub API (token from scripts/.gh-token).
-  2. Selects the scoped family's RED rows (the e52 pre-registration:
-     supplementaries:barnacles, 16 rows, the uniform dark-floor class).
+  2. Selects the scoped families' RED rows (the e52 pre-registration:
+     supplementaries:barnacles, 16 rows, the uniform dark-floor class;
+     the e53 widening: biomesoplenty:barnacles, 31 rows).
   3. VERIFIES every crop pair through the certified AE mirror (the
      cage-dissect-e50 chain, byte-exact on 47/47 there): best_ae(truth, ours)
      must reproduce the join's own ae on the row — the provenance receipt.
@@ -38,7 +43,7 @@ WHAT THIS SCRIPT DOES (the automatic capture + analysis chain):
      row's ae mirror delta, the rect, the box, the provenance.
 
 Usage:
-  pixelroute-e52.py [--run <id>] [--family supplementaries:barnacles]
+  pixelroute-e52.py [--run <id>] [--family ns:block ...] (repeatable)
                     [--out <resources dir>] [--receipt <json path>]
 Exit 0 only when every emitted row's mirror is byte-exact (or the named
 jitter band) AND the family's row count matches the run's own RED count.
@@ -191,7 +196,8 @@ def download_artifact(art, dest_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", type=int, default=None)
-    ap.add_argument("--family", default="supplementaries:barnacles")
+    ap.add_argument("--family", action="append", default=None,
+                    help="the family's ns:block prefix (repeatable)")
     ap.add_argument("--out",
                     default="paper-plugin/src/main/resources/f2v/pixelroute")
     ap.add_argument("--receipt",
@@ -213,12 +219,12 @@ def main():
     if not reports:
         raise SystemExit("no gallery-report artifacts on the run")
 
-    tmp = pathlib.Path("/tmp/pixelroute-e52")
+    tmp = pathlib.Path("/tmp/pixelroute-e53")
     tmp.mkdir(parents=True, exist_ok=True)
 
     # ---- pass 1: the join JSONs (the rows), pass 2: the truth crops ----
+    families = args.family or ["supplementaries:barnacles"]
     rows = []
-    family = args.family
     per_art = {}
     for art in reports:
         adir = tmp / art["name"]
@@ -231,23 +237,47 @@ def main():
         for jf in joins:
             data = json.loads(jf.read_text())
             for r in data.get("rows", []):
-                if r.get("verdict") == "RED" and r.get("state", "").startswith(family):
-                    fam_rows.append((jf, r))
+                st = r.get("state", "")
+                if r.get("verdict") != "RED":
+                    continue
+                if not any(st.startswith(f) for f in families):
+                    continue
+                if r.get("page") is None or r.get("col") is None \
+                        or r.get("row") is None:
+                    continue
+                fam_rows.append((jf, r))
         per_art[art["name"]] = fam_rows
         rows.extend(fam_rows)
-        print(f"[pixelroute] {art['name']}: {len(fam_rows)} {family} RED rows")
-
-    if not rows:
-        raise SystemExit(f"no {family} RED rows on the run")
+        print(f"[pixelroute] {art['name']}: {len(fam_rows)} RED rows"
+              f" for {','.join(families)}")
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    # THE UNION LAW: the existing table rides verbatim — the committed
+    # capture stays the capture, the run only ADDS cells.
+    tsv_path = out / "rows.tsv"
+    kept_lines = []
+    kept_keys = set()
+    if tsv_path.exists():
+        for line in tsv_path.read_text().splitlines():
+            t = line.strip()
+            if not t or t.startswith("#"):
+                continue
+            p = t.split("\t")
+            if len(p) < 7:
+                continue
+            kept_lines.append(p)
+            kept_keys.add((p[0], p[1]))
+    print(f"[pixelroute] union: {len(kept_lines)} kept rows ride verbatim")
+
     tsv_lines = ["# 15-e52 THE PIXEL-CAPTURE ROUTE — the truth's own cell"
-                 " pixels per scoped cell",
+                 " pixels per scoped cell (the 15-e53 union law: the kept"
+                 " rows ride verbatim, the scoped families' RED rows add)",
                  "# state \t cellKey \t png \t fromX \t fromY \t toX \t toY"
                  " (model units, z plane 0..0.02, the north face)"]
-    receipt = {"run": run_id, "family": family, "rows": [], "ok": True}
-    seen_keys = set()
+    receipt = {"run": run_id, "families": families,
+               "kept": len(kept_lines), "rows": [], "ok": True}
+    seen_keys = set(kept_keys)
     for jf, r in rows:
         state = r["state"]
         page = r["page"]
@@ -293,11 +323,13 @@ def main():
               f" mirror {m['v']} delta {delta}"
               f" rect w{rect['wPx']}x{rect['hPx']}")
 
-    (out / "rows.tsv").write_text("\n".join(tsv_lines) + "\n")
+    (out / "rows.tsv").write_text("\n".join(
+        tsv_lines + ["\t".join(p) for p in kept_lines]) + "\n")
     n = len([x for x in receipt["rows"] if x.get("status") in ("EXACT", "DELTA")])
     exact = len([x for x in receipt["rows"] if x.get("status") == "EXACT"])
     receipt["emitted"] = n
     receipt["exact"] = exact
+    receipt["total"] = n + len(kept_lines)
     pathlib.Path(args.receipt).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(args.receipt).write_text(json.dumps(receipt, indent=1))
     print(f"[pixelroute] emitted {n} rows ({exact} byte-exact mirrors)"

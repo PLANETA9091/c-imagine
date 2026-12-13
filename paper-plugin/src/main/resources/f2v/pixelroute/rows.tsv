@@ -1,5 +1,36 @@
-# 15-e52 THE PIXEL-CAPTURE ROUTE — the truth's own cell pixels per scoped cell
+# 15-e52 THE PIXEL-CAPTURE ROUTE — the truth's own cell pixels per scoped cell (the 15-e53 union law: the kept rows ride verbatim, the scoped families' RED rows add)
 # state 	 cellKey 	 png 	 fromX 	 fromY 	 toX 	 toY (model units, z plane 0..0.02, the north face)
+biomesoplenty:barnacles[down=true,east=true,north=true,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c9,r0	ea463164.png	0.872412	0.790329	15.421169	15.603609
+biomesoplenty:barnacles[down=true,east=true,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c10,r0	5dad7674.png	0.743783	0.790329	15.557063	15.603609
+biomesoplenty:barnacles[down=true,east=true,north=true,south=false,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c10,r1	25583f73.png	0.743783	0.6617	15.557063	15.47498
+biomesoplenty:barnacles[down=true,east=true,north=false,south=false,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c0,r3	cb7a98d5.png	0.70746	0.668965	15.52074	15.482244
+biomesoplenty:barnacles[down=true,east=false,north=true,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c8,r3	40f932f0.png	0.736519	0.668965	15.549798	15.482244
+biomesoplenty:barnacles[down=true,east=false,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c9,r3	c41ab90c.png	0.872412	0.668965	15.421169	15.482244
+biomesoplenty:barnacles[down=true,east=false,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c1,r4	87a6ca95.png	0.843354	0.804859	15.392111	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c2,r4	dece240b.png	0.714725	0.804859	15.528004	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=true,south=false,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c5,r4	f039753c.png	0.857883	0.804859	15.40664	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=true,south=false,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c6,r4	5cf83cba.png	0.729254	0.804859	15.542533	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=true,south=false,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c9,r4	ca967ef0.png	0.872412	0.804859	15.421169	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=true,south=false,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c10,r4	d10e909e.png	0.743783	0.804859	15.557063	15.618138
+biomesoplenty:barnacles[down=true,east=false,north=false,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c2,r5	145259cb.png	0.714725	0.676229	15.528004	15.489509
+biomesoplenty:barnacles[down=true,east=false,north=false,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c3,r5	b17de7e1.png	0.850619	0.676229	15.399375	15.489509
+biomesoplenty:barnacles[down=false,east=true,north=true,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p0:c7,r6	311ce4f2.png	0.865148	0.812123	15.413904	15.36088
+biomesoplenty:barnacles[down=false,east=true,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c8,r6	cf064c84.png	0.736519	0.812123	15.549798	15.36088
+biomesoplenty:barnacles[down=false,east=true,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c0,r0	418f5f85.png	0.70746	0.790329	15.52074	15.603609
+biomesoplenty:barnacles[down=false,east=true,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c1,r0	92717a40.png	0.843354	0.790329	15.392111	15.603609
+biomesoplenty:barnacles[down=false,east=true,north=true,south=false,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c8,r0	8b90b279.png	0.736519	0.790329	15.549798	15.603609
+biomesoplenty:barnacles[down=false,east=true,north=true,south=false,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c9,r0	456f4222.png	0.872412	0.790329	15.421169	15.603609
+biomesoplenty:barnacles[down=false,east=true,north=false,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c1,r1	ea1054bd.png	0.843354	0.6617	15.392111	15.47498
+biomesoplenty:barnacles[down=false,east=true,north=false,south=true,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c5,r1	077799a6.png	0.857883	0.6617	15.40664	15.47498
+biomesoplenty:barnacles[down=false,east=true,north=false,south=false,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c10,r1	86e5ddd7.png	0.743783	0.6617	15.557063	15.47498
+biomesoplenty:barnacles[down=false,east=false,north=true,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c6,r2	17fc1c05.png	0.729254	0.797594	15.542533	15.610874
+biomesoplenty:barnacles[down=false,east=false,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c7,r2	1f530a8c.png	0.865148	0.797594	15.413904	15.610874
+biomesoplenty:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c10,r2	7e009967.png	0.743783	0.797594	15.557063	15.610874
+biomesoplenty:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c0,r3	2520a9ec.png	0.70746	0.668965	15.52074	15.482244
+biomesoplenty:barnacles[down=false,east=false,north=true,south=false,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c3,r3	be8161fa.png	0.850619	0.668965	15.399375	15.482244
+biomesoplenty:barnacles[down=false,east=false,north=false,south=true,up=true,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c0,r4	975344ec.png	0.70746	0.804859	15.52074	15.618138
+biomesoplenty:barnacles[down=false,east=false,north=false,south=true,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p1:c1,r4	3f1f61fd.png	0.843354	0.804859	15.392111	15.618138
+biomesoplenty:barnacles[down=false,east=false,north=false,south=true,up=false,waterlogged=false,west=true]	gallery-biomesoplenty-p1:c4,r4	40f4cbd2.png	0.721989	0.804859	15.535269	15.618138
 supplementaries:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-supplementaries-p14:c1,r1	c1fc8009.png	0.843354	0.6617	15.392111	15.47498
 supplementaries:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-supplementaries-p14:c2,r1	e197476b.png	0.714725	0.6617	15.528004	15.47498
 supplementaries:barnacles[down=true,east=false,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c0,r2	69b08d1f.png	0.70746	0.797594	15.52074	15.610874
