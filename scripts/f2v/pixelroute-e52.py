@@ -219,7 +219,11 @@ def main():
     if not reports:
         raise SystemExit("no gallery-report artifacts on the run")
 
-    tmp = pathlib.Path("/tmp/pixelroute-e53")
+    # the cache is PER-RUN (the 15-e53 flight lesson: a shared dir aliased
+    # the a5503a99 harvest onto the #772 extractions — the same artifact
+    # names across runs; the idempotence receipt's substance held via the
+    # fresh verdict artifact, the per-cell mirrors rode the cached joins)
+    tmp = pathlib.Path("/tmp/pixelroute-e53/run-" + str(run_id))
     tmp.mkdir(parents=True, exist_ok=True)
 
     # ---- pass 1: the join JSONs (the rows), pass 2: the truth crops ----
