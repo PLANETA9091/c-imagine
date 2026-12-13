@@ -7,6 +7,7 @@
 ![gallery](https://github.com/PLANETA9091/c-imagine/actions/workflows/gallery.yml/badge.svg)
 ![parity-diff](https://github.com/PLANETA9091/c-imagine/actions/workflows/parity-diff.yml/badge.svg)
 ![mod-matrix](https://github.com/PLANETA9091/c-imagine/actions/workflows/mod-matrix.yml/badge.svg)
+![package](https://github.com/PLANETA9091/c-imagine/actions/workflows/package.yml/badge.svg)
 
 **Run NeoForge 1.21.1 mods inside Paper 26.3 — one process, one server, one world.**
 
@@ -81,24 +82,58 @@ docs/runtime-analysis/  deep upstream analysis: vanilla MC 26.3 (+client), Paper
                         f2f2-parity-matrix = the F2V v1→2.0 visual parity contract
 ```
 
-## Quick start (module authors / server admins)
+## Install on a CRUSSTY server
+
+The [`package` workflow](https://github.com/PLANETA9091/c-imagine/actions/workflows/package.yml)
+builds the installable module and attaches it to a GitHub Release, so a normal
+CRUSSTY server installs it by name:
 
 ```bash
-# CI produces module-imagine.zip — extract it into the server's modules dir
-# (the archive's top folder is imagine/, so this creates <server>/modules/imagine):
-unzip module-imagine.zip -d <server>/modules
-# put NeoForge 1.21.1 mods in the usual place:
-cp mymod-1.21.1.jar <server>/mods/
-# start (CRUSSTY launcher boots Paper + runtime + module):
-cd <server> && crussty run
+npm i -g crussty
+crussty init --platform paper --version 26.3 --dir my-server
+cd my-server
+
+# 1) the module: reads module.json from this repo, then downloads
+#    imagine-v<ver>-linux-x64.tar.gz into modules/imagine/
+crussty install PLANETA9091/c-imagine
+
+# 2) the Paper bridge plugin ships in the bundle but Paper only reads plugins/
+mkdir -p plugins && cp modules/imagine/cim-paper-plugin.jar plugins/
+
+# 3) the NeoForge 1.21.1 layer (one-time; the module points at libraries/)
+curl -sL -o neoforge-installer.jar \
+  https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.265/neoforge-21.1.265-installer.jar
+java -jar neoforge-installer.jar --installServer layer1211
+mkdir -p crus
+printf '{"layerDir": "layer1211/libraries"}\n' > crus/c-imagine.json
+
+# 4) NeoForge mods go in the usual place, then start (the layer needs headroom)
+mkdir -p mods && cp mymod-1.21.1.jar mods/
+DIST_JAVA_OPTS="-Xms2G -Xmx6G" crussty run
 ```
 
-The zip also carries `cimlive-1.0.0.jar` (live menus and block place/break). When a
+The bundle also carries `cimlive-1.0.0.jar` (live menus and block place/break). When a
 layer is configured (`crus/c-imagine.json` with `layerDir`), the loader copies it into
 `<server>/mods/` before the mods scan, and only rewrites it when the bytes differ.
 To keep it out of the server, set `"bundledMods": false` in `crus/c-imagine.json` and
 delete `<server>/mods/cimlive-1.0.0.jar`: the loader never removes a jar it installed, and
 while bundled mods stay on it reinstalls the jar on every boot.
+
+**Manual install / offline.** Run the `package` workflow
+(*Actions → package → Run workflow*) and download the **c-imagine-module**
+artifact, or build the same files locally:
+
+```bash
+gradle build --no-daemon -p live-mod
+./scripts/package-module.sh
+# dist/module-imagine.zip          unzip into <server>/modules
+# dist/imagine-v*-linux-x64.tar.gz CRUSSTY bundle format (same files)
+# dist/cim-paper-plugin.jar        copy into <server>/plugins
+# dist/SHA256SUMS                  checksums
+```
+
+The module `main` is `libimagine.so` (linux-x64 today); the repository-root
+`module.json` is the manifest both `crussty install` and the packaged module use.
 
 Resource pack for players: the module serves the F2V pack on port 25580 on all
 interfaces and offers it on join. Set `CIM_F2V_PUBLIC_URL` (or `-Dcim.f2v.publicUrl`)
@@ -118,7 +153,7 @@ Boot log markers to look for:
 cargo test --workspace          # unit tests for every crate
 cargo clippy --workspace --all-targets -- -D warnings
 gradle build --no-daemon -p live-mod   # cimlive jar, required by the packager
-./scripts/package-module.sh     # build the installable module zip (CI-equivalent)
+./scripts/package-module.sh     # zip + CRUSSTY tar.gz + plugin + SHA256SUMS
 ```
 
 CI (GitHub Actions):
@@ -126,6 +161,9 @@ CI (GitHub Actions):
 - **integration** — real Paper 26.3 + CRUSSTY + this module + `cimtest` mod; asserts
   boot markers, mod discovery and clean logs.
 - **profiling** — criterion baselines + bare-vs-modded boot/memory budget gate.
+- **package** — manual (`workflow_dispatch`): builds the installable module
+  (`module-imagine.zip`, `imagine-v<ver>-linux-x64.tar.gz`, the Paper plugin,
+  `SHA256SUMS`) and publishes the release `crussty install` consumes.
 - **visual** — the calibrated manual harness (dispatch-only): the stock vanilla 26.3
   client renders the pack under xvfb and the pixel contract asserts per channel
   (range_dispatch, select, postfx, equipment, block-in-world, display rig, camera-lock,
@@ -167,7 +205,7 @@ this section is the short, honest summary (2026-11-17).
 module + Create 6.0.10 + Sophisticated Backpacks, two boots, no manual install step):
 - `cimlive` ships in the module zip and installs itself into `mods/` at boot.
 - The F2V pack is served on all interfaces and offered on join (required once
-  `CIM_F2V_PUBLIC_URL` or `server-ip` names the address; see Quick start).
+  `CIM_F2V_PUBLIC_URL` or `server-ip` names the address; see Install on a CRUSSTY server).
 - Every mod block gets a carrier at boot: 648 note-block slots first, then the
   unbounded display family (a barrier plus an `ItemDisplay` of the block's own model).
   The mushroom family (186 more slots) exists behind `-Dcim.f2v.mushroomCarriers=true`;

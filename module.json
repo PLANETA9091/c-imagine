@@ -1,0 +1,6 @@
+{
+  "id": "imagine",
+  "version": "0.1.0",
+  "main": "libimagine.so",
+  "description": "c-imagine: a mini NeoForge 1.21.1 layer inside Paper 26.3, packaged as a CRUSSTY module"
+}
