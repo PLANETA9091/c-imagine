@@ -718,8 +718,12 @@ public final class GalleryPack {
      * scripts/f2v/pixelroute-e52.py) names scoped cells — the e52 kept
      * family supplementaries:barnacles (17 rows, the uniform dark-floor
      * class) PLUS the 15-e53 widening biomesoplenty:barnacles (31 rows,
-     * the same family on the bop namespace: the harvest's 31/31 byte-exact
-     * AE mirrors on the e52 flight #772). The table only ever WIDENS: the
+     * the harvest's 31/31 byte-exact AE mirrors on the e52 flight #772)
+     * PLUS the 15-e54 widening biomesoplenty:webbing (29 rows) and the
+     * sheet-lottery heal cells (the churn trio's barnacles cells re-scoped
+     * from the e53 flight's own census) — 80 rows total, every added row a
+     * byte-exact AE mirror of its own flight's join. The table only ever
+     * WIDENS: the
      * union law keeps every committed row verbatim and the next harvest
      * adds the fresh RED census cells. States without a capture row keep
      * every legacy channel unchanged. The pick = the 14-e167 per-cell
