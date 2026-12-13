@@ -5824,6 +5824,42 @@ public final class GalleryPack {
         // timber_cross_brace sibling (16 rows, the same frame_block loader)
         // rides the pre-registered widening leg after the judge's read.
         boolean texelRectScope = block && k == 1 && stateKey.contains("timber_brace");
+        // 15-e51 THE PALM DOOR WIDENING (the pre-registered leg after the e51
+        // dissection's judge-free read): the family's own dissection names the
+        // SAME screen-grid pre-quantization class the brace named, on a
+        // HIGHER-frequency surface. The measured read (the e50 receipt
+        // flight's own judge pack, the 36 RED rows mean ae 94406): the
+        // broad-area mid band carries 51.1% of the family ae at 78.0 ae/px
+        // and the top band 36.8% at 48.7 ae/px — NOT a thin-line class; the
+        // texel split hole 102.1 / weave 90.7 / frame 70.5 ae/px concentrates
+        // nothing; the rotation audit (the 8-variant bs4 full search on all
+        // 36 REDs) REFUTES the open-face rotation class — ours' winning
+        // variant matches truth's on every confident row (SAME 16/17 on the
+        // open rows, the per-facing modes agree) and ours' correlation is
+        // SYSTEMATICALLY WEAKER on the same-variant rows (0.45 vs 0.50,
+        // 0.38 vs 0.57, 0.35 vs 0.42) — the phase-scramble signature: ours'
+        // weave lattice re-quantizes to the screen-grid tile's integer
+        // lattice (3.8125 px/texel vs the truth's live 3.783 px/texel) and
+        // the high-frequency weave rides every boundary. The holes'
+        // behind-content hypothesis is REFUTED at the same time: the atlas
+        // sprite's alpha-0 texels DO carry a baked under-color (137.8/93.5/
+        // 38.3) but ours' hole color sits |4.5/33.4/87.4| away from it (the
+        // B channel off by 87) and tracks the truth's hole color instead
+        // (|4.4/3.5/2.7|, both sides vary per crop: unique colors 13 vs 15,
+        // cross-crop std comparable) — the holes are honest windows in BOTH
+        // renders. The 14-bs exact-pixel route does NOT carry the family
+        // (the DOOR_SPRITE pattern lists the create doors + the ae2 quartz
+        // only), so the palm rides the legacy screen-grid slot today and the
+        // e49 texel-grid route is its named lever. The vanilla atlas hosts
+        // the door halves as separate 16x16 sprites (door_bottom/door_top)
+        // with integer uv bounds, so the TEXEL_SNAP_EPS gate passes for the
+        // closed faces, the 3/16 edge windows and the open-state rotated
+        // faces alike. Per-family scope law unchanged: the palm joins on its
+        // OWN measured census, the other families keep the legacy slot
+        // pending their own dissections.
+        if (block && k == 1 && stateKey.contains("biomesoplenty:palm_door")) {
+            texelRectScope = true;
+        }
         ObjMesh.materialize(elements, textures, sprite -> {
             byte[] hosted = entries.get(spritePathPng(sprite));
             return hosted != null ? hosted : readPngFromJars(jars, spritePathPng(sprite));

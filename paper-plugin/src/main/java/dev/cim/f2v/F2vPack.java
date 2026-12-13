@@ -7243,6 +7243,40 @@ public final class F2vPack {
             }
             expect(failures, legacySlot,
                     "texel rect: the non-brace scope keeps the legacy screen-grid slot");
+            // 15-e51 the palm door scope: the SAME mesh under a
+            // biomesoplenty:palm_door state ENGAGES the texel rect (the e51
+            // widening) — the 16px texel slots, the same contract the brace
+            // rows assert above
+            ObjMesh.resetBaker();
+            TreeMap<String, byte[]> entries3 = new TreeMap<>();
+            GalleryPack.synthesizeQuadModel(
+                    java.util.Collections.<java.nio.file.Path>emptyList(), hash,
+                    "assets/c-imagine/models/gallery/tx3.json", "c-imagine:gallery/tx3",
+                    entries3, warnings, true,
+                    java.util.Collections.<String, double[]>emptyMap(),
+                    "biomesoplenty:palm_door[facing=north,half=lower,hinge=left,open=false,powered=false]",
+                    0, new int[3],
+                    java.util.Collections.<String, double[]>emptyMap(), null, null);
+            ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries3);
+            JsonObject model3 = JsonParser.parseString(new String(
+                    entries3.get("assets/c-imagine/models/gallery/tx3.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            JsonArray elements3 = model3.getAsJsonArray("elements");
+            expect(failures, elements3.size() == 2,
+                    "texel rect: the palm scope mesh rides two elements");
+            boolean palmTexel = true;
+            for (int i = 0; i < elements3.size(); i++) {
+                JsonObject el = elements3.get(i).getAsJsonObject();
+                JsonArray uv = el.getAsJsonObject("faces").getAsJsonObject("south")
+                        .getAsJsonArray("uv");
+                double w = uv.get(2).getAsDouble() - uv.get(0).getAsDouble();
+                double h = uv.get(3).getAsDouble() - uv.get(1).getAsDouble();
+                if (Math.abs(w - 16.0 * 16 / 1024) > 1e-9 || Math.abs(h - 16.0 * 16 / 1024) > 1e-9) {
+                    palmTexel = false;
+                }
+            }
+            expect(failures, palmTexel,
+                    "texel rect: the palm door scope rides the 16px texel slots");
         } finally {
             GalleryPack.setQuadDir(null);
         }
