@@ -45,14 +45,17 @@ def parse_dump_dir(d: Path) -> dict:
     for txt in sorted(d.glob("*.txt")):
         stem = txt.name[: -len(".txt")]
         parsed = {}
-        with open(txt, "r", encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                m = ROW.match(line.rstrip("\n"))
-                if not m:
-                    continue
-                parsed[m["name"]] = [int(m["x"]), int(m["y"]), int(m["w"]), int(m["h"])]
-                digest.update(line.encode("utf-8", "replace"))
-                rows += 1
+        raw = txt.read_bytes()
+        # Compare the named files, not just the concatenated matching rows.
+        for field in (txt.name.encode("utf-8"), raw):
+            digest.update(len(field).to_bytes(8, "big"))
+            digest.update(field)
+        for line in raw.decode("utf-8", "replace").splitlines():
+            m = ROW.fullmatch(line)
+            if not m:
+                continue
+            parsed[m["name"]] = [int(m["x"]), int(m["y"]), int(m["w"]), int(m["h"])]
+            rows += 1
         atlas[stem] = parsed
     return {"atlas": atlas, "rows": rows, "digest": digest.hexdigest()[:16]}
 
@@ -70,7 +73,9 @@ def main() -> int:
         p = Path(d)
         if not p.is_dir() or not any(p.glob("*.txt")):
             continue
-        boots[str(p)] = parse_dump_dir(p)
+        capture = parse_dump_dir(p)
+        if capture["rows"]:
+            boots[str(p.resolve())] = capture
 
     receipt: dict = {
         "contract": "15-e30 the atlas dump census — the same-code cross-boot A/B (report-only, never gates)",
@@ -86,7 +91,9 @@ def main() -> int:
     if boots:
         # the strongest receipt: byte-identical txts across every boot
         digests = {v["digest"] for v in boots.values()}
-        if len(digests) == 1:
+        if len(boots) == 1:
+            receipt["verdict"] = "INSUFFICIENT: only one usable boot"
+        elif len(digests) == 1:
             receipt["verdict"] = "BYTE-IDENTICAL across %d boots" % len(boots)
         else:
             receipt["verdict"] = "TXT-DIFFERS across %d boots (%d distinct digests)" % (
@@ -130,7 +137,12 @@ def main() -> int:
     print("atlas-census: %s" % receipt["verdict"])
     for s, cells in sorted(receipt["belt_family"].items()):
         uniq = {tuple(c) for c in cells.values() if c is not None}
-        mark = "IDENT" if len(uniq) == 1 else "MOVED"
+        if len(uniq) > 1:
+            mark = "MOVED"
+        elif len(cells) < len(boots) or len(boots) < 2:
+            mark = "INSUFFICIENT"
+        else:
+            mark = "IDENT"
         print("  belt %-42s %s %s" % (s, mark, sorted(uniq)))
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

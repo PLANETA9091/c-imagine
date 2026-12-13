@@ -1091,14 +1091,18 @@ jobs:
           # page-1-only read (the tenth flight: 133 artifacts, wall-truth-meta-0
           # invisible to a page-1 reader while it existed) — fetch pages 1..3
           # and merge before find-artifact.py reads the stream.
-          ARTS=$( { for P in 1 2 3; do curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs/$PREV/artifacts?per_page=100&page=$P" || true; echo; done; } \
-            | python3 scripts/f2v/artifacts-across-pages.py)
+          for P in 1 2 3; do
+            curl -fsS --retry 4 --retry-max-time 120 -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs/$PREV/artifacts?per_page=100&page=$P" \
+              -o "prev-artifacts-$P.json"
+          done
+          ARTS=$(python3 scripts/f2v/artifacts-across-pages.py < <(for P in 1 2 3; do cat "prev-artifacts-$P.json"; echo; done))
           for S in $(seq 0 $((K-1))); do
             for KIND in meta shots; do
               AID=$(echo "$ARTS" | python3 scripts/f2v/find-artifact.py "$KIND" "$S")
               [ -n "$AID" ] || { echo "run $PREV has no wall-truth-$KIND-$S"; continue; }
-              curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
+              echo "downloading $KIND shard $S artifact $AID from run $PREV"
+              curl -fsSL --retry 4 --retry-max-time 120 -H "Authorization: Bearer $GH_TOKEN" \
                 "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/artifacts/$AID/zip" \
                 -o "prev-$KIND-$S.zip"
               mkdir -p "prev-$KIND-$S"
@@ -1442,8 +1446,8 @@ jobs:
       - name: build cimtest + cimscene (cache miss)
         if: (steps.jars-cache.outputs.cache-hit != 'true') && steps.tshard.outputs.cache-hit != 'true'
         run: |
-          gradle build --no-daemon -p test-mods
-          gradle build --no-daemon -p scene-mod
+          bash scripts/ci/build-gallery-mod.sh test-mods
+          bash scripts/ci/build-gallery-mod.sh scene-mod
 
       - name: verify the built jars (stale-cache guard)
         if: steps.tshard.outputs.cache-hit != 'true'
@@ -4712,8 +4716,8 @@ jobs:
       - name: build cimtest + cimscene (cache miss)
         if: steps.jars-cache.outputs.cache-hit != 'true'
         run: |
-          gradle build --no-daemon -p test-mods
-          gradle build --no-daemon -p scene-mod
+          bash scripts/ci/build-gallery-mod.sh test-mods
+          bash scripts/ci/build-gallery-mod.sh scene-mod
 
       - name: verify the built jars (stale-cache guard)
         run: |

@@ -80,4 +80,28 @@ assert json.load(open(os.path.join(sys.argv[1], "ab4.json")))["verdict"] == "ABS
 print("fixture leg 3 OK")
 PY
 
+# A single usable capture cannot establish cross-boot parity. A dump with
+# no parseable sprite rows is not a second observation.
+mkdir "$TMP/bad"
+printf 'not a sprite row\n' > "$TMP/bad/blocks.txt"
+python3 atlas-census.py "$TMP/bad" --json "$TMP/bad.json"
+python3 atlas-census.py "$TMP/same-a" "$TMP/bad" --json "$TMP/single.json"
+# Same sprite rows, different raw bytes; same bytes, renamed atlas.
+cp -r "$TMP/same-a" "$TMP/raw"
+printf '\r\n' >> "$TMP/raw/minecraft_textures_atlas_items.png.txt"
+cp -r "$TMP/same-a" "$TMP/renamed"
+mv "$TMP/renamed/minecraft_textures_atlas_items.png.txt" "$TMP/renamed/z-items.txt"
+for alt in raw renamed; do
+  python3 atlas-census.py "$TMP/same-a" "$TMP/$alt" --json "$TMP/$alt.json"
+done
+python3 - "$TMP" <<'PY'
+import json, sys
+from pathlib import Path
+def report(name):
+    return json.loads((Path(sys.argv[1]) / (name + '.json')).read_text())
+assert report('bad')['verdict'] == 'ABSENT'
+assert report('single')['verdict'].startswith('INSUFFICIENT')
+for variant in ('raw', 'renamed'):
+    assert report(variant)['verdict'].startswith('TXT-DIFFERS'), variant
+PY
 echo "ALL ATLAS-CENSUS FIXTURE LEGS OK"
