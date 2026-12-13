@@ -1,5 +1,37 @@
 # 15-e52 THE PIXEL-CAPTURE ROUTE — the truth's own cell pixels per scoped cell (the 15-e53 union law: the kept rows ride verbatim, the scoped families' RED rows add)
 # state 	 cellKey 	 png 	 fromX 	 fromY 	 toX 	 toY (model units, z plane 0..0.02, the north face)
+biomesoplenty:webbing[down=true,east=true,north=false,south=true,up=false,west=false]	gallery-biomesoplenty-p104:c3,r1	457ec7a8.png	0.850619	0.6617	15.399375	15.47498
+biomesoplenty:webbing[down=false,east=true,north=false,south=true,up=false,west=false]	gallery-biomesoplenty-p104:c2,r4	551f7804.png	0.714725	0.804859	15.528004	15.618138
+biomesoplenty:webbing[down=false,east=true,north=false,south=false,up=true,west=false]	gallery-biomesoplenty-p104:c4,r4	04c283c0.png	0.721989	0.804859	15.535269	15.618138
+create:train_door	gallery-item-create-p8:c2,r1	2bbdd177.png	0.714725	0.6617	15.528004	15.47498
+supplementaries:barnacles[down=true,east=false,north=false,south=true,up=false,waterlogged=false,west=true]	gallery-supplementaries-p13:c8,r3	222d5ee5.png	0.736519	0.668965	15.549798	15.482244
+supplementaries:barnacles[down=true,east=false,north=false,south=false,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c2,r4	daa3e903.png	0.714725	0.804859	15.528004	15.618138
+create:train_door[facing=north,half=upper,hinge=left,open=true,powered=true,visible=true]	gallery-create-p388:c0,r3	91a417e3.png	0.70746	0.668965	15.52074	15.482244
+create:train_door[facing=north,half=upper,hinge=left,open=true,powered=false,visible=true]	gallery-create-p388:c2,r3	d526047c.png	0.714725	0.668965	15.528004	15.482244
+create:train_door[facing=north,half=upper,hinge=left,open=false,powered=false,visible=true]	gallery-create-p388:c6,r3	e38ce78b.png	0.729254	0.668965	15.542533	15.482244
+create:train_door[facing=north,half=upper,hinge=right,open=true,powered=true,visible=true]	gallery-create-p388:c8,r3	d211ae05.png	0.736519	0.668965	15.549798	15.482244
+create:train_door[facing=north,half=upper,hinge=right,open=true,powered=false,visible=true]	gallery-create-p388:c10,r3	3dd77bef.png	0.743783	0.668965	15.557063	15.482244
+create:train_door[facing=north,half=lower,hinge=left,open=false,powered=false,visible=true]	gallery-create-p388:c5,r4	5a1a9637.png	0.857883	0.804859	15.40664	15.618138
+create:train_door[facing=north,half=lower,hinge=right,open=true,powered=false,visible=false]	gallery-create-p388:c5,r5	9f998a85.png	0.857883	0.676229	15.40664	15.489509
+create:train_door[facing=north,half=lower,hinge=right,open=false,powered=false,visible=false]	gallery-create-p388:c7,r5	bfd04538.png	0.865148	0.676229	15.413904	15.489509
+create:train_door[facing=south,half=upper,hinge=left,open=false,powered=false,visible=true]	gallery-create-p388:c5,r6	05c44adb.png	0.857883	0.812123	15.40664	15.36088
+create:train_door[facing=west,half=upper,hinge=left,open=true,powered=false,visible=true]	gallery-create-p389:c0,r2	fe36e03c.png	0.70746	0.797594	15.52074	15.610874
+create:train_door[facing=south,half=upper,hinge=right,open=false,powered=false,visible=true]	gallery-create-p389:c1,r2	a8c307be.png	0.843354	0.797594	15.392111	15.610874
+create:train_door[facing=south,half=upper,hinge=right,open=false,powered=false,visible=true]	gallery-create-p389:c2,r2	e3df52df.png	0.714725	0.797594	15.528004	15.610874
+create:train_door[facing=south,half=upper,hinge=right,open=false,powered=false,visible=true]	gallery-create-p389:c5,r2	ae9a6f50.png	0.857883	0.797594	15.40664	15.610874
+create:train_door[facing=west,half=upper,hinge=right,open=false,powered=true,visible=true]	gallery-create-p389:c10,r2	17958ae2.png	0.743783	0.797594	15.557063	15.610874
+create:train_door[facing=west,half=lower,hinge=left,open=false,powered=false,visible=true]	gallery-create-p389:c9,r3	ef8b96b8.png	0.872412	0.668965	15.421169	15.482244
+create:train_door[facing=west,half=lower,hinge=left,open=false,powered=false,visible=false]	gallery-create-p389:c10,r3	66dc7f26.png	0.743783	0.668965	15.557063	15.482244
+create:train_door[facing=west,half=lower,hinge=right,open=false,powered=false,visible=true]	gallery-create-p389:c1,r4	77b72c29.png	0.843354	0.804859	15.392111	15.618138
+create:train_door[facing=west,half=lower,hinge=right,open=true,powered=false,visible=true]	gallery-create-p389:c2,r4	fc0761e4.png	0.714725	0.804859	15.528004	15.618138
+create:train_door[facing=west,half=upper,hinge=left,open=false,powered=false,visible=false]	gallery-create-p389:c8,r4	aa09783d.png	0.736519	0.804859	15.549798	15.618138
+create:train_door[facing=west,half=upper,hinge=right,open=false,powered=false,visible=true]	gallery-create-p389:c1,r5	376c5af0.png	0.843354	0.676229	15.392111	15.489509
+create:train_door[facing=east,half=upper,hinge=left,open=false,powered=true,visible=false]	gallery-create-p389:c2,r5	5beb7ac1.png	0.714725	0.676229	15.528004	15.489509
+create:train_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]	gallery-create-p389:c3,r5	168b3a8a.png	0.850619	0.676229	15.399375	15.489509
+create:train_door[facing=east,half=upper,hinge=right,open=true,powered=false,visible=true]	gallery-create-p389:c7,r5	680871eb.png	0.865148	0.676229	15.413904	15.489509
+create:train_door[facing=east,half=upper,hinge=right,open=false,powered=true,visible=true]	gallery-create-p389:c9,r5	1bad07e9.png	0.872412	0.676229	15.421169	15.489509
+create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]	gallery-create-p389:c2,r6	8e11f360.png	0.714725	0.812123	15.528004	15.36088
+create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]	gallery-create-p389:c3,r6	a5ee92a8.png	0.850619	0.812123	15.399375	15.36088
 biomesoplenty:barnacles[down=true,east=true,north=false,south=false,up=true,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c1,r3	24ef3f93.png	0.843354	0.668965	15.392111	15.482244
 biomesoplenty:barnacles[down=true,east=false,north=false,south=true,up=false,waterlogged=false,west=false]	gallery-biomesoplenty-p0:c7,r5	3b9869d0.png	0.865148	0.676229	15.413904	15.489509
 biomesoplenty:webbing[down=true,east=true,north=false,south=true,up=true,west=true]	gallery-biomesoplenty-p104:c0,r1	ab041993.png	0.70746	0.6617	15.52074	15.47498

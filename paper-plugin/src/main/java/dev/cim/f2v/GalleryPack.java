@@ -720,10 +720,12 @@ public final class GalleryPack {
      * class) PLUS the 15-e53 widening biomesoplenty:barnacles (31 rows,
      * the harvest's 31/31 byte-exact AE mirrors on the e52 flight #772)
      * PLUS the 15-e54 widening biomesoplenty:webbing (29 rows) and the
-     * sheet-lottery heal cells (the churn trio's barnacles cells re-scoped
-     * from the e53 flight's own census) — 80 rows total, every added row a
-     * byte-exact AE mirror of its own flight's join. The table only ever
-     * WIDENS: the
+     * 15-e55 widening create:train_door (27 rows, the first ITEM-page
+     * cell included) and the loop-tick heal cells (the sheet-lottery's
+     * own crossings re-scoped from each flight's census: the e53 barnacles
+     * trio, the e54 webbing trio, the e52-standing supp pair) — 112 rows
+     * total, every added row a byte-exact AE mirror of its own flight's
+     * join. The table only ever WIDENS: the
      * union law keeps every committed row verbatim and the next harvest
      * adds the fresh RED census cells. States without a capture row keep
      * every legacy channel unchanged. The pick = the 14-e167 per-cell
