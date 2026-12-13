@@ -302,6 +302,7 @@ final class LiveBridge {
             put(keepIn.getPersistentDataContainer(), block, t.blockId(), state.blockEntity());
         }
         ticking.remove(at);
+        wheelMotion.remove(at);
         trackedChunks.computeIfPresent(chunkKey(block.getX(), block.getZ()), (k, n) -> n <= 1 ? null : n - 1);
         // 14-e258 THE TICKET LAW (the drop side): the chunk's plugin ticket lifts only
         // when its last tracked ticking carrier leaves — the GC may unload the chunk
@@ -910,6 +911,58 @@ final class LiveBridge {
 
     private static final int[][] NEIGHBOURS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
+    private int wheelSampleTick;
+    private static final class WheelMotion { double rpm, turns; int frame; }
+    private final java.util.Map<String, WheelMotion> wheelMotion = new java.util.HashMap<>();
+
+    private void animateWheels() {
+        for (var e : wheelMotion.entrySet()) {
+            WheelMotion m = e.getValue();
+            if (m.rpm == 0) continue;
+            Tracked t = ticking.get(e.getKey());
+            if (t == null) continue;
+            m.turns += m.rpm / 1200.0;
+            m.turns -= Math.floor(m.turns);
+            int f = (int)(m.turns * 32);
+            if (m.frame != f) {
+                var world = org.bukkit.Bukkit.getWorld(t.world());
+                if (world != null && world.isChunkLoaded(t.chunkX(), t.chunkZ())) {
+                    DisplayCarriers.wheelPhase(world.getBlockAt(t.x(),t.y(),t.z()), f);
+                    m.frame = f;
+                }
+            }
+        }
+    }
+
+    // Create's wheel reads the fluid state at its rim and the neighboring heights/solid faces
+    // used by FluidState.getFlow. Never load a neighboring chunk to sample a wheel.
+    private void appendWheelEnvironment(StringBuilder req) {
+        if (++wheelSampleTick % 20 != 0) return;
+        for (Tracked t : ticking.values()) {
+            if (!"create:water_wheel".equals(t.blockId())) continue;
+            var world = org.bukkit.Bukkit.getWorld(t.world());
+            if (world == null) continue;
+            var center = world.getBlockAt(t.x(),t.y(),t.z());
+            String saved = blockEntityAt(center);
+            if (saved != null) {
+                var be = com.google.gson.JsonParser.parseString(saved).getAsJsonObject();
+                if (be.has("Speed")) wheelMotion.computeIfAbsent(where(t.world(), t.x(), t.y(), t.z()), k -> new WheelMotion()).rpm = be.get("Speed").getAsDouble();
+            }
+            req.append("\nwheel-env\t").append(t.x()).append('\t').append(t.y()).append('\t').append(t.z());
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                int x = t.x() + dx, z = t.z() + dz;
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int dy = -2; dy <= 2; dy++) {
+                    int y = t.y() + dy;
+                    if ((dx == 0 && dy == 0 && dz == 0) || y < world.getMinHeight() || y >= world.getMaxHeight()) continue;
+                    var block = world.getBlockAt(x, y, z);
+                    if (!block.getType().isAir()) req.append('\t').append(dx).append(',').append(dy).append(',').append(dz)
+                            .append('=').append(block.getBlockData().getAsString());
+                }
+            }
+        }
+    }
+
     List<Placement> tick() {
         Function<String, String> fn = entry();
         if (fn == null) {
@@ -927,6 +980,8 @@ final class LiveBridge {
             }
         }
         StringBuilder req = new StringBuilder("tick\t").append(speed);
+        appendWheelEnvironment(req);
+        animateWheels();
         for (String n : pendingNeighbours) {
             req.append('\n').append(n);
         }

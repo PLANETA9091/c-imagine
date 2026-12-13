@@ -692,6 +692,16 @@ public final class GalleryPack {
     private record Part(String modelRef, int xRot, int yRot, boolean uvlock, double yOff) {
     }
 
+    /** A default isolated pane includes its four disconnected edge faces, not just its post. */
+    static String isolatedPane(List<Path> jars, String id, int index, TreeMap<String, byte[]> entries,
+                               List<String> warnings) throws IOException {
+        String state = id + "[north=false,east=false,south=false,west=false]";
+        List<Part> parts = resolveStateParts(jars, parseState(state), entries, warnings);
+        if (parts.size() < 2) return null;
+        return synthesizeComposite(jars, state, parts, index, entries, warnings, null,
+                Map.of(), new ArrayList<>(), Map.of(), new ArrayList<>(), null);
+    }
+
     /**
      * 14-ck: the visible=false door states whose BER panel our pack must
      * reproduce as the full two-block closed panel (both halves anchored at
@@ -1122,6 +1132,14 @@ public final class GalleryPack {
      */
     static boolean chainHasElements(List<Path> jars, String modelRef,
                                     List<String> warnings) throws IOException {
+        return chainHasGeometry(jars, modelRef, false);
+    }
+
+    static boolean needsGeometryBake(List<Path> jars, String modelRef) throws IOException {
+        return chainHasGeometry(jars, modelRef, true);
+    }
+
+    private static boolean chainHasGeometry(List<Path> jars, String modelRef, boolean loaderOnly) throws IOException {
         // namespace inheritance mirrors resolveModelGraph: a BARE parent
         // ("block/lever_x") rides the namespace of the model that references
         // it — defaulting it to minecraft: (the naive walk) loses create:
@@ -1160,7 +1178,7 @@ public final class GalleryPack {
             // as element-less (37 nixie gallery states never placed). A
             // children level counts as geometry; resolveModelGraph flattens it.
             if (json.has("elements") || json.has("children") || isObjModel(json)) {
-                return true;
+                return !loaderOnly || json.has("children") || isObjModel(json);
             }
             cur = json.has("parent") ? json.get("parent").getAsString() : null;
         }
@@ -1246,7 +1264,8 @@ public final class GalleryPack {
                 // so the placeholder is the parity shape, and the ledger
                 // names every row).
                 String pngPath = spritePathPng(sprite);
-                if (!entries.containsKey(pngPath)) {
+                // Generated OBJ sheets are populated now but encoded after all models.
+                if (!entries.containsKey(pngPath) && !ObjMesh.ownsSheet(WRAPPER_NS, sprite)) {
                     byte[] bytes = readPngFromJars(jars, pngPath);
                     if (bytes == null) {
                         warnings.add("item composite: sprite uncarrivable: " + sprite
@@ -5967,6 +5986,36 @@ public final class GalleryPack {
         result.add("elements", elements);
         String ref = WRAPPER_NS + ":block/resting/create/" + path;
         entries.put(modelPath(ref), result.toString().getBytes(StandardCharsets.UTF_8));
+        if (id.equals("create:water_wheel")) {
+            // Part zero is stationary. Share the two meshes among the rotor phases;
+            // rotate the wooden paddles around the model's vertical axle, before facing.
+            JsonArray hub = new JsonArray(), rotor = new JsonArray();
+            for (JsonElement e : elements) {
+                var faces = e.getAsJsonObject().getAsJsonObject("faces");
+                boolean fixed = faces.entrySet().stream().anyMatch(f -> f.getValue().getAsJsonObject()
+                        .get("texture").getAsString().startsWith("#p0_"));
+                (fixed ? hub : rotor).add(e);
+            }
+            for (var mesh : Map.of("hub", hub, "rotor", rotor).entrySet()) {
+                JsonObject m = result.deepCopy(); m.add("elements", mesh.getValue());
+                entries.put(modelPath(ref + "_" + mesh.getKey()), m.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            for (int i = 0; i < 32; i++) {
+                double a = i * Math.PI / 16, c = Math.cos(a), s = Math.sin(a);
+                String matrix = "["+c+",0,"+s+","+((1-c-s)/2)+",0,1,0,0,"+(-s)+",0,"+c+","+((1+s-c)/2)+",0,0,0,1]";
+                String body = "{\"model\":{\"type\":\"minecraft:composite\",\"models\":[{\"type\":\"minecraft:model\",\"model\":\""+ref+"_hub\"},{\"type\":\"minecraft:model\",\"model\":\""+ref+"_rotor\",\"transformation\":"+matrix+"}]}}";
+                entries.put("assets/"+WRAPPER_NS+"/items/_wheel/phase_"+i+".json", body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return ref;
+    }
+
+    /** UV-locked gearbox looks bake the assembled shafts and housing in the same frame. */
+    static String bakeRestingLook(String rest, String key, int x, int y, TreeMap<String, byte[]> entries) {
+        JsonObject model = JsonParser.parseString(new String(entries.get(modelPath(rest)), StandardCharsets.UTF_8)).getAsJsonObject();
+        model.add("elements", bakeDisplayElements(model.getAsJsonArray("elements"), x, y));
+        String ref = WRAPPER_NS + ":" + DISPLAY_UV_DIR + "/" + key;
+        entries.put(modelPath(ref), model.toString().getBytes(StandardCharsets.UTF_8));
         return ref;
     }
 

@@ -566,6 +566,16 @@ final class ObjMesh {
         return BAKER.hashCollisions;
     }
 
+    /** True only for sheets already allocated by this build and written by flushBaker. */
+    static boolean ownsSheet(String namespace, String sprite) {
+        String prefix = namespace + ":block/" + Baker.SHEET;
+        if (!sprite.startsWith(prefix)) return false;
+        for (int i = 0; i < BAKER.sheets.size(); i++) {
+            if (sprite.equals(prefix + i)) return true;
+        }
+        return false;
+    }
+
     /**
      * 14-bs: an exact-pixel tile for a rect face's sprite window. The
      * near-miss statics sample the direct sprites through each leg's atlas;

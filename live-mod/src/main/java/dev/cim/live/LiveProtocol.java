@@ -844,6 +844,7 @@ public final class LiveProtocol {
         FacadeServerLevel level = LiveMenus.level();
         boolean gone = head.length > 4 && head[4].equals("gone");
         StringBuilder out = new StringBuilder(save(head));
+        WHEEL_ENV.remove(pos);
         if (TICKING.remove(pos) != null) {
             refreshTickList();
             refreshTickSections();
@@ -1036,6 +1037,22 @@ public final class LiveProtocol {
 
     /** The gamerule randomTickSpeed, as Paper last sent it (vanilla default 3). */
     private static int randomTickSpeed = 3;
+    private static final java.util.Map<net.minecraft.core.BlockPos, java.util.Map<Long, net.minecraft.world.level.block.state.BlockState>> WHEEL_ENV = new java.util.HashMap<>();
+
+    private static void readWheelEnvironment(String line) {
+        String[] parts = line.split("\t");
+        var center = pos(parts, 1);
+        if (!"create:water_wheel".equals(TICKING.get(center))) return;
+        var env = new java.util.HashMap<Long, net.minecraft.world.level.block.state.BlockState>();
+        for (int i = 4; i < parts.length; i++) {
+            int eq = parts[i].indexOf('=');
+            String[] d = parts[i].substring(0, eq).split(",");
+            var p = center.offset(Integer.parseInt(d[0]), Integer.parseInt(d[1]), Integer.parseInt(d[2]));
+            var state = BlockStates.parse(Neighbour.layerState(parts[i].substring(eq + 1)));
+            if (state != null) env.put(p.asLong(), state);
+        }
+        WHEEL_ENV.put(center, env);
+    }
     /** Vanilla's per-cell draws: the seeded LCG of the layer's random ticks (see RandomTickMath). */
     private static final RandomTickMath RANDOM_CELLS = new RandomTickMath(0);
     /** The random source a random tick and a scheduled tick draw from (the facade's seeded source). */
@@ -1082,6 +1099,7 @@ public final class LiveProtocol {
         FacadeLevel store = level.store();
         store.beginTickRecording();
         try {
+            for (int i = 1; i < lines.length; i++) if (lines[i].startsWith("wheel-env\t")) readWheelEnvironment(lines[i]);
             for (net.minecraft.core.BlockPos pos : BLOCKS.values()) {
                 if (!earlierHolder(pos, held++)) {
                     if (tickAt(level, pos)) {
@@ -1264,7 +1282,12 @@ public final class LiveProtocol {
             return false;
         }
         try {
-            ticker.tick(level, pos, state, be);
+            level.store().wheelEnvironment = WHEEL_ENV.get(pos);
+            try {
+                ticker.tick(level, pos, state, be);
+            } finally {
+                level.store().wheelEnvironment = null;
+            }
             return true;
         } catch (Throwable t) {
             // A machine that cannot run here stops ticking; its menu stays as it is. The first

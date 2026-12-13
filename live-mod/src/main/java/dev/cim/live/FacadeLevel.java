@@ -160,9 +160,19 @@ public final class FacadeLevel extends Level {
         return writes;
     }
 
+    // Read-only surroundings, installed only during a water wheel's own tick. Sampling a
+    // Paper fluid must never create facade block entities or be echoed as a world edit.
+    java.util.Map<Long, BlockState> wheelEnvironment;
+
     @Override
     public BlockState getBlockState(BlockPos pos) {
-        return states.getOrDefault(pos.asLong(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        var stored = states.get(pos.asLong());
+        if (stored != null) return stored;
+        if (wheelEnvironment != null) {
+            var sampled = wheelEnvironment.get(pos.asLong());
+            if (sampled != null) return sampled;
+        }
+        return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
     }
 
     /** The state the facade holds at {@code pos}, or null when it holds none there (no air default). */

@@ -48,6 +48,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * against every 26.3 API build.
  */
 public final class CimPlugin extends JavaPlugin implements Listener {
+    private WornBacktanks wornBacktanks;
 
     public static final String LOG_PREFIX = "[c-imagine] ";
 
@@ -166,6 +167,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         // Slice 1 of mod world generation: new overworld chunks get the mods' biome-modifier features.
         dev.cim.worldgen.ModWorldgen.start(this, f2v == null ? List.of() : f2v.blocks());
         dev.cim.hud.HudBootstrap.enable(this);
+        wornBacktanks = new WornBacktanks(this);
     }
 
     // ---- F2V 2.0 visual pipeline (M5.2) ---------------------------------------
@@ -613,6 +615,7 @@ public final class CimPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (wornBacktanks != null) wornBacktanks.close();
         dev.cim.hud.HudBootstrap.disable();
         log().info(LOG_PREFIX + "paper plugin disabled");
     }

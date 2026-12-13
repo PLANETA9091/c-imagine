@@ -1732,12 +1732,17 @@ public final class F2vPack {
         Set<String> out = new TreeSet<>();
         try (JarCache cache = new JarCache(jars)) {
             for (String id : ids) {
-                if (KIND_MULTIPART.equals(resolveBlockVisuals(cache, id).kind())) {
+                if (orientedMachine(id) || KIND_MULTIPART.equals(resolveBlockVisuals(cache, id).kind())) {
                     out.add(id);
                 }
             }
         }
         return out;
+    }
+
+    // A single note slot cannot represent the axis/facing returned by Create's placement.
+    private static boolean orientedMachine(String id) {
+        return id.equals("create:gearbox") || id.equals("create:mechanical_press") || id.equals("create:water_wheel");
     }
 
     static CarrierPlan carrierPlan(Path f2vDir, Path modsDir, List<VisualBlock> manifest,
@@ -2265,6 +2270,19 @@ public final class F2vPack {
                 if (ref == null) {
                     warnings.add("per-state look: model missing in jars: " + l.model() + " (" + b.getKey() + ")");
                     continue;
+                }
+                if (orientedMachine(b.getKey())) {
+                    String rest = GalleryPack.restingNoteModel(jars, b.getKey(), ref, entries, warnings);
+                    if (!rest.equals(ref)) {
+                        String itemPath = displayItemDefPath(ref);
+                        if (isBakedLook(l)) {
+                            String key = displayUvKey(ref, l.x(), l.y());
+                            rest = GalleryPack.bakeRestingLook(rest, key, l.x(), l.y(), entries);
+                            itemPath = displayUvItemDefPath(ref, l.x(), l.y());
+                        }
+                        putDisplayItem(entries, itemPath, allocatedItemDef(rest).getBytes(StandardCharsets.UTF_8), warnings);
+                        continue;
+                    }
                 }
                 if (isBakedLook(l)) {
                     String baked = GalleryPack.bakeUvlockDisplayModel(jars, ref, l.x(), l.y(),
@@ -3090,15 +3108,34 @@ public final class F2vPack {
         List<VisualBlock> emittedBlocks = new ArrayList<>();
         Map<String, BlockstateVisuals> blockLooks = new TreeMap<>();
         Map<String, String> alphaBySprite = new HashMap<>();
+        Map<String, String> placedFluids = new HashMap<>();
+        for (FluidCube cube : fluidCubes) placedFluids.put(cube.fluidId(), cube.modelRef());
         try (JarCache blockJars = new JarCache(jars)) {
             for (String id : discoverBlockIds(jars)) {
                 blockLooks.put(id, resolveBlockVisuals(blockJars, id));
             }
             for (VisualBlock block : blockRows) {
                 String ref = resolveBlockModel(blockJars, jars, block.moddedBlockId(), entries, warnings);
+                // These blocks are drawn by a renderer in the source game. For a static carrier,
+                // use its actual resting mesh; helper blocks whose source model is air stay air.
+                String restingAsset = switch (block.moddedBlockId()) {
+                    case "create:copycat_panel" -> "create:block/copycat_base/panel";
+                    case "create:copycat_step" -> "create:block/copycat_base/step";
+                    case "create:factory_gauge" -> "create:block/factory_gauge/panel_with_bulb";
+                    case "create:belt" -> "create:block/belt/middle";
+                    case "biomesoplenty:glowshroom_block", "biomesoplenty:toadstool_block" ->
+                            block.moddedBlockId().replace(":", ":block/") + "_inventory";
+                    default -> null;
+                };
+                if (restingAsset != null) {
+                    String copied = copyModelRef(blockJars, restingAsset, entries, warnings);
+                    if (copied != null) ref = copied;
+                }
+                String bakedPlacement = null;
                 if (ref != null) {
                     String renderType = GalleryPack.blockAlphaRenderType(jars, ref, warnings, alphaBySprite);
-                    if (block.isDisplay() || !renderType.equals("solid")) {
+                    boolean needsBake = GalleryPack.needsGeometryBake(jars, ref);
+                    if (block.isDisplay() || !renderType.equals("solid") || needsBake) {
                         String model = ref;
                         java.util.Set<Integer> liveTintIndices = java.util.Set.of();
                         if (GalleryPack.chainHasElements(jars, ref, warnings)) {
@@ -3107,6 +3144,7 @@ public final class F2vPack {
                             String composite = safeItemComposite(jars, ref, no, entries, warnings, true);
                             if (composite != null) {
                                 model = composite;
+                                if (needsBake) bakedPlacement = composite;
                                 // docs/bugs.md #13: the model's own tintindex'd faces ride the live biome tint
                                 liveTintIndices = emittedTintIndices(entries, composite, warnings);
                                 if (!renderType.equals("solid")) {
@@ -3114,8 +3152,17 @@ public final class F2vPack {
                                 }
                             }
                         }
+                        if (model.equals(ref) && block.moddedBlockId().endsWith("_sign")
+                                && !GalleryPack.chainHasElements(jars, ref, warnings)) {
+                            model = PlacedSign.model(blockJars, block.moddedBlockId(), ref, entries);
+                        }
+                        if (block.moddedBlockId().endsWith("_pane") && blockLooks.containsKey(block.moddedBlockId())
+                                && KIND_MULTIPART.equals(blockLooks.get(block.moddedBlockId()).kind())) {
+                            String pane = GalleryPack.isolatedPane(jars, block.moddedBlockId(), compositeNo[0]++, entries, warnings);
+                            if (pane != null) model = pane;
+                        }
                         entries.put(displayItemDefPath(block.moddedBlockId()),
-                                allocatedItemDef(model, liveTintIndices).getBytes(StandardCharsets.UTF_8));
+                                allocatedItemDef(placedFluids.getOrDefault(block.moddedBlockId(), model), liveTintIndices).getBytes(StandardCharsets.UTF_8));
                     }
                 }
                 if (block.isDisplay() && ref != null) {
@@ -3129,7 +3176,9 @@ public final class F2vPack {
                 } else if (ref != null) {
                     // A note slot has one static model. Include the resting block-entity parts
                     // in that model, without changing existing carrier allocations or item art.
-                    ref = GalleryPack.restingNoteModel(jars, block.moddedBlockId(), ref, entries, warnings);
+                    String resting = GalleryPack.restingNoteModel(jars, block.moddedBlockId(), ref, entries, warnings);
+                    ref = placedFluids.getOrDefault(block.moddedBlockId(),
+                            resting.equals(ref) && bakedPlacement != null ? bakedPlacement : resting);
                     blockVariants.add(Map.entry(
                             "instrument=" + block.instrument() + ",note=" + block.note(),
                             ref));
@@ -3338,6 +3387,34 @@ public final class F2vPack {
         // files all emit after the old pre-flush call site. Idempotent:
         // models without an offending uv array stay byte-identical.
 
+        // Create's goggles have a flat inventory icon but a separate mesh with a head transform.
+        // Preserve the allocated definition (including any tint) in every other display context.
+        String gogglesDef = allocatedItemDefPath("create:goggles");
+        if (entries.containsKey(gogglesDef)) {
+            try (JarCache cache = new JarCache(jars)) {
+                String ref = copyModelRef(cache, "create:block/goggles", entries, warnings);
+                byte[] lens = entries.get("assets/create/textures/item/goggles_model.png");
+                if (ref != null && lens != null) {
+                    // Java 26.3 rejects cuboids spanning the item and block atlases. Give the
+                    // worn mesh its own block-atlas lens sprite; keep the inventory icon intact.
+                    String meshFile = "assets/create/models/block/goggles.json";
+                    JsonObject mesh = JsonParser.parseString(new String(entries.get(meshFile), StandardCharsets.UTF_8)).getAsJsonObject();
+                    for (var binding : mesh.getAsJsonObject("textures").entrySet()) {
+                        if ("create:item/goggles_model".equals(binding.getValue().getAsString())) {
+                            binding.setValue(new com.google.gson.JsonPrimitive("c-imagine:block/worn/create/goggles_lens"));
+                        }
+                    }
+                    entries.put("assets/c-imagine/textures/block/worn/create/goggles_lens.png", lens);
+                    entries.put(meshFile, mesh.toString().getBytes(StandardCharsets.UTF_8));
+                    JsonObject definition = JsonParser.parseString(new String(entries.get(gogglesDef), StandardCharsets.UTF_8)).getAsJsonObject();
+                    JsonObject select = JsonParser.parseString("{\"type\":\"minecraft:select\",\"property\":\"minecraft:display_context\",\"cases\":[{\"when\":\"head\"}]}").getAsJsonObject();
+                    select.getAsJsonArray("cases").get(0).getAsJsonObject().add("model", itemModelNode(ref));
+                    select.add("fallback", definition.get("model"));
+                    definition.add("model", select);
+                    entries.put(gogglesDef, definition.toString().getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        }
         ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
         // files generated beside the pack (scripts/f2v/entity-remap.py) ride it verbatim
         Path overlay = outDir.resolve("overlay");
@@ -9121,6 +9198,29 @@ public final class F2vPack {
                     "tile: each colliding tile still reuses its own allocation");
             expect(failures, ObjMesh.tileHashCollisions() == 1, "tile: collision report counts new distinct tiles once");
             TreeMap<String, byte[]> collisionEntries = new TreeMap<>();
+            // Composite hosting precedes sheet publication. Keep the allocated sheet,
+            // but still diagnose an unallocated sheet in the same namespace.
+            String sheetModel = "{\"textures\":{\"used\":\"c-imagine:block/objcut/sheet0\","
+                    + "\"missing\":\"c-imagine:block/objcut/sheet1\"},\"elements\":[{"
+                    + "\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{\"north\":{\"texture\":\"#used\"},"
+                    + "\"south\":{\"texture\":\"#missing\"}}}]}";
+            Path sheetJar = Files.createTempFile("f2v-pending-sheet", ".jar");
+            try {
+                TreeMap<String, byte[]> input = new TreeMap<>();
+                input.put("assets/fixture/models/item/sheet.json", sheetModel.getBytes(StandardCharsets.UTF_8));
+                writeJar(sheetJar, input);
+                GalleryPack.synthesizeItemComposite(List.of(sheetJar), "fixture:item/sheet", 0,
+                        collisionEntries, new ArrayList<>());
+                JsonObject bindings = JsonParser.parseString(new String(collisionEntries.get(
+                        "assets/c-imagine/models/items/i0.json"), StandardCharsets.UTF_8))
+                        .getAsJsonObject().getAsJsonObject("textures");
+                expect(failures, "c-imagine:block/objcut/sheet0".equals(bindings.get("used").getAsString())
+                                && GalleryPack.PLACEHOLDER_SPRITE.equals(bindings.get("missing").getAsString()),
+                        "item composite preserves allocated OBJ sheets only, before PNG publication");
+            } finally {
+                GalleryPack.resetJarCache();
+                Files.deleteIfExists(sheetJar);
+            }
             ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, collisionEntries);
             var collisionSheet = decodePng(collisionEntries.get("assets/c-imagine/textures/block/objcut/sheet0.png"));
             expect(failures, java.util.Arrays.equals(pixelsA, collisionSheet.getRGB(atA[1], atA[2], 2, 2, null, 0, 2))

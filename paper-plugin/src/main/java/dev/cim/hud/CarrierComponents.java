@@ -332,9 +332,11 @@ public final class CarrierComponents {
             bad += check("create:cardboard".equals(worn.getAsJsonObject("minecraft:equippable")
                     .get("asset_id").getAsString()), "cardboard asset: " + piece);
         }
-        for (String custom : java.util.List.of("goggles", "copper_backtank", "netherite_backtank")) {
-            bad += check(!map(armour.replace("x:helm", "create:" + custom))
-                    .getAsJsonObject("minecraft:equippable").has("asset_id"), "custom renderer: " + custom);
+        bad += check(!map(armour.replace("x:helm", "create:goggles"))
+                .getAsJsonObject("minecraft:equippable").has("asset_id"), "goggles use the HEAD item model");
+        for (String metal : java.util.List.of("copper", "netherite")) {
+            bad += check(("create:" + metal + "_diving").equals(map(armour.replace("x:helm", "create:" + metal + "_backtank"))
+                    .getAsJsonObject("minecraft:equippable").get("asset_id").getAsString()), "backtank chest layer: " + metal);
         }
         JsonObject modEquip = map(armour.replace("minecraft:item.armor.equip_iron", "create:copper_armor_equip"))
                 .getAsJsonObject("minecraft:equippable");

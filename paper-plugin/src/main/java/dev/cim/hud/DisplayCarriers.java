@@ -595,6 +595,13 @@ final class DisplayCarriers {
         }
     }
 
+    static void wheelPhase(Block at, int phase) {
+        String key = at.getChunk().getPersistentDataContainer().get(slot(at), PersistentDataType.STRING);
+        if (key == null || !key.startsWith("create:water_wheel|")) return;
+        ItemDisplay d = displayOf(at.getWorld(), key);
+        if (d != null) d.setItemStack(stack("create:water_wheel", "c-imagine:_wheel/phase_" + phase));
+    }
+
     /** True when the chunk keeps a display key for {@code at} (the key names the display; the entity may be gone). */
     static boolean hasKey(Block at) {
         return at.getChunk().getPersistentDataContainer().has(slot(at), PersistentDataType.STRING);
