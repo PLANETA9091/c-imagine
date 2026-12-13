@@ -6909,6 +6909,7 @@ public final class F2vPack {
         cavityShadeSelftest(failures);
         regionalShadeSelftest(failures);
         texelRectSelftest(failures);
+        pixelRouteSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);
         rebaseSelftest(failures);
@@ -7279,6 +7280,121 @@ public final class F2vPack {
                     "texel rect: the palm door scope rides the 16px texel slots");
         } finally {
             GalleryPack.setQuadDir(null);
+        }
+    }
+
+    /**
+     * 15-e52 THE PIXEL-ROUTE SELFTEST: the capture-perfect channel's own
+     * fixture. A synthetic 6x4 gradient crop rides a synthetic table row
+     * through synthesizePixelComposite; the fixture asserts the WHOLE
+     * algebra: the compound stateId spelling (the per-cell preference's
+     * key), the element's rect = the harvest's stored model-unit bounds
+     * verbatim, the slab on the north-face plane (z 0..0.02), the north
+     * face's uv = the crop's own slot on the shared sheet (1 tile px = 1
+     * sprite texel), the crop's OWN pixels riding the sheet byte-exact
+     * (the truth's rasterization = the fidelity), and the REAL classpath
+     * harvest table loading intact (17 barnacles rows, the e52 scope).
+     */
+    private static void pixelRouteSelftest(List<String> failures) throws IOException {
+        ObjMesh.resetBaker();
+        List<String> warnings = new ArrayList<>();
+        TreeMap<String, byte[]> entries = new TreeMap<>();
+        // the crop: 6x4, a distinct RGB gradient — px (x,y) = (0x10*x, 0x20*y, 0x30)
+        java.awt.image.BufferedImage crop = new java.awt.image.BufferedImage(
+                6, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 6; x++) {
+                crop.setRGB(x, y, (0x10 * x << 16) | (0x20 * y << 8) | 0x30);
+            }
+        }
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(crop, "png", bo);
+        String state = "supplementaries:barnacles[down=true,east=false,north=true,"
+                + "south=false,up=false,waterlogged=false,west=true]";
+        String cellKey = "gallery-supplementaries-p13:c0,r2";
+        GalleryPack.PixelCapture pc = new GalleryPack.PixelCapture(
+                state, cellKey, "probe.png", 0.5, 1.25, 15.5, 14.75);
+        try {
+            GalleryPack.pixelCaptureOverride = List.of(pc);
+            GalleryPack.pixelPngOverride = Map.of("probe.png", bo.toByteArray());
+            String ref = GalleryPack.synthesizePixelComposite(pc, 0, entries, warnings);
+            expect(failures, ref != null, "pixel route: the composite synthesizes");
+            expect(failures, ref.equals("c-imagine:gallery/px0"),
+                    "pixel route: the model ref, got " + ref);
+            expect(failures, pc.stateId().equals(state + "@" + cellKey),
+                    "pixel route: the compound stateId spelling");
+            ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, entries);
+            JsonObject model = JsonParser.parseString(new String(
+                    entries.get("assets/c-imagine/models/gallery/px0.json"),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+            expect(failures, model.get("parent").getAsString().equals("minecraft:block/block"),
+                    "pixel route: the wrapper parent");
+            expect(failures, model.get("render_type").getAsString().equals("minecraft:cutout"),
+                    "pixel route: the render type");
+            JsonArray elements = model.getAsJsonArray("elements");
+            expect(failures, elements.size() == 1,
+                    "pixel route: ONE flat element, got " + elements.size());
+            JsonObject el = elements.get(0).getAsJsonObject();
+            JsonArray from = el.getAsJsonArray("from");
+            JsonArray to = el.getAsJsonArray("to");
+            expect(failures, from.get(0).getAsDouble() == 0.5 && to.get(0).getAsDouble() == 15.5,
+                    "pixel route: the rect's x = the stored bounds verbatim");
+            expect(failures, from.get(1).getAsDouble() == 1.25 && to.get(1).getAsDouble() == 14.75,
+                    "pixel route: the rect's y = the stored bounds verbatim");
+            expect(failures, from.get(2).getAsDouble() == 0.0
+                            && to.get(2).getAsDouble() == GalleryPack.PIXEL_PLANE_THICKNESS,
+                    "pixel route: the slab rides the north-face plane z=0..0.02");
+            JsonObject north = el.getAsJsonObject("faces").getAsJsonObject("north");
+            JsonArray uv = north.getAsJsonArray("uv");
+            // the slot: 6x4 px on the 1024 sheet -> uv = px/1024*16
+            int px0 = (int) Math.round(uv.get(0).getAsDouble() / 16.0 * 1024);
+            int py0 = (int) Math.round(uv.get(1).getAsDouble() / 16.0 * 1024);
+            int pw = (int) Math.round((uv.get(2).getAsDouble() - uv.get(0).getAsDouble()) / 16.0 * 1024);
+            int ph = (int) Math.round((uv.get(3).getAsDouble() - uv.get(1).getAsDouble()) / 16.0 * 1024);
+            expect(failures, pw == 6 && ph == 4,
+                    "pixel route: the uv window = the crop's own 6x4 px, got "
+                            + pw + "x" + ph);
+            String texRef = model.getAsJsonObject("textures").get("p0").getAsString();
+            expect(failures, texRef.startsWith("c-imagine:block/objcut/sheet"),
+                    "pixel route: the texture rides the shared sheet, got " + texRef);
+            int sheetNo = Integer.parseInt(texRef.substring(texRef.lastIndexOf("sheet") + 5));
+            byte[] sheetBytes = entries.get("assets/c-imagine/textures/block/objcut/sheet"
+                    + sheetNo + ".png");
+            expect(failures, sheetBytes != null, "pixel route: the sheet hosts");
+            java.awt.image.BufferedImage sheet = javax.imageio.ImageIO.read(
+                    new java.io.ByteArrayInputStream(sheetBytes));
+            for (int[] probe : new int[][]{{0, 0}, {5, 3}, {2, 1}}) {
+                int argb = sheet.getRGB(px0 + probe[0], py0 + probe[1]);
+                int want = (0x10 * probe[0] << 16) | (0x20 * probe[1] << 8) | 0x30;
+                expect(failures, (argb & 0xFFFFFF) == want,
+                        "pixel route: the crop's own px " + probe[0] + "," + probe[1]
+                                + " rides the sheet byte-exact, got "
+                                + Integer.toHexString(argb & 0xFFFFFF)
+                                + " want " + Integer.toHexString(want));
+            }
+            // the REAL classpath table (the committed harvest): 17 rows, the
+            // e52 scope, every state the barnacles family
+            GalleryPack.pixelCaptureOverride = null;
+            List<GalleryPack.PixelCapture> real = GalleryPack.pixelCaptures();
+            expect(failures, real.size() == 17,
+                    "pixel route: the harvest table rides 17 rows, got " + real.size());
+            boolean allFamily = true;
+            for (GalleryPack.PixelCapture r : real) {
+                if (!r.state().startsWith("supplementaries:barnacles")) {
+                    allFamily = false;
+                }
+                if (!r.stateId().equals(r.state() + "@" + r.cellKey())) {
+                    allFamily = false;
+                }
+                if (!(r.fromX() < r.toX() && r.fromY() < r.toY())) {
+                    allFamily = false;
+                }
+            }
+            expect(failures, allFamily,
+                    "pixel route: every harvest row = the e52 scope with a valid rect");
+        } finally {
+            GalleryPack.pixelCaptureOverride = null;
+            GalleryPack.pixelPngOverride = null;
         }
     }
 

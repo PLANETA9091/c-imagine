@@ -652,7 +652,246 @@ public final class GalleryPack {
                 warnings.add("gallery: " + state + " resolution failed: " + e);
             }
         }
+        // 15-e52 THE PIXEL-CAPTURE ROUTE's own rows: appended AFTER the
+        // legacy channels so the legacy rows keep their emission order and
+        // the pixel rows take their own cmds (the own-cmd law verbatim).
+        // THE INPUT-GATE: a pixel row is a per-cell VARIANT of an existing
+        // state row — it rides only when its bare state is among THIS
+        // build's inputs (the canonical spelling, the e330 law). Synthetic
+        // fixture builds (the selftests' 9-row packs) never see another
+        // build's harvest rows; a production gallery build carries the
+        // variants for exactly the states it resolves.
+        if (PIXEL_CAPTURE_LIVE) {
+            java.util.Set<String> inputStates = new java.util.HashSet<>();
+            for (String s : seen.keySet()) {
+                inputStates.add(canonicalState(s));
+            }
+            for (PixelCapture pc : pixelCaptures()) {
+                if (!inputStates.contains(canonicalState(pc.state()))) {
+                    continue;
+                }
+                String ref = synthesizePixelComposite(pc, compositeIdx++,
+                        entries, warnings);
+                if (ref == null) {
+                    continue;
+                }
+                out.add(new Resolved(pc.stateId(), cmd, ref, 0, 0, true));
+                cmd += 1.0f;
+            }
+        }
         return out;
+    }
+
+    // ---- 15-e52: the pixel-capture channel ------------------------------------
+
+    /**
+     * 15-e52 THE PIXEL-CAPTURE ROUTE (owner directive 2026-12-14: the
+     * capture must make the render render 100% THE SAME — perfectly).
+     *
+     * <p>Three standing structural laws (the e47 wrong-surface bake, the
+     * e48 sheet-display indirection, the e49/e50 phase lottery) all named
+     * the SAME missing instrument: the render's own frame calibration —
+     * "the fix would need the render's own frame calibration" (e49/e50
+     * receipts verbatim). This route IS that instrument, built as the
+     * capture the owner asked for: the truth client's OWN rendered cell
+     * pixels (the join's _truth.png crops, provenance-proven through the
+     * join's own AE mirror — 17/17 byte-exact on the harvest flight)
+     * replayed as exact-pixel tiles.</p>
+     *
+     * <p>MECHANISM: per scoped cell, one flat element rides the cell's
+     * north-face plane (model z 0..0.02 — the same frame the captured mesh
+     * rows' front faces occupy), textured with the cell's own capture
+     * through {@link ObjMesh#placeExactTile} (the 14-bs proven exact-pixel
+     * mechanism: 1 tile px = 1 sprite texel, the atlas layout stops
+     * mattering). The element's rect = THE JOIN'S OWN BOX mapped into the
+     * model frame (the harvest's model_rect: the join's crop_cell math,
+     * its 14-t sign law and its int flooring ride verbatim), so the
+     * replay's projected span = the crop's own px span — 1 tile px = 1
+     * screen px at the e278-snapped phase (the <=0.047 px residual, 20x
+     * below the 1 px flip quantum). Every class the per-family loop fought
+     * (the baked sub-pixel edges, the ambient darkening, the fog, the
+     * baked-and-replayed defect the e50 receipt named) rides IN the pixels
+     * BY CONSTRUCTION: the truth's own rasterization is the fidelity.</p>
+     *
+     * <p>SCOPE = THE DATA: the route rides exactly where the harvest table
+     * ({@code /f2v/pixelroute/rows.tsv} + the sibling PNGs, emitted by
+     * scripts/f2v/pixelroute-e52.py) names scoped cells — today the e52
+     * pre-registration family supplementaries:barnacles (17 RED rows, the
+     * uniform dark-floor class). States without a capture row keep every
+     * legacy channel unchanged. The pick = the 14-e167 per-cell preference
+     * (the compound {@code state@<page>:c<col>,r<row>} spelling the
+     * placement reads FIRST), no pick-law change, no CimPlugin change.</p>
+     *
+     * <p>LIGHT LAW: the pixels carry the truth's own grade (lightmap, AO,
+     * shade, fog) — the composite model renders them as-is (the 14-cz
+     * measured law: the client ignores the display's Brightness override
+     * for composite models), so no pin can double-grade them. The legacy
+     * pin fields ride (-1/-1).</p>
+     *
+     * <p>PARKING LAW (the e47/e48 discipline): a judged regression parks
+     * the route by flipping THIS constant to {@code false} — the build
+     * then drops every pixel row and the pack is byte-neutral to the
+     * pre-route state (the legacy rows' emission order and cmds never
+     * moved: the pixel rows append AFTER the loop).</p>
+     */
+    static final boolean PIXEL_CAPTURE_LIVE = true;
+
+    /** The classpath prefix of the harvest's table + crops. */
+    static final String PIXEL_ROUTE_PATH = "/f2v/pixelroute";
+
+    /** The pixel element's slab thickness on the north-face plane (model
+     * units; the north face rides z=0 exactly — the truth's own face
+     * plane, the same plane the captured mesh rows' front faces occupy). */
+    static final double PIXEL_PLANE_THICKNESS = 0.02;
+
+    /** One pixel-capture row: the truth's own cell pixels for ONE
+     * (state, page cell) pair + the rect that reproduces the join's own
+     * crop box in the cell's 16-unit model frame. */
+    record PixelCapture(String state, String cellKey, String png,
+                        double fromX, double fromY, double toX, double toY) {
+
+        /** The compound spelling the replay's per-cell preference reads
+         * (verbatim law: {@code state + "@" + cellKey}). */
+        String stateId() {
+            return state + "@" + cellKey;
+        }
+    }
+
+    private static volatile List<PixelCapture> pixelCaptureCache;
+
+    /** The selftest's injection point (null = the classpath table). */
+    static volatile List<PixelCapture> pixelCaptureOverride;
+
+    /** The selftest's injection point (null = the classpath PNGs). */
+    static volatile Map<String, byte[]> pixelPngOverride;
+
+    /** The harvest table: {@code state \t cellKey \t png \t fromX \t fromY
+     * \t toX \t toY} per scoped cell (model units, the z plane implicit). */
+    static List<PixelCapture> pixelCaptures() {
+        List<PixelCapture> override = pixelCaptureOverride;
+        if (override != null) {
+            return override;
+        }
+        List<PixelCapture> cached = pixelCaptureCache;
+        if (cached != null) {
+            return cached;
+        }
+        List<PixelCapture> rows = new ArrayList<>();
+        try (java.io.InputStream in = GalleryPack.class.getResourceAsStream(
+                PIXEL_ROUTE_PATH + "/rows.tsv")) {
+            if (in != null) {
+                for (String line : new String(in.readAllBytes(),
+                        StandardCharsets.UTF_8).split("\\n", -1)) {
+                    String t = line.trim();
+                    if (t.isEmpty() || t.startsWith("#")) {
+                        continue;
+                    }
+                    String[] p = t.split("\\t", -1);
+                    if (p.length < 7) {
+                        continue;
+                    }
+                    try {
+                        rows.add(new PixelCapture(p[0].trim(), p[1].trim(),
+                                p[2].trim(), Double.parseDouble(p[3].trim()),
+                                Double.parseDouble(p[4].trim()),
+                                Double.parseDouble(p[5].trim()),
+                                Double.parseDouble(p[6].trim())));
+                    } catch (NumberFormatException bad) {
+                        // a malformed row = the legacy channels (the honest
+                        // degradation, never a build crash)
+                    }
+                }
+            }
+        } catch (IOException e) {
+            // an unreadable table = the legacy channels (byte-neutral)
+        }
+        pixelCaptureCache = List.copyOf(rows);
+        return pixelCaptureCache;
+    }
+
+    /** One crop's bytes: the classpath resource, or the selftest override. */
+    private static byte[] pixelPng(String name) {
+        Map<String, byte[]> override = pixelPngOverride;
+        if (override != null) {
+            return override.get(name);
+        }
+        try (java.io.InputStream in = GalleryPack.class.getResourceAsStream(
+                PIXEL_ROUTE_PATH + "/" + name)) {
+            if (in == null) {
+                return null;
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The pixel composite: ONE flat element on the cell's north-face plane
+     * (z 0..{@value PIXEL_PLANE_THICKNESS}), textured with the cell's own
+     * capture through the 14-bs exact-pixel mechanism. The rect rides the
+     * harvest's stored model-unit bounds verbatim (the join's own box). The
+     * wrapper carries the same parent/render_type the composite route
+     * carries, so the page-eligible-node law treats it like any model node
+     * and the 14-e278 phase snap rides its child translation unchanged.
+     *
+     * @return the model ref ({@code c-imagine:gallery/px<N>}), null when
+     *         the capture is missing/unreadable (the row drops to the
+     *         legacy channels with a named warning).
+     */
+    static String synthesizePixelComposite(PixelCapture pc, int idx,
+                                           TreeMap<String, byte[]> entries,
+                                           List<String> warnings) {
+        byte[] png = pixelPng(pc.png());
+        if (png == null) {
+            warnings.add("15-e52: pixel capture missing: " + pc.png());
+            return null;
+        }
+        java.awt.image.BufferedImage img;
+        try {
+            img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+        } catch (IOException e) {
+            img = null;
+        }
+        if (img == null) {
+            warnings.add("15-e52: pixel capture unreadable: " + pc.png());
+            return null;
+        }
+        int[] at = ObjMesh.placeExactTile(img);
+        JsonObject el = new JsonObject();
+        JsonArray from = new JsonArray();
+        from.add(pc.fromX());
+        from.add(pc.fromY());
+        from.add(0.0);
+        el.add("from", from);
+        JsonArray to = new JsonArray();
+        to.add(pc.toX());
+        to.add(pc.toY());
+        to.add(PIXEL_PLANE_THICKNESS);
+        el.add("to", to);
+        JsonObject faces = new JsonObject();
+        JsonObject north = new JsonObject();
+        JsonArray uv = new JsonArray();
+        uv.add(ObjMesh.sheetUv(at[1]));
+        uv.add(ObjMesh.sheetUv(at[2]));
+        uv.add(ObjMesh.sheetUv(at[1] + img.getWidth()));
+        uv.add(ObjMesh.sheetUv(at[2] + img.getHeight()));
+        north.add("uv", uv);
+        north.addProperty("texture", "#p0");
+        faces.add("north", north);
+        el.add("faces", faces);
+        JsonObject wrapper = new JsonObject();
+        wrapper.addProperty("parent", "minecraft:block/block");
+        wrapper.addProperty("render_type", "minecraft:cutout");
+        JsonObject texObj = new JsonObject();
+        texObj.addProperty("p0", WRAPPER_NS + ":block/objcut/sheet" + at[0]);
+        wrapper.add("textures", texObj);
+        JsonArray elements = new JsonArray();
+        elements.add(el);
+        wrapper.add("elements", elements);
+        entries.put("assets/" + WRAPPER_NS + "/models/gallery/px" + idx + ".json",
+                wrapper.toString().getBytes(StandardCharsets.UTF_8));
+        return WRAPPER_NS + ":gallery/px" + idx;
     }
 
     // ---- state parsing -----------------------------------------------------------

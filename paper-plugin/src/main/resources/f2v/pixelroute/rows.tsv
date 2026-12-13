@@ -1,0 +1,19 @@
+# 15-e52 THE PIXEL-CAPTURE ROUTE — the truth's own cell pixels per scoped cell
+# state 	 cellKey 	 png 	 fromX 	 fromY 	 toX 	 toY (model units, z plane 0..0.02, the north face)
+supplementaries:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-supplementaries-p14:c1,r1	c1fc8009.png	0.843354	0.6617	15.392111	15.47498
+supplementaries:barnacles[down=false,east=false,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-supplementaries-p14:c2,r1	e197476b.png	0.714725	0.6617	15.528004	15.47498
+supplementaries:barnacles[down=true,east=false,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c0,r2	69b08d1f.png	0.70746	0.797594	15.52074	15.610874
+supplementaries:barnacles[down=true,east=false,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-supplementaries-p13:c3,r2	f4c436fa.png	0.850619	0.797594	15.399375	15.610874
+supplementaries:barnacles[down=true,east=false,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-supplementaries-p13:c4,r2	97ea358c.png	0.721989	0.797594	15.535269	15.610874
+supplementaries:barnacles[down=true,east=false,north=true,south=false,up=false,waterlogged=false,west=true]	gallery-supplementaries-p13:c0,r3	a3d02843.png	0.70746	0.668965	15.52074	15.482244
+supplementaries:barnacles[down=true,east=false,north=false,south=true,up=true,waterlogged=false,west=true]	gallery-supplementaries-p13:c4,r3	6ba41a21.png	0.721989	0.668965	15.535269	15.482244
+supplementaries:barnacles[down=true,east=false,north=false,south=false,up=true,waterlogged=false,west=true]	gallery-supplementaries-p13:c1,r4	3d093114.png	0.843354	0.804859	15.392111	15.618138
+supplementaries:barnacles[down=false,east=true,north=true,south=true,up=true,waterlogged=false,west=true]	gallery-supplementaries-p13:c9,r4	706330fc.png	0.872412	0.804859	15.421169	15.618138
+supplementaries:barnacles[down=false,east=true,north=true,south=true,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c10,r4	669b56e2.png	0.743783	0.804859	15.557063	15.618138
+supplementaries:barnacles[down=false,east=true,north=true,south=true,up=false,waterlogged=false,west=true]	gallery-supplementaries-p13:c2,r5	f12230e1.png	0.714725	0.676229	15.528004	15.489509
+supplementaries:barnacles[down=false,east=true,north=true,south=true,up=false,waterlogged=false,west=false]	gallery-supplementaries-p13:c3,r5	81444f53.png	0.850619	0.676229	15.399375	15.489509
+supplementaries:barnacles[down=false,east=true,north=true,south=false,up=true,waterlogged=false,west=true]	gallery-supplementaries-p13:c6,r5	2076bed0.png	0.729254	0.676229	15.542533	15.489509
+supplementaries:barnacles[down=false,east=true,north=true,south=false,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c7,r5	f745f2a0.png	0.865148	0.676229	15.413904	15.489509
+supplementaries:barnacles[down=false,east=true,north=true,south=false,up=false,waterlogged=false,west=true]	gallery-supplementaries-p13:c10,r5	79342d33.png	0.743783	0.676229	15.557063	15.489509
+supplementaries:barnacles[down=false,east=true,north=false,south=true,up=true,waterlogged=false,west=true]	gallery-supplementaries-p13:c3,r6	38b8cc91.png	0.850619	0.812123	15.399375	15.36088
+supplementaries:barnacles[down=false,east=true,north=false,south=true,up=true,waterlogged=false,west=false]	gallery-supplementaries-p13:c4,r6	a0893a01.png	0.721989	0.812123	15.535269	15.36088
