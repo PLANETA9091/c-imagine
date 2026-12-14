@@ -598,9 +598,12 @@ public final class ScreenArt {
                 // Tick-driven pixels (CyclingSlotBackground &c.) advance on containerTick
                 // count, not the clock: a time shift alone renders them identical in every
                 // pass and the mask stays empty. Degrade to clock-only if ticking throws.
+                // 31 ticks/shift (not 30): cumulative tick%30 advances by 1 each shift, so
+                // over the 40 shifts every residue 0..29 — incl. crossfade fractions 0..3 —
+                // is sampled, instead of the single capture-time residue 30x would repeat.
                 if (!tickBroken) {
                     try {
-                        for (int t = 0; t < 30; t++) screen.tick();
+                        for (int t = 0; t < 31; t++) screen.tick();
                     } catch (Throwable t2) {
                         tickBroken = true;
                         LOGGER.warn("[cimscene] screen tick failed in animation capture: {}", t2.toString());
