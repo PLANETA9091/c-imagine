@@ -24,18 +24,23 @@ The per-mesh fidelity axes (each mesh = one cell's real baked model):
   quads                the mesh's quad count.
   ao_gradient          per-vertex rgb spread INSIDE a quad (the dump bakes the
                        renderer's per-vertex AO x shade x tint into the 12 rgb
-                       columns byte-quantized). A pack model face cannot
-                       express per-vertex color: the rebuild must bake the
-                       gradient into a per-face texture or flatten it — the
-                       IDEAS.md post-effects note's own territory.
+                       columns byte-quantized). The 14-cz rebuild ALREADY
+                       re-expresses this: ObjMesh's tile bake interpolates the
+                       face's per-vertex colors barycentrically into the baked
+                       texture. The axis measures the population the bake
+                       carries (flat quads ride zero spread) and flags the
+                       byte-quantization residual — not a rebuild blocker.
   light_census         the light tail carries ONE (block, sky) sample per quad
                        (the renderer's vertex-0 sample merged with the baked
                        AO nibbles, 14-cy). The truth's per-vertex smooth light
                        (4 samples per quad, LevelRenderer.getLightColor) is NOT
-                       in the schema — named here at the schema level
-                       (light_samples_per_quad = 1) and quantified by the
-                       pair census: the mesh's dominant pair vs the minority
-                       pins the pack's dominant-pin replay loses.
+                       in the schema — THE REAL REBUILD RESIDUAL: the replay
+                       pins each mesh's lightmap by its dominant pair (the
+                       14-cy census) and splits fullbright only (the 14-cy.2
+                       binary law); the minority pins replay at the dominant
+                       pin's lightmap (the minority_light_quads census), and
+                       the per-vertex light GRADIENT across a face is lost
+                       (the post-effects territory, IDEAS.md).
   provenance           native (jar-resolvable) vs captured ("~"-prefixed)
                        sprites: captured = runtime-generated or GPU-readback
                        textures — the pack MUST host the captured pngs.
@@ -96,7 +101,7 @@ SCHEMA_LAW = {
     "tint": {
         "capture_carries": "per-vertex rgb = packed tint x per-vertex brightness (AO x shade), byte-quantized",
         "truth_consumed": "the same product per vertex",
-        "rebuild_path": "a pack face cannot express per-vertex color: bake per-face textures or flatten (the ao_gradient axis measures the cost per cell)",
+        "rebuild_path": "ALREADY RE-EXPRESSED: ObjMesh's tile bake interpolates the face's per-vertex colors barycentrically into the baked texture (the l[0]*c0+l[1]*ct+l[2]*ct+1 law) — the gradient rides; the ao_gradient axis measures the population the bake carries (a flat quad = zero spread) plus the byte-quantization residual",
     },
     "light": {
         "capture_carries": "ONE (block, sky) sample per quad (vertex-0 merged with baked AO nibbles, 14-cy)",
