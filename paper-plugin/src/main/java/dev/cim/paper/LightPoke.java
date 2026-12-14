@@ -40,6 +40,9 @@ public final class LightPoke {
             threw = true;
         }
         check(threw, "parse rejects garbage");
+        check("minecraft:oak_boat".equals(CimPlugin.resolveReplayEntityKey("biomesoplenty:boat")), "bop boat alias");
+        check("minecraft:oak_chest_boat".equals(CimPlugin.resolveReplayEntityKey("biomesoplenty:chest_boat")), "bop chest_boat alias");
+        check("minecraft:pig".equals(CimPlugin.resolveReplayEntityKey("minecraft:pig")), "replay alias identity otherwise");
 
         // The chunk math the poke uses (x >> 4): the workflow pokes the
         // wall origin (0,0) -> chunk 0,0, and the 3x3 neighborhood covers

@@ -4374,7 +4374,12 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 } catch (NumberFormatException bad) {
                     continue;
                 }
-                String entityKey = row[4];
+                String requestedKey = row[4];
+                String entityKey = resolveReplayEntityKey(requestedKey);
+                if (!entityKey.equals(requestedKey)) {
+                    log().info(LOG_PREFIX + "f2v gallery-entity: alias " + requestedKey
+                            + " -> " + entityKey + " (cell " + row[1] + "," + row[2] + "," + row[3] + ")");
+                }
                 org.bukkit.entity.EntityType type = null;
                 for (org.bukkit.entity.EntityType t : org.bukkit.entity.EntityType.values()) {
                     // UNKNOWN is a legacy sentinel declared FIRST in the enum
@@ -6443,6 +6448,16 @@ public final class CimPlugin extends JavaPlugin implements Listener {
             }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    /** BOP boats are vanilla Boat/ChestBoat subclasses (agent-22 §2): replay
+     *  them through their stock 26.3 equivalents instead of nochannel-empty. */
+    static final java.util.Map<String, String> ENTITY_REPLAY_ALIASES = java.util.Map.of(
+            "biomesoplenty:boat", "minecraft:oak_boat",
+            "biomesoplenty:chest_boat", "minecraft:oak_chest_boat");
+
+    static String resolveReplayEntityKey(String id) {
+        return ENTITY_REPLAY_ALIASES.getOrDefault(id, id);
     }
 
     /** The poke argument parse, split out for the offline selftest. */
