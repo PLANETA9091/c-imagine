@@ -51,6 +51,17 @@
   crops, labelled as exactly that.
 - Any report, receipt or handoff that claims progress toward 100% must
   state which of the two it measured: gallery pixels, or honest models.
+- **The PNG-tile route is rejected as the served architecture (owner,
+  2026-12-14): do not extend it.** Rebuild the capture as MODEL-SPACE
+  capture: capture the truth's actual geometry per cell — quads with
+  positions, UVs into atlas sprites, per-face tintindex and light
+  (e.g. via the scene-mod's client quad/model dump of the real baked
+  models) — and rebuild a real 3D model in the pack from that capture.
+  Screenshot crops remain diagnostics/reference only, never served
+  tiles. Acceptance for a rebuilt lane = the same served model judged
+  from multiple angles (orbit set), never one fixed camera. Existing
+  pixelroute harvest specs are gallery-ledger references for which
+  cells fail; their fix target is the rebuilt model, not a PNG per cell.
 
 ## Performance law
 - The module must not charge Paper extra: measure (profiling.yml) before and after any
