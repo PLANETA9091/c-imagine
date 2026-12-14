@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
@@ -83,6 +84,38 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             y = clamp(y + (newPitch - pitch) * SENSITIVITY, halfH);
             yaw = newYaw;
             pitch = newPitch;
+        }
+
+        float yaw() {
+            return yaw;
+        }
+
+        float pitch() {
+            return pitch;
+        }
+
+        int halfW() {
+            return halfW;
+        }
+
+        int halfH() {
+            return halfH;
+        }
+
+        /** Whether a pointer-space target can be reached at all ({@code look()} clamps past the edge). */
+        boolean reachable(int tx, int ty) {
+            return Math.abs(tx) <= halfW && Math.abs(ty) <= halfH;
+        }
+
+        /**
+         * The look that lands the pointer on ({@code tx}, {@code ty}): the inverse of
+         * {@link #look(float, float)}, computed from the internal sub-pixel position so one
+         * {@code look()} lands exactly (yaw wrapped, pitch clamped to ±90).
+         */
+        float[] anglesTo(int tx, int ty) {
+            float newYaw = wrap(yaw + (float) ((tx - x) / SENSITIVITY));
+            float newPitch = (float) Math.max(-90.0, Math.min(90.0, pitch + (ty - y) / SENSITIVITY));
+            return new float[]{newYaw, newPitch};
         }
 
         int x() {
@@ -995,6 +1028,37 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
     }
 
     /**
+     * Honest pointer arrival (agent-78 F1/F2): syncs the player's rotation to the look
+     * that lands the pointer on ({@code tx}, {@code ty}), then integrates that same look
+     * synchronously, so the next draw tick sees a zero delta instead of reversing the aim.
+     * Replaces teleporting the pointer with {@code moveTo} at the harness aim/press/move
+     * sites and in {@code VirtualKeyboard.aim}.
+     *
+     * @return 0 on an exact landing, the residual Manhattan distance in px after up to two
+     *         fix-ups, or -1 when the target is outside pointer space (nothing moved;
+     *         callers must not click)
+     */
+    static int aimPointerAt(Pointer pointer, Player player, int tx, int ty) {
+        if (!pointer.reachable(tx, ty)) {
+            return -1;
+        }
+        for (int fixup = 0; fixup < 3; fixup++) {
+            float[] angles = pointer.anglesTo(tx, ty);
+            Location at = player.getLocation();
+            at.setYaw(angles[0]);
+            at.setPitch(angles[1]);
+            if (!player.teleport(at)) {
+                return Math.abs(pointer.x() - tx) + Math.abs(pointer.y() - ty);
+            }
+            pointer.look(angles[0], angles[1]);
+            if (pointer.x() == tx && pointer.y() == ty) {
+                return 0;
+            }
+        }
+        return Math.abs(pointer.x() - tx) + Math.abs(pointer.y() - ty);
+    }
+
+    /**
      * Test harness: turns the player's look so the pointer lands on a target, the
      * way moving the mouse does. {@code s<n>} is a slot, {@code w<n>} a widget,
      * {@code x,y} a point in the screen. Returns what it aimed at.
@@ -1019,8 +1083,18 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             x = Integer.parseInt(p[0]);
             y = Integer.parseInt(p[1]);
         }
-        s.pointer.moveTo(x + s.originX, y + s.originY);
-        return "aimed " + target + " at " + x + "," + y + " widgets=" + s.scene.widgets().size();
+        int tx = x + s.originX;
+        int ty = y + s.originY;
+        int residual = aimPointerAt(s.pointer, player, tx, ty);
+        if (residual < 0) {
+            return "aim unreachable " + target + " at " + x + "," + y + " half="
+                    + s.pointer.halfW() + "x" + s.pointer.halfH();
+        }
+        if (residual > 0) {
+            return "aim missed " + target + " at " + x + "," + y + " residual=" + residual
+                    + " widgets=" + s.scene.widgets().size();
+        }
+        return "aimed " + target + " at " + x + "," + y + " widgets=" + s.scene.widgets().size() + " residual=0";
     }
 
     /** Harness: presses widget {@code i} the way a click on it does. */
@@ -1042,7 +1116,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (w == null) {
             return "no widget " + i;
         }
-        s.pointer.moveTo(s.originX + w.x() + w.w() / 2, s.originY + w.y() + w.h() / 2);
+        int tx = s.originX + w.x() + w.w() / 2;
+        int ty = s.originY + w.y() + w.h() / 2;
+        int residual = aimPointerAt(s.pointer, player, tx, ty);
+        if (residual != 0) {
+            return "aim missed press " + i + ": " + (residual < 0
+                    ? "unreachable at " + tx + "," + ty + " half=" + s.pointer.halfW() + "x" + s.pointer.halfH()
+                    : "residual=" + residual + " at " + tx + "," + ty);
+        }
         click(player, "left");
         return "pressed " + w.label();
     }
@@ -1063,7 +1144,14 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
                 return "no slot " + slot;
             }
             GuiCaptures.Slot at = shown.get(slot);
-            s.pointer.moveTo(s.originX + at.x() + 8, s.originY + at.y() + 8);
+            int tx = s.originX + at.x() + 8;
+            int ty = s.originY + at.y() + 8;
+            int residual = aimPointerAt(s.pointer, player, tx, ty);
+            if (residual != 0) {
+                return "aim missed move slot " + slot + ": " + (residual < 0
+                        ? "unreachable at " + tx + "," + ty + " half=" + s.pointer.halfW() + "x" + s.pointer.halfH()
+                        : "residual=" + residual + " at " + tx + "," + ty);
+            }
             click(player, "left");
         }
         // The screen as the move left it (a recording of its look; the items stay live).
@@ -1320,6 +1408,10 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
             return;
         }
         s.pointer.look(player.getYaw(), player.getPitch());
+        if (Boolean.getBoolean("cim.hud.pointerTrace")) {
+            log.info("[cim-pointer] yaw=" + player.getYaw() + " pitch=" + player.getPitch()
+                    + " px=" + s.pointer.x() + " py=" + s.pointer.y());
+        }
         frame.free(-HudPack.BACKDROP_W / 2, -HudPack.BACKDROP_H / 2, String.valueOf(HudPack.BACKDROP),
                 HudPack.BACKDROP_W + 1);
         boolean panel = false;
@@ -1415,6 +1507,9 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         if (s == null) {
             return;
         }
+        // Integrate the latest look first: a click landing before the next draw tick must
+        // test the pointer the player is actually over, not last tick's (agent-78 F7).
+        s.pointer.look(player.getYaw(), player.getPitch());
         int px = s.pointer.x() - s.originX;
         int py = s.pointer.y() - s.originY;
         for (int wi = 0; wi < s.scene.widgets().size(); wi++) {
@@ -4060,6 +4155,42 @@ public final class ScreenHud implements HudService.Layer, Listener, CommandExecu
         bad += check(p.y() == 170, "the pointer stops at the edge: " + p.y());
         p.look(-179f, 60f);
         bad += check(p.y() == -10, "it leaves the edge as soon as the look reverses: " + p.y());
+        // Honest arrival (agent-78 L0): seam crossing plus a mid-flight pitch reversal ends in a given rect.
+        Pointer seam = new Pointer(210, 118, 175f, 0f);
+        seam.look(-175f, 5f);
+        seam.look(-170f, -5f);
+        bad += check(seam.x() == 90 && seam.y() == -30,
+                "seam cross + pitch reversal lands at 90,-30: " + seam.x() + "," + seam.y());
+        // anglesTo round-trip: fractional-px deltas and a sub-pixel start land exactly after one look.
+        Pointer frac = new Pointer(210, 118, 0f, 0f);
+        float[] fa = frac.anglesTo(61, 37);
+        frac.look(fa[0], fa[1]);
+        bad += check(frac.x() == 61 && frac.y() == 37, "anglesTo lands 61,37 in one look: " + frac.x() + "," + frac.y());
+        Pointer sub = new Pointer(210, 118, 0f, 0f);
+        sub.look(0.1f, 0.1f);
+        float[] sa = sub.anglesTo(-45, -30);
+        sub.look(sa[0], sa[1]);
+        bad += check(sub.x() == -45 && sub.y() == -30,
+                "anglesTo from a sub-pixel start lands -45,-30: " + sub.x() + "," + sub.y());
+        Pointer edge = new Pointer(210, 118, 179f, 0f);
+        float[] ea = edge.anglesTo(210, -118);
+        edge.look(ea[0], ea[1]);
+        bad += check(edge.x() == 210 && edge.y() == -118,
+                "anglesTo lands the ±edge target 210,-118: " + edge.x() + "," + edge.y());
+        bad += check(edge.reachable(210, 118) && !edge.reachable(211, 0) && !edge.reachable(0, 119)
+                && !edge.reachable(-211, 0),
+                "targets past ±half are reported unreachable, not clamped silently");
+        Pointer clamped = new Pointer(210, 118, 0f, 80f);
+        float[] ca = clamped.anglesTo(0, 118);
+        bad += check(ca[1] == 90f, "anglesTo clamps pitch at 90 instead of overshooting: " + ca[1]);
+        Pointer sync = new Pointer(210, 118, 10f, 5f);
+        float[] ya = sync.anglesTo(-77, 44);
+        sync.look(ya[0], ya[1]);
+        int syncX = sync.x();
+        int syncY = sync.y();
+        sync.look(ya[0], ya[1]);
+        bad += check(syncX == -77 && syncY == 44 && sync.x() == syncX && sync.y() == syncY,
+                "after the synced look, re-integrating the player look is a no-op: " + sync.x() + "," + sync.y());
         bad += check(carrierKey("minecraft:note_block[instrument=trumpet_exposed,note=12,powered=false]")
                 .equals("trumpet_exposed:12"), "carrier key reads a real state string");
         bad += check("harp:6".equals(steppedKey("minecraft:note_block[instrument=harp,note=5,powered=true]")),
