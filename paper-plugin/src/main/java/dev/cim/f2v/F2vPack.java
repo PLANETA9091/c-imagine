@@ -8031,6 +8031,112 @@ public final class F2vPack {
                 }
             }
             expect(failures, !anyBaked, "light bake: the non-funnel scope rides raw (the stateKey law)");
+            // 15-e60 THE BARNACLES WIDENING (the dig's measured family): the
+            // 25 minority-pin reference rows are ALL biomesoplenty:barnacles
+            // — the multi-pin mesh law: the dim minorities ride the SAME
+            // meshes as the bright ones (the dig: {'0/15': 132, '0/14': 12}
+            // and {'1/15': 17, '2/15': 118, '3/15': 9}). MESH A = the dig's
+            // first shape scaled 2:1 — the dominant (0,15) rows ride raw in
+            // the wrapper, the dim (0,14) minority replays its 14/15 ratio
+            // through the 14-e19 dim bake (the unlit child's _cimtint_l
+            // + eeeeee sibling).
+            String unlitDimRow = unlitFlagsRow(dimRow);
+            List<String> meshA = List.of("# cimscene native mesh v1",
+                    zeroAreaRow("test:plate", new double[][]{
+                            {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0}, {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}}),
+                    zeroAreaRow("test:plate", new double[][]{
+                            {0, 7, 12, 0, 0}, {16, 7, 12, 16, 0}, {16, 13, 12, 16, 6}, {0, 13, 12, 0, 6}}),
+                    unlitDimRow);
+            Files.write(quads.resolve((hash + "a") + ".tsv"),
+                    String.join("\n", meshA).getBytes(StandardCharsets.UTF_8));
+            TreeMap<String, byte[]> entriesA = new TreeMap<>();
+            List<String> warningsA = new ArrayList<>();
+            String refA = GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(), hash + "a",
+                    "assets/c-imagine/models/gallery/lbA.json", "c-imagine:gallery/lbA",
+                    entriesA, warningsA, true, java.util.Collections.<String, double[]>emptyMap(),
+                    "biomesoplenty:barnacles[down=true,east=false,north=false,south=true,up=false,waterlogged=false,west=false]", 0,
+                    new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, refA != null, "light bake: the barnacles mesh A synthesizes");
+            JsonObject modelA = JsonParser.parseString(
+                    new String(entriesA.get("assets/c-imagine/models/gallery/lbA.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            boolean anyBakedA = false;
+            for (String tex : modelA.getAsJsonObject("textures").keySet()) {
+                if (tex.contains("_cimtint_l")) {
+                    anyBakedA = true;
+                }
+            }
+            expect(failures, !anyBakedA,
+                    "light bake: the barnacles mesh A keeps the wrapper raw (no bright minority, the dig's {'0/15': 132, '0/14': 12})");
+            boolean dimSiblingA = false;
+            for (var eA : entriesA.entrySet()) {
+                if (eA.getKey().contains("/gallery/unlit/")
+                        && new String(eA.getValue(), StandardCharsets.UTF_8).contains("_cimtint_leeeeee")) {
+                    dimSiblingA = true;
+                }
+            }
+            expect(failures, dimSiblingA,
+                    "light bake: the barnacles dim (0,14) minority bakes its 14/15 ratio into the unlit child");
+            // MESH B = the dig's second shape scaled 17/118/9 -> 1/2/1: the
+            // bright (3,15) minority rebids to the e43 wrapper sibling (the
+            // 18/17 ratio x128 -> 0x88), the dim (1,15) minority bakes its
+            // 16/17 ratio into the unlit child (f0f0f0), the dominant
+            // (2,15) rows ride raw.
+            String bDim = lightPinnedRow(unlitPinnedRow("test:plate", new double[][]{
+                    {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0}, {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}}), 1, 15);
+            String bDom1 = lightPinnedRow(zeroAreaRow("test:plate", new double[][]{
+                    {0, 7, 12, 0, 0}, {16, 7, 12, 16, 0}, {16, 13, 12, 16, 6}, {0, 13, 12, 0, 6}}), 2, 15);
+            String bDom2 = lightPinnedRow(zeroAreaRow("test:plate", new double[][]{
+                    {0, 14, 3, 0, 0}, {16, 14, 3, 16, 0}, {16, 20, 3, 16, 6}, {0, 20, 3, 0, 6}}), 2, 15);
+            String bBright = lightPinnedRow(zeroAreaRow("test:plate", new double[][]{
+                    {0, 21, 9, 0, 0}, {16, 21, 9, 16, 0}, {16, 27, 9, 16, 6}, {0, 27, 9, 0, 6}}), 3, 15);
+            List<String> meshB = List.of("# cimscene native mesh v1", bDim, bDom1, bDom2, bBright);
+            Files.write(quads.resolve((hash + "b") + ".tsv"),
+                    String.join("\n", meshB).getBytes(StandardCharsets.UTF_8));
+            TreeMap<String, byte[]> entriesB = new TreeMap<>();
+            List<String> warningsB = new ArrayList<>();
+            String refB = GalleryPack.synthesizeQuadModel(java.util.Collections.<java.nio.file.Path>emptyList(), hash + "b",
+                    "assets/c-imagine/models/gallery/lbB.json", "c-imagine:gallery/lbB",
+                    entriesB, warningsB, true, java.util.Collections.<String, double[]>emptyMap(),
+                    "biomesoplenty:barnacles[down=false,east=true,north=false,south=true,up=true,waterlogged=false,west=false]", 0,
+                    new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, refB != null, "light bake: the barnacles mesh B synthesizes");
+            JsonObject modelB = JsonParser.parseString(
+                    new String(entriesB.get("assets/c-imagine/models/gallery/lbB.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            boolean brightSiblingB = false;
+            // the naming law: the KEY rides the model's own ("l4"), the
+            // VALUE hosts the suffixed sibling path — the scan reads values
+            for (var texE : modelB.getAsJsonObject("textures").entrySet()) {
+                if (texE.getValue().getAsString().contains("_cimtint_l88")) {
+                    brightSiblingB = true;
+                }
+            }
+            expect(failures, brightSiblingB,
+                    "light bake: the barnacles bright (3,15) minority bakes its 18/17 ratio into the wrapper sibling");
+            int qRidesB = 0;
+            int lRidesB = 0;
+            JsonArray elementsB = modelB.getAsJsonArray("elements");
+            for (int i = 0; i < elementsB.size(); i++) {
+                String texRef = elementsB.get(i).getAsJsonObject().getAsJsonObject("faces")
+                        .getAsJsonObject("south").get("texture").getAsString();
+                if (texRef.startsWith("#q")) {
+                    qRidesB++;
+                } else if (texRef.startsWith("#l")) {
+                    lRidesB++;
+                }
+            }
+            expect(failures, qRidesB == 3 && lRidesB == 1,
+                    "light bake: the barnacles mesh B keeps the dominant rows raw and rebids only the bright minority");
+            boolean dimSiblingB = false;
+            for (var eB : entriesB.entrySet()) {
+                if (eB.getKey().contains("/gallery/unlit/")
+                        && new String(eB.getValue(), StandardCharsets.UTF_8).contains("_cimtint_lf0f0f0")) {
+                    dimSiblingB = true;
+                }
+            }
+            expect(failures, dimSiblingB,
+                    "light bake: the barnacles dim (1,15) minority bakes its 16/17 ratio into the unlit child");
         } finally {
             GalleryPack.setQuadDir(null);
         }
@@ -8501,6 +8607,33 @@ public final class F2vPack {
             sb.append("\t1.000000");
         }
         return sb.append("\tcutout\t0\t15").toString();
+    }
+
+    /** 15-e60 the barnacles fixture's tail override: zeroAreaRow's own row
+     * with the captured (block,sky) pair retargeted (the tail's last two
+     * ints — the mesh's multi-pin census input). The strip takes the whole
+     * old tail "\t0\t15" and the splice re-adds the leading tab (a 4-char
+     * strip would glue the block digit onto the material name — the
+     * 41-col shape law then drops the light tail entirely). */
+    private static String lightPinnedRow(String row, int block, int sky) {
+        return row.substring(0, row.length() - 5) + "\t" + block + "\t" + sky;
+    }
+
+    /** 15-e60 the barnacles fixture's unlit-class row: the row's flags byte
+     * (the field right after the sprite) flips to 0 — the unlit-child
+     * route's row class. The plain splice keeps the tabs literal (the
+     * replaceFirst replacement semantics turn \t into a bare t — the
+     * columns collapse, the honest lesson rides the worklog). */
+    private static String unlitFlagsRow(String row) {
+        int a = row.indexOf('\t');
+        int b = row.indexOf('\t', a + 1);
+        return row.substring(0, a + 1) + "0" + row.substring(b);
+    }
+
+    /** 15-e60 the barnacles fixture's unlit-class row: zeroAreaRow's own
+     * shape with the flags byte flipped (the unlit-child route's row). */
+    private static String unlitPinnedRow(String sprite, double[][] verts) {
+        return unlitFlagsRow(zeroAreaRow(sprite, verts));
     }
 
     private static void compositeBoundsSelftest(List<String> failures) {

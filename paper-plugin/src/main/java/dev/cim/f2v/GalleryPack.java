@@ -5780,11 +5780,11 @@ public final class GalleryPack {
         // litBlock/litSky stayed -1 forever — the 14-e19 per-quad ratio
         // path and the 15-e43 light bake both read them and never fired
         // (the mechanism's own census ran, the pin never reached the
-        // readers). The wire SCOPES to the funnel family first (the same
-        // stateKey law the deplane routes ride; the broad activation = the
-        // ladder's own receipt — the ratio tints' blast radius stays
-        // measured-first).
-        if (bestPair >= 0 && stateKey.contains("funnel")) {
+        // readers). The wire SCOPES to the measured families via the
+        // lightRatioScope law (the funnel anchor first; the broad
+        // activation = the ladder's own receipt — the ratio tints' blast
+        // radius stays measured-first).
+        if (bestPair >= 0 && lightRatioScope(stateKey)) {
             litBlock = (int) (bestPair / 16);
             litSky = (int) (bestPair % 16);
         }
@@ -6011,20 +6011,25 @@ public final class GalleryPack {
             // pin (the 14-e19 ratio's 1.0 clamp kills the brightening — the
             // vanilla tint's 0-1 range) bake the ratio into the tint-bake
             // sibling (the 14-ea5 mean-bake's own machinery with the ratio
-            // as a scalar multiplier). The funnel-family scope first (the
-            // same stateKey law the deplane routes ride); the row's faces
-            // rebind to the baked sibling; the light tint stays null (the
-            // bake owns the brightness, never a double multiply). THE
-            // ANCHOR'S OWN CENSUS: 6 of the 58 rows (the tube's brass
-            // plates) ride (0,15) against the dominant (0,14) — ratio
-            // 1.0714 the clamp kills today.
+            // as a scalar multiplier). The measured-family scope rides the
+            // lightRatioScope law; the row's faces rebind to the baked
+            // sibling; the light tint stays null (the bake owns the
+            // brightness, never a double multiply). THE ANCHOR'S OWN
+            // CENSUS: 6 of the 58 rows (the tube's brass plates) ride
+            // (0,15) against the dominant (0,14) — ratio 1.0714 the clamp
+            // kills today. 15-e60 THE WIDENING: the dig's real-dump census
+            // names the barnacles family (the 25 minority-pin reference
+            // rows are ALL biomesoplenty:barnacles — the multi-pin mesh
+            // law: dim minorities at (0,14)/(1,15) ride the SAME meshes as
+            // the bright (3,15) minorities, e.g. {'0/15': 132, '0/14': 12}
+            // and {'1/15': 17, '2/15': 118, '3/15': 9}).
             String lightBakeKey = null;
             // the captured colors carry the SHADE (orthogonal to the
             // lightmap pin's delta) — the light bake composes on top of
             // them, so the capturedColorsBaked gate does NOT apply here
             if (rowTint == null && meanKey == null
                     && rowFlags[1] == -1 && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
-                    && (rb + rs) > litBlock + litSky && stateKey.contains("funnel")) {
+                    && (rb + rs) > litBlock + litSky && lightRatioScope(stateKey)) {
                 double ratio = (rb + rs) / (double) Math.max(1, litBlock + litSky);
                 String hosted = rowKeys.get(i) == null ? null : textures.get(rowKeys.get(i));
                 if (hosted != null && !hosted.contains(TINT_SUFFIX)) {
@@ -6586,6 +6591,25 @@ public final class GalleryPack {
             mean[ch] = Math.min(1.0, Math.max(0.0, mean[ch] / 4));
         }
         return mean;
+    }
+
+    /**
+     * 15-e43 THE LIGHT-RATIO SCOPE LAW (the stateKey families): the
+     * mechanism's blast radius stays measured-first — a family joins when
+     * ITS OWN census names it. The funnel anchor joined on the e42 census
+     * (6 of the 58 rows ride a brighter minority pair). 15-e60: the dig's
+     * real-dump census joins the barnacles family — the 25 minority-pin
+     * reference rows are ALL biomesoplenty:barnacles, and the multi-pin
+     * mesh law holds on the dig's own numbers (the dim minorities at
+     * (0,14)/(1,15)/(2,15) and the bright minorities at (3,15) ride the
+     * SAME meshes). The dim minorities replay through the 14-e19 per-row
+     * ratio tint (the 0-1 range the vanilla clamp allows), the bright
+     * minorities through the _cimtint_l baked sibling.
+     */
+    private static boolean lightRatioScope(String stateKey) {
+        // the measured spelling — the dig's 25 rows name biomesoplenty:
+        // barnacles (the supplementaries namesake never rode the census)
+        return stateKey.contains("funnel") || stateKey.contains("biomesoplenty:barnacles");
     }
 
     private static double[] rowShadeTint(ObjMesh.Face face) {
