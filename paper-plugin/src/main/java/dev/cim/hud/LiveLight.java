@@ -17,10 +17,11 @@ import java.util.List;
  *
  * <p>THE SAMPLING LAW (the 14-e10 front-air law generalized to gameplay): a display entity
  * stands INSIDE the barrier cell, and a solid block holds no light — the sample reads the
- * six face-adjacent cells instead and takes the per-channel mean over the usable ones
- * (the cell's chunk is loaded and the cell bears light — a non-occluding block). A real
- * block's faces are shaded exactly by their adjacent air cells, so the neighbour mean is
- * the honest one-sample approximation of that per-face shading. No usable cell (a block
+ * six face-adjacent cells instead and takes, over the usable ones (the cell's chunk is
+ * loaded and the cell bears light — a non-occluding block), the <b>maximum</b> block light
+ * and the <b>mean</b> sky light. Block light is directional (a torch/lava neighbour lights
+ * one face), so a mean would dilute it with the dark neighbours; sky light is ~uniform
+ * around a cell, so its mean is the honest one-sample value. No usable cell (a block
  * buried in solids, every neighbour unloaded) falls back to {0, 0} — the buried block IS
  * dark. Unloaded chunks are skipped, never force-loaded.
  *
@@ -42,16 +43,17 @@ public final class LiveLight {
     }
 
     /**
-     * The mean law (pure, self-tested): {@code block}/{@code sky} carry the six neighbours'
+     * The sampling law (pure, self-tested): {@code block}/{@code sky} carry the six neighbours'
      * light readings (0-15), {@code usable} marks a reading worth counting (the cell's chunk
-     * is loaded and the cell bears light). Returns {block, sky} rounded to the nearest level;
-     * no usable cell = {0, 0}.
+     * is loaded and the cell bears light). The block channel is the MAXIMUM over usable
+     * neighbours (directional torch/lava light must not be diluted by the dark neighbours);
+     * the sky channel stays the mean, rounded to the nearest level. No usable cell = {0, 0}.
      */
     static int[] mean(int[] block, int[] sky, boolean[] usable) {
         int b = 0, s = 0, n = 0;
         for (int i = 0; i < usable.length; i++) {
             if (usable[i]) {
-                b += block[i];
+                b = Math.max(b, block[i]);
                 s += sky[i];
                 n++;
             }
@@ -59,10 +61,11 @@ public final class LiveLight {
         if (n == 0) {
             return new int[]{0, 0};
         }
-        return new int[]{Math.round((float) b / n), Math.round((float) s / n)};
+        return new int[]{b, Math.round((float) s / n)};
     }
 
-    /** The live {block, sky} sample at {@code at} (the six face-adjacent cells' mean).
+    /** The live {block, sky} sample at {@code at} (block = max over usable neighbours,
+     *  sky = their mean).
      *  Public since 15-e13: the gallery harness's live-pin route rides the SAME law. */
     public static int[] sample(Block at) {
         World world = at.getWorld();
@@ -78,7 +81,7 @@ public final class LiveLight {
                 continue;
             }
             Block n = world.getBlockAt(x, y, z);
-            // a solid (occluding) cell holds no light; counting it would drag the mean down
+            // a solid (occluding) cell holds no light; counting it would drag the sample down
             if (n.getType().isOccluding()) {
                 continue;
             }
@@ -101,26 +104,29 @@ public final class LiveLight {
 
     static boolean selftest() {
         List<String> fails = new ArrayList<>();
-        // the plain mean: three usable neighbours 13,12,14 -> 39/3 = 13; sky 4,2,3 -> 9/3 = 3
+        // discriminating (agent-77/agent-02): three usable neighbours block 13,12,14 -> MAX 14
+        // (the old per-channel mean asserted 13); sky 4,2,3 -> mean 9/3 = 3 (unchanged)
         int[] m = mean(new int[]{13, 0, 12, 0, 14, 0}, new int[]{4, 0, 2, 0, 3, 0},
                 new boolean[]{true, false, true, false, true, false});
-        check(fails, "mean over the usable cells", m[0] == 13 && m[1] == 3);
-        // the rounding: 1+1+2 over 3 = 1.33 -> 1
-        m = mean(new int[]{1, 1, 2, 0, 0, 0}, new int[]{0, 0, 0, 0, 0, 0},
+        check(fails, "block is max 14 over usable, sky is mean 3", m[0] == 14 && m[1] == 3);
+        // the rounding asserts ride the sky channel now (block is a max, nothing to round):
+        // sky 1+1+2 over 3 = 1.33 -> 1
+        m = mean(new int[]{0, 0, 0, 0, 0, 0}, new int[]{1, 1, 2, 0, 0, 0},
                 new boolean[]{true, true, true, false, false, false});
-        check(fails, "mean rounds 1.33 down", m[0] == 1);
-        // 1+2 over 2 = 1.5 -> 2 (half rounds up)
-        m = mean(new int[]{1, 2, 0, 0, 0, 0}, new int[]{2, 2, 0, 0, 0, 0},
+        check(fails, "sky mean rounds 1.33 down", m[1] == 1);
+        // sky 1+2 over 2 = 1.5 -> 2 (half rounds up)
+        m = mean(new int[]{0, 0, 0, 0, 0, 0}, new int[]{1, 2, 0, 0, 0, 0},
                 new boolean[]{true, true, false, false, false, false});
-        check(fails, "mean rounds 1.5 up", m[0] == 2 && m[1] == 2);
+        check(fails, "sky mean rounds 1.5 up", m[1] == 2);
         // no usable cell: the buried block IS dark
         m = mean(new int[]{13, 13, 0, 0, 0, 0}, new int[]{15, 15, 0, 0, 0, 0},
                 new boolean[]{false, false, false, false, false, false});
         check(fails, "no usable cell falls to 0/0", m[0] == 0 && m[1] == 0);
-        // all six usable: 15+0+15+0+15+0 over 6 = 7.5 -> 8 (half rounds up)
+        // all six usable (discriminating, agent-77/agent-02): block MAX = 15 (the old mean
+        // asserted 8); sky 15+0+15+0+15+0 over 6 = 7.5 -> 8 (half rounds up, unchanged)
         m = mean(new int[]{15, 0, 15, 0, 15, 0}, new int[]{15, 0, 15, 0, 15, 0},
                 new boolean[]{true, true, true, true, true, true});
-        check(fails, "all usable: the full mean rounds 7.5 to 8", m[0] == 8 && m[1] == 8);
+        check(fails, "all usable: block max 15, sky mean rounds 7.5 to 8", m[0] == 15 && m[1] == 8);
         // the lengths contract: six neighbours each
         m = mean(new int[6], new int[6], new boolean[6]);
         check(fails, "zero readings = 0/0", m[0] == 0 && m[1] == 0);
