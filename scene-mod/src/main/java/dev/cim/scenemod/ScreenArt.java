@@ -499,8 +499,10 @@ public final class ScreenArt {
             restore(mc, lifted);
         }
         save(target, w, h, dir.resolve(base + ".png"));
-        saveAnimation(mc, screen, w, h, target, dir.resolve(base + ".anim.png"));
+        // Filled before the animation pass: that pass ticks the live screen, and the
+        // filled pass must see the same state as the art above (F4 tick-leak guard).
         saveFilled(mc, screen, w, h, dir.resolve(base + ".filled.png"));
+        saveAnimation(mc, screen, w, h, target, dir.resolve(base + ".anim.png"));
         mc.getMainRenderTarget().bindWrite(true);
         target.destroyBuffers();
     }
@@ -533,9 +535,11 @@ public final class ScreenArt {
         Files.createDirectories(dir);
         String name = id.getNamespace() + "_" + id.getPath().replace('/', '_');
         save(target, w, h, dir.resolve(name + ".png"));
-        // Before the icons: they are drawn into this same target, over the art.
-        saveAnimation(mc, screen, w, h, target, dir.resolve(name + ".anim.png"));
+        // Filled before the animation pass: that pass ticks the live screen, and the
+        // filled pass must see the same state as the art above (F4 tick-leak guard).
+        // Both before the icons: they are drawn into this same target, over the art.
         saveFilled(mc, screen, w, h, dir.resolve(name + ".filled.png"));
+        saveAnimation(mc, screen, w, h, target, dir.resolve(name + ".anim.png"));
         try {
             captureIcons(mc, target, lifted, dir.resolve("icons"));
         } catch (Throwable t) {
@@ -586,10 +590,22 @@ public final class ScreenArt {
                                       TextureTarget art, Path file) {
         net.minecraft.util.TimeSource.NanoTimeSource real = net.minecraft.Util.timeSource;
         NativeImage mask = null;
+        boolean tickBroken = false;
         try (NativeImage base = download(art, w, h)) {
             for (long shift : ANIMATION_SHIFTS_MS) {
                 long add = shift * 1_000_000L;
                 net.minecraft.Util.timeSource = () -> real.getAsLong() + add;
+                // Tick-driven pixels (CyclingSlotBackground &c.) advance on containerTick
+                // count, not the clock: a time shift alone renders them identical in every
+                // pass and the mask stays empty. Degrade to clock-only if ticking throws.
+                if (!tickBroken) {
+                    try {
+                        for (int t = 0; t < 30; t++) screen.tick();
+                    } catch (Throwable t2) {
+                        tickBroken = true;
+                        LOGGER.warn("[cimscene] screen tick failed in animation capture: {}", t2.toString());
+                    }
+                }
                 TextureTarget later = new TextureTarget(w, h, true, Minecraft.ON_OSX);
                 later.setClearColor(0f, 0f, 0f, 0f);
                 later.clear(Minecraft.ON_OSX);
