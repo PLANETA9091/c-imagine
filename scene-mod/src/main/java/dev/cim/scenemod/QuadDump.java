@@ -65,10 +65,12 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.time.Instant;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -1632,6 +1634,8 @@ final class QuadDump {
         boolean requireSnapshot;
         CaptureLightData light;
         final Map<BlockPos, BlockEntity> blockEntities = new HashMap<>();
+        /** 125: xyz already receipted by the state-match guard diag. */
+        final Set<BlockPos> beStateMismatchLogged = new HashSet<>();
 
         @Override
         public BlockState getBlockState(BlockPos pos) {
@@ -1668,8 +1672,22 @@ final class QuadDump {
             if (mc.level != null) {
                 BlockEntity real = mc.level.getBlockEntity(pos);
                 if (real != null && !real.isRemoved()) {
-                    blockEntities.put(pos.immutable(), real);
-                    return real;
+                    // 125 STATE-MATCH GUARD (agent-161 H1): the joined level
+                    // holds the FINAL wall page's BE at this xyz, which is
+                    // another cell's state on every earlier page. Host it
+                    // only when its block state equals this cell's state;
+                    // on mismatch log once per xyz and fall through to the
+                    // fresh-BE + .benbt restore below (no change when the
+                    // states match, and no guard for a non-cell pos).
+                    if (state == null || state.equals(real.getBlockState())) {
+                        blockEntities.put(pos.immutable(), real);
+                        return real;
+                    }
+                    if (beStateMismatchLogged.add(pos.immutable())) {
+                        diag("125 be-guard diag mismatch @" + pos.toShortString()
+                                + " cell=" + state + " hosted=" + real.getBlockState()
+                                + " be=" + BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(real.getType()));
+                    }
                 }
             }
             // Keep worldless static capture's original fallback. Joined
