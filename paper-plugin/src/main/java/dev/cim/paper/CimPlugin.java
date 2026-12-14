@@ -4531,7 +4531,10 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                 dev.cim.f2v.GalleryPack.Resolved compound = itemByState.get(
                         itemId + "@gallery-item-" + ns + "-p" + pagef
                                 + ":c" + (x + 5) + ",r" + (y + 60));
-                Float cmd = compound != null ? compound.cmd()
+                // Float.valueOf keeps both ternary branches Float: a bare
+                // compound.cmd() (primitive float) would unbox a null plain
+                // fallback and NPE instead of reaching nochannel below.
+                Float cmd = compound != null ? Float.valueOf(compound.cmd())
                         : cmdByItem.get(itemId);
                 if (cmd == null) {
                     nochannel++;
