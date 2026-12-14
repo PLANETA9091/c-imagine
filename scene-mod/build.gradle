@@ -101,3 +101,11 @@ tasks.register('sceneSetupBarrierTest', JavaExec) {
 }
 
 check.dependsOn sceneSetupBarrierTest
+
+tasks.register('entityProbeTest', JavaExec) {
+    dependsOn captureTestClasses
+    classpath = sourceSets.captureTest.runtimeClasspath
+    mainClass = 'dev.cim.scenemod.EntityProbeTest'
+}
+
+check.dependsOn entityProbeTest
