@@ -68,7 +68,12 @@ public final class SpecializedOpeners {
             "ae2:craftconfirm",
             "ae2:craftingcpu",
             "ae2:networkstatus",
-            "ae2:set_stock_amount"
+            "ae2:set_stock_amount",
+            // 14-eb5 the part-locator submenus (agent-07/70): priority and
+            // craftingstatus are ISubMenu hosts on cable-bus parts, never
+            // a host's main menu — the empty-buffer create throws IOB.
+            "ae2:priority",
+            "ae2:craftingstatus"
     );
 
     /**
@@ -239,6 +244,23 @@ public final class SpecializedOpeners {
                 }
                 case "ae2:set_stock_amount" ->
                     setBlock(level, rig, "ae2:interface");
+                case "ae2:priority" ->
+                    // The priority submenu's host is a storage-bus PART
+                    // (StorageBusPart implements IPriorityHost).
+                    placeAe2Part(level, player, rig, "ae2:storage_bus");
+                case "ae2:craftingstatus" -> {
+                    // A1 (agent-169 jar correction, spec §2): CraftingCPUMenu
+                    // setValidMenu(false) when grid==null — an isolated
+                    // terminal part's menu is invalid from construction.
+                    // Anchor a controller perpendicular to the viewer,
+                    // inside the rig-clear volume (CimSceneMod:5574), so
+                    // the bus node joins a grid during the 10-tick settle.
+                    // Priority needs no anchor (plain getPriority field).
+                    setBlock(level, rig.relative(player.getDirection()
+                            .getClockWise(net.minecraft.core.Direction.Axis.Y)),
+                            "ae2:controller");
+                    placeAe2Part(level, player, rig, "ae2:crafting_terminal");
+                }
                 default -> { }
             }
         } catch (Throwable t) {
@@ -321,6 +343,35 @@ public final class SpecializedOpeners {
             } catch (Throwable ignored) {
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 14-eb5: places an AE2 cable-bus part the way a player does
+     * (PartHelper.setPart auto-places the cable-bus host), on the face
+     * toward the viewer — the same side act() re-fetches, so place and
+     * act agree without shared state. Reflection-only: ae2 may be absent.
+     */
+    private static Object placeAe2Part(ServerLevel level, ServerPlayer player,
+                                       BlockPos rig, String partItemId) {
+        ClassLoader cl = Block.class.getClassLoader();
+        try {
+            Class<?> partItemCls = Class.forName("appeng.api.parts.IPartItem", true, cl);
+            Object item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(partItemId));
+            if (!partItemCls.isInstance(item)) {
+                LOGGER.info("[cimscene] 14-eb5 {} is not an IPartItem: {}", partItemId, item);
+                return null;
+            }
+            Class<?> partHelper = Class.forName("appeng.api.parts.PartHelper", true, cl);
+            Object part = partHelper.getMethod("setPart", ServerLevel.class, BlockPos.class,
+                    net.minecraft.core.Direction.class, Player.class, partItemCls)
+                    .invoke(null, level, rig, player.getDirection().getOpposite(), player, item);
+            LOGGER.info("[cimscene] 14-eb5 part {} at {} -> {}",
+                    partItemId, rig, part == null ? "null" : part.getClass().getName());
+            return part;
+        } catch (Throwable t) {
+            LOGGER.info("[cimscene] 14-eb5 placeAe2Part {} failed: {}", partItemId, t.toString());
+            return null;
         }
     }
 
@@ -604,6 +655,46 @@ public final class SpecializedOpeners {
                                     new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(rig),
                                             net.minecraft.core.Direction.UP, rig, false));
                     return true;
+                }
+                case "ae2:priority", "ae2:craftingstatus" -> {
+                    // 14-eb5: these ISubMenu types open ONLY through their
+                    // registered MenuOpener with a PartLocator — the
+                    // locator-less create reads past the empty buf (IOB).
+                    Class<?> locators = Class.forName("appeng.menu.locator.MenuLocators", true, cl);
+                    Class<?> partHelper = Class.forName("appeng.api.parts.PartHelper", true, cl);
+                    net.minecraft.core.Direction side = player.getDirection().getOpposite();
+                    java.util.function.Supplier<Object> fetch = () -> {
+                        try {
+                            return partHelper.getMethod("getPart",
+                                    net.minecraft.world.level.BlockGetter.class,
+                                    BlockPos.class, net.minecraft.core.Direction.class)
+                                    .invoke(null, level, rig, side);
+                        } catch (Throwable t) {
+                            return null;
+                        }
+                    };
+                    Object part = fetch.get();
+                    if (part == null) {           // place raced or was skipped: self-heal once
+                        placeAe2Part(level, player, rig,
+                                menuId.equals("ae2:priority") ? "ae2:storage_bus" : "ae2:crafting_terminal");
+                        part = fetch.get();
+                    }
+                    if (part == null) {
+                        LOGGER.info("[cimscene] 14-eb5 ae2 part missing at {} side {} for {}",
+                                rig, side, menuId);
+                        return false;
+                    }
+                    Object locator = locators.getMethod("forPart",
+                            Class.forName("appeng.parts.AEBasePart", true, cl)).invoke(null, part);
+                    Class<?> openerCls = Class.forName("appeng.menu.MenuOpener", true, cl);
+                    Class<?> locatorCls = Class.forName("appeng.menu.locator.MenuHostLocator", true, cl);
+                    MenuType<?> type = BuiltInRegistries.MENU.get(ResourceLocation.parse(menuId));
+                    Object opened = openerCls.getMethod("open", MenuType.class, Player.class, locatorCls)
+                            .invoke(null, type, player, locator);
+                    LOGGER.info("[cimscene] 14-eb5 MenuOpener.open {} -> {} (locator {}, part {})",
+                            menuId, opened, locator.getClass().getSimpleName(),
+                            part.getClass().getSimpleName());
+                    return Boolean.TRUE.equals(opened);
                 }
                 case "ae2:basic_cell_chest", "ae2:craftamount", "ae2:craftconfirm",
                      "ae2:craftingcpu", "ae2:networkstatus", "ae2:set_stock_amount" -> {
