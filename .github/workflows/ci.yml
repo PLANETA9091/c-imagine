@@ -48,6 +48,7 @@ jobs:
           python3 scripts/cimscene/test-registry-census.py
           python3 scripts/cimscene/test-quad-fidelity-inventory.py
           python3 scripts/cimscene/test-orbit-instrument.py
+          python3 scripts/cimscene/test-orbit-diff.py
           python3 scripts/cimscene/test-inv-diff.py
       - name: client download recovery
         run: |
@@ -164,6 +165,10 @@ jobs:
         run: |
           python3 -m pip install -q numpy pillow
           python3 scripts/cimscene/gallery-diff.py --selftest
+      - name: orbit-diff selftest (agent-110 — the O6 cameras/join/receipts contract)
+        run: |
+          python3 -m pip install -q numpy pillow
+          python3 scripts/cimscene/orbit-diff.py --selftest
       - name: pjoin pool selftest (15-e1 — the deadline law's own contract)
         run: bash scripts/cimscene/test-pjoin.sh
       - name: overlay-check selftest (15-e30i — the world-visible frame law's own contract)

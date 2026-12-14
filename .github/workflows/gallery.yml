@@ -1488,7 +1488,7 @@ jobs:
         id: tshard-key
         run: |
           R=$(awk '/^  wall-truth:$/{f=1} /^  wall-ours:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)
-          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
+          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/orbit-diff.py', 'scripts/cimscene/orbit-subjects.tsv', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
       - name: restore this truth shard (cache)
         id: tshard
         uses: actions/cache/restore@v4
@@ -2187,6 +2187,150 @@ jobs:
           fi
           ls truth-shots/ | head -5 || true
           echo "block pages shot: $(ls truth-shots/gal-p-*.png 2>/dev/null | grep -v -- '-again' | wc -l)"
+
+      - name: orbit truth - pilot subjects (agent-110 O6)
+        if: steps.tshard.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export LP_NUM_THREADS=4
+          # agent-110 ORBIT TRUTH (spec sections 4 + 9): the isolate grammar
+          # generalised to both legs. Placement per subject ONCE (isopage),
+          # neighbours fill-cleared, then 6 angles x (settle loop + t0 + sleep
+          # 2 + t1). Cameras come from orbit-diff.py cameras (bash never does
+          # trig); the tp line takes $TPX $TPY $TPZ $YAW $PITCH and is re-pinned
+          # before EVERY settle attempt (the 14-i law). Shard-owned pages only
+          # (page % K == SI); shots + orbit-subject-<tag>.txt ride the existing
+          # truth-shots artifact, so no upload change is needed.
+          coproc RCON { python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate --batch; }
+          rcon() {
+            local c line out ok
+            for c in "$@"; do
+              [ -n "$c" ] || continue
+              printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
+              out=""; ok=0
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do
+                if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
+                out+="$line"$'\n'
+              done
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
+              printf '%s' "$out"
+            done
+          }
+          read -r -t 60 RCON_HELLO <&"${RCON[0]}" || { echo "rcon driver failed to start (auth?)" >&2; exit 1; }
+          [ "$RCON_HELLO" = "__RCON_READY__" ] || { echo "rcon driver handshake: $RCON_HELLO" >&2; exit 1; }
+          source scripts/cimscene/walk-helpers.sh
+          mkdir -p truth-shots
+          # cut-based field map: read's IFS tab collapses EMPTY fields (scan-case
+          # coords / legit_reason), cut -fN preserves them (the 9001 grammar style)
+          while IFS= read -r SLINE; do
+            [ -n "$SLINE" ] || continue
+            TAG=$(printf '%s' "$SLINE" | cut -f1); KIND=$(printf '%s' "$SLINE" | cut -f2); S_NS=$(printf '%s' "$SLINE" | cut -f3); S_PAGE=$(printf '%s' "$SLINE" | cut -f4); SX=$(printf '%s' "$SLINE" | cut -f5); SY=$(printf '%s' "$SLINE" | cut -f6); SZ=$(printf '%s' "$SLINE" | cut -f7); STATE_MATCH=$(printf '%s' "$SLINE" | cut -f8)
+            [ "$TAG" = "tag" ] && continue
+            [ "$KIND" = "block" ] || continue
+            [ -n "$S_PAGE" ] || { echo "orbit truth $TAG: block pilot subject needs a page for shard ownership (page % K == SI)"; exit 1; }
+            [ $((S_PAGE % K)) -eq "$SI" ] || continue
+            echo "orbit truth subject $TAG (ns=$S_NS page=$S_PAGE)"
+            base_of "gallery-blockiso-$S_NS-p$S_PAGE"
+            rcon "cimscene gallery isopage $S_NS $S_PAGE" > "orbit-truth-rcon-$TAG.log" 2>&1
+            RC=0; wait_done "gallery-blockiso-$S_NS-p$S_PAGE" "$V0D" "$V0E" || RC=$?
+            [ "$RC" = "2" ] && { echo "orbit truth $TAG: blockiso page $S_PAGE no done marker"; tail -10 srv-wall/boot.log; exit 1; }
+            [ "$RC" = "1" ] && { echo "orbit truth $TAG: blockiso walk exhausted at page $S_PAGE - pilot subject invalid"; exit 1; }
+            M="srv-wall/c-imagine/scenes/gallery-blockiso-$S_NS-p$S_PAGE.tsv"
+            test -s "$M" || { echo "orbit truth $TAG: blockiso manifest missing $M"; exit 1; }
+            # Resolve the subject cell against the FRESH manifest (subjects.tsv
+            # coords/state_match when present, else the first matching cell row
+            # in manifest order; >1 distinct matched states is STRUCTURAL).
+            # Writes the receipt + neighbour list + a per-tag subjects file
+            # with the resolved cell, so cameras never see an unresolved row.
+            ORBIT_TAG="$TAG" ORBIT_NS="$S_NS" ORBIT_PAGE="$S_PAGE" ORBIT_X="$SX" ORBIT_Y="$SY" ORBIT_Z="$SZ" ORBIT_STATE="$STATE_MATCH" python3 - <<'PY'
+          import csv, os, pathlib, sys
+          tag = os.environ["ORBIT_TAG"]; ns = os.environ["ORBIT_NS"]; page = os.environ["ORBIT_PAGE"]
+          want = os.environ.get("ORBIT_X", ""); state_match = os.environ.get("ORBIT_STATE", "")
+          manifest = pathlib.Path(f"srv-wall/c-imagine/scenes/gallery-blockiso-{ns}-p{page}.tsv")
+          rows = [r for r in csv.reader(open(manifest, encoding="utf-8"), delimiter="\t") if r]
+          cells = [r for r in rows[1:] if r[0] == "cell" and len(r) >= 5]
+          def matches(state):
+              if not state_match:
+                  return False
+              return state == state_match or state.split("#q", 1)[0] == state_match or ("[" not in state_match and "#q" not in state_match and state.startswith(state_match + "["))
+          def same_coords(r):
+              try:
+                  return [float(r[1]), float(r[2]), float(r[3])] == [float(os.environ["ORBIT_X"]), float(os.environ["ORBIT_Y"]), float(os.environ["ORBIT_Z"])]
+              except (ValueError, KeyError):
+                  return False
+          if want:
+              found = [r for r in cells if same_coords(r)]
+              if not found:
+                  sys.exit(f"orbit subject {tag}: no manifest cell at ({os.environ['ORBIT_X']},{os.environ['ORBIT_Y']},{os.environ['ORBIT_Z']}) in {manifest}")
+              row = found[0]
+              if state_match and not matches(row[4]):
+                  sys.exit(f"orbit subject {tag}: manifest state at the subjects cell is {row[4]}, want {state_match}")
+          else:
+              found = [r for r in cells if matches(r[4])]
+              states = sorted({r[4] for r in found})
+              if len(states) != 1:
+                  sys.exit(f"orbit subject {tag}: scan found {len(found)} rows / {len(states)} distinct states {states} in {manifest} (want exactly 1)")
+              row = found[0]
+          x, y, z, state = row[1], row[2], row[3], row[4]
+          dyn = row[5] if len(row) > 5 else "0"
+          pathlib.Path(f"truth-shots/orbit-subject-{tag}.txt").write_text(f"tag={tag}\nns={ns}\npage={page}\nx={x}\ny={y}\nz={z}\nstate_exact={state}\ndyn={dyn}\nmanifest={manifest.name}\n", encoding="utf-8")
+          with open(f"orbit-neighbours-{tag}.tsv", "w", encoding="utf-8") as fh:
+              for r in cells:
+                  if r is not row:
+                      fh.write(f"{r[1]}\t{r[2]}\t{r[3]}\n")
+          with open("scripts/cimscene/orbit-subjects.tsv", encoding="utf-8") as fh:
+              rd = csv.DictReader(fh, delimiter="\t")
+              fields = rd.fieldnames or []
+              srows = [dict(r) for r in rd if (r.get("tag") or "").strip() == tag]
+          if len(srows) != 1:
+              sys.exit(f"orbit subject {tag}: subjects row count {len(srows)} (want 1)")
+          srow = srows[0]
+          srow["x"], srow["y"], srow["z"], srow["state_match"] = x, y, z, state
+          with open(f"orbit-subjects-{tag}.tsv", "w", encoding="utf-8", newline="") as fh:
+              wr = csv.DictWriter(fh, fieldnames=fields, delimiter="\t", extrasaction="ignore")
+              wr.writeheader(); wr.writerow(srow)
+          pathlib.Path(f"truth-shots/orbit-subjects-{tag}.tsv").write_text(pathlib.Path(f"orbit-subjects-{tag}.tsv").read_text(encoding="utf-8"), encoding="utf-8")
+          print(f"orbit subject {tag}: resolved cell ({x},{y},{z}) state={state} dyn={dyn} neighbours={len(cells) - 1}")
+          PY
+            while IFS=$'\t' read -r NX NY NZ; do
+              [ -n "$NX" ] || continue
+              rcon "fill $NX $NY $NZ $NX $NY $NZ minecraft:air" >/dev/null 2>&1
+            done < "orbit-neighbours-$TAG.tsv"
+            sleep 1
+            python3 scripts/cimscene/orbit-diff.py cameras --subjects "orbit-subjects-$TAG.tsv" --kind block --tag "$TAG" > "orbit-cameras-$TAG.tsv"
+            test -s "orbit-cameras-$TAG.tsv" || { echo "orbit truth $TAG: cameras generation produced nothing"; exit 1; }
+            while IFS=$'\t' read -r CTAG ANGLE TPX TPY TPZ YAW PITCH EXX EYY EZZ TXX TYY TZZ RR; do
+              [ "$ANGLE" = "angle" ] && continue
+              PREV=""; SETTLE_ROUNDS=0
+              while [ "$SETTLE_ROUNDS" -lt 3 ]; do
+                SETTLE_ROUNDS=$((SETTLE_ROUNDS+1))
+                for i in $(seq 1 8); do
+                  rcon "tp cimviewer $TPX $TPY $TPZ $YAW $PITCH" >/dev/null 2>&1
+                  bash scripts/visual/shot.sh "truth-shots/.orbit-settle-$TAG-$ANGLE.png"
+                  CUR=$(md5sum "truth-shots/.orbit-settle-$TAG-$ANGLE.png" | cut -d' ' -f1)
+                  if [ -n "$PREV" ] && [ "$CUR" = "$PREV" ]; then break; fi
+                  PREV="$CUR"
+                done
+                rcon "cimscene lightpoke 0 0" > "orbit-poke-$TAG-$ANGLE.log" 2>&1
+                tail -1 "orbit-poke-$TAG-$ANGLE.log"
+                bash scripts/visual/shot.sh "truth-shots/.orbit-settle-post-$TAG-$ANGLE.png"
+                POST=$(md5sum "truth-shots/.orbit-settle-post-$TAG-$ANGLE.png" | cut -d' ' -f1)
+                rm -f "truth-shots/.orbit-settle-post-$TAG-$ANGLE.png"
+                if [ "$POST" = "$CUR" ]; then break; fi
+                PREV="$POST"
+              done
+              rm -f "truth-shots/.orbit-settle-$TAG-$ANGLE.png"
+              bash scripts/visual/shot.sh "truth-shots/orbit-$TAG-$ANGLE.png"
+              sleep 2
+              bash scripts/visual/shot.sh "truth-shots/orbit-$TAG-$ANGLE-t1.png"
+              test -s "truth-shots/orbit-$TAG-$ANGLE.png" || { echo "orbit truth shot missing $TAG $ANGLE"; exit 1; }
+              test -s "truth-shots/orbit-$TAG-$ANGLE-t1.png" || { echo "orbit truth t1 shot missing $TAG $ANGLE"; exit 1; }
+              echo "orbit truth shot $TAG $ANGLE"
+            done < "orbit-cameras-$TAG.tsv"
+          done < scripts/cimscene/orbit-subjects.tsv
 
       - name: entity walk — STRIDE (MOB pages gate + dyn/large diagnostic + every ladder ns to exhaustion)
         if: steps.tshard.outputs.cache-hit != 'true'
@@ -4299,6 +4443,125 @@ jobs:
           (cd ours-shots && ls *.png > shots.txt.tmp && mv shots.txt.tmp shots.txt)
           wc -l ours-shots/shots.txt
 
+      - name: orbit replay - pilot subjects (agent-110 galleryisopage one-cell)
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export LP_NUM_THREADS=4
+          # agent-110 ORBIT OURS (spec sections 5 + 9): transport the pilot
+          # manifest + .light/.benbt siblings from truth-meta, filter the
+          # SRV-WALL copy to the one subject cell (the truth-meta original
+          # stays untouched - the census reads truth-meta, never this copy),
+          # replay via galleryisopage, then shoot the 6 camera angles with
+          # the iso settle loop + tp re-pin per attempt (file route only).
+          coproc RCON { python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate --batch; }
+          rcon() {
+            local c line out ok
+            for c in "$@"; do
+              [ -n "$c" ] || continue
+              printf '%s\n' "$c" >&"${RCON[1]}" || { echo "rcon driver died (send: $c)" >&2; return 1; }
+              out=""; ok=0
+              while IFS= read -r -t 180 line <&"${RCON[0]}"; do
+                if [ "$line" = "__RCON_RESP_END__" ]; then ok=1; break; fi
+                out+="$line"$'\n'
+              done
+              [ "$ok" = "1" ] || { echo "rcon driver died or stalled (the read deadline 180s fired: $c)" >&2; return 1; }
+              printf '%s' "$out"
+            done
+          }
+          ours_alive() {
+            local L
+            rcon "list" > list-receipt.log 2>/dev/null || return 1
+            L=$(cat list-receipt.log)
+            case "$L" in *cimviewer*) return 0;; *) return 1;; esac
+          }
+          read -r -t 60 RCON_HELLO <&"${RCON[0]}" || { echo "rcon driver failed to start (auth?)" >&2; exit 1; }
+          [ "$RCON_HELLO" = "__RCON_READY__" ] || { echo "rcon driver handshake: $RCON_HELLO" >&2; exit 1; }
+          # cut-based field map: read's IFS tab collapses EMPTY fields (scan-case
+          # coords / legit_reason), cut -fN preserves them (the 9001 grammar style)
+          while IFS= read -r SLINE; do
+            [ -n "$SLINE" ] || continue
+            TAG=$(printf '%s' "$SLINE" | cut -f1); KIND=$(printf '%s' "$SLINE" | cut -f2); S_NS=$(printf '%s' "$SLINE" | cut -f3); S_PAGE=$(printf '%s' "$SLINE" | cut -f4); SX=$(printf '%s' "$SLINE" | cut -f5); SY=$(printf '%s' "$SLINE" | cut -f6); SZ=$(printf '%s' "$SLINE" | cut -f7); STATE_MATCH=$(printf '%s' "$SLINE" | cut -f8)
+            [ "$TAG" = "tag" ] && continue
+            [ "$KIND" = "block" ] || continue
+            [ -n "$S_PAGE" ] || { echo "orbit ours $TAG: block pilot subject needs a page for shard ownership (page % K == SI)"; exit 1; }
+            [ $((S_PAGE % K)) -eq "$SI" ] || continue
+            echo "orbit ours subject $TAG (ns=$S_NS page=$S_PAGE)"
+            find truth-meta -name "gallery-blockiso-$S_NS-p$S_PAGE.tsv" -exec cp {} srv-wall/c-imagine/scenes/ \;
+            test -s "srv-wall/c-imagine/scenes/gallery-blockiso-$S_NS-p$S_PAGE.tsv" || { echo "orbit ours $TAG: blockiso manifest not transported from truth-meta (gallery-blockiso-$S_NS-p$S_PAGE.tsv)"; exit 1; }
+            for suf in light benbt; do
+              find truth-meta -name "gallery-blockiso-$S_NS-p$S_PAGE.$suf" -exec cp {} srv-wall/c-imagine/scenes/ \;
+              if [ -f "srv-wall/c-imagine/scenes/gallery-blockiso-$S_NS-p$S_PAGE.$suf" ]; then echo "orbit ours $TAG: sibling .$suf transported"; else echo "orbit ours $TAG: sibling .$suf absent (benbt absent = no BE cells)"; fi
+            done
+            if [ -f "srv-wall/c-imagine/scenes/gallery-blockiso-$S_NS-p$S_PAGE.ctx.tsv" ]; then echo "orbit ours $TAG: .ctx.tsv present in srv-wall staging"; else echo "orbit ours $TAG: .ctx.tsv absent - pickResolved fallback, named here"; fi
+            RECEIPT="truth-shots/orbit-subject-$TAG.txt"
+            test -s "$RECEIPT" || { echo "orbit ours $TAG: subject receipt missing $RECEIPT"; exit 1; }
+            RX=$(sed -n 's/^x=//p' "$RECEIPT"); RY=$(sed -n 's/^y=//p' "$RECEIPT"); RZ=$(sed -n 's/^z=//p' "$RECEIPT")
+            test -n "$RX" && test -n "$RY" && test -n "$RZ" || { echo "orbit ours $TAG: subject receipt lacks x/y/z: $RECEIPT"; cat "$RECEIPT"; exit 1; }
+            ORBIT_MANIFEST="srv-wall/c-imagine/scenes/gallery-blockiso-$S_NS-p$S_PAGE.tsv" ORBIT_X="$RX" ORBIT_Y="$RY" ORBIT_Z="$RZ" python3 - <<'PY'
+          import os, pathlib, sys
+          p = pathlib.Path(os.environ["ORBIT_MANIFEST"])
+          lines = p.read_text(encoding="utf-8").splitlines()
+          want = [float(os.environ[k]) for k in ("ORBIT_X", "ORBIT_Y", "ORBIT_Z")]
+          keep = [lines[0]]
+          for ln in lines[1:]:
+              parts = ln.split("\t")
+              if len(parts) >= 4 and parts[0] == "cell":
+                  try:
+                      coords = [float(parts[1]), float(parts[2]), float(parts[3])]
+                  except ValueError:
+                      continue
+                  if coords == want:
+                      keep.append(ln)
+          if len(keep) != 2:
+              sys.exit(f"orbit one-cell manifest {p}: matched {len(keep) - 1} cell rows at {want} (want exactly 1)")
+          p.write_text("\n".join(keep) + "\n", encoding="utf-8")
+          print(f"orbit one-cell manifest {p}: header + subject row only")
+          PY
+            rcon "kill @e[type=!player]" "cim galleryclear" "cim galleryisopage $S_NS $S_PAGE" > "ours-rcon-orbit-$TAG.log" 2>&1
+            grep -q "galleryisopage $S_NS p$S_PAGE -> placed=" "ours-rcon-orbit-$TAG.log" || { echo "orbit ours $TAG: no placed marker in the RCON response"; cat "ours-rcon-orbit-$TAG.log"; exit 1; }
+            tail -1 "ours-rcon-orbit-$TAG.log"
+            ours_alive || { echo "ours client died on orbit subject $TAG - the ours leg must never die"; exit 1; }
+            if grep -qE "page ${S_PAGE} PAGE-LANE|PAGE-LANE.*gallery-blockiso-${S_NS}-p${S_PAGE}" srv-wall/boot.log; then echo "orbit ours $TAG: PAGE-LANE line for the pilot page/manifest - a composite page would defeat the one-cell isolation (subject invalid for the pilot)"; exit 1; fi
+            sleep 1
+            SUBJ_FILE=scripts/cimscene/orbit-subjects.tsv
+            [ -f "truth-shots/orbit-subjects-$TAG.tsv" ] && SUBJ_FILE="truth-shots/orbit-subjects-$TAG.tsv"
+            python3 scripts/cimscene/orbit-diff.py cameras --subjects "$SUBJ_FILE" --kind block --tag "$TAG" > "orbit-cameras-ours-$TAG.tsv"
+            test -s "orbit-cameras-ours-$TAG.tsv" || { echo "orbit ours $TAG: cameras generation produced nothing"; exit 1; }
+            while IFS=$'\t' read -r CTAG ANGLE TPX TPY TPZ YAW PITCH EXX EYY EZZ TXX TYY TZZ RR; do
+              [ "$ANGLE" = "angle" ] && continue
+              PREV=""; SETTLE_ROUNDS=0
+              while [ "$SETTLE_ROUNDS" -lt 3 ]; do
+                SETTLE_ROUNDS=$((SETTLE_ROUNDS+1))
+                for i in $(seq 1 8); do
+                  rcon "tp cimviewer $TPX $TPY $TPZ $YAW $PITCH" >/dev/null 2>&1
+                  bash scripts/visual/shot.sh "ours-shots/.orbit-settle-$TAG-$ANGLE.png"
+                  CUR=$(md5sum "ours-shots/.orbit-settle-$TAG-$ANGLE.png" | cut -d' ' -f1)
+                  if [ -n "$PREV" ] && [ "$CUR" = "$PREV" ]; then break; fi
+                  PREV="$CUR"
+                done
+                rcon "cimscene lightpoke 0 0" > "orbit-poke-ours-$TAG-$ANGLE.log" 2>&1
+                tail -1 "orbit-poke-ours-$TAG-$ANGLE.log"
+                bash scripts/visual/shot.sh "ours-shots/.orbit-settle-post-$TAG-$ANGLE.png"
+                POST=$(md5sum "ours-shots/.orbit-settle-post-$TAG-$ANGLE.png" | cut -d' ' -f1)
+                rm -f "ours-shots/.orbit-settle-post-$TAG-$ANGLE.png"
+                if [ "$POST" = "$CUR" ]; then break; fi
+                PREV="$POST"
+              done
+              rm -f "ours-shots/.orbit-settle-$TAG-$ANGLE.png"
+              bash scripts/visual/shot.sh "ours-shots/orbit-$TAG-$ANGLE.png"
+              sleep 2
+              bash scripts/visual/shot.sh "ours-shots/orbit-$TAG-$ANGLE-t1.png"
+              test -s "ours-shots/orbit-$TAG-$ANGLE.png" || { echo "orbit ours shot missing $TAG $ANGLE"; exit 1; }
+              test -s "ours-shots/orbit-$TAG-$ANGLE-t1.png" || { echo "orbit ours t1 shot missing $TAG $ANGLE"; exit 1; }
+              echo "orbit ours shot $TAG $ANGLE"
+            done < "orbit-cameras-ours-$TAG.tsv"
+          done < scripts/cimscene/orbit-subjects.tsv
+          (cd ours-shots && ls *.png > shots.txt.tmp && mv shots.txt.tmp shots.txt)
+          wc -l ours-shots/shots.txt
+
       - name: night + torch replay — the #5 live legs (diagnostic, 14-e348)
         run: |
           set -euo pipefail
@@ -5039,6 +5302,54 @@ jobs:
             [ -f "$CO" ] && { echo "-- $CO (tail 40):"; tail -40 "$CO"; }
           done > gallery-report/client-auth-tail.txt 2>/dev/null || true
           exit $GATE
+
+      - name: orbit join - pilot subjects (agent-110, pjoin 0 baseline)
+        if: always()
+        run: |
+          set -euo pipefail
+          # agent-110 ORBIT JOIN (spec section 8): flight 1 rides pjoin 0
+          # (diagnostic - baseline reds are the expected receipt); flip to
+          # pjoin 2 only after the pack-variant lane proves green stable x2.
+          # Never pjoin 1 in the pilot. orbit-<tag>.json does not match the
+          # flip-report join-* glob, so the census is untouched.
+          python3 -c "import numpy, PIL" 2>/dev/null \
+            || pip install -q numpy pillow \
+            || echo "orbit join env: numpy/Pillow install failed - the orbit workers will name it in their logs"
+          mkdir -p gallery-report
+          GATE=0
+          source scripts/cimscene/pjoin-lib.sh
+          PJ_DIR=gallery-report/pjoin-orbit; PJ_MAX=4
+          pjoin_init
+          # cut-based field map: read's IFS tab collapses EMPTY fields (scan-case
+          # coords / legit_reason), cut -fN preserves them (the 9001 grammar style)
+          while IFS= read -r SLINE; do
+            [ -n "$SLINE" ] || continue
+            TAG=$(printf '%s' "$SLINE" | cut -f1); KIND=$(printf '%s' "$SLINE" | cut -f2); S_NS=$(printf '%s' "$SLINE" | cut -f3); S_PAGE=$(printf '%s' "$SLINE" | cut -f4); SX=$(printf '%s' "$SLINE" | cut -f5); SY=$(printf '%s' "$SLINE" | cut -f6); SZ=$(printf '%s' "$SLINE" | cut -f7); STATE_MATCH=$(printf '%s' "$SLINE" | cut -f8)
+            [ "$TAG" = "tag" ] && continue
+            [ "$KIND" = "block" ] || continue
+            [ -n "$S_PAGE" ] || { echo "orbit join $TAG: block pilot subject needs a page for shard ownership (page % K == SI)"; exit 1; }
+            [ $((S_PAGE % K)) -eq "$SI" ] || continue
+            RESOLVED=""
+            for c in srv-wall/c-imagine/f2v/visual-gallery.resolved.tsv seed-pack/f2v/visual-gallery.resolved.tsv; do [ -f "$c" ] || continue; RESOLVED="$c"; break; done
+            [ -n "$RESOLVED" ] || { echo "orbit join $TAG: resolved.tsv missing (candidates: srv-wall/c-imagine/f2v/visual-gallery.resolved.tsv, seed-pack/f2v/visual-gallery.resolved.tsv)"; exit 1; }
+            QUADS_DIR=""
+            for c in srv-wall/c-imagine/scenes/quads srv-wall/c-imagine/f2v/quads seed-pack/f2v/quads seed-pack/quads; do [ -d "$c" ] || continue; QUADS_DIR="$c"; break; done
+            [ -n "$QUADS_DIR" ] || { echo "orbit join $TAG: quads dir missing (candidates: srv-wall/c-imagine/scenes/quads, srv-wall/c-imagine/f2v/quads, seed-pack/f2v/quads, seed-pack/quads)"; exit 1; }
+            PACK_ZIP=""
+            for c in seed-pack/f2v/pack.zip srv-wall/c-imagine/f2v/pack.zip; do [ -f "$c" ] || continue; PACK_ZIP="$c"; break; done
+            [ -n "$PACK_ZIP" ] || { echo "orbit join $TAG: pack.zip missing (candidates: seed-pack/f2v/pack.zip, srv-wall/c-imagine/f2v/pack.zip)"; exit 1; }
+            for f in "truth-shots/orbit-subject-$TAG.txt" "ours-rcon-orbit-$TAG.log" "srv-wall/boot.log"; do test -s "$f" || { echo "orbit join $TAG: missing receipt input $f"; exit 1; }; done
+            echo "orbit join $TAG: resolved=$RESOLVED quads=$QUADS_DIR pack=$PACK_ZIP"
+            pjoin 0 python3 scripts/cimscene/orbit-diff.py join \
+              --subjects scripts/cimscene/orbit-subjects.tsv --tag "$TAG" \
+              --truth-dir truth-shots --ours-dir ours-shots \
+              --resolved "$RESOLVED" \
+              --quads-dir "$QUADS_DIR" --pack-zip "$PACK_ZIP" \
+              --ours-rcon "ours-rcon-orbit-$TAG.log" --boot-log srv-wall/boot.log \
+              --subject-receipt "truth-shots/orbit-subject-$TAG.txt" \
+              --out "gallery-report/orbit-$TAG.json"
+          done < scripts/cimscene/orbit-subjects.tsv
+          pjoin_wait
 
       - name: shard gate JSON
         if: always()

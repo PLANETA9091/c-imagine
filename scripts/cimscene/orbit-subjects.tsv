@@ -1,0 +1,2 @@
+tag	kind	ns	page	x	y	z	state_match	bbox_dx	bbox_dy	bbox_dz	gate_class	legit_flat	legit_reason	note
+supp-timber-brace	block	supplementaries	226	1	-48	9	supplementaries:timber_brace[flipped=true,has_block=true,light_level=1,waterlogged=false]	1	1	1	block	0		agent-110 pilot (Step0 candidate: visual-tints-cells.tsv p226 c3,r6 -> pitch-2 cell (1,-48,9); scan-verified against the fresh blockiso manifest in flight 1 per spec 7.5/11; legit_flat=0 - LEGIT-FLAT declarations require legit_flat=1 with a non-empty legit_reason and waive only the facet census, all six angles still gate)
