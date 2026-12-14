@@ -6027,10 +6027,18 @@ public final class CimSceneMod {
             String spec = id.toString();
             if (SpecializedOpeners.isSpecialized(spec)) {
                 try {
-                    SpecializedOpeners.place(level, viewer, rig, spec, e -> {
-                        guiEntity = e;
-                        GUI_SPAWNED.add(e);
-                    });
+                    // Robit rung (agent-129): a settled entity from guiPlace must not be
+                    // replaced by a same-tick fresh spawn here — act on the live robit
+                    // first; re-place only when there is none (or for non-robit specs,
+                    // whose place() is idempotent setBlock and keeps today's behavior).
+                    boolean haveSettledRobit = spec.contains("robit")
+                            && guiEntity != null && guiEntity.isAlive();
+                    if (!haveSettledRobit) {
+                        SpecializedOpeners.place(level, viewer, rig, spec, e -> {
+                            guiEntity = e;
+                            GUI_SPAWNED.add(e);
+                        });
+                    }
                     if (SpecializedOpeners.act(level, viewer, rig, spec, guiEntity) && guiOpenMenu(viewer) != null) {
                         how = "opened-by:specialized:" + spec;
                     }

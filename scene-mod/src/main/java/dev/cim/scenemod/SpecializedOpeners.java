@@ -269,11 +269,31 @@ public final class SpecializedOpeners {
             Object chunkMap = cache.getClass().getField("chunkMap").get(cache);
             Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
             entityMapField.setAccessible(true);
-            Object tracked = ((java.util.Map<?, ?>) entityMapField.get(chunkMap)).get(target.getId());
+            java.util.Map<?, ?> entityMap = (java.util.Map<?, ?>) entityMapField.get(chunkMap);
+            Object tracked = entityMap.get(target.getId());
             if (tracked == null) {
-                return false;
+                // Tracker-entry creation rung (worklog:8911 named fix): ChunkMap.addEntity
+                // is protected; it creates the TrackedEntity and updatePlayers()s
+                // synchronously, and throws "already tracked" only when an entry exists —
+                // excluded by the null lookup above. PartEntity/range-0 targets return
+                // silently inside addEntity; the re-lookup names that case.
+                Method addEntity = chunkMap.getClass().getDeclaredMethod("addEntity", Entity.class);
+                addEntity.setAccessible(true);
+                addEntity.invoke(chunkMap, target);
+                tracked = entityMap.get(target.getId());
+                LOGGER.info("[cimscene] robit opener tracking entry {} for entity {} viewer {}",
+                        tracked == null ? "still-null-after-create" : "created",
+                        target.getId(), player.getName().getString());
+                if (tracked == null) {
+                    return false;
+                }
             }
-            tracked.getClass().getMethod("updatePlayer", ServerPlayer.class).invoke(tracked, player);
+            Method updatePlayer = tracked.getClass().getMethod("updatePlayer", ServerPlayer.class);
+            // TrackedEntity is package-private: a public method on it is NOT invocable
+            // from this package without setAccessible (the 2026-11-10 guard's missing
+            // bit — it threw IllegalAccessException into the catch below, every call).
+            updatePlayer.setAccessible(true);
+            updatePlayer.invoke(tracked, player);
             Field seenByField = tracked.getClass().getDeclaredField("seenBy");
             seenByField.setAccessible(true);
             for (Object connection : (Set<?>) seenByField.get(tracked)) {
@@ -281,6 +301,10 @@ public final class SpecializedOpeners {
                     return true;
                 }
             }
+            LOGGER.info("[cimscene] robit opener: tracked entry exists but viewer {} not in seenBy "
+                    + "(entity {} at {}, chunk {}) — refusing the open payload",
+                    player.getName().getString(), target.getId(),
+                    target.blockPosition().toShortString(), target.chunkPosition());
             return false;
         } catch (Throwable t) {
             LOGGER.info("[cimscene] robit opener tracking probe threw: {}", t.toString());
@@ -328,6 +352,8 @@ public final class SpecializedOpeners {
                         }
                     }
                     if (target == null) {
+                        LOGGER.info("[cimscene] robit opener: no live robit target near {} for {} — refusing",
+                                rig.toShortString(), menuId);
                         return false;
                     }
                     // THE CLIENT-KILL GUARD (measured, gallery seed c769369d): the open
