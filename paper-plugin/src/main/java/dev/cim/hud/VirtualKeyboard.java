@@ -174,6 +174,11 @@ public final class VirtualKeyboard implements Listener, CommandExecutor, HudServ
 
     /** One physical click can reach the server as both a swing and a use. */
     private void click(Player player, Session s) {
+        // Integrate the latest look first, as ScreenHud.click does (agent-78 F7): a click
+        // landing before the next draw tick must test the current pointer, not last tick's.
+        if (s.pointer != null) {
+            s.pointer.look(player.getYaw(), player.getPitch());
+        }
         long now = Bukkit.getCurrentTick();
         if (now == s.lastClick) {
             return;
@@ -267,7 +272,16 @@ public final class VirtualKeyboard implements Listener, CommandExecutor, HudServ
         if (cap == null) {
             return "no cap " + action;
         }
-        s.pointer.moveTo(cap.x() + cap.w() / 2, cap.y() + 7);
-        return "aimed cap " + cap.label();
+        int tx = cap.x() + cap.w() / 2;
+        int ty = cap.y() + 7;
+        int residual = ScreenHud.aimPointerAt(s.pointer, player, tx, ty);
+        if (residual < 0) {
+            return "aim unreachable cap " + cap.label() + " at " + tx + "," + ty + " half="
+                    + s.pointer.halfW() + "x" + s.pointer.halfH();
+        }
+        if (residual > 0) {
+            return "aim missed cap " + cap.label() + " at " + tx + "," + ty + " residual=" + residual;
+        }
+        return "aimed cap " + cap.label() + " residual=0";
     }
 }
