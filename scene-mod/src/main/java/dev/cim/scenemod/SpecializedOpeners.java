@@ -272,21 +272,10 @@ public final class SpecializedOpeners {
             java.util.Map<?, ?> entityMap = (java.util.Map<?, ?>) entityMapField.get(chunkMap);
             Object tracked = entityMap.get(target.getId());
             if (tracked == null) {
-                // Tracker-entry creation rung (worklog:8911 named fix): ChunkMap.addEntity
-                // is protected; it creates the TrackedEntity and updatePlayers()s
-                // synchronously, and throws "already tracked" only when an entry exists —
-                // excluded by the null lookup above. PartEntity/range-0 targets return
-                // silently inside addEntity; the re-lookup names that case.
-                Method addEntity = chunkMap.getClass().getDeclaredMethod("addEntity", Entity.class);
-                addEntity.setAccessible(true);
-                addEntity.invoke(chunkMap, target);
-                tracked = entityMap.get(target.getId());
-                LOGGER.info("[cimscene] robit opener tracking entry {} for entity {} viewer {}",
-                        tracked == null ? "still-null-after-create" : "created",
+                LOGGER.info("[cimscene] robit opener: no tracked entry for entity {} viewer {} "
+                        + "— refusing the open payload",
                         target.getId(), player.getName().getString());
-                if (tracked == null) {
-                    return false;
-                }
+                return false;
             }
             Method updatePlayer = tracked.getClass().getMethod("updatePlayer", ServerPlayer.class);
             // TrackedEntity is package-private: a public method on it is NOT invocable
