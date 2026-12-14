@@ -2892,6 +2892,24 @@ public final class F2vPack {
                 GalleryPack.resetPerCellTints();
                 GalleryPack.setPerCellTints(
                         readTintManifest(outDir.resolve("visual-tints-cells.tsv")));
+                // 15-e58 (agent-87, Leg 1a) ITEM-INPUT THREADING: this
+                // build's item ids become the gallery gate's item channel
+                // (GalleryPack.admitsResolvedCompound) — the visual-items
+                // manifest ids (manifestIds, computed above from
+                // baseResolved) plus the jar-discovered allocated ids this
+                // build emitted definitions for. Pure items (no block
+                // census row — experience_nugget, ae2:guide) are item
+                // inputs without ever being block inputs, so their
+                // gallery-item- compound rows admit here instead of
+                // dropping at the bare-id gate. Reset right after the
+                // build below so sequential builds never leak ids.
+                GalleryPack.resetItemInputs();
+                {
+                    java.util.Set<String> buildItemIds =
+                            new java.util.HashSet<>(manifestIds);
+                    buildItemIds.addAll(allocatedIds);
+                    GalleryPack.setItemInputs(buildItemIds);
+                }
                 // 14-df RING channel: the same row parser, a separate table
                 // (the ring rows key the STATE to a corridor factor, not a
                 // texture multiply — the ring never rewrites a sprite).
@@ -2904,6 +2922,7 @@ public final class F2vPack {
                 List<String> emissiveBakeLog = new ArrayList<>();
                 gallery = GalleryPack.build(jars, galleryInputs, entries, warnings,
                         tintTable, tintBakeLog, emissiveTable, emissiveBakeLog, ringTable);
+                GalleryPack.resetItemInputs();
                 for (String bake : tintBakeLog) {
                     warnings.add("tint-bake applied: " + bake);
                 }
@@ -7372,6 +7391,75 @@ public final class F2vPack {
                                 + Integer.toHexString(argb & 0xFFFFFF)
                                 + " want " + Integer.toHexString(want));
             }
+            // 15-e58 (agent-87, Leg 1a) THE ITEM-INPUT GATE: bare item
+            // ids from THIS build's item inputs admit on gallery-item-
+            // page cells only; the rejected bare-block-id variant (strip
+            // [...] off a block input) admits nothing. Pure items —
+            // create:experience_nugget / ae2:guide have NO block census
+            // row, so no block-input set can ever admit them — must pass
+            // through the item-inputs leg.
+            GalleryPack.PixelCapture itemRow = new GalleryPack.PixelCapture(
+                    "create:experience_nugget", "gallery-item-create-p0:c0,r0",
+                    "probe.png", 0.5, 1.25, 15.5, 14.75);
+            GalleryPack.PixelCapture guideRow = new GalleryPack.PixelCapture(
+                    "ae2:guide", "gallery-item-ae2-p0:c1,r1",
+                    "probe.png", 0.5, 1.25, 15.5, 14.75);
+            GalleryPack.PixelCapture absentRow = new GalleryPack.PixelCapture(
+                    "ae2:fluid_storage_cell_1k", "gallery-item-ae2-p0:c2,r2",
+                    "probe.png", 0.5, 1.25, 15.5, 14.75);
+            GalleryPack.PixelCapture wrongPageRow = new GalleryPack.PixelCapture(
+                    "create:train_door", "gallery-create-p8:c2,r1",
+                    "probe.png", 0.5, 1.25, 15.5, 14.75);
+            GalleryPack.resetItemInputs();
+            GalleryPack.setItemInputs(
+                    Set.of("create:experience_nugget", "ae2:guide"));
+            expect(failures, GalleryPack.admitsResolvedCompound(Set.of(),
+                    itemRow.state(), itemRow.cellKey()),
+                    "item gate: pure item experience_nugget admits via item inputs (no block row)");
+            expect(failures, GalleryPack.admitsResolvedCompound(Set.of(),
+                    guideRow.state(), guideRow.cellKey()),
+                    "item gate: pure item ae2:guide admits via item inputs (no block row)");
+            expect(failures, !GalleryPack.admitsResolvedCompound(Set.of(),
+                    absentRow.state(), absentRow.cellKey()),
+                    "item gate: an item id NOT among this build's inputs still drops (fixture guard)");
+            expect(failures, !GalleryPack.admitsResolvedCompound(Set.of(
+                    GalleryPack.canonicalState(
+                            "create:train_door[facing=north,half=upper]")),
+                    "create:train_door", "gallery-item-create-p8:c2,r1"),
+                    "item gate: REJECTED bare-block-id variant — a bracketed block input does not admit the bare item id");
+            expect(failures, !GalleryPack.admitsResolvedCompound(Set.of(),
+                    "create:experience_nugget[foo=bar]", itemRow.cellKey()),
+                    "item gate: bare item membership does not admit a bracketed state (no stripping either way)");
+            expect(failures, !GalleryPack.admitsResolvedCompound(Set.of(),
+                    wrongPageRow.state(), wrongPageRow.cellKey()),
+                    "item gate: item membership alone does not admit a block-page cell (gallery-item- prefix keys the ride)");
+            expect(failures, GalleryPack.admitsResolvedCompound(Set.of(
+                    GalleryPack.canonicalState(
+                            "supplementaries:barnacles[west=true,up=false]")),
+                    "supplementaries:barnacles[up=false,west=true]",
+                    "gallery-supplementaries-p13:c0,r2"),
+                    "item gate: legacy block admission unchanged (canonical bracketed input, any prop order)");
+            expect(failures, GalleryPack.admitsResolvedCompound(Set.of(),
+                    itemRow.stateId(), null),
+                    "item gate: the compound stateId form reads its own cell (channel-generic resolved row)");
+            GalleryPack.pixelCaptureOverride =
+                    List.of(itemRow, guideRow, absentRow, wrongPageRow);
+            TreeMap<String, byte[]> gateEntries = new TreeMap<>();
+            List<String> gateWarnings = new ArrayList<>();
+            var gated = GalleryPack.build(List.of(), List.of(), gateEntries,
+                    gateWarnings);
+            expect(failures, gated.size() == 2
+                    && gated.get(0).stateId().equals(itemRow.stateId())
+                    && gated.get(1).stateId().equals(guideRow.stateId())
+                    && gated.get(0).cmd() != gated.get(1).cmd(),
+                    "item gate: the build emits exactly the two threaded pure-item compounds, each own-cmd, got "
+                            + gated);
+            ObjMesh.flushBaker(GalleryPack.WRAPPER_NS, gateEntries);
+            GalleryPack.resetItemInputs();
+            var ungated = GalleryPack.build(List.of(), List.of(),
+                    new TreeMap<>(), new ArrayList<>());
+            expect(failures, ungated.isEmpty(),
+                    "item gate: with no threaded item inputs the same rows drop (absent table = legacy gate)");
             // the REAL classpath table (the committed harvest): 112 rows,
             // the e52 kept + the e53/e54 widenings + the e55 loop tick and
             // train_door widening, four families, every row valid
@@ -7402,6 +7490,7 @@ public final class F2vPack {
         } finally {
             GalleryPack.pixelCaptureOverride = null;
             GalleryPack.pixelPngOverride = null;
+            GalleryPack.resetItemInputs();
         }
     }
 

@@ -655,19 +655,29 @@ public final class GalleryPack {
         // 15-e52 THE PIXEL-CAPTURE ROUTE's own rows: appended AFTER the
         // legacy channels so the legacy rows keep their emission order and
         // the pixel rows take their own cmds (the own-cmd law verbatim).
-        // THE INPUT-GATE: a pixel row is a per-cell VARIANT of an existing
-        // state row — it rides only when its bare state is among THIS
-        // build's inputs (the canonical spelling, the e330 law). Synthetic
+        // THE INPUT-GATE (15-e58, agent-87 Leg 1a): a compound row is a
+        // per-cell VARIANT of an existing state row — it rides only when
+        // its state is among THIS build's inputs, judged by the
+        // channel-generic {@link #admitsResolvedCompound}: either the
+        // canonical block-input spelling (the e330 law, unchanged), or —
+        // for a {@code gallery-item-} page cell only — the bare item id
+        // among THIS build's threaded item inputs. The second leg admits
+        // pure items (no block census row: experience_nugget, ae2:guide)
+        // whose compound rows previously dropped silently because bare
+        // item ids never enter the block-input {@code seen} set. There is
+        // deliberately NO bare-block-id leg: stripping {@code [...]} off
+        // a block input to admit the bare id is the rejected variant (it
+        // greens BlockItems only and still drops pure items). Synthetic
         // fixture builds (the selftests' 9-row packs) never see another
-        // build's harvest rows; a production gallery build carries the
-        // variants for exactly the states it resolves.
+        // build's rows; a production gallery build carries the variants
+        // for exactly the states/items it resolves.
         if (PIXEL_CAPTURE_LIVE) {
             java.util.Set<String> inputStates = new java.util.HashSet<>();
             for (String s : seen.keySet()) {
                 inputStates.add(canonicalState(s));
             }
             for (PixelCapture pc : pixelCaptures()) {
-                if (!inputStates.contains(canonicalState(pc.state()))) {
+                if (!admitsResolvedCompound(inputStates, pc.state(), pc.cellKey())) {
                     continue;
                 }
                 String ref = synthesizePixelComposite(pc, compositeIdx++,
@@ -2463,6 +2473,99 @@ public final class GalleryPack {
             perCellKeys.computeIfAbsent(e.getKey().substring(0, at),
                     k -> new ArrayList<>()).add(e.getKey().substring(at + 1));
         }
+    }
+
+    // ---- 15-e58 (agent-87, Leg 1a) THE ITEM-INPUT CHANNEL OF THE GATE ----
+    //
+    // This build's item-input ids (canonical bare ids: the visual-items
+    // manifest rows plus the jar-discovered allocated items the build
+    // emitted definitions for — threaded by F2vPack.build beside the
+    // per-cell-tint threading, reset right after the gallery build so
+    // sequential builds never leak). Absent/empty table = the legacy
+    // block-inputs-only gate, byte-identical (the honest absent-input
+    // contract, same as perCellTints above).
+    //
+    // CHANNEL-GENERIC SCOPE + LEDGER-ONLY FLAG (owner directive
+    // 2026-12-14): admitsResolvedCompound(state, cellKey) is THE
+    // resolved-row input gate for any compound-row channel — a future
+    // model-space compound emitter (the honest-model rebuild) rides the
+    // same predicate instead of growing a second gate. TODAY the only
+    // caller is the pixelCaptures() append loop in build(), and the
+    // PNG-tile route is rejected as served architecture, so this
+    // threading is ledger-only until model-space compound rows ride it:
+    // it makes item-page compound rows ADMITTABLE (train_door's bare row
+    // synthesizes its own-cmd Resolved instead of dropping), it adds no
+    // new PNG harvest behavior, and the row only SERVES once the
+    // consumer-side compound-first pick (galleryPageItem, the e58 Leg 1b
+    // branch) lands with it.
+
+    /** This build's canonical item-input ids (bare {@code ns:path}). */
+    private static final java.util.Set<String> itemInputIds =
+            new java.util.HashSet<>();
+
+    /** Fresh item-input table per build; a build must reset after use. */
+    static void resetItemInputs() {
+        itemInputIds.clear();
+    }
+
+    /** Install this build's item-input ids (canonicalized; null = empty). */
+    static void setItemInputs(java.util.Collection<String> ids) {
+        itemInputIds.clear();
+        if (ids == null) {
+            return;
+        }
+        for (String id : ids) {
+            if (id != null && !id.isBlank()) {
+                itemInputIds.add(canonicalState(id.trim()));
+            }
+        }
+    }
+
+    /**
+     * THE RESOLVED-ROW INPUT GATE (channel-generic): may a compound row
+     * for {@code state} on page cell {@code cellKey} be emitted by THIS
+     * build? {@code state} may be the bare state part or the full
+     * compound {@code state@cellKey} spelling (the cell is then read
+     * from the suffix when {@code cellKey} is null);
+     * {@code inputStatesCanonical} = the canonicalized block-input set
+     * of this build (may be null = no block inputs).
+     *
+     * <p>Admits iff EITHER the canonical state is among this build's
+     * block inputs (the legacy e330 law — byte-identical for every
+     * block-page row), OR the cell sits on a {@code gallery-item-} page
+     * AND the canonical (bare) id is among this build's threaded item
+     * inputs. No bracket stripping in either direction: a bracketed
+     * block input does NOT admit the bare item id (the rejected
+     * bare-block-id variant — pure items with no block row, e.g.
+     * experience_nugget / ae2:guide, pass through the item-inputs leg
+     * instead), and bare item membership does NOT admit a bracketed
+     * state or a non-item page cell.</p>
+     */
+    static boolean admitsResolvedCompound(
+            java.util.Set<String> inputStatesCanonical, String state,
+            String cellKey) {
+        if (state == null || state.isEmpty()) {
+            return false;
+        }
+        String bare = state;
+        String cell = cellKey;
+        int at = bare.indexOf('@');
+        if (at >= 0) {
+            if (cell == null) {
+                cell = bare.substring(at + 1);
+            }
+            bare = bare.substring(0, at);
+        }
+        if (bare.isEmpty()) {
+            return false;
+        }
+        String canon = canonicalState(bare);
+        if (inputStatesCanonical != null
+                && inputStatesCanonical.contains(canon)) {
+            return true;
+        }
+        return cell != null && cell.startsWith("gallery-item-")
+                && itemInputIds.contains(canon);
     }
 
     /** The per-cell compound rows for a state (the exact manifest spelling
