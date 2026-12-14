@@ -5053,6 +5053,17 @@ jobs:
                       --manifest "$M" --out "gallery-report/join-e-$NS-$p.json" \
                       --diff-dir "gallery-report/diff-e-$NS-$p" \
                       --pitch 2 --gate 240000
+                  elif [ "$SERIES" = dyn ] && [ "$NS" = biomesoplenty ]; then
+                    # agent-128/22 scoped boat gate: alias renders real oak boats (CimPlugin
+                    # ENTITY_REPLAY_ALIASES); self-pairs already shot (truth :2325, ours :3888)
+                    SELF_T=""; SELF_O=""
+                    [ -f "truth-shots/gal-e$SERIES-$NS$p-self.png" ] && SELF_T="--truth-self truth-shots/gal-e$SERIES-$NS$p-self.png"
+                    [ -f "ours-shots/ours-gal-e$SERIES-$NS$p-self.png" ] && SELF_O="--ours-self ours-shots/ours-gal-e$SERIES-$NS$p-self.png"
+                    # 15-e32 mode 2 (the measured reds ride, a dead diff reds)
+                    pjoin 2 python3 scripts/cimscene/gallery-diff.py --gate-dyn --truth "$T" --ours "$O" $SELF_T $SELF_O \
+                      --manifest "$M" --out "gallery-report/join-e-$SERIES-$NS-$p.json" \
+                      --diff-dir "gallery-report/diff-e-$SERIES-$NS-$p" \
+                      --pitch 2 --gate 240000
                   else
                     # 14-e272 THE ENTITY CENSUS VISIBILITY: the modded dyn/
                     # large joins were named diag-e-<ns>-<series>-p<p>.json,
