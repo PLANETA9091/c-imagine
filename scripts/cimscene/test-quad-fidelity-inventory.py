@@ -176,6 +176,26 @@ class InventoryJoinTest(unittest.TestCase):
             self.assertEqual(inv["unmatched_ledger"],
                              ["gallery-biomesoplenty-p104:c3,r1"])
 
+    def test_item_channel_join(self):
+        # the item-gate law's own cell: a ledger row whose state rides the
+        # ITEM channel (the bare item spelling) joins through items.tsv,
+        # not rows.tsv — named with channel=item, never unmatched
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            quads, scenes, ledger, state_door = self._dump(root)
+            with open(ledger, "a", encoding="utf-8") as f:
+                f.write("create:brass_ingot\tgallery-item-create-p8:c2,r1\t"
+                        "i.png\t0\t0\t16\t16\n")
+            inv = qfi.inventory(str(quads), str(scenes), str(ledger))
+            # the stub's churn row stays honestly unmatched; the ITEM row
+            # must join its item-channel mesh (never unmatched)
+            self.assertNotIn("gallery-item-create-p8:c2,r1", inv["unmatched_ledger"])
+            item_refs = [r for r in inv["reference"] if r.get("channel") == "item"]
+            self.assertEqual(len(item_refs), 1)
+            self.assertEqual(item_refs[0]["mesh"], "a" * 64)
+            self.assertEqual(item_refs[0]["cellKey"], "gallery-item-create-p8:c2,r1")
+            self.assertIn("fidelity", item_refs[0])
+
     def test_cli_json(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

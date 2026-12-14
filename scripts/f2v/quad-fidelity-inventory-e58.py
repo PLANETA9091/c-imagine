@@ -351,6 +351,13 @@ def load_manifest_lattice(path):
 def inventory(quads_dir, scenes_dir=None, pixelroute_path=None, manifest_path=None):
     meshes, rows, items = load_quads_dir(quads_dir)
     vectors = {h: mesh_vector(r, block=True) for h, r in meshes.items()}
+    # the item channel's meshes ride their own material default (the pack
+    # reader's own law: the item quad path passes no chunk material —
+    # translucent); the item vectors join separately so the materials axis
+    # stays honest per channel.
+    item_mesh_hashes = set(items.values())
+    item_vectors = {h: mesh_vector(meshes[h], block=False)
+                    for h in item_mesh_hashes if h in meshes}
 
     cells = []
     if scenes_dir:
@@ -392,10 +399,13 @@ def inventory(quads_dir, scenes_dir=None, pixelroute_path=None, manifest_path=No
 
     # The reference list: the pixelroute ledger's failing cells joined to
     # their mesh vectors by the state spelling (the exact compound state the
-    # dump's rows.tsv carries). The cellKey rides verbatim; when both the
-    # ctx files and the walk manifest are present the c/r crosswalk names
-    # the cell's world position too. Unmatched rows are named honestly,
-    # never dropped.
+    # dump's rows.tsv carries). The BLOCK channel joins through rows.tsv; a
+    # row the block join misses rides the ITEM channel join through
+    # items.tsv (the bare item spelling the item-gate law drops — the e56
+    # law's own cell joins its item-channel mesh). The cellKey rides
+    # verbatim; when both the ctx files and the walk manifest are present
+    # the c/r crosswalk names the cell's world position too. Unmatched rows
+    # are named honestly, never dropped.
     reference = []
     unmatched = []
     if pixelroute_path:
@@ -404,13 +414,20 @@ def inventory(quads_dir, scenes_dir=None, pixelroute_path=None, manifest_path=No
             manifest_xyz = load_manifest_lattice(manifest_path)
         for led in load_pixelroute(pixelroute_path):
             entry = dict(led)
+            channel = "block"
             h = rows.get(led["state"])
-            if h and h in vectors:
+            if h is None:
+                h = items.get(led["state"])
+                if h is not None:
+                    channel = "item"
+            v = (item_vectors.get(h) if channel == "item" else vectors.get(h)) \
+                if h else None
+            if h and v:
                 entry["mesh"] = h
-                entry["fidelity"] = vectors[h]
+                entry["channel"] = channel
+                entry["fidelity"] = v
                 entry["motion_properties"] = motion_properties(led["state"])
                 axes = []
-                v = vectors[h]
                 if v["ao_gradient_quads"]:
                     axes.append("ao_gradient")
                 if v["minority_light_quads"]:
