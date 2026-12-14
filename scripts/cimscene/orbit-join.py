@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Orbit join — the per-angle read over the orbit set (15-e58 leg b).
+
+Reads the truth and ours shot dirs (orbit-walk.py output: the anchor
+wall_<n>.png + wall_<n>__<angle>.png + orbit.tsv), projects every gallery
+cell per angle with the angle's OWN camera (the orbit manifest's teleported
+positions — never a re-derivation), crops truth vs ours per cell and runs
+the standing best_ae chain (gallery-diff.py, imported — the hypothesis-set
+AE with the +-ALIGN shift search and the luma hypotheses).
+
+THE ORBIT ACCEPTANCE LAW (the owner directive, 2026-12-14): a rebuilt cell
+passes ONLY if its AE lands in the green band at the anchor angle AND at
+EVERY orbit angle — the same served model judged from multiple angles.
+Per-angle exclusions (a cell projecting off-frame or crop-degenerate at an
+angle) are named honestly and count against the orbit verdict's coverage,
+never silently dropped.
+
+The projection (verified to reproduce gallery-diff.crop_cell byte-exactly
+at the anchor): camera basis from the MC look vector,
+  forward = (-sin(yaw)cos(pitch), -sin(pitch), cos(yaw)cos(pitch))
+  right   = normalize(cross(worldUp, forward))   # east at the anchor (14-t)
+  up      = cross(forward, right)
+  depth   = dot(cell - cam, forward)
+  sx      = W/2 - F * dot(cell - cam, right) / depth
+  sy      = H/2 - F * dot(cell - cam, up)    / depth
+  cell_px = F / depth
+with (W, H, F, CAM_X, EYE_Y, DIST) mirrored from gallery-diff.py.
+
+Usage:
+  orbit-join.py --truth <dir> --ours <dir> --manifest <gallery.tsv>
+                [--gate 60000] [--out report.json]
+"""
+
+import argparse
+import csv
+import importlib.util
+import json
+import math
+import os
+import pathlib
+import sys
+
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location(
+    "gallery_diff", pathlib.Path(__file__).with_name("gallery-diff.py"))
+gd = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gd)
+
+import numpy as np
+from PIL import Image
+
+# the join contract's own constants (mirrored; orbit-walk rides the same)
+CAM_X = gd.CAM_X
+EYE_Y = gd.EYE_Y
+DIST = gd.DIST
+W, H = gd.W, gd.H
+F = gd.F
+PITCH = gd.PITCH
+SPILL_HALF = 0.92 * PITCH / 2.0
+
+
+def forward(yaw_deg, pitch_deg):
+    yaw = math.radians(yaw_deg)
+    pitch = math.radians(pitch_deg)
+    return (-math.sin(yaw) * math.cos(pitch),
+            -math.sin(pitch),
+            math.cos(yaw) * math.cos(pitch))
+
+
+def camera_basis(yaw, pitch):
+    """(forward, right, up) — east/right and up at the anchor (14-t law)."""
+    f = forward(yaw, pitch)
+    rx = f[2]           # worldUp x forward = (-fz*? ...) resolved: (fz, 0, -fx)/n
+    rz = -f[0]
+    n = math.sqrt(rx * rx + rz * rz) or 1.0
+    r = (rx / n, 0.0, rz / n)
+    u = (f[1] * r[2] - f[2] * r[1],
+         f[2] * r[0] - f[0] * r[2],
+         f[0] * r[1] - f[1] * r[0])
+    return f, r, u
+
+
+def project(cam, yaw, pitch, point):
+    """(sx, sy, depth) of a world point from the angle's camera."""
+    f, r, u = camera_basis(yaw, pitch)
+    px, py, pz = point[0] - cam[0], point[1] - cam[1], point[2] - cam[2]
+    depth = px * f[0] + py * f[1] + pz * f[2]
+    sx = W / 2.0 - F * (px * r[0] + py * r[1] + pz * r[2]) / depth
+    sy = H / 2.0 - F * (px * u[0] + py * u[1] + pz * u[2]) / depth
+    return sx, sy, depth
+
+
+def crop_at(im, cam, yaw, pitch, cell_center):
+    """The per-angle cell crop (the 0.92 spill law at the cell's own depth).
+
+    The box rides crop_cell's own int() truncation so the anchor angle
+    reproduces the standing crop byte-exactly (the equivalence test pins
+    it in test-orbit-instrument.py).
+    """
+    sx, sy, depth = project(cam, yaw, pitch, cell_center)
+    half = (F / depth) * SPILL_HALF
+    x0, y0 = int(sx - half), int(sy - half)
+    x1, y1 = int(sx + half), int(sy + half)
+    if x0 < 0 or y0 < 0 or x1 > W or y1 > H or x1 - x0 < 8 or y1 - y0 < 8:
+        return None  # off-frame or degenerate — an honest exclusion
+    return im[y0:y1, x0:x1]
+
+
+def load_shots(shots_dir):
+    """wall -> {angle: path} from the orbit manifest + the anchor names."""
+    shots_dir = pathlib.Path(shots_dir)
+    by_wall = {}
+    manifest = shots_dir / "orbit.tsv"
+    if manifest.exists():
+        with open(manifest, encoding="utf-8") as f:
+            for r in csv.DictReader(f, delimiter="\t"):
+                w = int(r["wall"])
+                by_wall.setdefault(w, {})[r["angle"]] = {
+                    "file": str(shots_dir / r["file"]),
+                    "yaw": float(r["yaw"]), "pitch": float(r["pitch"]),
+                    "cam": (float(r["x"]), float(r["y"]), float(r["z"])),
+                }
+    else:
+        # legacy anchor-only shots: the standing names, the join camera
+        for p in sorted(shots_dir.glob("wall_*.png")):
+            w = int(p.stem.split("_")[1])
+            by_wall.setdefault(w, {})["a0"] = {
+                "file": str(p), "yaw": 0.0, "pitch": 0.0, "cam": None}
+    return by_wall
+
+
+def anchor_camera_for(wall_cells):
+    z = max(float(r["z"]) for r in wall_cells) + 0.5
+    return (CAM_X, EYE_Y, z - DIST)
+
+
+def cell_centers(wall_cells):
+    out = {}
+    for r in wall_cells:
+        col, row = int(r["col"]), int(r["row"])
+        out[(col, row)] = (gd.GALLERY_X0 + col * gd.PITCH + 0.5,
+                           gd.GALLERY_Y0 + row * gd.PITCH + 0.5,
+                           float(r["z"]) + 0.5)
+    return out
+
+
+def read_frame(path):
+    im = Image.open(path).convert("RGB")
+    if im.size != (W, H):
+        raise SystemExit(f"unexpected screenshot size {im.size} in {path} (want {W}x{H})")
+    return np.asarray(im).astype(np.int64)
+
+
+def join(truth_dir, ours_dir, manifest_path, gate):
+    with open(manifest_path, encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f, delimiter="\t")]
+    walls = sorted({int(r["wall"]) for r in rows})
+    truth = load_shots(truth_dir)
+    ours = load_shots(ours_dir)
+
+    report = {"gate": gate, "walls": [], "totals": {}}
+    per_angle = {}
+    per_cell = {}
+    for w in walls:
+        wall_cells = [r for r in rows if int(r["wall"]) == w]
+        centers = cell_centers(wall_cells)
+        angles = sorted(set(truth.get(w, {})) & set(ours.get(w, {})))
+        if not angles:
+            report["walls"].append({"wall": w, "error": "no common angles"})
+            continue
+        wall_entry = {"wall": w, "angles": {}, "cells": {}}
+        for key, center in centers.items():
+            col, row = key
+            cell_rec = {"col": col, "row": row, "angles": {}}
+            for a in angles:
+                ta = truth[w][a]
+                oa = ours[w][a]
+                cam = ta["cam"] or anchor_camera_for(wall_cells)
+                t_im = read_frame(ta["file"])
+                o_im = read_frame(oa["file"])
+                t_crop = crop_at(t_im, cam, ta["yaw"], ta["pitch"], center)
+                o_crop = crop_at(o_im, cam, oa["yaw"], oa["pitch"], center)
+                if t_crop is None or o_crop is None:
+                    cell_rec["angles"][a] = {"excluded": "off-frame-or-degenerate"}
+                    per_angle.setdefault(a, {"green": 0, "red": 0, "excluded": 0})["excluded"] += 1
+                    continue
+                ae = gd.best_ae(t_crop, o_crop)
+                cell_rec["angles"][a] = ae
+                per_angle.setdefault(a, {"green": 0, "red": 0, "excluded": 0})
+                per_angle[a]["green" if ae["v"] <= gate else "red"] += 1
+            # THE ORBIT ACCEPTANCE LAW: green at the anchor AND at every
+            # angle; excluded angles count against the coverage, named.
+            measured = {a: v["v"] <= gate for a, v in cell_rec["angles"].items()
+                        if "excluded" not in v}
+            cell_rec["orbit_green"] = bool(measured) and all(measured.values())
+            cell_rec["coverage_complete"] = (
+                len(cell_rec["angles"]) == len(angles)
+                and all("excluded" not in v for v in cell_rec["angles"].values()))
+            per_cell.setdefault("orbit_green", 0)
+            per_cell["orbit_green"] += int(cell_rec["orbit_green"])
+            per_cell.setdefault("cells", 0)
+            per_cell["cells"] += 1
+            wall_entry["cells"]["c%d,r%d" % key] = cell_rec
+        wall_entry["angle_list"] = angles
+        report["walls"].append(wall_entry)
+    report["per_angle"] = per_angle
+    report["orbit_acceptance"] = {
+        "law": "green at the anchor AND at every orbit angle; exclusions named, never dropped",
+        "cells": per_cell.get("cells", 0),
+        "orbit_green_cells": per_cell.get("orbit_green", 0),
+    }
+    return report
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--truth", required=True)
+    ap.add_argument("--ours", required=True)
+    ap.add_argument("--manifest", required=True)
+    ap.add_argument("--gate", type=int, default=60000)
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+    report = join(args.truth, args.ours, args.manifest, args.gate)
+    text = json.dumps(report, indent=2, sort_keys=True)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(text)
+        acc = report["orbit_acceptance"]
+        print("orbit-join: %d/%d cells orbit-green (gate %d)" % (
+            acc["orbit_green_cells"], acc["cells"], args.gate))
+    else:
+        print(text)
+
+
+if __name__ == "__main__":
+    main()

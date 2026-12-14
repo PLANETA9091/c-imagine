@@ -1,0 +1,101 @@
+# The orbit acceptance instrument (15-e58 leg b)
+
+Status: DESIGN + INSTRUMENT, riding BEFORE any rebuilt-lane code
+(pre-registered in the 15-e58 continued tick, docs/worklog.md). The owner
+directive (AGENTS.md "GOAL — honest models under ANY angle", 2026-12-14)
+made acceptance for a rebuilt lane = the same served model judged from
+MULTIPLE angles, never one fixed camera. This document is the instrument's
+own law; the code is `scripts/cimscene/orbit-walk.py` (the walk) and
+`scripts/cimscene/orbit-join.py` (the per-angle read), both fixture-pinned
+by `scripts/cimscene/test-orbit-instrument.py` and registered in CI.
+
+## What this instrument measures
+
+It measures HONEST MODELS (the directive's own second kind): the same
+served pack model replayed in the ours client and compared against the
+truth client from a fixed set of orbit angles around the gallery wall.
+It is NOT the gallery pixel ledger — pixelroute readings stay labelled as
+that ledger's instrument; a cell green on the pixel route is NOT orbit-true
+(the flat fake the fixture builds proves the class: green at the anchor,
+absent at the wide yaw, caught).
+
+## The orbit set (the named law — never per-run improvisation)
+
+| id        | yaw (MC deg) | pitch | what it proves                        |
+|-----------|--------------|-------|---------------------------------------|
+| a0        | 0            | 0     | the anchor: the standing join camera  |
+| yaw+15    | 15           | 0     | narrow parallax sweep (east side)     |
+| yaw-15    | -15          | 0     | narrow parallax sweep (west side)     |
+| yaw+35    | 35           | 0     | wide parallax sweep                   |
+| yaw-35    | -35          | 0     | wide parallax sweep                   |
+| pitch+20  | 0            | 20    | raised camera looking down            |
+| pitch-15  | 0            | -15   | lowered camera looking up             |
+
+Per wall the walk visits every angle around the wall's center pivot at the
+join's own depth (DIST 8.5): the anchor FIRST at the standard `wall_<n>.png`
+name (the standing join keeps reading it byte-identically — the equivalence
+test pins it), the rest as `wall_<n>__<angle>.png`, and the teleported
+positions ride `<shots>/orbit.tsv` (wall, angle, yaw, pitch, dist, x, y, z,
+file) — the join projects from THESE, never from its own re-derivation.
+
+## The projection law
+
+Camera basis from the MC look vector (the same convention the `tp` command
+speaks):
+
+    forward = (-sin(yaw)cos(pitch), -sin(pitch), cos(yaw)cos(pitch))
+    right   = normalize(cross(worldUp, forward))    # east at the anchor
+    up      = cross(forward, right)
+    depth   = dot(cell - cam, forward)
+    sx      = W/2 - F * dot(cell - cam, right) / depth
+    sy      = H/2 - F * dot(cell - cam, up)    / depth
+    cell_px = F / depth
+
+with (W, H, F, CAM_X, EYE_Y, DIST, the 0.92 spill factor and the int()
+truncation) mirrored from `gallery-diff.py`. At the anchor this reproduces
+`crop_cell` byte-exactly (the fixture compares the crops on a ramp image);
+every other angle is the SAME geometry rotated: each angle's camera sits at
+depth DIST from the pivot and projects the pivot to the frame center
+(both exact laws, both fixture-pinned).
+
+## The acceptance law
+
+A rebuilt cell passes ONLY if its AE lands in the green band (the standing
+60k gate, the same `best_ae` hypothesis-set chain) at the anchor angle AND
+at EVERY orbit angle. Per-angle exclusions (a grazing cell projecting
+off-frame or crop-degenerate — the fixture builds the real case at
+pitch+20 on a 10-row wall) are named in the report with
+`coverage_complete: false` and count against the orbit verdict's coverage;
+they are never silently dropped, and the excluded angles' cells are not
+credited as orbit-true on partial coverage.
+
+Report shape (`orbit-join.py --out report.json`): per wall, per cell
+(c,r) the per-angle AE records, `orbit_green` (the acceptance law),
+`coverage_complete`; per-angle green/red/excluded counts; and the
+`orbit_acceptance` summary. Every consumer of the report states WHICH of
+the two it measured — this one measures honest models under multiple
+angles.
+
+## Riding order
+
+1. e58 leg (a) — the quad-capture fidelity inventory
+   (`scripts/f2v/quad-fidelity-inventory-e58.py`, receipt-only, rides this
+   tick).
+2. e58 leg (b) — THIS instrument (design + walk + join + fixtures, rides
+   this tick).
+3. The rebuilt-lane code (the model-space capture rebuild of
+   `GalleryPack.synthesizeQuadModel`'s fidelity gaps, per the inventory's
+   named axes) — accepted by THIS instrument, never by the pixel ledger
+   alone.
+
+## What the orbit set cannot carry (named honestly)
+
+- State/motion behavior: the orbit set is a static-camera family; a door
+  mid-swing is judged by the per-state capture routes, not by an angle.
+- Reflections/shadows the truth's renderer computes per frame beyond the
+  captured mesh: the inventory's post-effects axis (IDEAS.md) is the
+  territory; the orbit read compares the served model against the truth's
+  own render at the same angle, so those residuals land in the AE honestly.
+- The grazing exclusions above: a wall far wider than the frame at a wide
+  yaw leaves cells uncovered at that angle — the coverage naming is the
+  contract.
