@@ -4477,9 +4477,20 @@ public final class CimPlugin extends JavaPlugin implements Listener {
         // item id -> pack CMD carrier (the resolved visual-items rows carry
         // BOTH the hand-written manifest and the CI-generated gallery rows)
         final java.util.Map<String, Float> cmdByItem = new java.util.HashMap<>();
+        // 15-e58 THE ITEM COMPOUND-PICK LAW: per-cell compound rows (the
+        // model-space captures' resolved rows, stateId = itemId@cellKey)
+        // are the FIRST pick per cell — the item-page mirror of the wall's
+        // 14-e167 compound-first law (galleryPage :3410). The plain
+        // per-item carrier is the fallback only; a compound row the plain
+        // lookup cannot see must never strand the cell at nochannel.
+        final java.util.Map<String, dev.cim.f2v.GalleryPack.Resolved> itemByState =
+                new java.util.HashMap<>();
         if (f2v != null) {
             for (dev.cim.f2v.F2vPack.VisualItem r : f2v.items()) {
                 cmdByItem.putIfAbsent(r.moddedId(), r.cmd());
+            }
+            for (dev.cim.f2v.GalleryPack.Resolved r : f2v.gallery()) {
+                itemByState.putIfAbsent(r.stateId(), r);
             }
         }
         final int pagef = page;
@@ -4514,7 +4525,14 @@ public final class CimPlugin extends JavaPlugin implements Listener {
                     continue;
                 }
                 String itemId = row[4];
-                Float cmd = cmdByItem.get(itemId);
+                // compound-first: <itemId>@gallery-item-<ns>-p<page>:c<x+5>,r<y+60>
+                // (the join's own cellKey form — col/row are the wall-grid
+                // indices the manifests' world coords map to, as in :3410)
+                dev.cim.f2v.GalleryPack.Resolved compound = itemByState.get(
+                        itemId + "@gallery-item-" + ns + "-p" + pagef
+                                + ":c" + (x + 5) + ",r" + (y + 60));
+                Float cmd = compound != null ? compound.cmd()
+                        : cmdByItem.get(itemId);
                 if (cmd == null) {
                     nochannel++;
                     log().warning(LOG_PREFIX + "f2v gallery-item: no pack CMD for "
