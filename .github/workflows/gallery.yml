@@ -2204,6 +2204,14 @@ jobs:
           # before EVERY settle attempt (the 14-i law). Shard-owned pages only
           # (page % K == SI); shots + orbit-subject-<tag>.txt ride the existing
           # truth-shots artifact, so no upload change is needed.
+          # agent-117 ORBIT ENV LAW (mirror of the orbit join step below):
+          # orbit-diff.py executes gallery-diff.py at import, so even the
+          # `cameras` subcommand needs numpy+Pillow on the runner python -
+          # run 49338769618 measured this step dying ModuleNotFoundError:
+          # numpy before any camera was generated.
+          python3 -c "import numpy, PIL" 2>/dev/null \
+            || pip install -q numpy pillow \
+            || echo "orbit truth env: numpy/Pillow install failed - the orbit-diff cameras call will name it in its log"
           coproc RCON { python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate --batch; }
           rcon() {
             local c line out ok
@@ -4456,6 +4464,14 @@ jobs:
           # stays untouched - the census reads truth-meta, never this copy),
           # replay via galleryisopage, then shoot the 6 camera angles with
           # the iso settle loop + tp re-pin per attempt (file route only).
+          # agent-117 ORBIT ENV LAW (mirror of the orbit join step below):
+          # orbit-diff.py executes gallery-diff.py at import, so even the
+          # `cameras` subcommand needs numpy+Pillow on the runner python -
+          # run 49338769618 measured the orbit steps dying
+          # ModuleNotFoundError: numpy before any camera was generated.
+          python3 -c "import numpy, PIL" 2>/dev/null \
+            || pip install -q numpy pillow \
+            || echo "orbit ours env: numpy/Pillow install failed - the orbit-diff cameras call will name it in its log"
           coproc RCON { python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate --batch; }
           rcon() {
             local c line out ok
