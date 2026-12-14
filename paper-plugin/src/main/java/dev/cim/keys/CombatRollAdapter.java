@@ -2,6 +2,7 @@ package dev.cim.keys;
 
 import dev.cim.hud.VirtualKeyEvent;
 import dev.cim.keys.CombatRollRules.Body;
+import dev.cim.keys.CombatRollRules.Config;
 import dev.cim.keys.CombatRollRules.Enchants;
 import dev.cim.keys.CombatRollRules.Loadout;
 import dev.cim.keys.CombatRollRules.RollState;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -73,12 +75,15 @@ public final class CombatRollAdapter implements ModKeyAdapter, Listener {
     private final Plugin plugin;
     private final ModKeyBridge bridge;
     private final Map<UUID, RollState> states = new HashMap<>();
+    private final Config config;
     private final Map<String, String> sounds;
     private final Random random = new Random();
 
     public CombatRollAdapter(Plugin plugin, ModKeyBridge bridge) {
         this.plugin = plugin;
         this.bridge = bridge;
+        this.config = loadConfig(plugin.getLogger(),
+                Path.of(System.getProperty("user.dir"), "config", "combat_roll", "server.json5"));
         this.sounds = readSoundMapping(Path.of(System.getProperty("user.dir"), "c-imagine", "f2v", "visual-sounds.tsv"));
     }
 
@@ -91,14 +96,14 @@ public final class CombatRollAdapter implements ModKeyAdapter, Listener {
         Set<UUID> online = new HashSet<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
             online.add(player.getUniqueId());
-            states.computeIfAbsent(player.getUniqueId(), u -> new RollState()).tick(loadout(player));
+            states.computeIfAbsent(player.getUniqueId(), u -> new RollState(config)).tick(loadout(player));
         }
         states.keySet().retainAll(online);
     }
 
     @Override
     public void press(Player player, VirtualKeyEvent event) {
-        RollState state = states.computeIfAbsent(player.getUniqueId(), u -> new RollState());
+        RollState state = states.computeIfAbsent(player.getUniqueId(), u -> new RollState(config));
         AttributeInstance speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
         double moveSpeed = speed == null ? 0.0 : speed.getValue();
         Body body = new Body(player.isOnGround(), player.getFoodLevel(),
@@ -121,7 +126,8 @@ public final class CombatRollAdapter implements ModKeyAdapter, Listener {
         MovementInput movement = bridge.movement(player);
         Vec impulse = CombatRollRules.impulse((float) at.getYaw(), movement.forwardImpulse(),
                 movement.leftImpulse(), loadout.distance(),
-                inWater, waterHeight, player.isInLava(), CombatRollRules.friction(below.getType().getKey().toString()));
+                inWater, waterHeight, player.isInLava(), CombatRollRules.friction(below.getType().getKey().toString()),
+                config);
         player.setVelocity(player.getVelocity().add(new Vector(impulse.x(), impulse.y(), impulse.z())));
         state.onRoll();
         // The handler applies no velocity itself, so the impulse above always stays on the Paper side.
@@ -130,7 +136,7 @@ public final class CombatRollAdapter implements ModKeyAdapter, Listener {
             return;
         }
         state.startInvulnerability();
-        player.setExhaustion(player.getExhaustion() + CombatRollRules.EXHAUST_ON_ROLL);
+        player.setExhaustion(player.getExhaustion() + config.exhaustOnRoll());
         effects(player);
     }
 
@@ -225,6 +231,26 @@ public final class CombatRollAdapter implements ModKeyAdapter, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         states.remove(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Load-once snapshot of config/combat_roll/server.json5 (user.dir-relative, NeoForge
+     * convention, sibling of mods/). Exactly one startup log line; never per-tick/per-press.
+     */
+    private static Config loadConfig(Logger log, Path p) {
+        if (!Files.isRegularFile(p)) {
+            log.warning("[cim-key] Combat Roll config not found at " + p + ", using defaults");
+            return Config.defaults();
+        }
+        try {
+            String raw = Files.readString(p, StandardCharsets.UTF_8);
+            Config cfg = Config.parse(raw);
+            log.info("[cim-key] Combat Roll config loaded from " + p);
+            return cfg;
+        } catch (IOException | RuntimeException e) {
+            log.warning("[cim-key] Combat Roll config " + p + " unparseable (" + e.getMessage() + "), using defaults");
+            return Config.defaults();
+        }
     }
 
     /** The F2V sound stand-in for a modded id, from c-imagine/f2v/visual-sounds.tsv (id TAB target TAB heuristic). */

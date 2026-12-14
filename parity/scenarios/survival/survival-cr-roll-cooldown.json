@@ -65,5 +65,5 @@
       "observe": "motion"
     }
   ],
-  "todo": "Same roll key path as survival-cr-roll-forward. Roll key on OURS: stacks._keyboard_tap runs /keyboard, aims the HUD pointer at the R keycap, clicks it and closes it. Needs the server with VirtualKeyboard and the mod key bridge + CombatRollAdapter (feat/mod-key-bridge c6879bf9), which are not in main yet: the OURS side fails until they are deployed. Cooldown value (about 80 ticks) is from code reading, unverified in game."
+  "todo": "Adapter IS in main (HudBootstrap.java:207 -> ModKeyBridge.enable); precondition is only a combat_roll-*.jar in the OURS server's mods/ dir (activation gate ModKeyBridge.java:92-97 hasMod). Without it OURS roll is a silent no-op and the scenario correctly reads DIFFERENT. Cooldown value (about 80 ticks) is from code reading, not yet verified in game."
 }
