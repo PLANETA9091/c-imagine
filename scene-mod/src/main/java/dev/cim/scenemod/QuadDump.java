@@ -27,8 +27,12 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -342,6 +346,18 @@ final class QuadDump {
         }
         Files.write(out.resolve("rows.tsv"), rows, StandardCharsets.UTF_8);
         dumpItems(scenes, out, sprites);
+        // agent-85 S2 Step 0 PROBE LEG (agent-80 §3.1c): entity bufferStates
+        // recording ONLY when -Dcim.entityprobe is present. Off = this
+        // block never runs: no probe file, no extra log lines, and the
+        // dump above/below stays byte-identical. A probe failure is
+        // logged and never reaches the aliases write or the done line.
+        if (EntityProbe.enabled()) {
+            try {
+                probeEntities(scenes);
+            } catch (Throwable t) {
+                LOGGER.info("[cimscene] entity bufferStates probe failed (dump continues): {}", t.toString());
+            }
+        }
         StringBuilder aliases = new StringBuilder("# native sprite\tdecoded capture\n");
         spriteAliases.forEach((name, capture) -> aliases.append(name).append('\t').append(capture).append('\n'));
         Files.writeString(out.resolve("sprite-aliases.tsv"), aliases, StandardCharsets.UTF_8);
@@ -1104,6 +1120,187 @@ final class QuadDump {
         }
         Files.writeString(out.resolve("items.tsv"), rows.toString(), StandardCharsets.UTF_8);
         LOGGER.info("[cimscene] quad dump items={} empty={} failed={} foreign_quads={}", items, empty, failed, foreign);
+    }
+
+    /**
+     * Agent-85 S2 Step 0 bufferStates probe (agent-80 §3.1c, the 14-dn
+     * pattern): for each {@code gallery-entity} manifest, the pilot
+     * subjects ({@link EntityProbe#isSubject}) are reconstructed — from
+     * the settle pass's {@code .entbt} sibling when present (entity NBT
+     * loaded, then yaw/pitch/headYaw/tickCount set explicitly from the
+     * row), fresh by type otherwise — and rendered ONCE through the real
+     * {@code EntityRenderDispatcher} into a recording-only buffer source
+     * ({@link BufferProbe}) that logs every requested RenderType and
+     * discards every vertex. No quads are emitted or written, nothing is
+     * hosted or spawned into the client level: the answer this flight
+     * needs is purely "which RenderTypes (which material grammar) does
+     * each subject's renderer ask for". Every subject is isolated in its
+     * own try/catch (the appendBlockEntity law): a bad subject is a named
+     * status row, never a dead dump. Results: {@code entity-probe.tsv}
+     * beside the manifests (written even at subjects=0, header-only) +
+     * one {@code capture-diag.log} line per subject.
+     */
+    private static void probeEntities(Path scenes) throws Exception {
+        List<Path> manifests;
+        try (Stream<Path> s = Files.list(scenes)) {
+            manifests = s.filter(p -> p.getFileName().toString().matches("gallery-entity.*-p\\d+\\.tsv")).sorted().toList();
+        }
+        LOGGER.info("[cimscene] entity bufferStates probe begin manifests={} "
+                + "subjects=mekanism:robit,supplementaries:plunderer", manifests.size());
+        StringBuilder probe = new StringBuilder(EntityProbe.PROBE_HEADER + "\n");
+        int subjects = 0, rendered = 0, failed = 0;
+        Minecraft mc = Minecraft.getInstance();
+        for (Path mf : manifests) {
+            // The .entbt sibling, best-effort (the .benbt parse law above):
+            // a malformed sibling costs its subjects the entbt source
+            // (fresh-by-type fallback), never the probe.
+            Map<String, String[]> entbt = new HashMap<>();
+            Path sibling = mf.resolveSibling(mf.getFileName().toString().replaceAll("\\.tsv$", ".entbt"));
+            if (Files.exists(sibling)) {
+                try {
+                    for (String line : Files.readAllLines(sibling, StandardCharsets.UTF_8)) {
+                        String[] c = line.split("\t");
+                        if (c.length >= 12 && c[0].equals("cell") && !c[1].equals("x")) {
+                            entbt.put(c[1] + "," + c[2] + "," + c[3], c);
+                        }
+                    }
+                } catch (Throwable bad) {
+                    LOGGER.info("[cimscene] entity probe entbt unusable {}: {}",
+                            sibling.getFileName(), bad.toString());
+                    entbt.clear();
+                }
+            }
+            List<String> lines;
+            try {
+                lines = Files.readAllLines(mf, StandardCharsets.UTF_8);
+            } catch (IOException ioe) {
+                LOGGER.info("[cimscene] entity probe manifest unreadable {}: {}", mf.getFileName(), ioe.toString());
+                continue;
+            }
+            if (lines.isEmpty() || !lines.get(0).startsWith("cell\tx\ty\tz\tentity")) {
+                continue;
+            }
+            for (String line : lines.subList(1, lines.size())) {
+                String[] c = line.split("\t");
+                if (c.length < 5 || !c[0].equals("cell") || c[1].equals("x")) {
+                    continue;
+                }
+                String id = c[4];
+                if (!EntityProbe.isSubject(id)) {
+                    continue;
+                }
+                subjects++;
+                int x, y, z;
+                try {
+                    x = Integer.parseInt(c[1]);
+                    y = Integer.parseInt(c[2]);
+                    z = Integer.parseInt(c[3]);
+                } catch (NumberFormatException bad) {
+                    failed++;
+                    probe.append(id).append("\tbad\tbad\tbad\t-\tbad-coords\t-\t-\n");
+                    continue;
+                }
+                String[] eb = entbt.get(x + "," + y + "," + z);
+                String passengers = eb != null ? eb[10] : "-";
+                String[] r = probeSubject(mc, id, x, y, z, eb);
+                if ("rendered".equals(r[1])) {
+                    rendered++;
+                } else {
+                    failed++;
+                }
+                probe.append(id).append('\t').append(x).append('\t').append(y).append('\t').append(z)
+                        .append('\t').append(r[0]).append('\t').append(r[1]).append('\t')
+                        .append(passengers).append('\t').append(r[2]).append('\n');
+                diag("agent85 entity-probe diag " + id + " @" + x + "," + y + "," + z
+                        + " source=" + r[0] + " status=" + r[1] + " passengers=" + passengers
+                        + " buffers=" + r[2]);
+            }
+        }
+        Files.writeString(scenes.resolve("entity-probe.tsv"), probe.toString(), StandardCharsets.UTF_8);
+        LOGGER.info("[cimscene] entity bufferStates probe done subjects={} rendered={} failed={} "
+                + "file=entity-probe.tsv", subjects, rendered, failed);
+        diag("agent85 entity-probe diag: subjects=" + subjects + " rendered=" + rendered + " failed=" + failed);
+    }
+
+    /** {source, status, buffers} for one subject. Never throws (the appendBlockEntity law). */
+    private static String[] probeSubject(Minecraft mc, String id, int x, int y, int z, String[] eb) {
+        String source = eb != null ? "entbt" : "fresh(no-entbt)";
+        try {
+            if (mc.level == null) {
+                return new String[]{source, "no-level", "-"};
+            }
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(id));
+            if (type == null) {
+                return new String[]{source, "no-type", "-"};
+            }
+            Entity e = type.create(mc.level);
+            if (e == null) {
+                return new String[]{source, "no-instance", "-"};
+            }
+            if (eb != null && !"-".equals(eb[5])) {
+                try {
+                    byte[] raw = Base64.getDecoder().decode(eb[5]);
+                    CompoundTag tag = NbtIo.readCompressed(
+                            new ByteArrayInputStream(raw), NbtAccounter.unlimitedHeap());
+                    e.load(tag);
+                } catch (Throwable bad) {
+                    source = "fresh(entbt-bad)";
+                }
+            }
+            float yaw = 180.0f, pitch = 0.0f, headYaw = 180.0f;
+            int ticks = 0;
+            if (eb != null) {
+                try {
+                    yaw = Float.parseFloat(eb[6]);
+                    pitch = Float.parseFloat(eb[7]);
+                    headYaw = Float.parseFloat(eb[8]);
+                    ticks = Integer.parseInt(eb[9]);
+                } catch (Throwable bad) {
+                    source += "(bad-pose)";
+                }
+            }
+            e.moveTo(x + 0.5, y, z + 0.5, yaw, pitch);
+            if (e instanceof Mob m) {
+                m.yHeadRot = headYaw;
+                m.yBodyRot = headYaw;
+            }
+            e.tickCount = ticks;
+            var dispatcher = mc.getEntityRenderDispatcher();
+            if (dispatcher.getRenderer(e) == null) {
+                return new String[]{source, "no-renderer", "-"};
+            }
+            BufferProbe probe = new BufferProbe();
+            Vec3 cam = mc.gameRenderer == null ? null : mc.gameRenderer.getMainCamera().getPosition();
+            double rx = cam == null ? 0.0 : e.getX() - cam.x;
+            double ry = cam == null ? 0.0 : e.getY() - cam.y;
+            double rz = cam == null ? 0.0 : e.getZ() - cam.z;
+            dispatcher.render(e, rx, ry, rz, yaw, 1.0f, new PoseStack(), probe, LightTexture.FULL_BRIGHT);
+            return new String[]{source, "rendered", probe.joined()};
+        } catch (Throwable t) {
+            LOGGER.info("[cimscene] entity probe skip {}: {}", id, t.toString());
+            return new String[]{source, "failed:" + t.getClass().getSimpleName(), "-"};
+        }
+    }
+
+    /** Agent-85 probe leg: records every RenderType asked for (the 14-dn
+     *  bufferStates question) and discards every vertex — no quads, no
+     *  hosting, no texture/atlas side effects from a RecordingBuffer. */
+    private static final class BufferProbe implements MultiBufferSource {
+        private final List<String> states = new ArrayList<>();
+        private final VertexConsumer discard = new Discard();
+
+        @Override
+        public VertexConsumer getBuffer(RenderType type) {
+            String state = type.toString();
+            if (!states.contains(state)) {
+                states.add(state);
+            }
+            return discard;
+        }
+
+        String joined() {
+            return states.isEmpty() ? "-" : String.join(";", states);
+        }
     }
 
     private static final class Discard implements VertexConsumer {

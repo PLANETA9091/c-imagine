@@ -1180,6 +1180,71 @@ public final class CimSceneMod {
     }
 
     /**
+     * Agent-85 S2 Step 0 PROBE LEG (agent-80 §3): the settled entity's NBT,
+     * gzipped base64 for the {@code .entbt} sibling — the 1.21.1 entity
+     * spelling ({@code saveWithoutId}; {@code saveWithoutMetadata} is the
+     * block-entity API) of the {@code .benbt} law above. The tag already
+     * embeds any {@code Passengers} list. Never throws: a serializer
+     * failure loses the NBT field (the probe row then carries {@code -}),
+     * never the settle pass.
+     */
+    private static String entbtB64(Entity e) {
+        try {
+            CompoundTag tag = e.saveWithoutId(new CompoundTag());
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(tag, bos);
+            return Base64.getEncoder().encodeToString(bos.toByteArray());
+        } catch (Throwable t) {
+            LOGGER.info("[cimscene] gallery-entity entbt nbt skip {}: {}",
+                    BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()), t.toString());
+            return null;
+        }
+    }
+
+    /** Recursive passenger id roster for the {@code .entbt} chain column (ids only — see {@link #entbtB64}). */
+    private static void collectPassengerIds(Entity e, List<String> out) {
+        for (Entity p : e.getPassengers()) {
+            out.add(BuiltInRegistries.ENTITY_TYPE.getKey(p.getType()).toString());
+            collectPassengerIds(p, out);
+        }
+    }
+
+    /**
+     * One {@code .entbt} row for a settled cell, read AFTER the settle
+     * re-pins above (Mob yaw/head/body 180, velocity zeroed) so the pose
+     * fields are the shot's pose, with {@code tickCount} explicit (agent-80
+     * §3 frozen-pose law). Support = the factual blockstate at the cell's
+     * support seat: the {@link #spawnSupportFor} table seat (below) when
+     * the table names one, else the blueprint itemPlaced seat (north,
+     * placed inline by {@code galleryEntity}); air seats record nothing.
+     */
+    private static String entbtRow(ServerLevel level, ResourceLocation id, Entity e, int x, int y, int z) {
+        String nbt = entbtB64(e);
+        List<String> chain = new ArrayList<>();
+        collectPassengerIds(e, chain);
+        List<String> support = new ArrayList<>();
+        BlockPos supportPos = null;
+        int dx = 0, dy = 0, dz = 0;
+        if (spawnSupportFor(id) != null) {
+            supportPos = new BlockPos(x, y - 1, z);
+            dy = -1;
+        } else if ("create:crafting_blueprint".equals(id.toString())) {
+            supportPos = new BlockPos(x, y, z - 1);
+            dz = -1;
+        }
+        if (supportPos != null) {
+            BlockState at = level.getBlockState(supportPos);
+            if (!at.isAir()) {
+                support.add(EntityProbe.supportEntry(
+                        stateString(at, BuiltInRegistries.BLOCK.getKey(at.getBlock())), dx, dy, dz));
+            }
+        }
+        return EntityProbe.row(x, y, z, id.toString(), nbt == null ? "-" : nbt,
+                e.getYRot(), e.getXRot(), e instanceof Mob m ? m.yHeadRot : e.getYRot(), e.tickCount,
+                EntityProbe.chainJoin(chain), EntityProbe.supportJoin(support));
+    }
+
+    /**
      * Rewrite the page from what the wall holds now. Placed blocks fall, pop off
      * unsupported or turn into something else over the following ticks, and a
      * falling block can land on a cell that was empty. A cell the world emptied
@@ -7334,6 +7399,15 @@ public final class CimSceneMod {
         }
         String[] rowStr = new String[slice.size()];
         int cells = 0, dyn = 0, dissolved = 0;
+        // agent-85 S2 Step 0 PROBE LEG (agent-80 §3, gated by
+        // -Dcim.entityprobe): the .entbt sibling rides the settle pass —
+        // one row per settled cell below, written beside the manifest at
+        // the end of this pass (both passes; pass 2 rewrites it with the
+        // final manifest). OFF = entbt stays null: no rows built, no file
+        // written, no extra log line, manifest bytes untouched.
+        final boolean entbtOn = EntityProbe.enabled();
+        StringBuilder entbt = entbtOn ? new StringBuilder(EntityProbe.HEADER + "\n") : null;
+        int entbtRows = 0;
         // 14-ak SERVER-SIDE DEATH DETECTION: the settle pass runs 40 ticks
         // after the spawn command. If the server has ZERO players online,
         // the truth client just crashed mid-page (measured #84: a modded
@@ -7432,6 +7506,17 @@ public final class CimSceneMod {
             rowStr[i] = "cell\t" + (GALLERY_X0 + col * ENTITY_PITCH) + '\t'
                     + (GALLERY_Y0 + row * ENTITY_PITCH)
                     + '\t' + GALLERY_Z + '\t' + id + '\t' + (isMob ? 0 : 1) + "\tok";
+            if (entbt != null) {
+                // probe leg only: a row encoding failure loses the row
+                // (logged), never the settle pass or the manifest.
+                try {
+                    entbt.append(entbtRow(level, id, e, GALLERY_X0 + col * ENTITY_PITCH,
+                            GALLERY_Y0 + row * ENTITY_PITCH, GALLERY_Z)).append('\n');
+                    entbtRows++;
+                } catch (Throwable bad) {
+                    LOGGER.info("[cimscene] gallery-entity entbt row skip {}: {}", id, bad.toString());
+                }
+            }
         }
         StringBuilder tsv = new StringBuilder("cell\tx\ty\tz\tentity\tdyn\tnote\n");
         for (int i = 0; i < slice.size(); i++) {
@@ -7455,6 +7540,24 @@ public final class CimSceneMod {
         } catch (IOException ioe) {
             LOGGER.error("[cimscene] gallery-entity manifest write failed {}: {}",
                     manifest, ioe.toString());
+        }
+        if (entbt != null) {
+            // agent-85 probe leg (see the entbt init above): the sibling
+            // file + its marker line. Written only when rows exist (the
+            // .benbt law); the marker logs either way so a probe flight
+            // reads rows=0 unambiguously. A write failure here never
+            // touches the manifest, the done marker or the final pass.
+            LOGGER.info("[cimscene] gallery-entity entbt ns={} page={} series={} rows={} file={}",
+                    namespace, page, series, entbtRows, manifest.replace(".tsv", ".entbt"));
+            if (entbtRows > 0) {
+                try {
+                    Files.writeString(Path.of("c-imagine", "scenes", manifest.replace(".tsv", ".entbt")),
+                            entbt.toString(), StandardCharsets.UTF_8);
+                } catch (IOException ioe) {
+                    LOGGER.error("[cimscene] gallery-entity entbt write failed {}: {}",
+                            manifest, ioe.toString());
+                }
+            }
         }
         if (finalPass) {
             // pass 2: the manifest is rewritten, readiness was already
