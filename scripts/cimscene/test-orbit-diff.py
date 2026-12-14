@@ -183,7 +183,9 @@ class SubjectsValidationTest(unittest.TestCase):
 
     def test_pilot_subjects_file_loads(self):
         got = od.load_subjects(str(HERE / "orbit-subjects.tsv"))
-        self.assertEqual([s["tag"] for s in got], ["supp-timber-brace"])
+        self.assertEqual([s["tag"] for s in got],
+                         ["supp-timber-brace", "bop-high-grass",
+                          "bop-cattail-lower", "create-oak-window-pane"])
         s = got[0]
         self.assertEqual((s["ns"], s["page"], s["cell"]),
                          ("supplementaries", 226, [1, -48, 9]))
