@@ -34,6 +34,24 @@
 - CI budget is not a constraint (owner, 2026-10-29) — runs are not rationed.
   Still: a red matrix blocks all forward progress (law above).
 
+## GOAL — honest models under ANY angle (owner directive 2026-12-14)
+
+- **The goal is honest models under any viewing angle.** The served content
+  must be a real 3D model that is correct from arbitrary camera positions,
+  through state changes and motion — not a flat picture of the truth.
+- The pixel-capture route (15-e52, `scripts/f2v/pixelroute-e52.py`) replays
+  truth-client screenshots as flat tiles in gallery scenes only. It closes
+  the gallery pixel ledger, but it is **not** model parity and must never be
+  reported or counted as a lane/mod being done. Gallery GREEN via a pixel
+  tile is a necessary instrument reading, never a sufficient one.
+- Per-lane 100% therefore means: live dual-stack parity of the actual model
+  (geometry, textures, lighting, state/motion behavior) under arbitrary
+  camera — gallery pixel green alone does not satisfy it. Pixelroute
+  harvests stay useful as ledger/interim instruments and as reference
+  crops, labelled as exactly that.
+- Any report, receipt or handoff that claims progress toward 100% must
+  state which of the two it measured: gallery pixels, or honest models.
+
 ## Performance law
 - The module must not charge Paper extra: measure (profiling.yml) before and after any
   change that touches hot paths (codec, registry, bridge ring, net hooks).
