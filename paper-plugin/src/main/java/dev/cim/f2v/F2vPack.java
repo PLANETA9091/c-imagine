@@ -147,7 +147,9 @@ public final class F2vPack {
      */
     static List<FluidTexture> scanFluidTextures(List<Path> jars,
                                                 TreeMap<String, byte[]> entries,
-                                                List<String> warnings) throws IOException {
+                                                List<String> warnings,
+                                                java.util.Set<String> fluidColorIds)
+            throws IOException {
         java.util.TreeSet<String> paths = new java.util.TreeSet<>();
         for (Path jar : jars) {
             try (ZipFile zf = new ZipFile(jar.toFile())) {
@@ -245,6 +247,33 @@ public final class F2vPack {
                         // count merges max over this proxy.
                         String base = fluidId.substring(fluidId.indexOf(':') + 1);
                         GalleryPack.recordAnimatedState(ns + ":flowing_" + base, frames);
+                        // F-S1 (agent-08/47 Seam A): the generic liquid canvas
+                        // (textures/liquid/liquid.png) is SHARED by every
+                        // code-tinted chemical in the same namespace — the
+                        // jar ships no per-chemical strip, so the scan above
+                        // recorded only "<ns>:liquid". Its mcmeta proof is
+                        // the animation proof for all of them: record each
+                        // same-namespace color-table chemical + its flowing_
+                        // alias on the SAME proof/frames (the 18 mekanism
+                        // chemicals in production; other namespaces' color
+                        // rows never ride this canvas). Zero pixel heuristics.
+                        if (file.equals("textures/liquid/liquid.png")
+                                && fluidColorIds != null) {
+                            for (String chemicalId : new java.util.TreeSet<>(fluidColorIds)) {
+                                int colon = chemicalId.indexOf(':');
+                                if (colon <= 0
+                                        || !chemicalId.substring(0, colon).equals(ns)) {
+                                    continue;
+                                }
+                                String chemicalBase = chemicalId.substring(colon + 1);
+                                if (chemicalBase.isBlank()) {
+                                    continue;
+                                }
+                                GalleryPack.recordAnimatedState(chemicalId, frames);
+                                GalleryPack.recordAnimatedState(
+                                        ns + ":flowing_" + chemicalBase, frames);
+                            }
+                        }
                     }
                 }
             }
@@ -2966,8 +2995,14 @@ public final class F2vPack {
         // manifest's fluid id through THIS manifest. The truth side has no
         // native surface for such fluids (its cell stays empty; the join
         // compares honestly, dyn class).
+        // F-S1: the fluid-color table is read BEFORE the scan (it used to be
+        // read below, for the cube channel only) so the scan can thread its
+        // keys into the generic-canvas animated receipts; the cube channel
+        // below reuses this same read.
+        Map<String, int[]> fluidColors =
+                readFluidColorTable(outDir.resolve("visual-fluid-colors.tsv"));
         List<FluidTexture> fluidTextures =
-                scanFluidTextures(jars, entries, warnings);
+                scanFluidTextures(jars, entries, warnings, fluidColors.keySet());
         String spaces = System.getProperty("cim.f2v.paperSpaces", "all");
         if (!fluidTextures.isEmpty()) {
             // re-emit paper.json with items + gallery + fluid rows merged
@@ -3022,8 +3057,7 @@ public final class F2vPack {
         // UNION the scanned still ids (create/biomesoplenty real textures).
         // The 410000+i CMD space joins the SAME paper.json range dispatch —
         // re-emitted when any cube landed.
-        Map<String, int[]> fluidColors =
-                readFluidColorTable(outDir.resolve("visual-fluid-colors.tsv"));
+        // (fluidColors was hoisted above the fluid scan for F-S1 — same read.)
         java.util.Set<String> cubeIds = new java.util.HashSet<>(fluidColors.keySet());
         for (FluidTexture ft : fluidTextures) {
             cubeIds.add(ft.fluidId());
@@ -8820,7 +8854,9 @@ public final class F2vPack {
 
     /** 14-dz2 THE FLUID ANIMATED RECEIPT: the scan records the still strips
      *  the fluid channel crops (the mcmeta proves the animation), the drain
-     *  carries the fluid ids the join's 14-dx-f law matches. */
+     *  carries the fluid ids the join's 14-dx-f law matches. F-S1: the generic
+     *  liquid canvas mcmeta proof also records every same-namespace
+     *  color-table chemical (+ flowing_ alias) sharing that canvas. */
     private static void fluidAnimatedReceiptSelftest(List<String> failures) throws IOException {
         Path root = Files.createTempDirectory("f2v-fluid-anim");
         try {
@@ -8839,10 +8875,22 @@ public final class F2vPack {
                     "assets/fixture/textures/fluid/goo_still.png", png.toByteArray(),
                     "assets/fixture/textures/fluid/goo_still.png.mcmeta",
                     "{\"animation\":{\"frametime\":4}}".getBytes(StandardCharsets.UTF_8),
-                    "assets/fixture/textures/fluid/calm_still.png", png.toByteArray())));
+                    "assets/fixture/textures/fluid/calm_still.png", png.toByteArray(),
+                    // F-S1: the generic canvas (16x48 = 3 frames, scaled-down
+                    // law) with its mcmeta proof — the same strip the mekanism
+                    // chemicals share in production (16x512 = 32 there).
+                    "assets/mekanism/textures/liquid/liquid.png", png.toByteArray(),
+                    "assets/mekanism/textures/liquid/liquid.png.mcmeta",
+                    "{\"animation\":{\"frametime\":2}}".getBytes(StandardCharsets.UTF_8))));
+            // Synthetic color-table keys (threaded, never hardcoded): two
+            // mekanism chemicals sharing the canvas + one other-namespace
+            // row that must NOT ride the mekanism canvas proof.
+            var colorIds = java.util.Set.of(
+                    "mekanism:alpha_chem", "mekanism:beta_chem", "create:chocolate");
             GalleryPack.resetAnimatedStates();
             TreeMap<String, byte[]> entries = new TreeMap<>();
-            List<FluidTexture> textures = scanFluidTextures(List.of(jar), entries, new ArrayList<>());
+            List<FluidTexture> textures = scanFluidTextures(
+                    List.of(jar), entries, new ArrayList<>(), colorIds);
             expect(failures, textures.stream().anyMatch(t -> t.fluidId().equals("fixture:goo")),
                     "fluid anim: the strip's fluid id joins the texture channel");
             var drained = new java.util.LinkedHashMap<String, Integer>();
@@ -8853,6 +8901,32 @@ public final class F2vPack {
                     "fluid anim: the mcmeta-proven strip records 3 frames (was silent)");
             expect(failures, !drained.containsKey("fixture:calm"),
                     "fluid anim: a strip without the mcmeta stays unrecorded");
+            // F-S1: the generic-canvas proof records each same-namespace
+            // color-table chemical + its flowing_ alias at the strip's frames.
+            expect(failures, Integer.valueOf(3).equals(drained.get("mekanism:alpha_chem"))
+                            && Integer.valueOf(3).equals(drained.get("mekanism:beta_chem")),
+                    "fluid anim F-S1: generic-canvas proof records the color-table chemicals");
+            expect(failures, Integer.valueOf(3).equals(drained.get("mekanism:flowing_alpha_chem"))
+                            && Integer.valueOf(3).equals(drained.get("mekanism:flowing_beta_chem")),
+                    "fluid anim F-S1: generic-canvas proof records the flowing_ aliases");
+            expect(failures, Integer.valueOf(3).equals(drained.get("mekanism:liquid")),
+                    "fluid anim F-S1: the canvas's own fluid id still records");
+            expect(failures, !drained.containsKey("create:chocolate")
+                            && !drained.containsKey("create:flowing_chocolate"),
+                    "fluid anim F-S1: another namespace's color row does not ride this canvas");
+            // F-S1 silence leg: a generic canvas WITHOUT the mcmeta records
+            // neither itself nor any chemical (zero pixel heuristics).
+            Path calmJar = root.resolve("fixture-calm-canvas.jar");
+            writeJar(calmJar, new TreeMap<>(Map.of(
+                    "assets/mekanism/textures/liquid/liquid.png", png.toByteArray())));
+            GalleryPack.resetAnimatedStates();
+            scanFluidTextures(List.of(calmJar), new TreeMap<>(), new ArrayList<>(), colorIds);
+            var calmDrained = new java.util.LinkedHashMap<String, Integer>();
+            for (String[] row : GalleryPack.drainAnimatedStates()) {
+                calmDrained.put(row[0], Integer.parseInt(row[1]));
+            }
+            expect(failures, calmDrained.isEmpty(),
+                    "fluid anim F-S1: a canvas without the mcmeta records no chemical");
         } finally {
             GalleryPack.resetAnimatedStates();
             deleteRecursively(root);
