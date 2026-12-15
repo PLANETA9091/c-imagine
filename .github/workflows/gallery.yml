@@ -1282,6 +1282,23 @@ jobs:
           EXTRA121="$(find nfc -name 'client-*-extra.jar' | head -1)"
           test -n "$EXTRA121" || { echo "the 1.21.1 client-extra jar is missing from nfc — the vanilla-rename class would re-abort"; ls nfc; exit 1; }
           echo "assets jars: visual-client/client.jar + $EXTRA121"
+          # 15-e59 filter-cluster glyph (agents 208/228): the captured
+          # renderItem icons must sit in srv-wall/c-imagine/screens/icons
+          # BEFORE the bake below, or ScreenPack.addCapturedIcons
+          # (ScreenPack.java:497,557) no-ops on the missing dir and the
+          # *_filter items fall back to the flat item texture — truth
+          # renders the same generated model shaded via renderItem, so
+          # every glyph pixel differs by 1-3 levels (ae1332/1368/1368,
+          # measured agent-228 §2). Icons ONLY: addCaptures lists root
+          # *.tsv (absent here), so baked scenes stay scanned/byte-stable.
+          # Fail loud on the three filter icons (seed payload carries
+          # them, w133 S0-1 x3 runs); linked_controller deliberately NOT
+          # asserted (icon absent until the w135 opener flies, w133 B2).
+          mkdir -p srv-wall/c-imagine/screens/icons
+          cp -r seed-truth/screens/icons/. srv-wall/c-imagine/screens/icons/
+          ls srv-wall/c-imagine/screens/icons/create__attribute_filter_s*.png \
+             srv-wall/c-imagine/screens/icons/create__filter_s*.png \
+             srv-wall/c-imagine/screens/icons/create__package_filter_s*.png
           # 14-e267: the bisect probe REVERTED — the twenty-fourth flight's
           # item-only probe measured CLEAN (zero bake aborts, all pages red as
           # the honest probe shape) and the census named the mixing class: 72
