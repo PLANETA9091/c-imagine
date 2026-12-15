@@ -71,6 +71,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
@@ -1276,6 +1277,7 @@ public final class CimSceneMod {
             return;
         }
         int dissolved = 0;
+        int restoredLeaves = 0;
         int beCells = 0;
         StringBuilder tsv = new StringBuilder("cell\tx\ty\tz\tstate\tdyn\tlight\n");
         // 14-bn: the settled BEs' real NBT rides a SIBLING file (".benbt" — no
@@ -1296,8 +1298,8 @@ public final class CimSceneMod {
             String was = i < rowStr.length ? rowStr[i] : null;
             boolean cell = was != null && was.startsWith("cell\t");
             if (now.isAir()) {
+                boolean restored = false;
                 if (cell) {
-                    dissolved++;
                     // the state as PLACED: the settle pass may already have read air.
                     // A static block keeps its cell: what dissolves here can survive
                     // the truth walk (measured: 5 dynamictrees leaves), and the ours
@@ -1306,16 +1308,34 @@ public final class CimSceneMod {
                     BlockState placedState = slice.get(i);
                     String gone = stateString(placedState,
                             BuiltInRegistries.BLOCK.getKey(placedState.getBlock()));
-                    tsv.append(placedState.hasBlockEntity()
-                                    ? "skip\t-1\t-1\t-1\t"
-                                    : "skip\t" + pos.getX() + '\t' + pos.getY() + '\t' + pos.getZ() + '\t')
-                            .append(gone).append("\t0\tdissolved\n");
-                    LOGGER.info("[cimscene] gallery settle ns={} page={} reason=dissolved state={}",
-                            namespace, page, gone);
+                    if (placedState.getBlock() instanceof LeavesBlock
+                            && !placedState.hasBlockEntity()) {
+                        // W-1 TERMINAL SETTLE-RESTORE (agent-188): a non-BE LeavesBlock
+                        // the settle window emptied is re-placed with the placement
+                        // flags (:757) in this same terminal read — trigger-agnostic,
+                        // identical on both legs — then falls through to the cell
+                        // append below instead of the dissolved skip.
+                        level.setBlock(pos, placedState, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                        now = placedState;
+                        restored = true;
+                        restoredLeaves++;
+                        LOGGER.info("[cimscene] gallery settle ns={} page={} reason=settle-restored state={}",
+                                namespace, page, gone);
+                    } else {
+                        dissolved++;
+                        tsv.append(placedState.hasBlockEntity()
+                                        ? "skip\t-1\t-1\t-1\t"
+                                        : "skip\t" + pos.getX() + '\t' + pos.getY() + '\t' + pos.getZ() + '\t')
+                                .append(gone).append("\t0\tdissolved\n");
+                        LOGGER.info("[cimscene] gallery settle ns={} page={} reason=dissolved state={}",
+                                namespace, page, gone);
+                    }
                 } else if (was != null) {
                     tsv.append(was).append('\n');
                 }
-                continue;
+                if (!restored) {
+                    continue;
+                }
             }
             tsv.append("cell\t").append(pos.getX()).append('\t').append(pos.getY()).append('\t')
                     .append(pos.getZ()).append('\t')
@@ -1379,9 +1399,10 @@ public final class CimSceneMod {
             LOGGER.error("[cimscene] gallery manifest write failed {}: {}", manifest, ioe.toString());
         }
 
-        LOGGER.info("[cimscene] gallery{} done ns={} page={} cells={} mutated={} dissolved={} skipped_fluid={} "
+        LOGGER.info("[cimscene] gallery{} done ns={} page={} cells={} mutated={} dissolved={} restored_leaves={} "
+                        + "skipped_fluid={} "
                         + "skipped_invisible={} first={} last={} pitch={} be_cells={} be_rounds={}",
-                pitch == 1 ? "" : "-iso", namespace, page, placed, mutated, dissolved, skipFluid, skipInvisible,
+                pitch == 1 ? "" : "-iso", namespace, page, placed, mutated, dissolved, restoredLeaves, skipFluid, skipInvisible,
                 stateString(slice.get(0), BuiltInRegistries.BLOCK.getKey(slice.get(0).getBlock())),
                 stateString(slice.get(slice.size() - 1),
                         BuiltInRegistries.BLOCK.getKey(slice.get(slice.size() - 1).getBlock())),
