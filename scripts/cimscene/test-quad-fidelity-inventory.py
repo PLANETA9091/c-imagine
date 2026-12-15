@@ -2,12 +2,15 @@
 """15-e58 leg (a) — the quad-capture fidelity inventory's own contract.
 
 Builds a synthetic quad dump (the mesh row shapes the pack reader parses —
-39/40/41/42 columns), a per-page ctx.tsv, the walk manifest lattice and a
-pixelroute ledger stub, then asserts the inventory's named outputs:
+39/40/41/42 columns + the 15-e61 gradient shapes 47/48), a per-page ctx.tsv,
+the walk manifest lattice and a pixelroute ledger stub, then asserts the
+inventory's named outputs:
   - the per-mesh fidelity vector (quads, ao_gradient, alpha, provenance,
-    materials, the light census, the dominant pin vs the minority pins);
-  - the schema law's constant (light_samples_per_quad = 1 — the per-vertex
-    smooth light the dump schema does NOT carry, named never hidden);
+    materials, the light census, the dominant pin vs the minority pins,
+    the 15-e61 light-gradient census);
+  - the schema law's constants (light_samples_per_quad: 1 on the flat
+    meshes, 4 when the gradient tail rides — the per-vertex smooth light
+    the 15-e61 tail carries, named never hidden);
   - the cell-level join through ctx.tsv + the manifest lattice;
   - the reference list join by state spelling with the rebuild axes named,
     and the unmatched ledger rows named honestly (never dropped).
@@ -98,6 +101,45 @@ class MeshVectorTest(unittest.TestCase):
         m41 = qfi.mesh_vector([base + ["3", "7"]])
         self.assertEqual(m41["dominant_light"], "3/7")
         self.assertEqual(m41["materials"], {"cutout": 1})
+
+    def test_light_gradient_tail_47(self):
+        # 15-e61: the 47-col shape = the block capture + light + vertices
+        # 1..3's pairs. The census reads VERTEX 0's pair at its own columns
+        # (the legacy last-two read would silently name vertex 3), the
+        # gradient census counts the quad, the samples jump to 4.
+        rgb = [1.0, 1.0, 1.0] * 4
+        cols = row39("minecraft:block/oak_planks", [rgb]) + ["0", "15",
+                "0", "15", "0", "14", "0", "13"]
+        self.assertEqual(len(cols), 47)
+        self.assertEqual(qfi.quad_light(cols), (0, 15))
+        self.assertEqual(qfi.quad_light_gradient(cols),
+                         [(0, 15), (0, 15), (0, 14), (0, 13)])
+        v = qfi.mesh_vector([cols])
+        self.assertEqual(v["quads"], 1)
+        self.assertEqual(v["dominant_light"], "0/15")
+        self.assertEqual(v["light_gradient_quads"], 1)
+        self.assertEqual(v["light_samples_per_quad"], 4)
+        self.assertEqual(v["light_tailed_quads"], 1)
+
+    def test_light_gradient_tail_48_flat_bytes(self):
+        # 15-e61: the 48-col shape (material + light + the gradient tail);
+        # a UNIFORM tail (all four pairs equal) is NOT a gradient — the
+        # writer only emits the extra columns when the vertices differ, and
+        # the census counts zero gradient quads on it
+        rgb = [1.0, 1.0, 1.0] * 4
+        cols = row39("~cafe", [rgb])[:39] + ["cutout", "5", "11",
+                "5", "11", "5", "11", "5", "11"]
+        self.assertEqual(len(cols), 48)
+        self.assertEqual(qfi.quad_material(cols), "cutout")
+        self.assertEqual(qfi.quad_light(cols), (5, 11))
+        self.assertEqual(qfi.quad_light_gradient(cols),
+                         [(5, 11), (5, 11), (5, 11), (5, 11)])
+        v = qfi.mesh_vector([cols])
+        self.assertEqual(v["dominant_light"], "5/11")
+        self.assertEqual(v["light_gradient_quads"], 0)
+        self.assertEqual(v["light_samples_per_quad"], 4)
+        self.assertEqual(v["materials"], {"cutout": 1})
+        self.assertEqual(v["provenance"], {"captured": 1})
 
 
 class InventoryJoinTest(unittest.TestCase):

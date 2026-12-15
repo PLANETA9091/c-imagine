@@ -6906,6 +6906,7 @@ public final class F2vPack {
         deplaneBoxifySelftest(failures);
         bothSideZeroPlanesSelftest(failures);
         lightRatioBakeSelftest(failures);
+        lightGradientSelftest(failures);
         cavityShadeSelftest(failures);
         regionalShadeSelftest(failures);
         texelRectSelftest(failures);
@@ -7956,6 +7957,217 @@ public final class F2vPack {
      * _cimtint_l<factor> name), the (0,14) rows ride raw, and the non-
      * funnel scope rides raw too (the stateKey law).
      */
+    /**
+     * 15-e61 THE PER-VERTEX LIGHT GRADIENT (the e60 pre-registration's leg b
+     * — the dig's REAL rebuild residual, the light axis). Four legs:
+     * (1) the BAKE MACHINERY — gradientPng's barycentric law read at the
+     * byte level (a 4x4 sprite, a full-tile window, the v-gradient factors
+     * {1, 1, 0, 0}: the field is PLANAR, so every texel's factor is the
+     * exact dyadic 1 - py/16 — rows 175/125/75/25 on the 200-gray sprite,
+     * Math.round exact, alpha preserved; the second leg's checkerboard
+     * factors {1, .5, 1, .5} pin the outside-the-window raw law and the
+     * (0,2)-diagonal split); (2) the READER parse — the 48-col gradient
+     * row synthesizes (the shape law widened; the 42-col rows byte-stable);
+     * (3) the FLAG-OFF PARKING — the same mesh rides RAW (no _cimtint_g
+     * sibling anywhere; the 14-e19 uniform clamp tint is the only law that
+     * fires — the render-neutral receipt); (4) the FLAG-ON WIRING — the
+     * flip receipts the live path (the sibling hosts, the element rebinds,
+     * the uniform tint stays null — the bake owns the brightness, never a
+     * double multiply). The flag restores in finally — the parking stays
+     * parked for production.
+     */
+    private static void lightGradientSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-light-grad");
+        try {
+            // the sprite: 4x4, uniform 200 gray, alpha 255
+            var image = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 4; x++) image.setRGB(x, y, 0xFFC8C8C8);
+            }
+            var png = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image, "png", png);
+            byte[] src = png.toByteArray();
+
+            // LEG 1a: the planar v-gradient — dyadic-exact rows
+            byte[] baked = GalleryPack.gradientPng(src, new double[]{1.0, 1.0, 0.0, 0.0},
+                    new double[][]{{0, 0}, {16, 0}, {16, 16}, {0, 16}});
+            var out = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(baked));
+            int[] expectRows = {175, 125, 75, 25};
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 4; x++) {
+                    int argb = out.getRGB(x, y);
+                    expect(failures, ((argb >>> 24) & 0xFF) == 255
+                                    && (argb & 0xFF) == expectRows[y]
+                                    && ((argb >>> 8) & 0xFF) == expectRows[y]
+                                    && ((argb >>> 16) & 0xFF) == expectRows[y],
+                            "light gradient: row " + y + " multiplies by the exact dyadic factor "
+                                    + expectRows[y] + " (got " + (argb & 0xFF) + ")");
+                }
+            }
+            // LEG 1b: the checkerboard — the diagonal split (v0/v2 = 1.0 ride
+            // the (0,2) diagonal: every diagonal texel stays 200; the
+            // anti-diagonal extremes interpolate to 0.625 -> 125; the
+            // mid-texels ride the per-triangle planes -> 175)
+            byte[] baked2 = GalleryPack.gradientPng(src, new double[]{1.0, 0.5, 1.0, 0.5},
+                    new double[][]{{0, 0}, {16, 0}, {16, 16}, {0, 16}});
+            var out2 = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(baked2));
+            expect(failures, (out2.getRGB(0, 0) & 0xFF) == 200 && (out2.getRGB(3, 3) & 0xFF) == 200,
+                    "light gradient: the (0,2)-diagonal texels stay at the corner factors' shared plane");
+            expect(failures, (out2.getRGB(3, 0) & 0xFF) == 125 && (out2.getRGB(0, 3) & 0xFF) == 125,
+                    "light gradient: the anti-diagonal extremes interpolate 1.0 -> 0.5 -> 1.0");
+            expect(failures, (out2.getRGB(1, 0) & 0xFF) == 175,
+                    "light gradient: the mid texels ride the (0,1,2)/(0,2,3) triangle planes");
+            // LEG 1c: a SUB-WINDOW quad — texels outside the uv polygon byte-ride
+            // (window v 0..8, factors {1,1,0,0}: the covered rows bake 150/50,
+            // the uncovered rows stay 200)
+            byte[] baked3 = GalleryPack.gradientPng(src, new double[]{1.0, 1.0, 0.0, 0.0},
+                    new double[][]{{0, 0}, {16, 0}, {16, 8}, {0, 8}});
+            var out3 = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(baked3));
+            expect(failures, (out3.getRGB(0, 0) & 0xFF) == 150 && (out3.getRGB(3, 1) & 0xFF) == 50,
+                    "light gradient: the half-window's covered rows bake (150/50)");
+            expect(failures, (out3.getRGB(0, 2) & 0xFF) == 200 && (out3.getRGB(3, 3) & 0xFF) == 200,
+                    "light gradient: the texels outside the window byte-ride raw");
+
+            // LEGS 2-4: the mesh loop. The mesh: two flat (0,14) rows (the
+            // dominant pin, weight 3 with the gradient row's vertex-0 pair)
+            // + one 48-col gradient row: vertex 0 = (0,14) (the pin — the
+            // meshConstant law keeps the 14-da tint OFF, the exclusivity
+            // law's own receipt), vertices 1..3 = (0,15) (the bright edge).
+            // Non-scoped stateKey (the flag is the ONLY gate — the bake's
+            // pin rides the census, not the scope-gated wire).
+            String gDom1 = lightPinnedRow(zeroAreaRow("fixture:block/grad", new double[][]{
+                    {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0}, {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}}), 0, 14);
+            String gDom2 = lightPinnedRow(zeroAreaRow("fixture:block/grad", new double[][]{
+                    {0, 7, 12, 0, 0}, {16, 7, 12, 16, 0}, {16, 13, 12, 16, 6}, {0, 13, 12, 0, 6}}), 0, 14);
+            String gGrad = lightPinnedRow(zeroAreaRow("fixture:block/grad", new double[][]{
+                    {0, 14, 3, 0, 0}, {16, 14, 3, 16, 0}, {16, 20, 3, 16, 6}, {0, 20, 3, 0, 6}}), 0, 14)
+                    + "\t0\t15\t0\t15\t0\t15";
+            Path jar = root.resolve("fixture.jar");
+            writeJar(jar, new TreeMap<>(Map.of(
+                    "assets/fixture/textures/block/grad.png", png.toByteArray())));
+            var stateKey = "test:gradblock";
+            // LEG 2: the 48-col row PARSES (the shape law widened)
+            ObjMesh.resetBaker();
+            GalleryPack.resetJarCache();
+            GalleryPack.resetModelScales();
+            GalleryPack.setQuadDir(root);
+            Files.write(root.resolve("gradmesh.tsv"),
+                    String.join("\n", List.of("# cimscene native mesh v1", gDom1, gDom2, gGrad))
+                            .getBytes(StandardCharsets.UTF_8));
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            List<String> warnings = new ArrayList<>();
+            String ref = GalleryPack.synthesizeQuadModel(List.of(jar),
+                    "gradmesh", "assets/c-imagine/models/gallery/lg.json", "c-imagine:gallery/lg",
+                    entries, warnings, true, java.util.Collections.<String, double[]>emptyMap(),
+                    stateKey, 0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, ref != null, "light gradient: the 48-col mesh synthesizes (the reader parse)");
+            // LEG 3: the flag-OFF parking — no _cimtint_g sibling anywhere
+            boolean anyGradOff = false;
+            for (var texE : entries.entrySet()) {
+                if (new String(texE.getValue(), StandardCharsets.UTF_8).contains("_cimtint_g")
+                        || texE.getKey().contains("_cimtint_g")) {
+                    anyGradOff = true;
+                }
+            }
+            expect(failures, !anyGradOff,
+                    "light gradient: the parked flag rides RAW (the render-neutral receipt)");
+            // LEG 4: the flag-ON wiring — flip, receipt, restore
+            GalleryPack.LIGHT_GRADIENT_LIVE = true;
+            try {
+                ObjMesh.resetBaker();
+                GalleryPack.resetJarCache();
+                GalleryPack.resetModelScales();
+                TreeMap<String, byte[]> entriesOn = new TreeMap<>();
+                List<String> warningsOn = new ArrayList<>();
+                String refOn = GalleryPack.synthesizeQuadModel(
+                        List.of(jar),
+                        "gradmesh", "assets/c-imagine/models/gallery/lg2.json", "c-imagine:gallery/lg2",
+                        entriesOn, warningsOn, true, java.util.Collections.<String, double[]>emptyMap(),
+                        stateKey, 0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+                expect(failures, refOn != null, "light gradient: the flag-on mesh synthesizes");
+                JsonObject modelOn = JsonParser.parseString(new String(
+                        entriesOn.get("assets/c-imagine/models/gallery/lg2.json"), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                int gradSiblings = 0;
+                boolean gradRebound = false;
+                for (var texE : modelOn.getAsJsonObject("textures").entrySet()) {
+                    if (texE.getValue().getAsString().contains("_cimtint_g")) {
+                        gradSiblings++;
+                    }
+                }
+                for (int i = 0; i < modelOn.getAsJsonArray("elements").size(); i++) {
+                    JsonObject el = modelOn.getAsJsonArray("elements").get(i).getAsJsonObject();
+                    String texRef = el.getAsJsonObject("faces").getAsJsonObject("south")
+                            .get("texture").getAsString();
+                    if (texRef.startsWith("#g")) {
+                        gradRebound = true;
+                        expect(failures, modelOn.getAsJsonObject("textures")
+                                        .get(texRef.substring(1)).getAsString().contains("_cimtint_g"),
+                                "light gradient: the rebound key hosts the _cimtint_g sibling");
+                    }
+                }
+                expect(failures, gradSiblings == 1,
+                        "light gradient: exactly one gradient sibling hosts (the baked row)");
+                expect(failures, gradRebound,
+                        "light gradient: the gradient row's faces rebind to the baked sibling");
+                // the bake's own bytes: the sibling's window rows ride the
+                // planar law (the mesh row's window v 14..20 over the row's
+                // uv corners (0,0)..(0,6) — the factors {15/14, 1, 1, 1})
+                boolean gradBakedBytes = false;
+                for (var eK : entriesOn.entrySet()) {
+                    if (eK.getKey().contains("_cimtint_g") && eK.getKey().endsWith(".png")) {
+                        var img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(eK.getValue()));
+                        // the row's window: u 0..16, v 0..6 across the sprite;
+                        // the bright corners (15/14 = 1.0714) at vertices 1..3,
+                        // the raw 1.0 corner at vertex 0: the barycentric read
+                        // (0,0) -> 1.02381 -> 205, (3,0) -> 1.0625 -> 213, the
+                        // bottom row rides the (0,15) edge -> 214
+                        int c00 = img.getRGB(0, 0) & 0xFF;
+                        int c30 = img.getRGB(3, 0) & 0xFF;
+                        int c01 = img.getRGB(0, 1) & 0xFF;
+                        gradBakedBytes = c00 != 200;
+                        expect(failures, Math.abs(c00 - 205) <= 1,
+                                "light gradient: the (0,0) texel rides the raw 1.0 corner plane (got "
+                                        + c00 + ")");
+                        expect(failures, Math.abs(c30 - 213) <= 1 && Math.abs(c01 - 214) <= 1,
+                                "light gradient: the bright-edge texels interpolate the 15/14 ratio (got "
+                                        + c30 + "/" + c01 + ")");
+                    }
+                }
+                expect(failures, gradBakedBytes,
+                        "light gradient: the sibling's texels carry the interpolated factors");
+            } finally {
+                GalleryPack.LIGHT_GRADIENT_LIVE = false;
+            }
+            // the flat 42-col rows stay byte-stable (the reader's regression
+            // receipt): the same mesh without the gradient row builds the
+            // same element count the pre-e61 law produced
+            Files.write(root.resolve("flatmesh.tsv"),
+                    String.join("\n", List.of("# cimscene native mesh v1", gDom1, gDom2))
+                            .getBytes(StandardCharsets.UTF_8));
+            ObjMesh.resetBaker();
+            GalleryPack.resetJarCache();
+            GalleryPack.resetModelScales();
+            TreeMap<String, byte[]> entriesFlat = new TreeMap<>();
+            String refFlat = GalleryPack.synthesizeQuadModel(
+                    List.of(jar),
+                    "flatmesh", "assets/c-imagine/models/gallery/lg3.json", "c-imagine:gallery/lg3",
+                    entriesFlat, new ArrayList<>(), true, java.util.Collections.<String, double[]>emptyMap(),
+                    stateKey, 0, new int[3], java.util.Collections.<String, double[]>emptyMap(), null, null);
+            expect(failures, refFlat != null, "light gradient: the flat 42-col mesh synthesizes");
+            JsonObject modelFlat = JsonParser.parseString(new String(
+                    entriesFlat.get("assets/c-imagine/models/gallery/lg3.json"), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            expect(failures, modelFlat.getAsJsonArray("elements").size() == 2,
+                    "light gradient: the flat mesh rides two elements (the shape law unchanged)");
+        } finally {
+            GalleryPack.setQuadDir(null);
+            GalleryPack.resetModelScales();
+            ObjMesh.resetBaker();
+            deleteRecursively(root);
+        }
+    }
+
     private static void lightRatioBakeSelftest(List<String> failures) throws IOException {
         Path root = Files.createTempDirectory("f2v-light-bake");
         String hash = "0123456789abcdef";

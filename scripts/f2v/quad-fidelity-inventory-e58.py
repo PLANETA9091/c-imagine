@@ -30,17 +30,17 @@ The per-mesh fidelity axes (each mesh = one cell's real baked model):
                        texture. The axis measures the population the bake
                        carries (flat quads ride zero spread) and flags the
                        byte-quantization residual — not a rebuild blocker.
-  light_census         the light tail carries ONE (block, sky) sample per quad
-                       (the renderer's vertex-0 sample merged with the baked
-                       AO nibbles, 14-cy). The truth's per-vertex smooth light
-                       (4 samples per quad, LevelRenderer.getLightColor) is NOT
-                       in the schema — THE REAL REBUILD RESIDUAL: the replay
+  light_census         VERTEX 0's (block, sky) pair per quad (the renderer's
+                       vertex-0 sample merged with the baked AO nibbles, 14-cy);
+                       15-e61 THE GRADIENT TAIL: the 4 per-vertex samples ride
+                       the 47/48 shapes when the vertices differ. The replay
                        pins each mesh's lightmap by its dominant pair (the
                        14-cy census) and splits fullbright only (the 14-cy.2
                        binary law); the minority pins replay at the dominant
                        pin's lightmap (the minority_light_quads census), and
-                       the per-vertex light GRADIENT across a face is lost
-                       (the post-effects territory, IDEAS.md).
+                       the per-vertex light GRADIENT replays through the
+                       parked LIGHT_GRADIENT_LIVE bake (the measured-first
+                       flip: the next dig's census + the ORBIT judge).
   provenance           native (jar-resolvable) vs captured ("~"-prefixed)
                        sprites: captured = runtime-generated or GPU-readback
                        textures — the pack MUST host the captured pngs.
@@ -56,7 +56,8 @@ The per-mesh fidelity axes (each mesh = one cell's real baked model):
 The SCHEMA LAW table (emitted into every inventory) states, per axis, what the
 capture carries vs what the truth render consumed vs the pack model's
 expression path. Every claim in this file is byte-readable from the dump
-shapes the pack reader already parses (39/40/41/42-column rows, GalleryPack).
+shapes the pack reader already parses (39/40/41/42-column rows, GalleryPack;
+the 15-e61 gradient shapes 47/48 append vertices 1..3's light pairs).
 
 Usage:
   python3 scripts/f2v/quad-fidelity-inventory-e58.py --quads <dir> \
@@ -104,9 +105,9 @@ SCHEMA_LAW = {
         "rebuild_path": "ALREADY RE-EXPRESSED: ObjMesh's tile bake interpolates the face's per-vertex colors barycentrically into the baked texture (the l[0]*c0+l[1]*ct+l[2]*ct+1 law) — the gradient rides; the ao_gradient axis measures the population the bake carries (a flat quad = zero spread) plus the byte-quantization residual",
     },
     "light": {
-        "capture_carries": "ONE (block, sky) sample per quad (vertex-0 merged with baked AO nibbles, 14-cy)",
-        "truth_consumed": "per-vertex smooth light, 4 samples per quad (LevelRenderer.getLightColor)",
-        "rebuild_path": "the dominant-pin replay loses the minority pins (minority_light_quads); per-vertex smooth light needs the post-effects route (IDEAS.md)",
+        "capture_carries": "VERTEX 0's (block, sky) sample per quad (merged with the baked AO nibbles, 14-cy); 15-e61 THE GRADIENT TAIL: the 4 per-vertex merged samples ride the 47/48 shapes when the vertices differ (the WITHIN-quad gradient the flat tail could not carry)",
+        "truth_consumed": "per-vertex smooth light, 4 samples per quad (LevelRenderer.getLightColor through ModelBlockRenderer's AoFaceData lightmap; the flat path rides int[1])",
+        "rebuild_path": "the dominant-pin replay + the minority-pins' ratio bakes (14-e19 dim / 15-e43 bright); THE GRADIENT BAKE (15-e61): the parked LIGHT_GRADIENT_LIVE route multiplies the sprite's texels by the per-vertex ratios barycentrically (the 14-cz color law's own route) — the flip rides the measured population (the next dig's census on the NEW tail) + the ORBIT judge",
     },
     "state_motion": {
         "capture_carries": "ONE settled state per cell (the wall's own snapshot)",
@@ -165,13 +166,40 @@ def quad_alpha_min(cols):
 
 
 def quad_light(cols):
-    """The (block, sky) light pair of one quad row, or None (no tail)."""
-    if len(cols) == 41 or len(cols) == 42:
-        try:
-            return int(cols[-2]), int(cols[-1])
-        except ValueError:
-            return None
-    return None
+    """VERTEX 0's (block, sky) light pair of one quad row, or None (no tail).
+
+    Row shapes (the pack reader's own 15-e61 law, GalleryPack):
+      41/47 = block capture + light (block@39, sky@40)
+      42/48 = material + light (material@39, block@40, sky@41)
+    The gradient shapes (47/48) append vertices 1..3's pairs AFTER vertex
+    0's — the pair stays at the shape law's own columns (the legacy
+    last-two-columns read would silently name vertex 3 on a gradient row).
+    """
+    n = len(cols)
+    if n not in (41, 42, 47, 48):
+        return None
+    try:
+        if n in (42, 48):
+            return int(cols[40]), int(cols[41])
+        return int(cols[39]), int(cols[40])
+    except ValueError:
+        return None
+
+
+def quad_light_gradient(cols):
+    """The 15-e61 gradient tail: the quad's 4 per-vertex (block, sky) pairs
+    (the 47/48 shapes), or None (the flat tail — one sample per quad)."""
+    n = len(cols)
+    if n not in (47, 48):
+        return None
+    base = 42 if n == 48 else 41
+    try:
+        pairs = [(int(cols[39]), int(cols[40])) if n == 47 else (int(cols[40]), int(cols[41]))]
+        for i in range(3):
+            pairs.append((int(cols[base + i * 2]), int(cols[base + 1 + i * 2])))
+        return pairs
+    except ValueError:
+        return None
 
 
 def quad_material(cols, block=True):
@@ -187,6 +215,7 @@ def mesh_vector(rows, block=True):
     """The per-mesh fidelity vector over the named axes."""
     quads = 0
     gradient_quads = 0
+    gradient_light_quads = 0
     max_spread = 0.0
     alpha_quads = 0
     provenance = collections.Counter()
@@ -194,6 +223,7 @@ def mesh_vector(rows, block=True):
     light_pairs = collections.Counter()
     light_tailed = 0
     fullbright = 0
+    max_light_samples = 0
     for cols in rows:
         if len(cols) < MESH_ROW_MIN_COLS:
             continue
@@ -215,6 +245,13 @@ def mesh_vector(rows, block=True):
             light_pairs[pair] += 1
             if pair == (15, 15):
                 fullbright += 1
+            grad = quad_light_gradient(cols)
+            if grad is not None:
+                if any(p != grad[0] for p in grad[1:]):
+                    gradient_light_quads += 1
+                max_light_samples = max(max_light_samples, len(grad))
+            else:
+                max_light_samples = max(max_light_samples, 1)
     dominant = light_pairs.most_common(1)[0][0] if light_pairs else None
     minority = sum(n for p, n in light_pairs.items() if p != dominant) if light_pairs else 0
     return {
@@ -229,7 +266,8 @@ def mesh_vector(rows, block=True):
         "dominant_light": ("%d/%d" % dominant) if dominant else None,
         "minority_light_quads": minority,
         "fullbright_quads": fullbright,
-        "light_samples_per_quad": 1,
+        "light_gradient_quads": gradient_light_quads,
+        "light_samples_per_quad": max(max_light_samples, 0) or 1,
         "state_snapshots_per_cell": 1,
     }
 
@@ -388,6 +426,7 @@ def inventory(quads_dir, scenes_dir=None, pixelroute_path=None, manifest_path=No
         "ao_gradient_quads": sum(v["ao_gradient_quads"] for v in vectors.values()),
         "alpha_quads": sum(v["alpha_quads"] for v in vectors.values()),
         "minority_light_quads": sum(v["minority_light_quads"] for v in vectors.values()),
+        "light_gradient_quads": sum(v["light_gradient_quads"] for v in vectors.values()),
         "fullbright_meshes": sum(1 for v in vectors.values() if v["fullbright_quads"]),
         "captured_sprites": sum(v["provenance"].get("captured", 0) for v in vectors.values()),
         "native_sprites": sum(v["provenance"].get("native", 0) for v in vectors.values()),
@@ -432,6 +471,8 @@ def inventory(quads_dir, scenes_dir=None, pixelroute_path=None, manifest_path=No
                     axes.append("ao_gradient")
                 if v["minority_light_quads"]:
                     axes.append("minority_light_pins")
+                if v["light_gradient_quads"]:
+                    axes.append("light_gradient")
                 if v["fullbright_quads"]:
                     axes.append("fullbright_split")
                 if v["provenance"].get("captured"):

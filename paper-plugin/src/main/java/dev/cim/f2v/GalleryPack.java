@@ -2577,6 +2577,148 @@ public final class GalleryPack {
         return bos.toByteArray();
     }
 
+    /**
+     * 15-e61 THE PER-VERTEX LIGHT GRADIENT BAKE (the e60 pre-registration's
+     * leg b — the dig's REAL rebuild residual, the light axis). The
+     * gradient form of {@link #multiplyPng}: instead of ONE constant triple
+     * per sprite, each texel's rgb multiplies by the per-vertex light
+     * ratios interpolated BARYCENTRICALLY over the quad's own uv window —
+     * the 14-cz color law's own route (the face's per-vertex values
+     * interpolate across the baked texture; the truth's GPU splits the
+     * quad along the same (0,2) diagonal the vertex order implies — the
+     * bake's triangles (0,1,2)/(0,2,3) mirror it). Texels outside the uv
+     * polygon byte-ride (the sibling serves ONLY this row — the rebind law
+     * — and the row samples nothing outside its own window). Alpha
+     * preserved; the multiply is Math.round + clamp on the double product
+     * — the SAME documented rounding multiplyPng carries.
+     */
+    static byte[] gradientPng(byte[] png, double[] factors, double[][] uv) throws IOException {
+        java.awt.image.BufferedImage in =
+                javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+        if (in == null) {
+            throw new IOException("not a decodable PNG");
+        }
+        int w = in.getWidth();
+        int h = in.getHeight();
+        java.awt.image.BufferedImage out =
+                new java.awt.image.BufferedImage(w, h,
+                        java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        // sprite-local uv space: the row's uv columns span 0..16 across the
+        // sprite window; texel (x, y) centers at ((x+0.5)/w*16, (y+0.5)/h*16)
+        double tx = 16.0 / w;
+        double ty = 16.0 / h;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = in.getRGB(x, y);
+                double px = (x + 0.5) * tx;
+                double py = (y + 0.5) * ty;
+                Double f = gradientFactorAt(px, py, uv, factors);
+                if (f == null) {
+                    out.setRGB(x, y, argb);
+                    continue;
+                }
+                int a = (argb >>> 24) & 0xFF;
+                int r = (argb >>> 16) & 0xFF;
+                int g = (argb >>> 8) & 0xFF;
+                int b = argb & 0xFF;
+                out.setRGB(x, y, (a << 24)
+                        | (clamp255(r * f) << 16)
+                        | (clamp255(g * f) << 8)
+                        | clamp255(b * f));
+            }
+        }
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(out, "png", bos);
+        return bos.toByteArray();
+    }
+
+    /**
+     * The barycentric read of one texel center: the interpolated light
+     * factor inside the quad's uv polygon (triangles (0,1,2)/(0,2,3) — the
+     * vertex order's own diagonal), null outside (the texel byte-rides).
+     * Degenerate triangles (zero area) fall through — a zero-area uv
+     * window samples nothing honest.
+     */
+    private static Double gradientFactorAt(double px, double py, double[][] uv, double[] factors) {
+        double[] p = {px, py};
+        double[] a = uv[0];
+        double[] b = uv[1];
+        double[] c = uv[2];
+        double[] d = uv[3];
+        Double f = barycentricFactor(p, a, b, c, factors[0], factors[1], factors[2]);
+        if (f != null) {
+            return f;
+        }
+        return barycentricFactor(p, a, c, d, factors[0], factors[2], factors[3]);
+    }
+
+    /** Standard barycentric interpolation, null outside the triangle. */
+    private static Double barycentricFactor(double[] p, double[] a, double[] b, double[] c,
+                                            double fa, double fb, double fc) {
+        double det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(det) < 1e-9) {
+            return null;
+        }
+        double l1 = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / det;
+        double l2 = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / det;
+        double l3 = 1 - l1 - l2;
+        if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) {
+            return null;
+        }
+        return fa * l1 + fb * l2 + fc * l3;
+    }
+
+    /**
+     * The gradient sibling's stable suffix signature: the factors + the uv
+     * corners canonicalized — two rows sharing the sprite and the same
+     * signature produce the SAME bake bytes (idempotent), different
+     * signatures never collide on the sibling path.
+     */
+    private static String gradientSignature(double[] factors, double[][] uv) {
+        StringBuilder sb = new StringBuilder();
+        for (double f : factors) {
+            sb.append(String.format(java.util.Locale.ROOT, "%.4f,", f));
+        }
+        for (double[] corner : uv) {
+            sb.append(String.format(java.util.Locale.ROOT, "%.4f,%.4f,", corner[0], corner[1]));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The gradient bake's host: reads the raw sprite (entries first — the
+     * re-hosted/generated sprites never exist in any jar; jars second),
+     * bakes the per-vertex gradient sibling at the caller-chosen suffix,
+     * returns the baked sprite ref (null = the raw sprite keeps serving —
+     * the honest partial render, the bakeTintedSprite law).
+     */
+    static String bakeGradientSprite(List<Path> jars, String sprite, double[] factors,
+                                     double[][] uvCorners, String suffix,
+                                     TreeMap<String, byte[]> entries, List<String> bakeLog) {
+        String rawPng = spritePathPng(sprite);
+        String bakedPng = rawPng.substring(0, rawPng.length() - 4) + suffix + ".png";
+        try {
+            byte[] raw = entries.containsKey(rawPng)
+                    ? entries.get(rawPng) : readPngFromJars(jars, rawPng);
+            if (raw == null) {
+                return null;
+            }
+            // the sibling ships with NO mcmeta (the bakeTintedSprite law): an
+            // animated source bakes from its still first frame, never the strip
+            byte[] meta = readPngFromJars(jars, rawPng + ".mcmeta");
+            byte[] source = stillFrameCrop(sprite, raw, meta, new ArrayList<>());
+            byte[] baked = gradientPng(source, factors, uvCorners);
+            entries.put(bakedPng, baked);
+            if (bakeLog != null) {
+                bakeLog.add(sprite + " <- gradient (" + factors[0] + ", " + factors[1]
+                        + ", " + factors[2] + ", " + factors[3] + ") baked at " + sprite + suffix);
+            }
+            return sprite + suffix;
+        } catch (Exception bad) {
+            return null; // the composite falls back to the raw sprite
+        }
+    }
+
     /** Match 1.21.1 chunk alpha before baking polygon coverage into a tile. */
     private static String normalizeMaterialAlpha(List<Path> jars, String sprite, String material,
                                                   TreeMap<String, byte[]> entries) throws IOException {
@@ -4401,6 +4543,23 @@ public final class GalleryPack {
      * decides keep vs off (the e41/e43/e45 verdict law). */
     static final boolean CAVITY_REGIONAL_LIVE = false;
 
+    /**
+     * 15-e61 THE PER-VERTEX LIGHT GRADIENT (the e60 pre-registration's leg b
+     * — the dig's REAL rebuild residual, the light axis: ONE (block, sky)
+     * sample per quad vs the truth's 4 per-vertex smooth samples). The
+     * capture side landed first (QuadDump's per-vertex tail, the 47/48
+     * shapes); this flag gates the SERVE side's bake. PARKED = false: no
+     * measured gradient population exists yet — the dig's dump predates the
+     * per-vertex tail, so the measured-first law leaves nothing to scope
+     * (a lightRatioScope-style family law rides the NEXT dig's measured
+     * census, and the ORBIT judge names the wins before the flip — the
+     * no-shots deferral's own law). The machinery + the fixture ride now;
+     * the flip is one measured census away. Not final: the selftest flips
+     * it to receipt the live wiring (the flag-off leg rides the same
+     * fixture for the render-neutral parking receipt).
+     */
+    static boolean LIGHT_GRADIENT_LIVE = false;
+
     /** 15-e47 THE REGIONAL JUDGE'S READ (flight 48967852563, all five
      * workflows SUCCESS) — the leg 6 verdict PARKED by its own law (the
      * e45d precedent): the bake regressed its OWN anchor population. THE
@@ -5541,15 +5700,15 @@ public final class GalleryPack {
             //   40 = named chunk material (at 39, no light)
             //   41 = block capture + light tail (block@39, sky@40)
             //   42 = named chunk material + light (material@39, block@40, sky@41)
-            try {
-                if (c.length == 41 || c.length == 42) {
-                    int skyCol = c.length - 1;
-                    quadBlock = Integer.parseInt(c[skyCol - 1].trim());
-                    quadSky = Integer.parseInt(c[skyCol].trim());
-                }
-            } catch (NumberFormatException bad) {
-                quadBlock = -1;
-                quadSky = -1;
+            // 15-e61 THE GRADIENT SHAPES (the per-vertex light tail): 47 = 41 +
+            // vertices 1..3's pairs (cols 41-46), 48 = 42 + vertices 1..3's
+            // pairs (cols 42-47). The census reads VERTEX 0's pair at the
+            // shape law's own columns — the byte-stable law (the last-two
+            // columns read would silently name vertex 3 on the gradient rows).
+            int[] pair = rowLightPair(c);
+            if (pair != null) {
+                quadBlock = pair[0];
+                quadSky = pair[1];
             }
             boolean fullbright = quadBlock == 15 && quadSky == 15;
             if (fullbright) {
@@ -5568,7 +5727,9 @@ public final class GalleryPack {
             // shapes (40/42); the block-capture shapes (39/41) keep the
             // block?cutout:translucent default — their column 39 is the
             // light tail's block nibble when the tail is present.
-            String faceMaterial = (c.length == 40 || c.length == 42) ? c[39]
+            // 15-e61: the gradient shapes ride their base shape's law (48 =
+            // the material shape + the per-vertex tail; 47 = the block shape).
+            String faceMaterial = (c.length == 40 || c.length == 42 || c.length == 48) ? c[39]
                     : (block ? "cutout" : "translucent");
             if (!(faceMaterial.equals("solid") || faceMaterial.equals("cutout") || faceMaterial.equals("translucent"))) {
                 throw new IOException("gallery: unsupported captured material " + faceMaterial);
@@ -5581,7 +5742,7 @@ public final class GalleryPack {
             // Only explicit chunk materials establish the native alpha contract.
             // A sprite shared by solid/cutout/translucent faces needs separate
             // aliases: vanilla 26.3 derives transparency from the actual pixels.
-            String alphaMaterial = (c.length == 40 || c.length == 42) ? faceMaterial : null;
+            String alphaMaterial = (c.length == 40 || c.length == 42 || c.length == 48) ? faceMaterial : null;
             // 15-e22 THE PER-MIXED-WINDOW-QUAD FULL-TILE REBASE (the block
             // channel): a row whose window contains transparent texels rides
             // the derived stretched tile + the full-tile window (the e21 fix
@@ -5702,7 +5863,7 @@ public final class GalleryPack {
                 // rule. Real captured translucency always rides the explicit
                 // material rows (liquid or static chunk capture); the
                 // captured-alpha selftest keeps covering both.
-                boolean preserveAlpha = (c.length == 40 || c.length == 42)
+                boolean preserveAlpha = (c.length == 40 || c.length == 42 || c.length == 48)
                         && faceMaterial.equals("translucent");
                 colors = new float[4][preserveAlpha && c.length >= 39 ? 4 : 3];
                 for (int i = 0; i < 12; i++) {
@@ -5738,18 +5899,21 @@ public final class GalleryPack {
             // tint gate needs it (block light > 0 = the lightmap was active
             // in truth; (15,15) = the mod light-override quads the truth
             // renders fullbright — both keep the raw fullbright replay).
+            // 15-e61 THE PER-VERTEX FLAGS: the gradient tail's vertices 1..3
+            // pairs ride slots 4..9 (-1 each on every flat row — the whole
+            // flag array grows, the first four slots keep today's bytes).
             int rowBlock = -1;
             int rowSky = -1;
-            if (c.length >= 41) {
-                try {
-                    rowBlock = Integer.parseInt(c[c.length - 2].trim());
-                    rowSky = Integer.parseInt(c[c.length - 1].trim());
-                } catch (NumberFormatException bad) {
-                    rowBlock = -1;
-                    rowSky = -1;
-                }
+            int[] pair2 = rowLightPair(c);
+            if (pair2 != null) {
+                rowBlock = pair2[0];
+                rowSky = pair2[1];
             }
-            flags.add(new int[]{Integer.parseInt(c[1]), Integer.parseInt(c[2]), rowBlock, rowSky});
+            int[] gradient = rowLightGradient(c);
+            flags.add(new int[]{Integer.parseInt(c[1]), Integer.parseInt(c[2]), rowBlock, rowSky,
+                    gradient == null ? -1 : gradient[0], gradient == null ? -1 : gradient[1],
+                    gradient == null ? -1 : gradient[2], gradient == null ? -1 : gradient[3],
+                    gradient == null ? -1 : gradient[4], gradient == null ? -1 : gradient[5]});
         }
         if (faces.isEmpty()) {
             return null;
@@ -6024,10 +6188,64 @@ public final class GalleryPack {
             // the bright (3,15) minorities, e.g. {'0/15': 132, '0/14': 12}
             // and {'1/15': 17, '2/15': 118, '3/15': 9}).
             String lightBakeKey = null;
+            // 15-e61 THE PER-VERTEX LIGHT GRADIENT (the e60 pre-registration's
+            // leg b — the dig's REAL rebuild residual): a row whose gradient
+            // tail carries 4 distinct (block, sky) pairs replays its WITHIN-quad
+            // gradient through the texture bake — the per-vertex ratios
+            // interpolate barycentrically over the quad's own uv window (the
+            // 14-cz color law's own route; the truth's GPU splits the quad
+            // along the same (0,2) diagonal the vertex order implies). The
+            // uniform routes (the 14-e19 clamp tint, the 15-e43 bright bake)
+            // stay OFF for a baked row — the bake owns the brightness, never
+            // a double multiply. PARKED behind LIGHT_GRADIENT_LIVE: no measured
+            // gradient population exists yet (the dig's dump predates the
+            // per-vertex tail) — the flip rides the next dig's measured census
+            // + the ORBIT judge, the measured-first law.
+            boolean rowLightGradient = LIGHT_GRADIENT_LIVE && rowFlags.length >= 10 && rowFlags[4] >= 0;
+            String gradientKey = null;
+            // the pin = the mesh's OWN dominant census (bestPair — the 14-cy
+            // law's statistic, computed unconditionally); the 15-e43d
+            // scope-gated litBlock/litSky wire stays the UNIFORM tints' law
+            // — the gradient bake's blast radius is the flag itself, so its
+            // pin rides the census directly (a non-scoped stateKey still
+            // bakes when the flag flips — the fixture's own receipt)
+            if (rowLightGradient && rowTint == null && meanKey == null && rowFlags[1] == -1
+                    && bestPair >= 0) {
+                int pinSum = Math.max(1, (int) (bestPair / 16) + (int) (bestPair % 16));
+                double[] factors = new double[4];
+                boolean spread = false;
+                for (int vi = 0; vi < 4; vi++) {
+                    int b = vi == 0 ? rowFlags[2] : rowFlags[2 + vi * 2];
+                    int s = vi == 0 ? rowFlags[3] : rowFlags[3 + vi * 2];
+                    if (b < 0 || s < 0) {
+                        factors = null;
+                        break;
+                    }
+                    factors[vi] = Math.max(0.0, Math.min(2.0, (b + s) / (double) pinSum));
+                    if (vi > 0 && factors[vi] != factors[0]) {
+                        spread = true;
+                    }
+                }
+                String hosted = rowKeys.get(i) == null ? null : textures.get(rowKeys.get(i));
+                if (factors != null && spread && hosted != null && !hosted.contains(TINT_SUFFIX)) {
+                    double[][] uvCorners = new double[4][2];
+                    List<ObjMesh.Vert> rv = faces.get(i).verts();
+                    for (int vi = 0; vi < 4 && vi < rv.size(); vi++) {
+                        uvCorners[vi] = rv.get(vi).uv();
+                    }
+                    String sig = gradientSignature(factors, uvCorners);
+                    String suffix = TINT_SUFFIX + "_g" + Integer.toHexString(sig.hashCode());
+                    String sib = bakeGradientSprite(jars, hosted, factors, uvCorners, suffix, entries, null);
+                    if (sib != null) {
+                        gradientKey = "g" + textures.size();
+                        textures.put(gradientKey, sib);
+                    }
+                }
+            }
             // the captured colors carry the SHADE (orthogonal to the
             // lightmap pin's delta) — the light bake composes on top of
             // them, so the capturedColorsBaked gate does NOT apply here
-            if (rowTint == null && meanKey == null
+            if (rowTint == null && meanKey == null && !rowLightGradient
                     && rowFlags[1] == -1 && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
                     && (rb + rs) > litBlock + litSky && lightRatioScope(stateKey)) {
                 double ratio = (rb + rs) / (double) Math.max(1, litBlock + litSky);
@@ -6063,6 +6281,14 @@ public final class GalleryPack {
                         }
                     }
                 }
+                if (gradientKey != null && el.has("faces")) {
+                    for (var fe2 : el.getAsJsonObject("faces").entrySet()) {
+                        JsonObject f2 = fe2.getValue().getAsJsonObject();
+                        if (f2.has("texture") && f2.get("texture").getAsString().equals("#" + rowKeys.get(i))) {
+                            f2.addProperty("texture", "#" + gradientKey);
+                        }
+                    }
+                }
                 if (lightBakeKey != null && el.has("faces")) {
                     for (var fe2 : el.getAsJsonObject("faces").entrySet()) {
                         JsonObject f2 = fe2.getValue().getAsJsonObject();
@@ -6073,7 +6299,7 @@ public final class GalleryPack {
                 }
                 elements.add(el);
                 elementTints.add(rowTint);
-                if (rowTint == null && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
+                if (rowTint == null && gradientKey == null && rb >= 0 && rs >= 0 && litBlock >= 0 && litSky >= 0
                         && !(rb == litBlock && rs == litSky)) {
                     int pinSum = Math.max(1, litBlock + litSky);
                     double ratio = Math.max(0.0, Math.min(1.0, (rb + rs) / (double) pinSum));
@@ -6576,6 +6802,54 @@ public final class GalleryPack {
      * mean is a pure multiplier even when the row is NON-flat. Null when
      * the row has no colors (the legacy 23-col shape).
      */
+    /**
+     * 15-e61 the row shape law: VERTEX 0's captured (block, sky) pair.
+     * Shapes (the tail optional on every producer): 39 = block capture
+     * (no light); 40 = material@39 (no light); 41/47 = block capture +
+     * light (block@39, sky@40); 42/48 = material@39 + light (block@40,
+     * sky@41). The gradient shapes append vertices 1..3's pairs after
+     * vertex 0's — the pair stays at the shape law's OWN columns (the
+     * legacy last-two-columns read would silently name vertex 3 on a
+     * 47/48 row). Null on every tail-less shape (the legacy pin).
+     */
+    static int[] rowLightPair(String[] c) {
+        int len = c.length;
+        if (len != 41 && len != 42 && len != 47 && len != 48) {
+            return null;
+        }
+        int blockCol = (len == 42 || len == 48) ? 40 : 39;
+        try {
+            return new int[]{Integer.parseInt(c[blockCol].trim()),
+                    Integer.parseInt(c[blockCol + 1].trim())};
+        } catch (NumberFormatException bad) {
+            return null;
+        }
+    }
+
+    /**
+     * 15-e61 the gradient tail: vertices 1..3's (block, sky) pairs on the
+     * 47/48 shapes (six columns after vertex 0's pair), null on every
+     * flat shape. The per-vertex WITHIN-quad gradient — the dig's REAL
+     * rebuild residual, the light axis — rides these six columns.
+     */
+    static int[] rowLightGradient(String[] c) {
+        int len = c.length;
+        if (len != 47 && len != 48) {
+            return null;
+        }
+        int base = len == 48 ? 42 : 41;
+        int[] out = new int[6];
+        try {
+            for (int i = 0; i < 3; i++) {
+                out[i * 2] = Integer.parseInt(c[base + i * 2].trim());
+                out[i * 2 + 1] = Integer.parseInt(c[base + 1 + i * 2].trim());
+            }
+        } catch (NumberFormatException bad) {
+            return null;
+        }
+        return out;
+    }
+
     private static double[] rowMeanOf(ObjMesh.Face face) {
         float[][] colors = face.colors();
         if (colors == null || colors.length < 4 || colors[0].length < 3) {

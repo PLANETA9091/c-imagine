@@ -708,9 +708,32 @@ final class QuadDump {
             // composite into the scene-lit and the fullbright (mod-forced
             // light override) quad groups, and the replay can pin each
             // group's display to the light the truth actually rendered with.
-            int packed = light != null && light.length > 0
-                    ? mergePackedLight(light[0], q.getVertices()[6]) : -1;
-            appendQuad(out, q, sprites, offset, brightness, r, g, b, a, readAlpha, packed);
+            //
+            // 15-e61 THE PER-VERTEX LIGHT TAIL: the renderer hands putBulkData
+            // the smooth-light law's own samples — int[4], one packed (block,
+            // sky) lightmap per VERTEX (ModelBlockRenderer's AoFaceData
+            // lightmap; the flat path passes int[1]). Only vertex 0 rode the
+            // row before, so the WITHIN-quad light gradient — the dig's REAL
+            // rebuild residual, the light axis (one sample per quad vs the
+            // truth's 4 per-vertex smooth samples) — died at the capture.
+            // Each vertex's scene sample merges with that vertex's OWN baked
+            // UV2 nibbles (the mergePackedLight law per vertex; the baked
+            // quad's stride-8 layout: pos 3 + color 1 + uv 2 + light). Flat
+            // rows (all four merged samples equal) keep the 41/42 bytes
+            // byte-identical; a gradient row appends vertices 1..3's pairs
+            // (the 47/48 shapes; every consumer treats the tail as optional).
+            int[] v = q.getVertices();
+            int n = light == null ? 0 : light.length;
+            int[] packed = new int[4];
+            for (int i = 0; i < 4; i++) {
+                int scene = n > 0 ? light[Math.min(i, n - 1)] : -1;
+                int baked = v.length > i * STRIDE + 6 ? v[i * STRIDE + 6] : (v.length > 6 ? v[6] : -1);
+                packed[i] = scene >= 0 && baked >= 0 ? mergePackedLight(scene, baked) : -1;
+            }
+            boolean gradient = packed[0] >= 0
+                    && (packed[1] != packed[0] || packed[2] != packed[0] || packed[3] != packed[0]);
+            appendQuad(out, q, sprites, offset, brightness, r, g, b, a, readAlpha,
+                    packed[0], gradient ? packed : null);
         }
 
         @Override
@@ -752,7 +775,7 @@ final class QuadDump {
 
     private static void appendQuad(StringBuilder sb, BakedQuad q, List<TextureAtlasSprite> sprites, Vec3 off,
                                    float[] brightness, float r, float g, float b, float a, boolean readColor,
-                                   int packedLight) {
+                                   int packedLight, int[] gradientPacked) {
         int[] v = q.getVertices();
         float[][] pos = new float[4][3];
         float[][] uv = new float[4][2];
@@ -768,7 +791,8 @@ final class QuadDump {
         }
         // Chunk shaders consume the renderer's already-shaded RGB directly.
         // Replaying q.isShade here would add the item shader's unrelated light.
-        if (!writeQuad(sb, q.getSprite(), sprites, false, q.getTintIndex(), pos, uv, rgb, false, packedLight)) {
+        if (!writeQuad(sb, q.getSprite(), sprites, false, q.getTintIndex(), pos, uv, rgb, false, packedLight,
+                null, gradientPacked)) {
             throw new IllegalStateException("native block quad texture unavailable");
         }
     }
@@ -807,6 +831,15 @@ final class QuadDump {
     private static boolean writeQuad(StringBuilder sb, TextureAtlasSprite hint, List<TextureAtlasSprite> sprites,
                                      boolean shade, int tint, float[][] pos, float[][] uv, float[][] rgb,
                                      boolean capturePixels, int packedLight, String material) {
+        return writeQuad(sb, hint, sprites, shade, tint, pos, uv, rgb, capturePixels, packedLight, material, null);
+    }
+
+    /** 15-e61 the full form: {@code gradientPacked} != null appends the
+     * per-vertex light pairs (the 47/48 shapes); null keeps the flat bytes. */
+    private static boolean writeQuad(StringBuilder sb, TextureAtlasSprite hint, List<TextureAtlasSprite> sprites,
+                                     boolean shade, int tint, float[][] pos, float[][] uv, float[][] rgb,
+                                     boolean capturePixels, int packedLight, String material,
+                                     int[] gradientPacked) {
         float cu = (uv[0][0] + uv[1][0] + uv[2][0] + uv[3][0]) / 4;
         float cv = (uv[0][1] + uv[1][1] + uv[2][1] + uv[3][1]) / 4;
         // a sprite-shifted quad keeps its original sprite field: find the real owner of its UVs
@@ -860,7 +893,8 @@ final class QuadDump {
         // Preserve its semantic name; the replay can use these native pixels
         // when no physical PNG exists in the supplied jars.
         if (!capturePixels) spriteAliases.put(name, decoded);
-        appendRow(sb, capturePixels ? decoded : name, shade, tint, pos, local, rgb, packedLight, material);
+        appendRow(sb, capturePixels ? decoded : name, shade, tint, pos, local, rgb, packedLight, material,
+                gradientPacked);
         return true;
     }
 
@@ -1015,16 +1049,25 @@ final class QuadDump {
         appendRow(sb, sprite, shade, tint, pos, uv, rgb, packedLight, null);
     }
 
+    private static void appendRow(StringBuilder sb, String sprite, boolean shade, int tint,
+                                  float[][] pos, float[][] uv, float[][] rgb, int packedLight,
+                                  String material) {
+        appendRow(sb, sprite, shade, tint, pos, uv, rgb, packedLight, material, null);
+    }
+
     /**
      * One quad row with the 14-dv material tag: {@code material} != null writes
      * the named-chunk-shape column BEFORE the optional light tail (the native
      * 40/42 layout — the pack reader reads the material at c[39] and the light
      * pair at the last two columns on every shape). The tag rides AT EMIT TIME
      * — the streaming contract keeps every row landing in its stream in order.
+     * 15-e61 THE PER-VERTEX LIGHT TAIL: {@code gradientPacked} != null appends
+     * vertices 1..3's merged (block, sky) pairs after vertex 0's pair (the
+     * 47/48 shapes) — the WITHIN-quad gradient the flat tail could not carry.
      */
     private static void appendRow(StringBuilder sb, String sprite, boolean shade, int tint,
                                   float[][] pos, float[][] uv, float[][] rgb, int packedLight,
-                                  String material) {
+                                  String material, int[] gradientPacked) {
         sb.append(sprite).append('\t').append(shade ? 1 : 0).append('\t').append(tint);
         for (int i = 0; i < 4; i++) {
             sb.append(String.format(Locale.ROOT, "\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f",
@@ -1047,6 +1090,15 @@ final class QuadDump {
             // block = bits 4-7, sky = bits 20-23). Absent (-1) = the legacy
             // row shape; every consumer treats the tail as optional.
             sb.append('\t').append((packedLight >> 4) & 15).append('\t').append((packedLight >> 20) & 15);
+            if (gradientPacked != null) {
+                // 15-e61: vertices 1..3's merged pairs ride after vertex 0's
+                // pair — the 47/48 shapes; the flat quads keep the 41/42
+                // bytes byte-identical (the tail stays optional everywhere).
+                for (int i = 1; i < 4; i++) {
+                    int p = gradientPacked[i];
+                    sb.append('\t').append((p >> 4) & 15).append('\t').append((p >> 20) & 15);
+                }
+            }
         }
         sb.append('\n');
     }
