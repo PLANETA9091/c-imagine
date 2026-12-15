@@ -62,6 +62,10 @@ public final class SpecializedOpeners {
             "create:stock_keeper_category",
             "create:stock_keeper_request",
             "create:factory_panel_set_item",
+            // w135 (agent-133 root cause): the linked controller menu is a
+            // held-item ghost menu; the generic empty-buffer type.create
+            // throws MenuBase.createOnClient NoSuchMethodError in the walk.
+            "create:linked_controller",
             // AE2
             "ae2:basic_cell_chest",
             "ae2:craftamount",
@@ -198,6 +202,19 @@ public final class SpecializedOpeners {
                             onEntitySpawned.accept(keeper);
                         }
                     }
+                }
+                case "create:linked_controller" -> {
+                    // w135 deviation from a block rig (jar-verified, Create
+                    // 6.0.10): create:linked_controller is an ITEM, not a
+                    // block — LinkedControllerItem (a MenuProvider) with
+                    // textures/item/linked_controller.png and no
+                    // linked_controller block model in the jar. The rig is
+                    // the player's hand, seeded the seismic_reader way so
+                    // the stack reaches the client before the open (the
+                    // menu's content holder IS the main-hand stack).
+                    player.setItemInHand(InteractionHand.MAIN_HAND,
+                            new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("create:linked_controller"))));
+                    player.inventoryMenu.broadcastChanges();
                 }
                 case "create:factory_panel_set_item" -> {
                     // A factory gauge as a player places one: tuned to a logistics network
@@ -571,6 +588,42 @@ public final class SpecializedOpeners {
                     LOGGER.info("[cimscene] stock keeper opener: interacted with {} on {} -> {}",
                             keeper.getType(), keeper.getRootVehicle().getType(), result);
                     return result.consumesAction();
+                }
+                case "create:linked_controller" -> {
+                    // w135: Create's own held-item path, jar-verified on
+                    // create-1.21.1-6.0.10. LinkedControllerItem implements
+                    // MenuProvider; its createMenu delegates to
+                    // LinkedControllerMenu.create(id, inv, mainHand), the
+                    // (MenuType,int,Inventory,ItemStack) constructor — the
+                    // buf constructor instead routes MenuBase(buf) into
+                    // createOnClient(buf) decoding an ItemStack, which is
+                    // what the walk's generic empty-buffer type.create hit
+                    // (NoSuchMethodError MenuBase.createOnClient,
+                    // agent-w133 boot-walk receipt). So open through the
+                    // item provider exactly as LinkedControllerItem.use
+                    // does (javap lambda$use$3): slot the stack, then
+                    // player.openMenu(item, buf -> STREAM_CODEC.encode).
+                    // Calling stack.use() is NOT reused: the manifest's
+                    // sneak+item opener already fell through to the generic
+                    // rung for the real viewer (w133), so its use() guards
+                    // (shift/main-hand/ServerPlayer/mayBuild) are bypassed
+                    // here in favour of the provider+extra-data contract.
+                    ItemStack stack = player.getItemInHand(InteractionHand.MAIN_HAND);
+                    if (!stack.is(BuiltInRegistries.ITEM.get(ResourceLocation.parse("create:linked_controller")))) {
+                        stack = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("create:linked_controller")));
+                        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                        player.inventoryMenu.broadcastChanges();
+                    }
+                    if (!(stack.getItem() instanceof MenuProvider provider)) {
+                        LOGGER.info("[cimscene] linked controller opener: {} is not a MenuProvider",
+                                BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                        return false;
+                    }
+                    final ItemStack held = stack;
+                    player.openMenu(provider, buf -> ItemStack.STREAM_CODEC.encode(buf, held));
+                    LOGGER.info("[cimscene] linked controller opener: opened {} on {} via item provider",
+                            menuId, BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                    return true;
                 }
                 case "create:factory_panel_set_item" -> {
                     BlockEntity be = level.getBlockEntity(rig);
