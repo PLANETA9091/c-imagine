@@ -5309,6 +5309,30 @@ jobs:
           echo "menus rc=$MENUS_RC, join JSONs=$MENUS_N (15-e32: the reds are the measured mass)"
           [ -f gallery-report/menus/menus.md ] || { echo "::error::the menu sheet died before its summary — the menu read is missing, not green"; GATE=1; }
           [ "$MENUS_N" -gt 0 ] || { echo "::error::the menu sheet produced no join JSONs — the menu surface is absent, not green"; GATE=1; }
+          # 230-sbp-scoped menu gate (agent-99 M2): the menu class as a
+          # whole stays 15-e32 data (create/mek/ae2 own those rows);
+          # only this ns's measured REDs red the shard. RED-only, the
+          # producer rc law (menu-sheet.py:353,395): OPEN-FAILED /
+          # ANIMATED demotions ride as named data, never gated here.
+          # Stride-safe: a shard whose stride owns no sbp page logs
+          # joins=0 and stays idle (the merged guard below is the
+          # fail-closed presence check).
+          python3 - <<'PY' || GATE=1
+          import glob, json
+          files = sorted(glob.glob('gallery-report/join-menu-sophisticatedbackpacks_*.json'))
+          reds = []
+          for f in files:
+              d = json.load(open(f))
+              for row in d.get('rows', []):
+                  if row.get('verdict') == 'RED':
+                      reds.append(f"{f}: {row.get('state')} ae={row.get('ae')}")
+          if reds:
+              print('sophisticatedbackpacks menu gate (scoped): RED row(s):')
+              for r in reds:
+                  print('  RED', r)
+              raise SystemExit(1)
+          print(f'sophisticatedbackpacks menu gate (scoped): joins={len(files)} in this shard, 0 RED')
+          PY
           cat gallery-report/menus/menus.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo "=== per-page verdicts (this shard) ==="
           python3 - <<'PY'
@@ -6234,6 +6258,24 @@ jobs:
           sys.exit(1 if bad else 0)
           PY
           if [ "$SHARD_GATE" != "0" ]; then GATE=1; fi
+          # 230-sbp menu merged guard (agent-99 M2 arbiter, fail-closed):
+          # the two registry-true MenuTypes must survive the merge, and
+          # no sbp menu row may ride RED as data once the scoped leg is
+          # armed. Presence floor is census-bound (2 opening joins);
+          # a mod-pin census change amends this number with its receipt.
+          SBP_MENU_GATE=0
+          python3 - <<'PY' || SBP_MENU_GATE=$?
+          import glob, json
+          files = sorted(glob.glob('reports/*/join-menu-sophisticatedbackpacks_*.json'))
+          reds = [f"{f}: {r.get('state')} ae={r.get('ae')}"
+                  for f in files for r in json.load(open(f)).get('rows', [])
+                  if r.get('verdict') == 'RED']
+          print(f'sophisticatedbackpacks menu (merged, scoped): joins={len(files)} reds={len(reds)}')
+          for r in reds:
+              print('  RED', r)
+          raise SystemExit(1 if (reds or len(files) < 2) else 0)
+          PY
+          [ "$SBP_MENU_GATE" = "0" ] || GATE=1
           echo "=== per-page verdicts (merged) ==="
           python3 - <<'PY'
           import glob, json
