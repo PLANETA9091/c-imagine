@@ -2229,6 +2229,13 @@ jobs:
           }
           read -r -t 60 RCON_HELLO <&"${RCON[0]}" || { echo "rcon driver failed to start (auth?)" >&2; exit 1; }
           [ "$RCON_HELLO" = "__RCON_READY__" ] || { echo "rcon driver handshake: $RCON_HELLO" >&2; exit 1; }
+          # w132 ORBIT SPECTATOR PIN (mirror of the seed particle-walk pin
+          # at :778): the settle loop below tps cimviewer to mid-air cameras;
+          # in survival those repeated tps accumulated fall damage and the
+          # shard-2 viewer died in run 49356906177, voiding every later
+          # truth shot. Spectator cannot die; survival is restored at the
+          # step end for the entity walk's held-item leg.
+          rcon "gamemode spectator cimviewer"
           source scripts/cimscene/walk-helpers.sh
           mkdir -p truth-shots
           # cut-based field map: read's IFS tab collapses EMPTY fields (scan-case
@@ -2339,6 +2346,9 @@ jobs:
               echo "orbit truth shot $TAG $ANGLE"
             done < "orbit-cameras-$TAG.tsv"
           done < scripts/cimscene/orbit-subjects.tsv
+          # w132 restore: survival for the following walks (the entity step
+          # tp's the viewer to the wall floor first thing).
+          rcon "gamemode survival cimviewer"
 
       - name: entity walk — STRIDE (MOB pages gate + dyn/large diagnostic + every ladder ns to exhaustion)
         if: steps.tshard.outputs.cache-hit != 'true'
@@ -2348,6 +2358,15 @@ jobs:
           export LIBGL_ALWAYS_SOFTWARE=1
           export GALLIUM_DRIVER=llvmpipe
           export LP_NUM_THREADS=4
+          # w132 DEATH GUARD: if the viewer died (e.g. a fall during a
+          # mid-air tp in a step above), every shot below would be the
+          # "You Died!" screen - fail loud instead of shooting death
+          # screens into the entity/item joins.
+          if grep -qE 'cimviewer fell from a high place|cimviewer died|You Died' srv-wall/boot.log truth-client/client.out 2>/dev/null; then
+            echo "STOP: viewer died before entity/item walk - shard truth shots void (death receipt below)"
+            grep -nE 'cimviewer fell from a high place|cimviewer died|You Died' srv-wall/boot.log truth-client/client.out 2>/dev/null | tail -5 || true
+            exit 1
+          fi
           # 14-bt THE PERSISTENT RCON DRIVER (mirror of the wall walk): ONE
           # --batch process carries every walk command of this step; the
           # marker waits / settle windows / shot sequences stay in bash
@@ -4495,6 +4514,10 @@ jobs:
           }
           read -r -t 60 RCON_HELLO <&"${RCON[0]}" || { echo "rcon driver failed to start (auth?)" >&2; exit 1; }
           [ "$RCON_HELLO" = "__RCON_READY__" ] || { echo "rcon driver handshake: $RCON_HELLO" >&2; exit 1; }
+          # w132 ORBIT SPECTATOR PIN (mirror of the orbit-truth step above):
+          # the settle loop below tps cimviewer to the same mid-air cameras;
+          # spectator cannot take fall damage. Survival restored at step end.
+          rcon "gamemode spectator cimviewer"
           # cut-based field map: read's IFS tab collapses EMPTY fields (scan-case
           # coords / legit_reason), cut -fN preserves them (the 9001 grammar style)
           while IFS= read -r SLINE; do
@@ -4575,6 +4598,9 @@ jobs:
               echo "orbit ours shot $TAG $ANGLE"
             done < "orbit-cameras-ours-$TAG.tsv"
           done < scripts/cimscene/orbit-subjects.tsv
+          # w132 restore: survival for the following walks (the night step
+          # tp's the viewer to the wall floor first thing).
+          rcon "gamemode survival cimviewer"
           (cd ours-shots && ls *.png > shots.txt.tmp && mv shots.txt.tmp shots.txt)
           wc -l ours-shots/shots.txt
 
