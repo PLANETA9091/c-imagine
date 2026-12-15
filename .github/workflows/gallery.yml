@@ -279,6 +279,12 @@ jobs:
         id: truth-inputs
         # The recipe hash covers the seed-truth job's own text only: an edit elsewhere in
         # this file (the ours side, the verdict) must not re-walk the truth (20 min).
+        # 15-e61b THE DUMP-COVERAGE RE-WALK: the e61 flight's fresh dump lost 8,153
+        # states (29,045 vs the e55-era cache's 37,347; the manifests carried all
+        # 8,153 — the dump phase skipped them; the skip reasons rode client-dump.out
+        # which no step uploaded). This comment busts the recipe hash R so the
+        # repair walk re-runs WITH the client-log instrument; the flight's verdict
+        # names the skip class (the fresh-walk transient) or re-names the writer.
         run: |
           R=$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)
           echo "hash=${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R" >> "$GITHUB_OUTPUT"
@@ -949,7 +955,14 @@ jobs:
             grep -q "quad dump done" truth-client/client-dump.out 2>/dev/null && break
             sleep 1
           done
+          # 15-e61b THE DUMP INSTRUMENT: the counters + the skip reasons ride the
+          # STEP LOG (the e61 flight's skip lines died with the un-uploaded
+          # client-dump.out — the coverage loss named nothing). The tail prints
+          # the done line's own census (cells/dumped/distinct/failed) and the
+          # last skip lines; the FULL file rides the seed-truth artifact.
+          grep -E "quad dump done|quad dump skip|quad dump block entity skip" truth-client/client-dump.out | tail -60 || true
           grep "quad dump done" truth-client/client-dump.out || { tail -80 truth-client/client-dump.out; exit 1; }
+          cp truth-client/client-dump.out seed-truth-client-dump.out
           test -f "$SCENES/quads/done"
 
       # THE TRUTH PAYLOAD (perf(ci), fast-gallery): everything the pack and the
@@ -966,6 +979,9 @@ jobs:
           cp -r srv-wall/c-imagine/scenes/. seed-truth/scenes/
           cp -r srv-wall/c-imagine/screens/. seed-truth/screens/ 2>/dev/null || true
           cp srv-wall/boot.log seed-truth/boot-walk.log
+          # 15-e61b: the dump client's own log rides the payload (the counters
+          # + the per-cell skip reasons — the coverage instrument)
+          cp seed-truth-client-dump.out seed-truth/client-dump.out 2>/dev/null || true
           # save-all flushes the region files (the 14-e78 world payload; the
           # pack job copies this world for the ours restore)
           python3 scripts/cimscene/rcon.py 127.0.0.1 25575 cimgate "save-all flush" \
@@ -994,6 +1010,7 @@ jobs:
             seed-truth/screens
             seed-truth/world
             seed-truth/boot-walk.log
+            seed-truth/client-dump.out
             seed-truth/truth.sha1
           if-no-files-found: error
 
