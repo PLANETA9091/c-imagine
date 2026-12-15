@@ -8033,8 +8033,9 @@ public final class F2vPack {
             // + one 48-col gradient row: vertex 0 = (0,14) (the pin — the
             // meshConstant law keeps the 14-da tint OFF, the exclusivity
             // law's own receipt), vertices 1..3 = (0,15) (the bright edge).
-            // Non-scoped stateKey (the flag is the ONLY gate — the bake's
-            // pin rides the census, not the scope-gated wire).
+            // The receipt spelling rides the e62 SCOPE law (the fixture's
+            // own stateKey — the lightRatioScope funnel-anchor precedent;
+            // the bake's pin rides the census, the scope names the family).
             String gDom1 = lightPinnedRow(zeroAreaRow("fixture:block/grad", new double[][]{
                     {0, 0, 8, 0, 0}, {16, 0, 8, 16, 0}, {16, 6, 8, 16, 6}, {0, 6, 8, 0, 6}}), 0, 14);
             String gDom2 = lightPinnedRow(zeroAreaRow("fixture:block/grad", new double[][]{
@@ -8136,6 +8137,37 @@ public final class F2vPack {
                 }
                 expect(failures, gradBakedBytes,
                         "light gradient: the sibling's texels carry the interpolated factors");
+            } finally {
+                GalleryPack.LIGHT_GRADIENT_LIVE = false;
+            }
+            // LEG 5: the SCOPE's negative control (15-e62) — the flag ON and
+            // a stateKey the dig's census did NOT name: the mesh rides RAW
+            // (no _cimtint_g sibling anywhere — the blast radius stays the
+            // measured leaders, the e47 wrong-surface lesson's own law).
+            GalleryPack.LIGHT_GRADIENT_LIVE = true;
+            try {
+                ObjMesh.resetBaker();
+                GalleryPack.resetJarCache();
+                GalleryPack.resetModelScales();
+                TreeMap<String, byte[]> entriesNeg = new TreeMap<>();
+                String refNeg = GalleryPack.synthesizeQuadModel(
+                        List.of(jar),
+                        "gradmesh", "assets/c-imagine/models/gallery/lg4.json", "c-imagine:gallery/lg4",
+                        entriesNeg, new ArrayList<>(), true,
+                        java.util.Collections.<String, double[]>emptyMap(),
+                        "test:noscope", 0, new int[3],
+                        java.util.Collections.<String, double[]>emptyMap(), null, null);
+                expect(failures, refNeg != null,
+                        "light gradient: the non-scoped mesh synthesizes (the parse is scope-blind)");
+                boolean anyGradNeg = false;
+                for (var texE : entriesNeg.entrySet()) {
+                    if (new String(texE.getValue(), StandardCharsets.UTF_8).contains("_cimtint_g")
+                            || texE.getKey().contains("_cimtint_g")) {
+                        anyGradNeg = true;
+                    }
+                }
+                expect(failures, !anyGradNeg,
+                        "light gradient: the non-scoped family rides RAW even flag-on (the scope's own receipt)");
             } finally {
                 GalleryPack.LIGHT_GRADIENT_LIVE = false;
             }

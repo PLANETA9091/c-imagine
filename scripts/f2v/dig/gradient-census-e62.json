@@ -1,0 +1,76 @@
+{
+ "dig": "15-e62",
+ "e59_compare": {
+  "ao_gradient_quads": 95279,
+  "fullbright_meshes": 3878,
+  "minority_light_quads": 81266
+ },
+ "reference_light_gradient_states": [
+  "create:train_door[facing=north,half=upper,hinge=left,open=true,powered=false,visible=true]",
+  "create:train_door[facing=north,half=upper,hinge=left,open=false,powered=false,visible=true]"
+ ],
+ "scope_law": "lightGradientScope names the dig's measured leaders; the census's remaining ~700 families stay OUT until the ORBIT judge names their wins (the shot budget's return); the flag LIGHT_GRADIENT_LIVE stays parked",
+ "scope_leaders": [
+  {
+   "cells": 8,
+   "family": "mekanism:digital_miner",
+   "gradient_quads": 1079
+  },
+  {
+   "cells": 50,
+   "family": "supplementaries:faucet",
+   "gradient_quads": 661
+  },
+  {
+   "cells": 47,
+   "family": "supplementaries:candle_holder",
+   "gradient_quads": 472
+  },
+  {
+   "cells": 32,
+   "family": "sophisticatedbackpacks:backpack",
+   "gradient_quads": 536
+  },
+  {
+   "cells": 33,
+   "family": "create:wooden_bracket",
+   "gradient_quads": 547
+  },
+  {
+   "cells": 32,
+   "family": "create:metal_bracket",
+   "gradient_quads": 488
+  },
+  {
+   "cells": 3,
+   "family": "create:train_door",
+   "gradient_quads": 7
+  }
+ ],
+ "source": "run 49518740472 (15-e61 landing) artifact seed-captured-meshes, offline (no shots)",
+ "tool": "scripts/f2v/quad-fidelity-inventory-e58.py --quads --scenes --pixelroute",
+ "totals": {
+  "ao_gradient_quads": 95604,
+  "captured_sprites": 34092,
+  "distinct_states": 36695,
+  "fullbright_meshes": 3878,
+  "gradient_cells": 5038,
+  "gradient_cells_share": 12.6,
+  "gradient_families": 745,
+  "gradient_tail_meshes": 8924,
+  "gradient_tail_rows_47_48": 109790,
+  "items": 2432,
+  "light_gradient_quads": 34271,
+  "light_gradient_share": 4.52,
+  "light_untailed_note": "the 336 untailed quads ride the dump's own probe fixtures (probe_*/fprobe_*), by design; the walk's light tail is COMPLETE",
+  "light_untailed_quads": 336,
+  "light_untailed_walk_meshes": 0,
+  "meshes": 35293,
+  "minority_light_quads": 82053,
+  "native_sprites": 724891,
+  "quads": 758983,
+  "reference_rows_joined": 112,
+  "reference_rows_light_gradient": 2,
+  "reference_unmatched": 0
+ }
+}

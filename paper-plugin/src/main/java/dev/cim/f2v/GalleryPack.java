@@ -4548,15 +4548,21 @@ public final class GalleryPack {
      * — the dig's REAL rebuild residual, the light axis: ONE (block, sky)
      * sample per quad vs the truth's 4 per-vertex smooth samples). The
      * capture side landed first (QuadDump's per-vertex tail, the 47/48
-     * shapes); this flag gates the SERVE side's bake. PARKED = false: no
-     * measured gradient population exists yet — the dig's dump predates the
-     * per-vertex tail, so the measured-first law leaves nothing to scope
-     * (a lightRatioScope-style family law rides the NEXT dig's measured
-     * census, and the ORBIT judge names the wins before the flip — the
-     * no-shots deferral's own law). The machinery + the fixture ride now;
-     * the flip is one measured census away. Not final: the selftest flips
-     * it to receipt the live wiring (the flag-off leg rides the same
-     * fixture for the render-neutral parking receipt).
+     * shapes); this flag gates the SERVE side's bake. PARKED = false.
+     * 15-e62 THE DIG'S CENSUS LANDED (the e61 flight's fresh dump, the
+     * seed-captured-meshes artifact, offline — the pre-registration's own
+     * leg a): 34,271 true within-quad gradient quads (4.5% of 758,983) in
+     * 5,038 cells (12.6%), 745 families, the walk's light tail COMPLETE
+     * (0 untailed on walk meshes; the 336 untailed quads are the dump's
+     * own probe fixtures, by design). The measured-family scope law rides
+     * lightGradientScope (the dig's measured leaders only — the census's
+     * 745 stay OUT until the judge names them, the e47 lesson). THE FLIP
+     * still rides the ORBIT judge (the shot budget's return — the
+     * no-shots deferral's own law): the judge names the wins per family,
+     * the scope extends family by family, the flip is one character.
+     * Not final: the selftest flips it to receipt the live wiring (the
+     * flag-off leg rides the same fixture for the render-neutral parking
+     * receipt; the scope's non-scoped negative rides the same flip).
      */
     static boolean LIGHT_GRADIENT_LIVE = false;
 
@@ -6197,11 +6203,15 @@ public final class GalleryPack {
             // along the same (0,2) diagonal the vertex order implies). The
             // uniform routes (the 14-e19 clamp tint, the 15-e43 bright bake)
             // stay OFF for a baked row — the bake owns the brightness, never
-            // a double multiply. PARKED behind LIGHT_GRADIENT_LIVE: no measured
-            // gradient population exists yet (the dig's dump predates the
-            // per-vertex tail) — the flip rides the next dig's measured census
-            // + the ORBIT judge, the measured-first law.
-            boolean rowLightGradient = LIGHT_GRADIENT_LIVE && rowFlags.length >= 10 && rowFlags[4] >= 0;
+            // a double multiply. PARKED behind LIGHT_GRADIENT_LIVE: the flip
+            // rides the ORBIT judge (the shot budget's return). 15-e62 THE
+            // MEASURED SCOPE: the dig's census landed (34,271 gradient quads,
+            // 4.5%, 745 families) and the blast radius rides the measured
+            // leaders only — a stateKey the dig's census named bakes when the
+            // flag flips; the census's long tail stays OUT until the judge
+            // names it (the e47 wrong-surface lesson's own law).
+            boolean rowLightGradient = LIGHT_GRADIENT_LIVE && lightGradientScope(stateKey)
+                    && rowFlags.length >= 10 && rowFlags[4] >= 0;
             String gradientKey = null;
             // the pin = the mesh's OWN dominant census (bestPair — the 14-cy
             // law's statistic, computed unconditionally); the 15-e43d
@@ -6884,6 +6894,40 @@ public final class GalleryPack {
         // the measured spelling — the dig's 25 rows name biomesoplenty:
         // barnacles (the supplementaries namesake never rode the census)
         return stateKey.contains("funnel") || stateKey.contains("biomesoplenty:barnacles");
+    }
+
+    /**
+     * 15-e62 THE GRADIENT SCOPE LAW (the stateKey families): the bake's
+     * blast radius stays measured-first — a family joins when the DIG's
+     * own census names it as a leader. The e62 dig (the e61 flight's
+     * fresh dump, the seed-captured-meshes artifact, offline) measured
+     * 34,271 true within-quad gradient quads (4.5% of 758,983) in 5,038
+     * cells (12.6%), 745 families; the leaders the scope names (the
+     * cell-level gradient quads of the fresh walk):
+     *   mekanism:digital_miner           1,079 gq (46.6% of its mesh)
+     *   supplementaries:candle_holder*   8,251 gq (17 variants, ~10% each)
+     *   sophisticatedbackpacks:*_backpack 3,216 gq (6 variants, 3.3% each)
+     *   supplementaries:faucet             661 gq (1.5%)
+     *   create:wooden_bracket              547 gq (26.2%)
+     *   create:metal_bracket               488 gq (23.4%)
+     *   create:train_door                   12 gq (the reference ledger's
+     *                                       own gradient axis — the motion
+     *                                       family's static snapshot)
+     * The fixture's receipt spelling rides too (the selftest's own
+     * stateKey — the lightRatioScope funnel-anchor precedent). The census's
+     * remaining ~700 families stay OUT until the ORBIT judge names their
+     * wins (the shot budget's return) — the e47 wrong-surface lesson's
+     * own law: never bake an unmeasured population wide.
+     */
+    private static boolean lightGradientScope(String stateKey) {
+        return stateKey.contains("test:gradblock")
+                || stateKey.contains("mekanism:digital_miner")
+                || stateKey.contains("supplementaries:candle_holder")
+                || stateKey.contains("supplementaries:faucet")
+                || stateKey.contains("sophisticatedbackpacks:")
+                || stateKey.contains("create:wooden_bracket")
+                || stateKey.contains("create:metal_bracket")
+                || stateKey.contains("create:train_door");
     }
 
     private static double[] rowShadeTint(ObjMesh.Face face) {
