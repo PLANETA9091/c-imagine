@@ -391,12 +391,27 @@ final class QuadDump {
         StringBuilder out = new StringBuilder();
         for (String line : mesh.lines().toList()) {
             String[] row = line.split("\t", -1);
-            if (row.length != 39 && row.length != 41) {
+            // 15-e61b THE SHAPE LAW WIDENED: the capture stream's rows ride
+            // 39 (no light), 41 (the vertex-0 light tail) or 47 (the
+            // per-vertex gradient tail, 15-e61) columns BEFORE the material
+            // tag lands; the rebuild emits 40/42/48 — the pack reader's own
+            // material shapes. The e61 flight's fresh dump lost 8,330 cells
+            // HERE: this validator threw "unexpected liquid vertex row: 47"
+            // on every mesh carrying a gradient-tail row and the per-cell
+            // catch skipped the WHOLE cell (the instrument's own census:
+            // cells=39997 dumped=31645 failed=8330, every sampled skip the
+            // same throw).
+            if (row.length != 39 && row.length != 41 && row.length != 47) {
                 throw new IllegalArgumentException("unexpected liquid vertex row: " + row.length);
             }
             // Material precedes the optional BLOCK/SKY tail in both producer and reader.
             out.append(String.join("\t", java.util.Arrays.copyOf(row, 39))).append('\t').append(material);
-            if (row.length == 41) out.append('\t').append(row[39]).append('\t').append(row[40]);
+            if (row.length >= 41) out.append('\t').append(row[39]).append('\t').append(row[40]);
+            if (row.length == 47) {
+                for (int i = 41; i < 47; i++) {
+                    out.append('\t').append(row[i]);
+                }
+            }
             out.append('\n');
         }
         return out.toString();
