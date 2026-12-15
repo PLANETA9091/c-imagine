@@ -683,6 +683,11 @@ public final class CimSceneMod {
 
         int from = page * GALLERY_CELLS;
         if (from >= entries.size()) {
+            if (MEK_NUTR_PIN_ARMED && MEK_NUTR_PIN_PAGE == page && "mekanism".equals(namespace)) {
+                MEK_NUTR_PIN_ARMED = false;
+                MEK_NUTR_PIN_POSITIONS = java.util.List.of();
+                LOGGER.info("[cimscene] 205 mek nutr phase-pin disarmed ns={} page={}", namespace, page);
+            }
             writeDoneMarkerFile(blockStem, true);
             LOGGER.info("[cimscene] gallery done ns={} page={} cells=0 skipped_fluid=0 "
                     + "skipped_invisible=0 exhausted=1", namespace, page);
@@ -758,6 +763,26 @@ public final class CimSceneMod {
             placed++;
             placedPos.add(pos);
             placedIndex.add(i);
+        }
+
+        // 205 phase-pin arm (page-scoped: the whole point — 145/14-dk). Recorded
+        // from the placement loop's own pos+state facts; the clock pin itself acts
+        // on the level (service below), the list is the armed-cells receipt/audit.
+        if ("mekanism".equals(namespace) && page == 20) {
+            java.util.List<BlockPos> nutrPos = new java.util.ArrayList<>();
+            for (int j = 0; j < placedPos.size(); j++) {
+                BlockState st = slice.get(placedIndex.get(j));
+                if ("nutritional_liquifier".equals(
+                        BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath())) {
+                    nutrPos.add(placedPos.get(j).immutable());
+                }
+            }
+            MEK_NUTR_PIN_ARMED = true;
+            MEK_NUTR_PIN_PAGE = page;
+            MEK_NUTR_PIN_LOGGED = false;
+            MEK_NUTR_PIN_POSITIONS = nutrPos;
+            LOGGER.info("[cimscene] 205 mek nutr phase-pin armed ns={} page={} pitch={} cells={}",
+                    namespace, page, pitch, nutrPos.size());
         }
 
         // SETTLE PASS: re-read every placed cell and write the settled state
@@ -1386,6 +1411,11 @@ public final class CimSceneMod {
                 stateString(slice.get(slice.size() - 1),
                         BuiltInRegistries.BLOCK.getKey(slice.get(slice.size() - 1).getBlock())),
                 pitch, beCells, beRounds);
+        if (MEK_NUTR_PIN_ARMED && MEK_NUTR_PIN_PAGE == page && "mekanism".equals(namespace)) {
+            MEK_NUTR_PIN_ARMED = false;
+            MEK_NUTR_PIN_POSITIONS = java.util.List.of();
+            LOGGER.info("[cimscene] 205 mek nutr phase-pin disarmed ns={} page={}", namespace, page);
+        }
         writeDoneMarkerFile(blockStem, false);
         // 14-di THE SETTLE FREEZE: the world stops HERE, at the settle frame,
         // before the walk's settle-shot loop fires a single md5 attempt — the
@@ -6957,6 +6987,14 @@ public final class CimSceneMod {
     private static boolean CLIENT_UNFREEZE_SEEN = false;
     private static boolean MCMETA_PIN_LOGGED = false;
     private static boolean MCMETA_PIN_BROKEN = false;
+    /** 205 mek nutr blade phase-pin (agent-166 H2A, severed slice): armed only for
+     *  mekanism p20 between placement and the done marker; the per-tick reset pins
+     *  the client level clock to gameTime ≡ 0 (mod 72) so the BER blade renders at
+     *  angle (pinned + partialTick)*25 mod 360 = partialTick*25 ∈ [0°,25°). */
+    private static boolean MEK_NUTR_PIN_ARMED = false;
+    private static int MEK_NUTR_PIN_PAGE = -1;
+    private static boolean MEK_NUTR_PIN_LOGGED = false;
+    private static java.util.List<BlockPos> MEK_NUTR_PIN_POSITIONS = java.util.List.of();
     /** 15-e30 atlas dump: one-shot liveness + the bounded-retry counter. */
     private static boolean ATLAS_DUMP_DONE = false;
     private static int ATLAS_DUMP_TRIES = 0;
@@ -6997,6 +7035,9 @@ public final class CimSceneMod {
         if (mc.level == null) {
             CLIENT_UNFREEZE_SEEN = false;
             MCMETA_PIN_LOGGED = false;
+            MEK_NUTR_PIN_ARMED = false;
+            MEK_NUTR_PIN_POSITIONS = java.util.List.of();
+            MEK_NUTR_PIN_LOGGED = false;
             return;
         }
         if (mc.level.tickRateManager().isFrozen()) {
@@ -7007,7 +7048,39 @@ public final class CimSceneMod {
             }
         }
         pinMcmetaFrameZero(mc);
+        pinMekNutrClock(mc);
         dumpAtlasContents(mc);
+    }
+
+    /** 205: the truth-leg clock pin. Post fires after the tick's gameTime increment
+     *  and before the next render, so every shot this tick renders at
+     *  gameTime ≡ 0 (mod 72) + partialTick frame residual only. Direct hop (see
+     *  QuadDump.pinNutritionalClock) — no reflection needed; the try/catch is the
+     *  14-dl law (a miss disables the pin once, loudly, never the walk). Day time
+     *  is untouched (setGameTime ≠ setDayTime): lighting stays stable. */
+    private static void pinMekNutrClock(net.minecraft.client.Minecraft mc) {
+        if (!MEK_NUTR_PIN_ARMED) {
+            return;
+        }
+        if (!(mc.level instanceof net.minecraft.client.multiplayer.ClientLevel cl)) {
+            return;
+        }
+        try {
+            long now = cl.getGameTime();
+            long pinned = now - Math.floorMod(now, 72L);
+            if (pinned != now) {
+                cl.getLevelData().setGameTime(pinned);
+            }
+            if (!MEK_NUTR_PIN_LOGGED) {
+                MEK_NUTR_PIN_LOGGED = true;
+                LOGGER.info("[cimscene] 205 mek nutr phase-pin applied page={} gameTime={}->{} cells={}",
+                        MEK_NUTR_PIN_PAGE, now, pinned, MEK_NUTR_PIN_POSITIONS.size());
+            }
+        } catch (Throwable t) {
+            MEK_NUTR_PIN_ARMED = false;
+            LOGGER.warn("[cimscene] 205 mek nutr phase-pin disabled ({}): {}",
+                    t.getClass().getSimpleName(), t.toString());
+        }
     }
 
     /**

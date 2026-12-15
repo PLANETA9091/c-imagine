@@ -543,9 +543,27 @@ final class QuadDump {
                 return;
             }
             ItemCapture capture = new ItemCapture(sprites, 0, true);
-            renderer.render(be, 0, new PoseStack(), capture,
-                    net.minecraft.client.renderer.LevelRenderer.getLightColor(page, pos), OverlayTexture.NO_OVERLAY);
+            // 205 phase-pin: blade angle = ((gameTime+0)*25) mod 360 = 0 iff
+            // gameTime % 72 == 0. Save+restore around the single render; a failed
+            // read costs the diag line, never the dump (the appendBlockEntity law).
+            boolean nutr205 = isNutritionalBE(be);
+            Long savedClock205 = nutr205 ? pinNutritionalClock(be) : null;
+            try {
+                renderer.render(be, 0, new PoseStack(), capture,
+                        net.minecraft.client.renderer.LevelRenderer.getLightColor(page, pos), OverlayTexture.NO_OVERLAY);
+            } finally {
+                if (nutr205) {
+                    restoreNutritionalClock(be, savedClock205);
+                }
+            }
             capture.flush();
+            if (nutr205) {
+                diag("205 phase-pin " + state + " @" + pos.toShortString()
+                        + " gameTime=" + savedClock205
+                        + " pinned=" + (savedClock205 == null ? "NONE"
+                                : String.valueOf(savedClock205 - Math.floorMod(savedClock205, 72L)))
+                        + " bladeAngle=0 outLen=" + capture.out.length());
+            }
             out.append(capture.out);
             berForeign += capture.foreign;
             if (capture.out.length() > 0) {
@@ -590,6 +608,49 @@ final class QuadDump {
         String type = String.valueOf(be.getType());
         String cls = be.getClass().getName().toLowerCase();
         return cls.contains("door") || type.toLowerCase().contains("door");
+    }
+
+    /** 205: the nutritional-liquifier BE scope (no mekanism compile dep) — the
+     *  registry id carries the underscore (mekanism:nutritional_liquifier) but the
+     *  class name does not (TileEntityNutritionalLiquifier), so test BOTH spellings:
+     *  a lone cls.contains("nutritional_liquifier") never fires. */
+    private static boolean isNutritionalBE(BlockEntity be) {
+        String type = String.valueOf(be.getType()).toLowerCase();
+        String cls = be.getClass().getName().toLowerCase();
+        return type.contains("nutritional_liquifier")
+                || (cls.contains("nutritional") && cls.contains("liquifier"));
+    }
+
+    /** 205: pin the client level clock to gameTime ≡ 0 (mod 72) so the blade angle
+     *  ((gameTime+0)*25) mod 360 = 0 (also zeroes the 10°/tick spin branch, period
+     *  36 | 72). Direct hop, no reflection: ClientLevel#getLevelData() is the public
+     *  covariant ClientLevelData with public setGameTime(long) (205 javap). Returns
+     *  the saved clock for restore, or null when no client level backs the BE —
+     *  the caller receipts null as pinned=NONE (falsifier F1), never silently. */
+    private static Long pinNutritionalClock(BlockEntity be) {
+        try {
+            if (!(be.getLevel() instanceof net.minecraft.client.multiplayer.ClientLevel cl)) {
+                return null;
+            }
+            long now = cl.getGameTime();
+            cl.getLevelData().setGameTime(now - Math.floorMod(now, 72L));
+            return now;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void restoreNutritionalClock(BlockEntity be, Long saved) {
+        if (saved == null) {
+            return;
+        }
+        try {
+            if (be.getLevel() instanceof net.minecraft.client.multiplayer.ClientLevel cl) {
+                cl.getLevelData().setGameTime(saved);
+            }
+        } catch (Throwable ignored) {
+            // restore failure costs the pin receipt, never the dump (appendBlockEntity law)
+        }
     }
 
     /** 14-e56: the door BE's animation field read via reflection (create's
