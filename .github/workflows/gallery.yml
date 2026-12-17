@@ -3235,22 +3235,41 @@ jobs:
             # no verdict string, so the old read said 'inconclusive' and the
             # ladder FALSE-recovered on a dead lane. A crashed client can
             # never be inconclusive: the footer greps as missing.
+            # 15-e63f THE MULTI-ATTEMPT LAW: the 26.3 client's boot tries
+            # MULTIPLE devices/backends and LOGS a failure line per refused
+            # attempt BEFORE the successful one mounts ('Failed to create
+            # backend' at t~2s, then 'Using graphics backend Vulkan ...
+            # llvmpipe Mesa 26.0.8' + 'Created window using SDL video
+            # driver: x11' at t~8s — the e63e flight's flip probe receipt:
+            # the client rode the 26.0.8 lavapipe all the way to the window
+            # and the probe still read REFUSED, because the crash-grep
+            # matched the early attempt-failure line and killed a healthy
+            # boot). A refusal may only be decided when the process has
+            # actually EXITED (or the window timed out) — a live boot that
+            # logged an attempt-failure is still mounting, and its up-string
+            # decides first. The up-signature gains the #14-bo law's own
+            # receipt ('Created window using SDL video driver') — the window
+            # coming up IS the backend standing.
             OUT=$(mktemp)
             env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
               $(cat visual-client/launch.txt) > "$OUT" 2>&1 &
             CPID=$!
             VERDICT=inconclusive
             for i in $(seq 1 150); do
-              if grep -q "opengl_missing" "$OUT"; then VERDICT=missing; break; fi
-              if grep -qE "BackendCreationException|Failed to create backend" "$OUT"; then VERDICT=missing; break; fi
-              if grep -q "Game crashed!" "$OUT"; then VERDICT=missing; break; fi
-              if grep -qE "Sound engine started|Backend: OpenGL|Created: .*atlas" "$OUT"; then VERDICT=up; break; fi
+              if grep -qE "Sound engine started|Backend: OpenGL|Created: .*atlas|Created window using SDL video driver" "$OUT"; then VERDICT=up; break; fi
               kill -0 "$CPID" 2>/dev/null || break
               sleep 0.5
             done
             kill "$CPID" 2>/dev/null || true
             sleep 1; kill -9 "$CPID" 2>/dev/null || true
             wait "$CPID" 2>/dev/null || true
+            if [ "$VERDICT" != "up" ]; then
+              # the process exited or the window timed out without an up
+              # verdict — the refused class reads the log now
+              if grep -qE "opengl_missing|BackendCreationException|Failed to create backend|Game crashed!" "$OUT"; then
+                VERDICT=missing
+              fi
+            fi
             if [ "$VERDICT" = "missing" ]; then
               echo "PROBE: backend refused on $1 (opengl_missing or a backend-creation crash)"
               tail -8 "$OUT" | sed 's/^/PROBE: /'
