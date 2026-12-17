@@ -3379,8 +3379,13 @@ jobs:
               # the varied delays (the e30z pre-registration: the race is
               # the boot's own thread timing — a different pre-boot gap
               # shifts the machine's load profile and re-rolls the race)
-              _D=$(case $_R in 1) echo 20;; 2) echo 45;; 3) echo 70;; esac)
+              # 15-e63 FIX: _D moved INSIDE the loop — it read $_R before the
+              # for bound it, and set -u killed the ladder on its first round
+              # (the e63 flight's wall-ours s5/s8/s13 rode the session-401
+              # coin flip into the ladder and died '_R: unbound variable'
+              # before any relaunch attempt)
               for _R in 1 2 3; do
+                _D=$(case $_R in 1) echo 20;; 2) echo 45;; 3) echo 70;; esac)
                 echo "[client_retry] the join failed — relaunch $_R/3 after ${_D}s ($(grep -c 'HTTP_ERROR\|ConnectException\|status=401' visual-client/client.out 2>/dev/null || echo 0) auth receipts so far)"
                 pkill -f "visual-client" 2>/dev/null || true
                 sleep "$_D"
