@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 """15-e30l THE FUNNEL-SLOT BATTERY — the e14 route on the belt funnel's slot.
 
+THE LIGHT-TAIL LAW (the 15-e63 leg (c) note, riding the dump harness's own
+ledger): the fprobe_*.tsv meshes this writer emits ride the quads dump
+UNTAILED BY DESIGN — the light tail (the per-vertex smooth-light pairs, the
+41/42/47/48 shapes) is the WALK's own capture law; the probe lanes are the
+seed-pack build's own report-only fixtures, staged outside the repo tree
+(gitignored seed-pack/), never walk cells. The fidelity census's
+light_untailed_quads names exactly these fixtures — the walk's own meshes
+ride 0 untailed (the tail is COMPLETE); a future census reader must never
+count the probe lanes as a capture gap.
+
 THE CLASS (the #728 receipt, 15-e30k): the belt funnel's DARK SLOT renders
 BRASS on ours — the slot's inner faces die on 26.3's render path and the
 brass body behind shows through. The witness (the #728 s15 c0_r0 crop,

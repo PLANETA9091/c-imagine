@@ -88,6 +88,31 @@ angles.
    named axes) — accepted by THIS instrument, never by the pixel ledger
    alone.
 
+## The judge per family (15-e63 leg (a) readiness)
+
+The e62 landing's pre-registration names the judge's form: the gradient's
+measured leaders + the barnacles widening judged PER FAMILY on the shot
+budget's return — the scope extends on named wins, the flip rides. The
+join carries the grouping already (`per_family` in the report, fixture-pinned
+by `scripts/cimscene/test-orbit-instrument.py`):
+
+- The family law: the cell's state's `ns:block` prefix — the MEASURED
+  spelling only, the property list stripped, never a `contains()` guess
+  (the e47 wrong-surface lesson's own law; the supplementaries barnacles
+  namesake rides its own family, never biomesoplenty's).
+- The per-family verdict: `named-win` = every measured cell of the family
+  is orbit-green with COMPLETE coverage (the scope law extends to exactly
+  these families; LIGHT_GRADIENT_LIVE flips on the judge's own read);
+  `partial` = some green; `red` = none. The exclusions count against the
+  family's own coverage (`excluded_angles`), never silently dropped.
+- The backward-compat law: a manifest without the `state` column rides no
+  family grouping; the unified acceptance law is unchanged.
+- The judge's measurement list (which families fire when the shot budget
+  returns) rides the re-harvest tick's ledger:
+  `scripts/f2v/dig/red-census-e63.json` → `orbit_judge_measurement_list`
+  (the gradient's measured leaders + the barnacles widening, each with its
+  current cell keys and verdicts).
+
 ## What the orbit set cannot carry (named honestly)
 
 - State/motion behavior: the orbit set is a static-camera family; a door

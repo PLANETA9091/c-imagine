@@ -15,6 +15,15 @@ Per-angle exclusions (a cell projecting off-frame or crop-degenerate at an
 angle) are named honestly and count against the orbit verdict's coverage,
 never silently dropped.
 
+THE JUDGE PER FAMILY (15-e63 leg (a)'s readiness, rides the shot budget's
+return): the report also groups the cells by their state's ns:block FAMILY
+prefix (the same measured-spelling law the fidelity census and the
+lightGradientScope scope law speak) — the gradient's measured leaders + the
+barnacles widening are judged PER FAMILY, the scope extends on named wins
+(a family whose every measured cell is orbit-green with complete coverage),
+the flip rides. The per-family table never hides a partial or excluded
+cell — the exclusions count against the family's own coverage.
+
 The projection (verified to reproduce gallery-diff.crop_cell byte-exactly
 at the anchor): camera basis from the MC look vector,
   forward = (-sin(yaw)cos(pitch), -sin(pitch), cos(yaw)cos(pitch))
@@ -134,6 +143,24 @@ def anchor_camera_for(wall_cells):
     return (CAM_X, EYE_Y, z - DIST)
 
 
+def family_of(state):
+    """The state's ns:block family prefix (the measured-spelling law).
+
+    The same grouping the fidelity census (quad-fidelity-inventory-e58)
+    and the scope laws (lightRatioScope / lightGradientScope) speak: the
+    compound state's ns:block, the property list stripped — the MEASURED
+    spelling only, never a contains() guess (the e47 wrong-surface
+    lesson's own law).
+    """
+    if not state or ":" not in state:
+        return None
+    ns, rest = state.split(":", 1)
+    block = rest.split("[", 1)[0]
+    if not block:
+        return None
+    return ns + ":" + block
+
+
 def cell_centers(wall_cells):
     out = {}
     for r in wall_cells:
@@ -161,6 +188,15 @@ def join(truth_dir, ours_dir, manifest_path, gate):
     report = {"gate": gate, "walls": [], "totals": {}}
     per_angle = {}
     per_cell = {}
+    per_family = {}
+    # the manifest's state spelling per cell (the judge-per-family key); a
+    # manifest without the state column rides no family grouping — the
+    # unified acceptance law is unchanged (the backward-compat law)
+    families = {}
+    for r in rows:
+        st = r.get("state") or ""
+        if st:
+            families[(int(r["wall"]), int(r["col"]), int(r["row"]))] = st
     for w in walls:
         wall_cells = [r for r in rows if int(r["wall"]) == w]
         centers = cell_centers(wall_cells)
@@ -172,6 +208,8 @@ def join(truth_dir, ours_dir, manifest_path, gate):
         for key, center in centers.items():
             col, row = key
             cell_rec = {"col": col, "row": row, "angles": {}}
+            fam = family_of(families.get((w, col, row)))
+            cell_rec["family"] = fam
             for a in angles:
                 ta = truth[w][a]
                 oa = ours[w][a]
@@ -183,6 +221,12 @@ def join(truth_dir, ours_dir, manifest_path, gate):
                 if t_crop is None or o_crop is None:
                     cell_rec["angles"][a] = {"excluded": "off-frame-or-degenerate"}
                     per_angle.setdefault(a, {"green": 0, "red": 0, "excluded": 0})["excluded"] += 1
+                    if fam:
+                        pf = per_family.setdefault(fam, {
+                            "cells": 0, "orbit_green": 0,
+                            "coverage_complete": 0, "excluded_angles": 0,
+                        })
+                        pf["excluded_angles"] += 1
                     continue
                 ae = gd.best_ae(t_crop, o_crop)
                 cell_rec["angles"][a] = ae
@@ -200,10 +244,36 @@ def join(truth_dir, ours_dir, manifest_path, gate):
             per_cell["orbit_green"] += int(cell_rec["orbit_green"])
             per_cell.setdefault("cells", 0)
             per_cell["cells"] += 1
+            if fam:
+                pf = per_family.setdefault(fam, {
+                    "cells": 0, "orbit_green": 0,
+                    "coverage_complete": 0, "excluded_angles": 0,
+                })
+                pf["cells"] += 1
+                pf["orbit_green"] += int(cell_rec["orbit_green"])
+                pf["coverage_complete"] += int(cell_rec["coverage_complete"])
             wall_entry["cells"]["c%d,r%d" % key] = cell_rec
         wall_entry["angle_list"] = angles
         report["walls"].append(wall_entry)
     report["per_angle"] = per_angle
+    # THE JUDGE PER FAMILY (the e63 leg (a) readiness): the scope extends on
+    # named wins — a family whose every measured cell is orbit-green with
+    # complete coverage; partial and red families name their gaps, the
+    # exclusions never silently dropped (the acceptance law's own text).
+    for fam, pf in per_family.items():
+        if pf["cells"] and pf["orbit_green"] == pf["cells"] \
+                and pf["coverage_complete"] == pf["cells"]:
+            pf["verdict"] = "named-win"
+        elif pf["orbit_green"]:
+            pf["verdict"] = "partial"
+        else:
+            pf["verdict"] = "red"
+    report["per_family"] = {
+        "law": ("the judge per family: the scope extends on named wins, the"
+                " flip rides (the e63 leg (a) readiness, the shot budget's"
+                " return); the MEASURED spelling only, the exclusions named"),
+        "families": dict(sorted(per_family.items())),
+    }
     report["orbit_acceptance"] = {
         "law": "green at the anchor AND at every orbit angle; exclusions named, never dropped",
         "cells": per_cell.get("cells", 0),

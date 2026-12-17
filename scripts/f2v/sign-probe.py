@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 """15-e14 THE HANGING-SIGN CHAIN-PLANE PROBE (the harness probe, report-only).
 
+THE LIGHT-TAIL LAW (the 15-e63 leg (c) note, riding the dump harness's own
+ledger): the probe_*.tsv meshes this writer emits ride the quads dump
+UNTAILED BY DESIGN — the light tail (the per-vertex smooth-light pairs, the
+41/42/47/48 shapes) is the WALK's own capture law; the probe lanes are the
+seed-pack build's own report-only fixtures, staged outside the repo tree
+(gitignored seed-pack/), never walk cells. The fidelity census's
+light_untailed_quads names exactly these fixtures — the walk's own meshes
+ride 0 untailed (the tail is COMPLETE); a future census reader must never
+count the probe lanes as a capture gap.
+
 THE CLASS (measured on the c1e365ac flight, run 47864355318): every
 hanging-sign red family (456 reds = 26% of the campaign's verdict reds —
 the farmersdelight *_hanging_canvas_sign and the biomesoplenty
