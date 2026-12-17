@@ -29,12 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,12 +69,12 @@ jobs:
     needs: [buttons]
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -136,12 +136,12 @@ jobs:
     needs: [buttons]
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -209,12 +209,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           cache: maven   # Maven Central throttles runners (integration 44563929523); ~/.m2 cached

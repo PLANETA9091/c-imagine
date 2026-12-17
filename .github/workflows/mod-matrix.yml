@@ -168,15 +168,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+      # The sweep cache key is computed ONCE, before anything builds: the build writes
+      # under the hashed folders, so a key hashed later (at save) never matched the
+      # key the next run restores with (runs 44359166225 / 44360414741, two keys).
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
-      # The sweep cache key is computed ONCE, before anything builds: the build writes
-      # under the hashed folders, so a key hashed later (at save) never matched the
-      # key the next run restores with (runs 44359166225 / 44360414741, two keys).
       - name: gallery sweep cache key (hashed on the pristine checkout)
         id: sweep-key
         run: echo "key=mod-matrix-create-sweep-v1-${{ hashFiles('scene-mod/src/**', 'scene-mod/*.gradle*', 'gradle/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scripts/cimscene/mods.lock', 'scripts/cimscene/rcon.py', 'scripts/cimscene/fetch-ladder.sh', '.github/workflows/mod-matrix.yml') }}" >> "$GITHUB_OUTPUT"
@@ -455,13 +455,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
+
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -660,13 +660,13 @@ jobs:
             # censuses, not content rows. Honest shape, not a weaker gate.
             assert-rows: "no"
     steps:
+      - uses: actions/checkout@v4
+
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

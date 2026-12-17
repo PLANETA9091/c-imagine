@@ -267,12 +267,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90   # the P2 ladder (ae2/mekanism/backpacks/jade) walks four more registries to exhaustion
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true   # v4 input; "cache: false" was ignored and every shard saved a 216 MB gradle home
@@ -1030,11 +1030,6 @@ jobs:
     needs: [seed-truth]
     timeout-minutes: 60
     steps:
-      - name: checkout the engine (c-neopaper)
-        uses: actions/checkout@v4
-        with:
-          repository: PLANETA9091/c-neopaper
-          path: neopaper
       - uses: actions/checkout@v4
 
       # ONE FINGERPRINT FOR BOTH SEED SPLITS (perf(ci), fast-gallery). The truth
@@ -1044,6 +1039,11 @@ jobs:
       # is a function of the truth payload AND PACK_LIST, so its key and its
       # freshness stamp hash both: hash = sha1(truth:pack). The ours shards
       # compute the SAME string (same lists, same combiner) to verify the stamp.
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - name: seed input fingerprint
         id: seed-inputs
         run: |
@@ -1505,17 +1505,17 @@ jobs:
       SI: ${{ matrix.shard }}
       NIGHT_NS: create
     steps:
-      - name: checkout the engine (c-neopaper)
-        uses: actions/checkout@v4
-        with:
-          repository: PLANETA9091/c-neopaper
-          path: neopaper
       - uses: actions/checkout@v4
 
       # PERF (fast-gallery): a truth shard is a pure function of the truth inputs, this
       # job's own recipe (its text in this file, not the whole file: the ours side may
       # change freely), K and the shard index. A hit restores the shard's outputs and
       # re-uploads them in ~1 min instead of re-rendering 11-15 min; a passing miss saves.
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - name: truth shard cache key (truth inputs + this job's recipe + K + shard)
         id: tshard-key
         run: |
@@ -2749,13 +2749,13 @@ jobs:
       SI: ${{ matrix.shard }}
       NIGHT_NS: create
     steps:
+      - uses: actions/checkout@v4
+
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
-
       - name: runner telemetry sampler (CPU/RAM per 15s — pairs-per-runner measurement)
         run: |
           mkdir -p gallery-report
@@ -5184,13 +5184,13 @@ jobs:
     env:
       SI: ${{ matrix.shard }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
-
       - name: runner telemetry sampler
         run: |
           mkdir -p gallery-report-sm

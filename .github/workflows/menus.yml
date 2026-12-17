@@ -34,12 +34,12 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true   # v4 input; "cache: false" was ignored and every shard saved a 216 MB gradle home
@@ -122,12 +122,12 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
+      - uses: actions/checkout@v4
       - name: checkout the engine (c-neopaper)
         uses: actions/checkout@v4
         with:
           repository: PLANETA9091/c-neopaper
           path: neopaper
-      - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true   # v4 input; "cache: false" was ignored and every shard saved a 216 MB gradle home
