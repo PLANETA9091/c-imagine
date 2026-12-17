@@ -23,7 +23,7 @@ mkdir -p "$SRV/plugins" "$SRV/mods" "$SRV/c-imagine/f2v" "$SRV/c-imagine/scenes"
 cp -r "$A/gal/srv-cim/libraries" "$A/gal/srv-cim/versions" "$SRV"/
 cp "$A/gal/srv-cim/paperclip.jar" "$SRV"/
 echo "eula=true" > "$SRV/eula.txt"
-cp "$G/paper-plugin/build/offline/cim-paper-plugin.jar" "$SRV/plugins/"
+cp "$G/neopaper/paper-plugin/build/offline/cim-paper-plugin.jar" "$SRV/plugins/"
 cp "$A/srv-gallery/mods/create-1.21.1-6.0.10.jar" "$SRV/mods/"
 cp /tmp/f2v-real/pack.zip /tmp/f2v-real/pack.sha1 /tmp/f2v-real/visual-gallery.tsv "$SRV/c-imagine/f2v/"
 touch "$SRV/c-imagine/f2v/visual-items.tsv"

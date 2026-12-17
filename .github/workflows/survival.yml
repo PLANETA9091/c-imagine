@@ -11,12 +11,7 @@ on:
   push:
     branches: [feat/survival, main]
     paths:
-      - 'live-mod/**'
-      - 'java/**'
       - 'crates/**'
-      - 'paper-plugin/**'
-      - 'scripts/package-module.sh'
-      - 'scripts/build-bootstrap.sh'
       - 'scripts/cimscene/mods.lock'
       - 'scripts/cimscene/fetch-ladder.sh'
       - '.github/workflows/survival.yml'
@@ -37,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -56,18 +56,18 @@ jobs:
         with:
           cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
       - name: build cimlive
-        run: gradle build --no-daemon -p live-mod
+        run: gradle build --no-daemon -p neopaper/live-mod
       - name: build java bootstrap
-        run: bash scripts/build-bootstrap.sh
+        run: bash neopaper/scripts/build-bootstrap.sh
       - name: build paper plugin jar
-        working-directory: paper-plugin
+        working-directory: neopaper/paper-plugin
         run: mvn -q -B package
       - name: build + package module (cimlive included, no manual copy later)
         env:
-          CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/java/cim-bootstrap/build/cim-bootstrap.jar
-        run: bash scripts/package-module.sh
+          CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/neopaper/java/cim-bootstrap/build/cim-bootstrap.jar
+        run: bash neopaper/scripts/package-module.sh
       - name: build cimbot (protocol bot)
-        run: cargo build --release --bin cimbot --quiet
+        run: cd neopaper && cargo build --release --bin cimbot --quiet
       - name: scaffold Paper 26.3 with CRUSSTY
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,8 +84,8 @@ jobs:
           # lines in boot 1) and boot 2 refuses with "server already running". The
           # -s guards here passed a fully-downloaded BROKEN launcher — the exact
           # hole 14-e22 named. Every other lane (menus/profiling/integration/live)
-          # already rides scripts/ci-crussty-pin.sh; pin survival the same way.
-          bash scripts/ci-crussty-pin.sh srv init.log
+          # already rides neopaper/scripts/ci-crussty-pin.sh; pin survival the same way.
+          bash neopaper/scripts/ci-crussty-pin.sh srv init.log
       - name: restore NeoForge 1.21.1 layer (cache)
         id: layer-cache
         uses: actions/cache@v4
@@ -105,12 +105,12 @@ jobs:
           mkdir -p srv/crus
           printf '{"layerDir": "layer1211/libraries"}\n' > srv/crus/c-imagine.json
           sed -i 's/memory = "2G"/memory = "6G"/' srv/crussty.toml
-          unzip -o dist/module-imagine.zip -d srv/modules/
+          unzip -o neopaper/dist/module-imagine.zip -d srv/modules/
           test -f srv/modules/imagine/cimlive-1.0.0.jar || { echo "ASSERTION FAILED: the module zip carries no cimlive jar"; exit 1; }
           mkdir -p srv/plugins srv/mods
-          cp paper-plugin/target/cim-paper-plugin.jar srv/plugins/
+          cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv/plugins/
           cp mods-create/*.jar srv/mods/
-          cp scripts/log4j2-layer.xml srv/
+          cp neopaper/scripts/log4j2-layer.xml srv/
           echo "eula=true" > srv/eula.txt
           # The superflat has stone (the zinc ore vein targets are stone and deepslate; the classic flat
           # has dirt only, so the worldgen probe would find no ore). Same flat world type, new layers.
@@ -130,7 +130,7 @@ jobs:
           set +e
           (
             for i in $(seq 1 120); do grep -q "Done (" srv/boot.log 2>/dev/null && break; sleep 2; done
-            ./target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
+            ./neopaper/target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
               --report cimbot-report-1.json > cimbot-1.log 2>&1
             echo $? > cimbot-exit-1
           ) &
@@ -179,7 +179,7 @@ jobs:
           fi
           (
             for i in $(seq 1 120); do grep -q "Done (" srv/boot.log 2>/dev/null && break; sleep 2; done
-            ./target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
+            ./neopaper/target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
               --report cimbot-report-2.json > cimbot-2.log 2>&1
             echo $? > cimbot-exit-2
           ) &

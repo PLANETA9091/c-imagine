@@ -37,6 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -45,7 +50,7 @@ jobs:
         run: |
           # The plan builder is the contract every M4 packet rewrite obeys.
           cargo test -p cim-f2v
-          cargo test -p cim-registry
+          cd neopaper && cargo test -p cim-registry
 
       - name: visual contract fixture (cimtest defaults)
         run: |
@@ -74,6 +79,11 @@ jobs:
     # the join budget itself is unchanged (12 min llvmpipe window)
     timeout-minutes: 45
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -83,10 +93,10 @@ jobs:
       - name: resolve newest stable paper-api for 26.3
         id: paper
         run: |
-          PV=$(bash scripts/resolve-paper-version.sh 26.3)
+          PV=$(bash neopaper/scripts/resolve-paper-version.sh 26.3)
           echo "version=$PV" >> "$GITHUB_OUTPUT"
       - name: build plugin
-        working-directory: paper-plugin
+        working-directory: neopaper/paper-plugin
         run: mvn -B -ntp -Dpaper.version="${{ steps.paper.outputs.version }}" package
       # --- SEED V2 MANIFESTS (optional, gallery_run_id) ---------------------
       # The seed-pack artifact of a gallery.yml run carries the TRUTH-side
@@ -149,10 +159,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p srv/plugins srv/mods srv/c-imagine/f2v
-          cp paper-plugin/target/cim-paper-plugin.jar srv/plugins/
+          cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv/plugins/
           # the pack builder reads ASSETS from mod jars — the cimtest jar
           # assets suffice (no layer, no module in this job)
-          (cd test-mods/src/main/resources && zip -qr /tmp/cimtest-assets.jar assets)
+          (cd neopaper/test-mods/src/main/resources && zip -qr /tmp/cimtest-assets.jar assets)
           cp /tmp/cimtest-assets.jar srv/mods/cimtest-1.0.0.jar
           cp scripts/f2v/visual-items.tsv scripts/f2v/visual-equipment.tsv scripts/f2v/visual-blocks.tsv scripts/f2v/visual-palettes.tsv srv/c-imagine/f2v/
           # --- SEED V2 LADDER AWARENESS (only when a seed was staged) ------
@@ -184,15 +194,15 @@ jobs:
           # the standalone builder needs the plugin's runtime deps (gson for
           # the model-graph JSON walk) — same classpath rule as the gallery
           # seed and the integration pre-boot build
-          (cd paper-plugin && mvn -q -B dependency:build-classpath \
+          (cd neopaper/paper-plugin && mvn -q -B dependency:build-classpath \
             -Dmdep.outputFile=target/selftest-cp.txt)
-          FCPL="$(cat paper-plugin/target/selftest-cp.txt)"
+          FCPL="$(cat neopaper/paper-plugin/target/selftest-cp.txt)"
           # --assets: the vanilla-parent fallback must ride the SAME client
           # that renders the pack (measured run 41126658261; the 14-ay rule
           # — BOP bare parents point at vanilla templates). The cimtest
           # graphs are self-contained and resolve identically either way,
           # so the calibrated cimtest legs' pixels are unaffected.
-          java -cp "paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
+          java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
             --build srv/mods srv/c-imagine/f2v --assets visual-client/client.jar
           SHA1=$(cat srv/c-imagine/f2v/pack.sha1)
           echo "eula=true" > srv/eula.txt

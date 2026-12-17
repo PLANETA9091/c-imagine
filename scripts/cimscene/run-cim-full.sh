@@ -36,8 +36,8 @@ cp paper263/paperclip.jar "$SRV/" 2>/dev/null || cp /tmp/my-project/artifacts/pa
 ln -sfn /tmp/my-project/artifacts/paper263/cache "$SRV/cache"
 ln -sfn /tmp/my-project/artifacts/paper263/libraries "$SRV/libraries"
 ln -sfn /tmp/my-project/artifacts/paper263/versions "$SRV/versions"
-cp "$ROOT/paper-plugin/target/cim-paper-plugin.jar" "$SRV/plugins/"
-(cd "$ROOT/test-mods/src/main/resources" && zip -qr /tmp/cimtest-assets.jar assets) 2>/dev/null
+cp "$ROOT/neopaper/paper-plugin/target/cim-paper-plugin.jar" "$SRV/plugins/"
+(cd "$ROOT/neopaper/test-mods/src/main/resources" && zip -qr /tmp/cimtest-assets.jar assets) 2>/dev/null
 cp /tmp/cimtest-assets.jar "$SRV/mods/cimtest-1.0.0.jar"
 cp "$ROOT/scripts/f2v/visual-items.tsv" "$ROOT/scripts/f2v/visual-equipment.tsv" \
    "$ROOT/scripts/f2v/visual-blocks.tsv" "$ROOT/scripts/f2v/visual-palettes.tsv" "$SRV/c-imagine/f2v/"

@@ -19,9 +19,9 @@ Xvfb :$DISP -screen 0 1280x720x24 +extension GLX +render -noreset &
 SHOT="$J21/bin/java -cp vtools Shot"; KEY="$J21/bin/java -cp vtools Key"
 
 # --- the plugin builds while the real server and client boot
-( [ -f paper-plugin/target/cim-paper-plugin.jar ] && [ -f paper-plugin/target/selftest-cp.txt ] && exit 0
-JAVA_HOME=$J25 mvn -B -ntp -q -DskipTests -Dpaper.version="$(bash scripts/resolve-paper-version.sh 26.3)" package -f paper-plugin/pom.xml \
-    && cd paper-plugin && JAVA_HOME=$J25 mvn -B -ntp -q dependency:build-classpath -Dmdep.outputFile=target/selftest-cp.txt ) \
+( [ -f neopaper/paper-plugin/target/cim-paper-plugin.jar ] && [ -f neopaper/paper-plugin/target/selftest-cp.txt ] && exit 0
+JAVA_HOME=$J25 mvn -B -ntp -q -DskipTests -Dpaper.version="$(bash neopaper/scripts/resolve-paper-version.sh 26.3)" package -f neopaper/paper-plugin/pom.xml \
+    && cd neopaper/paper-plugin && JAVA_HOME=$J25 mvn -B -ntp -q dependency:build-classpath -Dmdep.outputFile=target/selftest-cp.txt ) \
     > plugin-build.log 2>&1 &
 BUILD=$!
 
@@ -147,7 +147,7 @@ pkill -f 'cim.screenart' || true
 
 # --- a small pack from what was just captured
 wait $BUILD || { tail -30 plugin-build.log; exit 2; }
-CP="paper-plugin/target/cim-paper-plugin.jar:$(cat paper-plugin/target/selftest-cp.txt)"
+CP="neopaper/paper-plugin/target/cim-paper-plugin.jar:$(cat neopaper/paper-plugin/target/selftest-cp.txt)"
 mkdir -p srv-wall/c-imagine/f2v
 python3 - "$NS" <<'PY'
 import glob, sys
@@ -169,7 +169,7 @@ PY
 # --- ours: Paper and the vanilla 26.3 client
 stamp ours boot
 mkdir -p srv-ours/plugins srv-ours/c-imagine/f2v srv-ours/c-imagine/scenes
-cp paper-plugin/target/cim-paper-plugin.jar srv-ours/plugins/
+cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv-ours/plugins/
 cp pack.zip srv-ours/c-imagine/f2v/pack.zip
 SHA1=$(sha1sum pack.zip | cut -d' ' -f1); echo "$SHA1" > srv-ours/c-imagine/f2v/pack.sha1
 cp srv-wall/c-imagine/f2v/*.tsv scripts/f2v/visual-blocks.tsv srv-ours/c-imagine/f2v/
@@ -181,15 +181,15 @@ if [ -n "${OURS_CRUSSTY:-}" ]; then
   # Ours on the c-imagine stack: Paper under CRUSSTY with the layer, the same mods as the
   # truth and cimlive, so every open, slot move and button press runs the mod's own code.
   cp -r "$OURS_CRUSSTY/." srv-ours/
-  unzip -oq dist/module-imagine.zip -d srv-ours/modules/
+  unzip -oq neopaper/dist/module-imagine.zip -d srv-ours/modules/
   mkdir -p srv-ours/crus srv-ours/mods
   printf '{"layerDir": "%s"}\n' "$ROOT/layer-srv/libraries" > srv-ours/crus/c-imagine.json
   sed -i 's/memory = "[0-9]*G"/memory = "5G"/' srv-ours/crussty.toml
-  cp mods-ladder/*.jar live-mod/build/libs/cimlive-1.0.0.jar srv-ours/mods/
+  cp mods-ladder/*.jar neopaper/live-mod/build/libs/cimlive-1.0.0.jar srv-ours/mods/
   # Jars the layer cannot load yet (LAYER_EXCLUDE, file-name prefixes): their pages show the
   # recorded screen, every other mod keeps its own code. Each one is an open layer blocker.
   for x in ${LAYER_EXCLUDE:-}; do rm -f srv-ours/mods/"$x"*.jar; done
-  cp scripts/log4j2-layer.xml srv-ours/
+  cp neopaper/scripts/log4j2-layer.xml srv-ours/
   boot_ours() { ( cd srv-ours && PATH="$J25/bin:$PATH" JAVA_HOME="$J25" CIM_F2V_PORT=$PACK_PORT CIM_F2V_FASTBOOT=true \
       setsid bash -c "crussty run >> boot.log 2>&1" < /dev/null > /dev/null 2>&1 & ) ; }
   boot_ours

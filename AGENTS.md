@@ -4,14 +4,23 @@
 - Repo language: **EN**. Code, docs, logs, commit messages.
 - Commits: conventional (`feat:`, `fix:`, `docs:`, `ci:`, `test:`, `perf:`, `refactor:`).
 - Author: `PLANETA9091 <247359227+PLANETA9091@users.noreply.github.com>` (noreply).
-- Private repo; do not publish tokens, do not commit server logs or world data.
+- Do not publish tokens, do not commit server logs or world data.
+
+## Scope (2026-12-17 repo split)
+- This repo is the **F2V visual-parity lab**: the F2V v2 translation layer
+  (`crates/cim-f2v`), the real-mod parity program (MODPACK ladder, gallery,
+  orbit instruments) and the upstream analysis corpus.
+- The **mod-launching engine** — mini NeoForge 1.21.1 runtime inside Paper 26.3
+  (CRUSSTY module, Java bootstrap, Paper bridge plugin, cimtest/cimlive mods,
+  packaging) — lives in `PLANETA9091/c-neopaper` (extracted at `f4271e7f`).
+  Engine work goes there; this lab consumes the engine.
 
 ## The working loop (mandatory)
 1. **Analyze first** — before writing: read the relevant docs + code, re-check
    upstream NeoForge behavior, write down the expected observable behavior.
 2. **Implement** the smallest correct slice.
 3. **Test** — unit + the CI matrix; visual changes need the visual pipeline, not eyeballs.
-4. **Re-analyze** — what regressed, what the profiling report shows; fix before moving on.
+4. **Re-analyze** — what regressed, what the run evidence shows; fix before moving on.
 5. Nothing advances while the matrix is red. A bug found in any subsystem blocks all
    forward progress until fixed (project rule from the owner).
 
@@ -24,10 +33,10 @@
   Dynamic Trees, Combat Roll, then the full Aged modpack. Every mod is supported
   in the end state.
 - Every comparison is **dual-stack**: real NeoForge 1.21.1 client (screenshot +
-  profile everything) vs c-imagine on the vanilla 26.3 client (same scenes, same
-  captures). Judged by profile numbers **AND by eye** — both screenshot sets ship
-  in every run summary for the owner's review; a green gate is necessary but not
-  sufficient.
+  profile everything) vs the engine's layer on the vanilla 26.3 client (same
+  scenes, same captures). Judged by profile numbers **AND by eye** — both
+  screenshot sets ship in every run summary for the owner's review; a green gate
+  is necessary but not sufficient.
 - Per-mod coverage is **census-driven**: every block/item/entity/particle/sound
   a mod registers gets an automated `cimscene` scene on both stacks; the
   coverage artifact reports exercised vs registered per registry.
@@ -63,28 +72,28 @@
   pixelroute harvest specs are gallery-ledger references for which
   cells fail; their fix target is the rebuilt model, not a PNG per cell.
 
-## Performance law
-- The module must not charge Paper extra: measure (profiling.yml) before and after any
-  change that touches hot paths (codec, registry, bridge ring, net hooks).
-- Budgets live in `docs/ARCHITECTURE.md` §4.6; tightening a budget in CI counts as a
-  feature; exceeding one is a `fix:` blocker.
-- Prefer zero-copy native paths; allocations in per-packet code are review blockers.
-
-## Code style
-- Rust: clippy clean at `-D warnings`; no `unsafe` without a `# Safety` contract;
-  every crate has tests; tests must not require a JDK (fixtures are hand-assembled).
-- Java (bootstrap + plugin): minimal surface, `-release 21` bytecode, no dependencies
-  beyond JDK unless reviewed.
-- Mods (test-mods): server-side first, deterministic `[cimtest]` log markers, no
-  client classes until M5.
+## Engine-side laws (live in c-neopaper now)
+- The performance law (the module must not charge Paper extra; budgets in
+  c-neopaper's `docs/ARCHITECTURE.md` §4.6, enforced by its `profiling.yml`)
+  and the engine code style (Rust `-D warnings`, Java `-release 21`,
+  test-mod markers) are owned by `PLANETA9091/c-neopaper` — see its AGENTS.md.
+- `cim-f2v` here follows the same Rust bar: clippy clean at `-D warnings`,
+  tests must not require a JDK.
 
 ## CI artifacts ownership
 - `boot.log`, criterion reports, RSS samples, visual diffs: artifacts only, never
   committed.
-- Baselines (criterion) live in the Actions cache; `perf:` PRs must state baseline deltas.
 
 ## Relationship to other repos
-- `PLANETA9091/CRUSSTY` — the engine; vendored `cplug-abi`/`cplug-sdk` under
-  `third_party/` (MIT, notices kept). Engine bugs → upstream repo, not here.
+- `PLANETA9091/c-neopaper` — **the mod-launching engine of record** (extracted
+  from this repo, snapshot `f4271e7f`). The lab's CI checks it out at
+  `neopaper/` and builds module/bootstrap/plugin from it; `crates/cim-f2v`
+  consumes its foundation crates as git dependencies (`branch = "main"`).
+  The `scripts/cimscene/census-diff.py` and `scripts/f2v/visual-*.tsv` copies
+  under c-neopaper's `scripts/` are snapshots for its engine e2e — the
+  canonical copies live HERE; sync them in the same commit that changes
+  engine expectations.
+- `PLANETA9091/CRUSSTY` — the engine platform (upstream). Engine bugs →
+  CRUSSTY, mod-launching bugs → c-neopaper, visual-parity bugs → here.
 - `jefthebuilder/F2V` — read-only reference. **Never** push code, tests, or issues
-  there; its docs are mirrored as needed under `docs/`.
+  there; its docs are mirrored as needed under `docs/` (NOTICES in `third_party/`).

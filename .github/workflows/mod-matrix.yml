@@ -19,7 +19,6 @@ on:
       - 'scene-mod/**'
       - 'scripts/**'
       - 'crates/**'
-      - 'java/**'
       - '.github/workflows/mod-matrix.yml'
 
 jobs:
@@ -169,13 +168,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       # The sweep cache key is computed ONCE, before anything builds: the build writes
       # under the hashed folders, so a key hashed later (at save) never matched the
       # key the next run restores with (runs 44359166225 / 44360414741, two keys).
       - name: gallery sweep cache key (hashed on the pristine checkout)
         id: sweep-key
-        run: echo "key=mod-matrix-create-sweep-v1-${{ hashFiles('scene-mod/src/**', 'scene-mod/*.gradle*', 'gradle/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scripts/cimscene/mods.lock', 'scripts/cimscene/rcon.py', 'scripts/cimscene/fetch-ladder.sh', '.github/workflows/mod-matrix.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=mod-matrix-create-sweep-v1-${{ hashFiles('scene-mod/src/**', 'scene-mod/*.gradle*', 'gradle/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scripts/cimscene/mods.lock', 'scripts/cimscene/rcon.py', 'scripts/cimscene/fetch-ladder.sh', '.github/workflows/mod-matrix.yml') }}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -188,7 +192,7 @@ jobs:
 
       - name: build cimtest + cimscene
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: restore NeoForge server layer (cache)
@@ -212,7 +216,7 @@ jobs:
         run: |
           cp -r layer-srv srv-create
           mkdir -p srv-create/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-create/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-create/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-create/mods/
           cp mods-create/*.jar srv-create/mods/
           echo "eula=true" > srv-create/eula.txt
@@ -451,6 +455,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
@@ -465,14 +474,14 @@ jobs:
           cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
 
       - name: build rust (release)
-        run: cargo build --release --quiet
+        run: cd neopaper && cargo build --release --quiet
 
       - name: build java bootstrap
-        run: bash scripts/build-bootstrap.sh
+        run: bash neopaper/scripts/build-bootstrap.sh
 
       - name: build cimtest + cimscene
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: restore NeoForge 1.21.1 layer (cache)
@@ -496,13 +505,13 @@ jobs:
         run: |
           mkdir -p mods
           cp mods-create/*.jar mods/
-          cp test-mods/build/libs/cimtest-1.0.0.jar mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar mods/
 
       - name: run shadow-space harness with Create
         env:
           CIM_DUMP_RELOC: '1'
-        run: bash scripts/run-m2-harness.sh layer1211/libraries mods out-create
+        run: bash neopaper/scripts/run-m2-harness.sh layer1211/libraries mods out-create
 
 
       - name: assert create layer markers + census
@@ -651,6 +660,11 @@ jobs:
             # censuses, not content rows. Honest shape, not a weaker gate.
             assert-rows: "no"
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
@@ -664,7 +678,7 @@ jobs:
 
       - name: build cimtest + cimscene
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: restore NeoForge server layer (cache)
@@ -688,7 +702,7 @@ jobs:
         run: |
           cp -r layer-srv "srv-${{ matrix.slug }}"
           mkdir -p "srv-${{ matrix.slug }}/mods"
-          cp test-mods/build/libs/cimtest-1.0.0.jar "srv-${{ matrix.slug }}/mods/"
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar "srv-${{ matrix.slug }}/mods/"
           cp scene-mod/build/libs/cimscene-1.0.0.jar "srv-${{ matrix.slug }}/mods/"
           cp "mods-${{ matrix.slug }}"/*.jar "srv-${{ matrix.slug }}/mods/"
           echo "eula=true" > "srv-${{ matrix.slug }}/eula.txt"

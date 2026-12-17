@@ -9,10 +9,7 @@ on:
   push:
     branches: [ci/menu-compare-2]
     paths:
-      - 'live-mod/**'
-      - 'java/**'
       - 'crates/**'
-      - 'paper-plugin/**'
       - '.github/workflows/live.yml'
   workflow_dispatch: {}
 
@@ -32,13 +29,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 25
           cache: maven
-          cache-dependency-path: paper-plugin/pom.xml
+          cache-dependency-path: neopaper/paper-plugin/pom.xml
       - name: restore mods
         id: mods
         uses: actions/cache@v4
@@ -50,9 +52,9 @@ jobs:
         run: bash scripts/cimscene/fetch-ladder.sh mods-ladder $(grep -vE '^\s*(#|$)' scripts/cimscene/mods.lock | cut -d= -f1)
       - name: scan the buttons
         run: |
-          (cd paper-plugin && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/cp.txt)
-          java -cp "paper-plugin/target/cim-paper-plugin.jar:$(cat paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-buttons.tsv
-          java -cp "paper-plugin/target/cim-paper-plugin.jar:$(cat paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-stateful.tsv --stateful
+          (cd neopaper/paper-plugin && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/cp.txt)
+          java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$(cat neopaper/paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-buttons.tsv
+          java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$(cat neopaper/paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-stateful.tsv --stateful
           cut -f1,4,5 live-buttons.tsv | head -40
       - uses: actions/upload-artifact@v4
         with:
@@ -67,6 +69,11 @@ jobs:
     needs: [buttons]
     timeout-minutes: 20
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -76,7 +83,7 @@ jobs:
         with:
           cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
       - name: build cimlive
-        run: gradle build --no-daemon -p live-mod
+        run: gradle build --no-daemon -p neopaper/live-mod
       - name: restore NeoForge server
         id: layer
         uses: actions/cache@v4
@@ -108,7 +115,7 @@ jobs:
           CIM_LIVE_STATEFUL: ${{ github.workspace }}/buttons/live-stateful.tsv
         run: |
           mkdir -p layer-srv/mods
-          cp mods-ladder/*.jar live-mod/build/libs/cimlive-1.0.0.jar layer-srv/mods/
+          cp mods-ladder/*.jar neopaper/live-mod/build/libs/cimlive-1.0.0.jar layer-srv/mods/
           cd layer-srv
           echo eula=true > eula.txt
           printf 'online-mode=false\nlevel-type=minecraft:flat\n' > server.properties
@@ -129,6 +136,11 @@ jobs:
     needs: [buttons]
     timeout-minutes: 45
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -140,11 +152,11 @@ jobs:
         with:
           cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
       - name: build rust (release)
-        run: cargo build --release --quiet
+        run: cd neopaper && cargo build --release --quiet
       - name: build java bootstrap
-        run: bash scripts/build-bootstrap.sh
+        run: bash neopaper/scripts/build-bootstrap.sh
       - name: build cimlive
-        run: gradle build --no-daemon -p live-mod
+        run: gradle build --no-daemon -p neopaper/live-mod
       - name: restore NeoForge 1.21.1 layer (cache)
         id: layer-cache
         uses: actions/cache@v4
@@ -176,8 +188,8 @@ jobs:
           CIM_LIVE_STATEFUL: ${{ github.workspace }}/buttons/live-stateful.tsv
         run: |
           mkdir -p mods
-          cp mods-ladder/*.jar live-mod/build/libs/cimlive-1.0.0.jar mods/
-          bash scripts/run-m2-harness.sh layer1211/libraries mods out-live || true
+          cp mods-ladder/*.jar neopaper/live-mod/build/libs/cimlive-1.0.0.jar mods/
+          bash neopaper/scripts/run-m2-harness.sh layer1211/libraries mods out-live || true
           grep '\[cimlive\]' out-live/harness.log | tee layer-live.txt
           grep -q "\[cimlive\] selftest ok" out-live/harness.log || { grep -n 'cimlive\|Exception' out-live/harness.log | tail -60; exit 1; }
           grep -q "\[cimlive\] selftest place opened menu.*sophisticatedbackpacks:backpack.* own=27" out-live/harness.log \
@@ -197,6 +209,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -216,18 +233,18 @@ jobs:
         with:
           cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
       - name: build cimlive
-        run: gradle build --no-daemon -p live-mod
+        run: gradle build --no-daemon -p neopaper/live-mod
       - name: build java bootstrap
-        run: bash scripts/build-bootstrap.sh
+        run: bash neopaper/scripts/build-bootstrap.sh
       - name: build paper plugin jar
-        working-directory: paper-plugin
+        working-directory: neopaper/paper-plugin
         run: mvn -q -B package
       - name: build + package module
         env:
-          CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/java/cim-bootstrap/build/cim-bootstrap.jar
-        run: bash scripts/package-module.sh
+          CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/neopaper/java/cim-bootstrap/build/cim-bootstrap.jar
+        run: bash neopaper/scripts/package-module.sh
       - name: build cimbot (protocol bot)
-        run: cargo build --release --bin cimbot --quiet
+        run: cd neopaper && cargo build --release --bin cimbot --quiet
       - name: scaffold Paper 26.3 with CRUSSTY
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,7 +256,7 @@ jobs:
           # the first bot channel init (measured run 43611950326). The guard
           # below only covered MISSING artifacts — a fully-downloaded but
           # BROKEN v2.2.5 launcher passed it. Pin instead.
-          bash scripts/ci-crussty-pin.sh srv init.log
+          bash neopaper/scripts/ci-crussty-pin.sh srv init.log
       - name: restore NeoForge 1.21.1 layer (cache)
         id: layer-cache
         uses: actions/cache@v4
@@ -259,11 +276,11 @@ jobs:
           mkdir -p srv/crus
           printf '{"layerDir": "layer1211/libraries"}\n' > srv/crus/c-imagine.json
           sed -i 's/memory = "2G"/memory = "6G"/' srv/crussty.toml
-          unzip -o dist/module-imagine.zip -d srv/modules/
+          unzip -o neopaper/dist/module-imagine.zip -d srv/modules/
           mkdir -p srv/plugins srv/mods
-          cp paper-plugin/target/cim-paper-plugin.jar srv/plugins/
-          cp mods-create/*.jar live-mod/build/libs/cimlive-1.0.0.jar srv/mods/
-          cp scripts/log4j2-layer.xml srv/
+          cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv/plugins/
+          cp mods-create/*.jar neopaper/live-mod/build/libs/cimlive-1.0.0.jar srv/mods/
+          cp neopaper/scripts/log4j2-layer.xml srv/
           echo "eula=true" > srv/eula.txt
           printf 'online-mode=false\nwhite-list=false\nlevel-type=minecraft:flat\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\n' > srv/server.properties
       - name: boot, the player joins, the live leg runs
@@ -283,7 +300,7 @@ jobs:
           set +e
           (
             for i in $(seq 1 120); do grep -q "Done (" srv/boot.log 2>/dev/null && break; sleep 2; done
-            ./target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
+            ./neopaper/target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
               --report cimbot-report.json > cimbot.log 2>&1
             echo $? > cimbot-exit
           ) &

@@ -6,15 +6,7 @@ cargo-timing*.html
 # Java / Gradle
 .gradle/
 *.class
-java/cim-bootstrap/build/
-/test-mods/build/
 /scene-mod/build/
-/live-mod/build/
-
-# Vendored CRUSSTY SDK ships prebuilt bytecode helpers — keep them.
-# NOTE: negation only works when no parent dir is ignored, hence the
-# anchored /dist/ and /target/ patterns below.
-!third_party/**/*.class
 
 # CI artifacts and local probe output (AGENTS.md: artifacts only, never committed)
 /ci-artifacts/
@@ -30,9 +22,6 @@ crash-reports/
 usercache.json
 *.log
 
-# Module packaging output
-/dist/
-
 # IDE
 .idea/
 .vscode/
@@ -42,23 +31,12 @@ usercache.json
 .DS_Store
 Thumbs.db
 
-# Keep the embedded bootstrap placeholder tracked, but ignore real jars
-# dropped into embedded/ by local tooling (CI overwrites it deliberately).
-paper-plugin/target/
-
-# Excluded-crates keep their own target dirs out of git.
-third_party/*/target/
+# Local tooling keep-outs
 artifacts-srvcheck/
 artifacts-loc/
 scripts/truth/__pycache__/
 scripts/**/__pycache__/
 __pycache__/
-/paper-plugin/build/
-
-# Generated gallery/pack model dumps must never live in the plugin's source
-# resources (the offline build jars the whole folder); the pack emits into
-# its own zip at runtime.
-paper-plugin/src/main/resources/assets/
 
 # CI/runtime workspaces (never commit — a checked-in srv-wall/ makes
 # `cp -r layer-srv srv-wall` nest the layer INSIDE the existing dir and

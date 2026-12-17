@@ -38,6 +38,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
@@ -55,9 +60,9 @@ jobs:
       # ladder give legs read. The calibrated cimtest legs are unchanged.
       - name: build cimtest + cimscene mods (NeoForge 1.21.1)
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
-          test -f test-mods/build/libs/cimtest-1.0.0.jar
+          test -f neopaper/test-mods/build/libs/cimtest-1.0.0.jar
           test -f scene-mod/build/libs/cimscene-1.0.0.jar
 
       # THE LADDER JARS (locked, scripts/cimscene/mods.lock — the same pins
@@ -112,7 +117,7 @@ jobs:
         run: |
           cp -r layer-srv srv-truth
           mkdir -p srv-truth/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-truth/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-truth/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-truth/mods/
           cp mods-ladder/*.jar srv-truth/mods/
           echo "eula=true" > srv-truth/eula.txt
@@ -178,7 +183,7 @@ jobs:
           mkdir -p truth-client/game/mods
           echo "onboardAccessibility:false" > truth-client/game/options.txt
           python3 scripts/visual/make_servers_dat.py truth-client/game
-          cp test-mods/build/libs/cimtest-1.0.0.jar truth-client/game/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar truth-client/game/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar truth-client/game/mods/
           cp mods-ladder/*.jar truth-client/game/mods/
           ls -la truth-client/game/mods/

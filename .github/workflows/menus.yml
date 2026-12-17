@@ -8,13 +8,10 @@ on:
   push:
     branches: [ci/menu-compare-2, ci/menu-100-green]
     paths:
-      - 'paper-plugin/**'
       - 'scene-mod/**'
       - 'scripts/hud/**'
       - 'scripts/cimscene/menu-sheet.py'
       - 'scripts/visual/**'
-      - 'live-mod/**'
-      - 'java/**'
       - 'crates/**'
       - '.github/workflows/menus.yml'
   workflow_dispatch:
@@ -37,6 +34,11 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -47,7 +49,7 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-          cache-dependency-path: paper-plugin/pom.xml
+          cache-dependency-path: neopaper/paper-plugin/pom.xml
       - uses: actions/setup-java@v4
         id: jdk21
         with:
@@ -120,6 +122,11 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -130,7 +137,7 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-          cache-dependency-path: paper-plugin/pom.xml
+          cache-dependency-path: neopaper/paper-plugin/pom.xml
       - uses: actions/setup-java@v4
         id: jdk21
         with:
@@ -220,9 +227,9 @@ jobs:
         env:
           JAVA_HOME: ${{ steps.jdk21.outputs.path }}
         run: |
-          bash scripts/build-bootstrap.sh
-          gradle build --no-daemon -p live-mod
-          CIM_BOOTSTRAP_JAR="$PWD/java/cim-bootstrap/build/cim-bootstrap.jar" bash scripts/package-module.sh
+          bash neopaper/scripts/build-bootstrap.sh
+          gradle build --no-daemon -p neopaper/live-mod
+          CIM_BOOTSTRAP_JAR="$PWD/neopaper/java/cim-bootstrap/build/cim-bootstrap.jar" bash neopaper/scripts/package-module.sh
       - name: scaffold Paper 26.3 with CRUSSTY
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,7 +240,7 @@ jobs:
           # broken handleIntention tableswitch patch (VerifyError at the first
           # bot channel init, measured run 43611950326); the old guard only
           # covered MISSING artifacts, a fully-downloaded BROKEN launcher passed.
-          bash scripts/ci-crussty-pin.sh srv-crus init.log
+          bash neopaper/scripts/ci-crussty-pin.sh srv-crus init.log
       - name: truth, ours and the pixel verdict
         env:
           J21: ${{ steps.jdk21.outputs.path }}

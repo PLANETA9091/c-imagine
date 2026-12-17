@@ -343,8 +343,13 @@ class KeyboardLayoutTests(unittest.TestCase):
             self.assertTrue(y + kl.CAP_H <= 98, (k, y))
 
     def test_matches_the_java_source_when_present(self):
-        path = os.path.expanduser("~/c-imagine/paper-plugin/src/main/java/dev/cim/hud/KeyboardState.java")
-        if not os.path.exists(path):
+        # the plugin source moved to the engine repo (c-neopaper, 2026-12-17)
+        candidates = [
+            os.path.expanduser("~/c-neopaper/paper-plugin/src/main/java/dev/cim/hud/KeyboardState.java"),
+            os.path.expanduser("~/c-imagine/paper-plugin/src/main/java/dev/cim/hud/KeyboardState.java"),
+        ]
+        path = next((c for c in candidates if os.path.exists(c)), None)
+        if path is None:
             self.skipTest("KeyboardState.java not in this checkout")
         with open(path, encoding="utf-8") as fh:
             src = fh.read()

@@ -1,6 +1,6 @@
 """Where a key sits on the /keyboard HUD, and the look that puts the HUD pointer on it.
 
-Mirrors paper-plugin/src/main/java/dev/cim/hud/KeyboardLayout.java (keys page) and KeyboardState.LAYOUT
+Mirrors the engine's KeyboardLayout.java (c-neopaper, paper-plugin/src/main/java/dev/cim/hud/) and KeyboardState.LAYOUT
 (key codes in order). The pointer is relative: VirtualKeyboard starts it at the centre when the keyboard
 opens (at the view yaw/pitch of that moment) and each draw moves it by the look delta times
 ScreenHud.Pointer.SENSITIVITY (6 GUI px per degree; pitch down is +y). A click is a swing or a use

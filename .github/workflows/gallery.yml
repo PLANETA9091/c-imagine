@@ -267,6 +267,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90   # the P2 ladder (ae2/mekanism/backpacks/jade) walks four more registries to exhaustion
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -287,7 +292,7 @@ jobs:
         # names the skip class (the fresh-walk transient) or re-names the writer.
         run: |
           R=$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)
-          echo "hash=${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R" >> "$GITHUB_OUTPUT"
+          echo "hash=${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R" >> "$GITHUB_OUTPUT"
       - name: restore seed-truth (cache, restore-only)
         id: truth-cache
         uses: actions/cache/restore@v4
@@ -320,7 +325,7 @@ jobs:
       - name: seed cache miss — build cimtest + cimscene
         if: steps.truth-verify.outputs.hit != 'true'
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: restore NeoForge server layer (cache miss)
@@ -347,7 +352,7 @@ jobs:
         run: |
           cp -r layer-srv srv-wall
           mkdir -p srv-wall/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-wall/mods/
           cp mods-ladder/*.jar srv-wall/mods/
           echo "eula=true" > srv-wall/eula.txt
@@ -1025,6 +1030,11 @@ jobs:
     needs: [seed-truth]
     timeout-minutes: 60
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       # ONE FINGERPRINT FOR BOTH SEED SPLITS (perf(ci), fast-gallery). The truth
@@ -1037,8 +1047,8 @@ jobs:
       - name: seed input fingerprint
         id: seed-inputs
         run: |
-          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
-          P="${{ hashFiles('scripts/f2v/**', 'scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'paper-plugin/src/**', 'paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e171: the workflow's own pack steps = the pack's inputs too (the e170 lesson: the copy-loop edit was invisible to the key — the stale pack = the honest negative twice)
+          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e171: the workflow's own pack steps = the pack's inputs too (the e170 lesson: the copy-loop edit was invisible to the key — the stale pack = the honest negative twice)
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
@@ -1109,11 +1119,11 @@ jobs:
         if: steps.pack-verify.outputs.hit != 'true'
         run: |
           set -euo pipefail
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
           bash scripts/cimscene/fetch-ladder.sh mods-ladder $LADDER_SLUGS
           mkdir -p srv-wall/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-wall/mods/
           cp mods-ladder/*.jar srv-wall/mods/
       - name: restore NeoForge client runtime (nfc for the entity-remap client jar)
@@ -1208,13 +1218,13 @@ jobs:
           SEED_INPUTS: ${{ steps.seed-inputs.outputs.hash }}
         run: |
           set -euo pipefail
-          PV=$(bash scripts/resolve-paper-version.sh 26.3)
+          PV=$(bash neopaper/scripts/resolve-paper-version.sh 26.3)
           echo "paper-api: $PV"
-          mvn -B -ntp -Dpaper.version="$PV" package -f paper-plugin/pom.xml
-          (cd paper-plugin && mvn -B -ntp -q dependency:build-classpath \
+          mvn -B -ntp -Dpaper.version="$PV" package -f neopaper/paper-plugin/pom.xml
+          (cd neopaper/paper-plugin && mvn -B -ntp -q dependency:build-classpath \
             -Dmdep.outputFile=target/selftest-cp.txt)
-          test -f paper-plugin/target/cim-paper-plugin.jar
-          test -f paper-plugin/target/selftest-cp.txt
+          test -f neopaper/paper-plugin/target/cim-paper-plugin.jar
+          test -f neopaper/paper-plugin/target/selftest-cp.txt
           # the pack build consumes the manifests (the CMD space) + the mod
           # jars + the VANILLA client jar (--assets: the vanilla-parent
           # resolution must ride the same client that renders the pack —
@@ -1289,7 +1299,7 @@ jobs:
             seed-pack/scenes seed-pack/f2v/visual-particles.tsv
           test -f seed-pack/f2v/visual-sounds.tsv
           test -f seed-pack/f2v/visual-particles.tsv
-          FCPL="$(cat paper-plugin/target/selftest-cp.txt)"
+          FCPL="$(cat neopaper/paper-plugin/target/selftest-cp.txt)"
           # 14-e256: the 1.21.1 client-extra jar rides the assets list AFTER
           # the 26.3 client — first-match-wins keeps the 26.3 art where both
           # carry the sprite and fills the gaps for the sprites 26.3 RENAMED
@@ -1306,7 +1316,7 @@ jobs:
           # missing sprite stamped into the items-bound cuboid). The
           # slot-closure bind in GalleryPack closes the class on the FULL def.
           JAVA_HOME=${{ steps.jdk25.outputs.path }} PATH=${{ steps.jdk25.outputs.path }}/bin:$PATH \
-            java -cp "paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
+            java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
             --build srv-wall/mods seed-pack/f2v \
             --assets "visual-client/client.jar:$EXTRA121" 2>&1 | tee pack-build.log
           # 14-e78 THE WORLD PAYLOAD: the walk's world = the environment the
@@ -1399,8 +1409,8 @@ jobs:
               print(f"LOADER-UNBAKED FLOOD: {PCT:.1f}% of the modded manifest rows have no pack composite — the pack build is broken; fix the resolver instead of demoting the gate")
               sys.exit(1)
           PY
-          cp paper-plugin/target/cim-paper-plugin.jar seed-pack/plugin/
-          cp paper-plugin/target/selftest-cp.txt seed-pack/plugin/
+          cp neopaper/paper-plugin/target/cim-paper-plugin.jar seed-pack/plugin/
+          cp neopaper/paper-plugin/target/selftest-cp.txt seed-pack/plugin/
           cp seed-truth/boot-walk.log seed-pack/boot-walk.log
           # the FRESHNESS STAMP: this payload is valid only for THIS input
           # tree; the verify steps (seed + ours shards) compare it against
@@ -1495,6 +1505,11 @@ jobs:
       SI: ${{ matrix.shard }}
       NIGHT_NS: create
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       # PERF (fast-gallery): a truth shard is a pure function of the truth inputs, this
@@ -1505,7 +1520,7 @@ jobs:
         id: tshard-key
         run: |
           R=$(awk '/^  wall-truth:$/{f=1} /^  wall-ours:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)
-          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
+          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
       - name: restore this truth shard (cache)
         id: tshard
         uses: actions/cache/restore@v4
@@ -1535,20 +1550,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            test-mods/build/libs
+            neopaper/test-mods/build/libs
             scene-mod/build/libs
-          key: gallery-jars-v1-${{ hashFiles('test-mods/src/**', 'scene-mod/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}
+          key: gallery-jars-v1-${{ hashFiles('neopaper/test-mods/src/**', 'scene-mod/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}
 
       - name: build cimtest + cimscene (cache miss)
         if: (steps.jars-cache.outputs.cache-hit != 'true') && steps.tshard.outputs.cache-hit != 'true'
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: verify the built jars (stale-cache guard)
         if: steps.tshard.outputs.cache-hit != 'true'
         run: |
-          test -f test-mods/build/libs/cimtest-1.0.0.jar || { echo "cimtest jar missing"; exit 1; }
+          test -f neopaper/test-mods/build/libs/cimtest-1.0.0.jar || { echo "cimtest jar missing"; exit 1; }
           test -f scene-mod/build/libs/cimscene-1.0.0.jar || { echo "cimscene jar missing"; exit 1; }
 
       - name: restore NeoForge server layer (cache)
@@ -1588,7 +1603,7 @@ jobs:
           # ~2.5 min serial). The join step polls RCON before launching.
           cp -r layer-srv srv-wall
           mkdir -p srv-wall/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-wall/mods/
           cp mods-ladder/*.jar srv-wall/mods/
           echo "eula=true" > srv-wall/eula.txt
@@ -2734,6 +2749,11 @@ jobs:
       SI: ${{ matrix.shard }}
       NIGHT_NS: create
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       - name: runner telemetry sampler (CPU/RAM per 15s — pairs-per-runner measurement)
@@ -2757,8 +2777,8 @@ jobs:
       - name: seed input fingerprint
         id: seed-inputs
         run: |
-          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
-          P="${{ hashFiles('scripts/f2v/**', 'scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'paper-plugin/src/**', 'paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e179: the e171 lesson completed — the pack-side P carried the workflow file, this ours-side twin did not (the seed-verify stamp mismatched every flight and the shards fell to the artifact fallback); the two P lists are now byte-identical
+          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e179: the e171 lesson completed — the pack-side P carried the workflow file, this ours-side twin did not (the seed-verify stamp mismatched every flight and the shards fell to the artifact fallback); the two P lists are now byte-identical
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
@@ -5164,6 +5184,11 @@ jobs:
     env:
       SI: ${{ matrix.shard }}
     steps:
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
       - uses: actions/checkout@v4
 
       - name: runner telemetry sampler
@@ -5177,8 +5202,8 @@ jobs:
       - name: seed input fingerprint
         id: seed-inputs
         run: |
-          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'test-mods/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"
-          P="${{ hashFiles('scripts/f2v/**', 'scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'paper-plugin/src/**', 'paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"
+          T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
@@ -5232,19 +5257,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            test-mods/build/libs
+            neopaper/test-mods/build/libs
             scene-mod/build/libs
-          key: gallery-jars-v1-${{ hashFiles('test-mods/src/**', 'scene-mod/src/**', 'test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}
+          key: gallery-jars-v1-${{ hashFiles('neopaper/test-mods/src/**', 'scene-mod/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}
 
       - name: build cimtest + cimscene (cache miss)
         if: steps.jars-cache.outputs.cache-hit != 'true'
         run: |
-          gradle build --no-daemon -p test-mods
+          gradle build --no-daemon -p neopaper/test-mods
           gradle build --no-daemon -p scene-mod
 
       - name: verify the built jars (stale-cache guard)
         run: |
-          test -f test-mods/build/libs/cimtest-1.0.0.jar || { echo "cimtest jar missing"; exit 1; }
+          test -f neopaper/test-mods/build/libs/cimtest-1.0.0.jar || { echo "cimtest jar missing"; exit 1; }
           test -f scene-mod/build/libs/cimscene-1.0.0.jar || { echo "cimscene jar missing"; exit 1; }
 
       - name: restore NeoForge server layer (cache)
@@ -5269,7 +5294,7 @@ jobs:
           set -euo pipefail
           cp -r layer-srv srv-wall
           mkdir -p srv-wall/mods
-          cp test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-wall/mods/
           cp scene-mod/build/libs/cimscene-1.0.0.jar srv-wall/mods/
           cp mods-ladder/*.jar srv-wall/mods/
           echo "eula=true" > srv-wall/eula.txt
