@@ -3226,6 +3226,15 @@ jobs:
             # A crash verdict now flows to the ladder's next leg (the
             # mesa-family roll, then the vulkan flip) instead of the real
             # boot repeating the probe's exact crash.
+            # 15-e63d THE CRASH-REPORT LAW: the e63c flight's s4-class log —
+            # the 24bit probe tail named BOTH backends refused (vulkan at
+            # Minecraft.<init>:530, then opengl at GlBackend.createDevice:533
+            # — the 26.2.4 stack serves the client's GL request NO better
+            # than its vulkan), and the 32bit probe's client died with the MC
+            # crash-report footer ('Game crashed! Crash report saved to:') —
+            # no verdict string, so the old read said 'inconclusive' and the
+            # ladder FALSE-recovered on a dead lane. A crashed client can
+            # never be inconclusive: the footer greps as missing.
             OUT=$(mktemp)
             env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
               $(cat visual-client/launch.txt) > "$OUT" 2>&1 &
@@ -3234,6 +3243,7 @@ jobs:
             for i in $(seq 1 150); do
               if grep -q "opengl_missing" "$OUT"; then VERDICT=missing; break; fi
               if grep -qE "BackendCreationException|Failed to create backend" "$OUT"; then VERDICT=missing; break; fi
+              if grep -q "Game crashed!" "$OUT"; then VERDICT=missing; break; fi
               if grep -qE "Sound engine started|Backend: OpenGL|Created: .*atlas" "$OUT"; then VERDICT=up; break; fi
               kill -0 "$CPID" 2>/dev/null || break
               sleep 0.5
@@ -3254,6 +3264,29 @@ jobs:
             tail -4 "$OUT" | sed 's/^/PROBE: /'
             rm -f "$OUT"; return 0
           }
+          # 15-e63d THE DISPLAY LAW: every ladder restart cleans the stale
+          # lock/socket and WAITS for the display to answer (the display_retry
+          # pattern above — the same glxinfo -B receipt) before any probe. The
+          # e63c flight's s4 log: the 32bit restart raced the dying 24bit
+          # server ('(EE) Couldn't add screen 0'), the probe ran against a
+          # DEAD display, the client crashed fast with no verdict string, and
+          # the leg false-recovered. A dead display refuses HERE, named, and
+          # the leg falls through honestly.
+          restart_xvfb() {   # $1 = screen depth (24|32)
+            pkill -f "Xvfb :99" 2>/dev/null || true
+            sleep 1
+            rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+            Xvfb :99 -screen 0 1280x720x$1 +extension GLX +render -noreset &
+            for _i in $(seq 1 12); do
+              if DISPLAY=:99 glxinfo -B >/dev/null 2>&1; then
+                echo "[xvfb] :99 x$1 open + GL answering on attempt $_i"
+                return 0
+              fi
+              sleep 1
+            done
+            echo "[xvfb] :99 x$1 never opened — the display refused"
+            return 1
+          }
           printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:opengl\n' > visual-client/game/options.txt
           GLBACKEND=opengl
           _PIN_STANDS=""
@@ -3263,11 +3296,7 @@ jobs:
           fi
           if [ -z "$_PIN_STANDS" ]; then
             # fallback 1: a 32-bit screen exposes RGBA visuals a 24-bit one lacks
-            pkill -f "Xvfb :99" 2>/dev/null || true
-            sleep 1
-            Xvfb :99 -screen 0 1280x720x32 +extension GLX +render -noreset &
-            sleep 2
-            if probe_client "opengl/32bit"; then
+            if restart_xvfb 32 && probe_client "opengl/32bit"; then
               _PIN_STANDS=1
               echo "GLPROBE: recovered on the 32-bit screen — the opengl pin stands"
             fi
@@ -3299,11 +3328,7 @@ jobs:
               done
               sudo dpkg --configure -a >/dev/null 2>&1 || true
               echo "[mesa-family] rolled:$_ROLLED"
-              pkill -f "Xvfb :99" 2>/dev/null || true
-              sleep 1
-              rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
-              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
-              sleep 2
+              if restart_xvfb 24; then
               # the backend gate re-decides on the ROLLED stack — the same law
               # as the pre-ladder gate above, one decision per serving stack
               # (the weeks of green 26.0.8 lanes rode the 4.5 flip; the rolled
@@ -3322,6 +3347,7 @@ jobs:
               fi
             fi
           fi
+          fi
           if [ -z "$_PIN_STANDS" ]; then
             # fallback 3: the rolled image's GLX cannot serve the client at
             # all — but the #192 crash report showed the Vulkan device
@@ -3329,10 +3355,7 @@ jobs:
             # VERIFY the flip with the same probe, and let the gate MEASURE
             # instead of crashing 8/8. The flip is LOUD: this run's parity
             # read rides a different renderer, and the worklog names it.
-            pkill -f "Xvfb :99" 2>/dev/null || true
-            sleep 1
-            Xvfb :99 -screen 0 1280x720x32 +extension GLX +render -noreset &
-            sleep 2
+            restart_xvfb 32 || { echo "GLPROBE: neither backend can start the 26.3 client on this image (the 32bit display refused)"; exit 1; }
             printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:vulkan\n' > visual-client/game/options.txt
             if probe_client "vulkan/32bit"; then
               GLBACKEND=vulkan
