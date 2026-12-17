@@ -3355,9 +3355,17 @@ jobs:
             # VERIFY the flip with the same probe, and let the gate MEASURE
             # instead of crashing 8/8. The flip is LOUD: this run's parity
             # read rides a different renderer, and the worklog names it.
-            restart_xvfb 32 || { echo "GLPROBE: neither backend can start the 26.3 client on this image (the 32bit display refused)"; exit 1; }
+            # 15-e63e THE DISPLAY-DEPTH LAW: the flip rides the 24-BIT
+            # display — vulkan bypasses GLX entirely, the depth is
+            # irrelevant to it, and the e63d flight named the 32-bit screen
+            # DEAD on this image generation twice ('[xvfb] :99 x32 never
+            # opened', before AND after the roll) while x24 answers on
+            # attempt 1. The roll has already installed the 26.0.8
+            # mesa-vulkan-drivers ICD — the exact build the weeks-of-green
+            # lanes rode their 4.5-flip on.
+            restart_xvfb 24 || { echo "GLPROBE: neither backend can start the 26.3 client on this image (the display refused)"; exit 1; }
             printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:vulkan\n' > visual-client/game/options.txt
-            if probe_client "vulkan/32bit"; then
+            if probe_client "vulkan/24bit"; then
               GLBACKEND=vulkan
               echo "GLPROBE: FLIPPED to vulkan and verified — this run's ours parity rides lavapipe"
             else
