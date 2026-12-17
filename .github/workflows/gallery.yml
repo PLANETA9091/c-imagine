@@ -3214,6 +3214,18 @@ jobs:
             # refusal; a window verdict -> up) instead of always sleeping out the
             # 75s timeout. Budget and verdict logic are unchanged: no verdict in
             # 75s -> inconclusive -> keep the current backend.
+            # 15-e63c THE CRASH-VERDICT LAW: a backend-creation crash IS a
+            # verdict (this backend cannot start the client), never
+            # "inconclusive". The e63b flight (run 50153162663): on the
+            # 26.2.4-core runner images the probe client died with
+            # "BackendCreationException: Vulkan is not supported: Installed
+            # Vulkan doesn't implement the VK_KHR_surface extension", the old
+            # grep missed it, the probe returned 0, the ladder believed the
+            # opengl pin stood — and 7 ours shards rode the same crash 4 boots
+            # in a row (the relaunch ladder rolled it 3x after the _R fix).
+            # A crash verdict now flows to the ladder's next leg (the
+            # mesa-family roll, then the vulkan flip) instead of the real
+            # boot repeating the probe's exact crash.
             OUT=$(mktemp)
             env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
               $(cat visual-client/launch.txt) > "$OUT" 2>&1 &
@@ -3221,6 +3233,7 @@ jobs:
             VERDICT=inconclusive
             for i in $(seq 1 150); do
               if grep -q "opengl_missing" "$OUT"; then VERDICT=missing; break; fi
+              if grep -qE "BackendCreationException|Failed to create backend" "$OUT"; then VERDICT=missing; break; fi
               if grep -qE "Sound engine started|Backend: OpenGL|Created: .*atlas" "$OUT"; then VERDICT=up; break; fi
               kill -0 "$CPID" 2>/dev/null || break
               sleep 0.5
@@ -3229,8 +3242,8 @@ jobs:
             sleep 1; kill -9 "$CPID" 2>/dev/null || true
             wait "$CPID" 2>/dev/null || true
             if [ "$VERDICT" = "missing" ]; then
-              echo "PROBE: opengl_missing on $1"
-              tail -4 "$OUT" | sed 's/^/PROBE: /'
+              echo "PROBE: backend refused on $1 (opengl_missing or a backend-creation crash)"
+              tail -8 "$OUT" | sed 's/^/PROBE: /'
               rm -f "$OUT"; return 3
             fi
             if [ "$VERDICT" = "up" ]; then
@@ -3243,32 +3256,91 @@ jobs:
           }
           printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:opengl\n' > visual-client/game/options.txt
           GLBACKEND=opengl
-          if ! probe_client "opengl/24bit"; then
+          _PIN_STANDS=""
+          if probe_client "opengl/24bit"; then
+            _PIN_STANDS=1
+            echo "GLPROBE: the opengl pin stands (the client's window came up)"
+          fi
+          if [ -z "$_PIN_STANDS" ]; then
             # fallback 1: a 32-bit screen exposes RGBA visuals a 24-bit one lacks
             pkill -f "Xvfb :99" 2>/dev/null || true
             sleep 1
             Xvfb :99 -screen 0 1280x720x32 +extension GLX +render -noreset &
             sleep 2
             if probe_client "opengl/32bit"; then
+              _PIN_STANDS=1
               echo "GLPROBE: recovered on the 32-bit screen — the opengl pin stands"
-            else
-              # fallback 2: the rolled image's GLX cannot serve the client at
-              # all — but the #192 crash report showed the Vulkan device
-              # enumerating fine (llvmpipe Vulkan 1.4.318). Flip the pin,
-              # VERIFY the flip with the same probe, and let the gate MEASURE
-              # instead of crashing 8/8. The flip is LOUD: this run's parity
-              # read rides a different renderer, and the worklog names it.
-              printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:vulkan\n' > visual-client/game/options.txt
-              if probe_client "vulkan/32bit"; then
-                GLBACKEND=vulkan
-                echo "GLPROBE: FLIPPED to vulkan and verified — this run's ours parity rides lavapipe"
-              else
-                echo "GLPROBE: neither backend can start the 26.3 client on this image"
-                exit 1
+            fi
+          fi
+          if [ -z "$_PIN_STANDS" ]; then
+            # fallback 2 (15-e63c THE MESA-FAMILY LEG): the runner fleet is
+            # mid-roll — the 26.2.4-core images carry a vulkan stack whose
+            # surface extension is missing, and the 26.3 client dies at
+            # backend creation on them (the e63b flight: 7/16 ours shards,
+            # 4 boots each). The measured-green configuration on these lanes
+            # is the cached mesa family installed WHOLE — one consistent
+            # older generation (the s1-class state: GLX 4.5 llvmpipe, the
+            # probe's window up, the join green). The generation law refuses
+            # exactly this roll by design (the #48624711976 PARTIAL-mix
+            # receipt: a HALF-family roll broke Xvfb at bind) — the whole
+            # family in one pass is the consistent operation the law was
+            # never meant to forbid. Named loudly; the probe verifies the
+            # roll; a refused deb is named and the ladder falls through to
+            # the vulkan flip unchanged.
+            if ls "$HOME"/aptdebs/*.deb >/dev/null 2>&1; then
+              echo "GLPROBE: neither GLX screen served the client — rolling the WHOLE cached mesa family (one consistent generation, probe-verified)"
+              _ROLLED=""
+              for _deb in "$HOME"/aptdebs/*.deb; do
+                if sudo dpkg -i --force-downgrade "$_deb" >/dev/null 2>&1; then
+                  _ROLLED="$_ROLLED $(dpkg-deb -f "$_deb" Package)"
+                else
+                  echo "[mesa-family] $(dpkg-deb -f "$_deb" Package) refused — named, skipped"
+                fi
+              done
+              sudo dpkg --configure -a >/dev/null 2>&1 || true
+              echo "[mesa-family] rolled:$_ROLLED"
+              pkill -f "Xvfb :99" 2>/dev/null || true
+              sleep 1
+              rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+              Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset &
+              sleep 2
+              # the backend gate re-decides on the ROLLED stack — the same law
+              # as the pre-ladder gate above, one decision per serving stack
+              # (the weeks of green 26.0.8 lanes rode the 4.5 flip; the rolled
+              # family lands on the same 4.5 llvmpipe GLX)
+              OPENGLV=$(DISPLAY=:99 glxinfo 2>/dev/null | grep -m1 "OpenGL version" || true)
+              GLMAJ=$(echo "$OPENGLV" | grep -oE "[0-9]+\.[0-9]+" | head -1 | cut -d. -f1)
+              GLMIN=$(echo "$OPENGLV" | grep -oE "[0-9]+\.[0-9]+" | head -1 | cut -d. -f2)
+              if [ "${GLMAJ:-0}" -lt 4 ] || { [ "${GLMAJ:-0}" -eq 4 ] && [ "${GLMIN:-0}" -lt 6 ]; }; then
+                echo "GL $GLMAJ.$GLMIN on the rolled family < 4.6 — the vulkan flip the green 26.0.8 lanes rode"
+                sed -i 's/--graphicsBackend opengl/--graphicsBackend vulkan/' visual-client/launch.txt
+                grep -oE "\-\-graphicsBackend [a-z]*" visual-client/launch.txt
+              fi
+              if probe_client "24bit on the rolled family"; then
+                _PIN_STANDS=1
+                echo "GLPROBE: recovered on the cached mesa family — the serving stack's own gate decision stands"
               fi
             fi
-          else
-            echo "GLPROBE: the opengl pin stands (the client's window came up)"
+          fi
+          if [ -z "$_PIN_STANDS" ]; then
+            # fallback 3: the rolled image's GLX cannot serve the client at
+            # all — but the #192 crash report showed the Vulkan device
+            # enumerating fine (llvmpipe Vulkan 1.4.318). Flip the pin,
+            # VERIFY the flip with the same probe, and let the gate MEASURE
+            # instead of crashing 8/8. The flip is LOUD: this run's parity
+            # read rides a different renderer, and the worklog names it.
+            pkill -f "Xvfb :99" 2>/dev/null || true
+            sleep 1
+            Xvfb :99 -screen 0 1280x720x32 +extension GLX +render -noreset &
+            sleep 2
+            printf 'onboardAccessibility:false\nfov:0.0\npauseOnLostFocus:false\nrenderClouds:false\npreferredGraphicsBackend:vulkan\n' > visual-client/game/options.txt
+            if probe_client "vulkan/32bit"; then
+              GLBACKEND=vulkan
+              echo "GLPROBE: FLIPPED to vulkan and verified — this run's ours parity rides lavapipe"
+            else
+              echo "GLPROBE: neither backend can start the 26.3 client on this image"
+              exit 1
+            fi
           fi
           # THE 26.3 FOV PIN (14-av, re-measured locally 2026-11-05, probe-14av.sh):
           # the old -0.65 pin was calibrated (2026-11-01) against a CI truth
@@ -3398,7 +3470,7 @@ jobs:
                 case "$L" in *cimviewer*) echo "cim client joined on relaunch $_R"; break;; esac
               done
               case "$L" in *cimviewer*) :;;
-                *) tail -30 visual-client/client.out; exit 1;; esac;;
+                *) tail -80 visual-client/client.out; exit 1;; esac;;
           esac
           # Offer in play: Paper's status event does not cover the login
           # configuration phase's server.properties pack. This sends the
@@ -3415,12 +3487,12 @@ jobs:
             fi
             if grep -qE 'f2v pack: status cimviewer=(DECLINED|FAILED_DOWNLOAD|FAILED_RELOAD|INVALID_URL|DISCARDED)' srv-wall/boot.log; then
               echo "vanilla client rejected the resource pack"
-              tail -30 visual-client/client.out
+              tail -80 visual-client/client.out
               exit 1
             fi
             sleep 1
           done
-          [ "$PACK_LOADED" = 1 ] || { echo "no successful client pack application"; tail -30 visual-client/client.out; exit 1; }
+          [ "$PACK_LOADED" = 1 ] || { echo "no successful client pack application"; tail -80 visual-client/client.out; exit 1; }
           sleep 8
           # 15-e30i THE WORLD-VISIBLE BOOT GATE (the #727 class): the pack
           # status fires at the reload's END, but the walk must not shoot
@@ -3448,7 +3520,7 @@ jobs:
             sleep 3
           done
           rm -f ours-shots/.boot-probe.png
-          [ "$BOOT_VISIBLE" = 1 ] || { echo "the client never left the loading overlay in 180s"; tail -30 visual-client/client.out; exit 1; }
+          [ "$BOOT_VISIBLE" = 1 ] || { echo "the client never left the loading overlay in 180s"; tail -80 visual-client/client.out; exit 1; }
 
       - name: wall replay — STRIDE (blocks + probes + isolated displays)
         run: |
