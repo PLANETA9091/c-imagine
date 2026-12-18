@@ -1,0 +1,62 @@
+{
+  "dig": "15-e64 THE PARKED TRIO'S MODEL-SPACE DIG (the e55-named receipts' fix target, the no-shots route — the evidence rides the seed artifacts, never pixels)",
+  "source_run": 50173598188,
+  "source_artifacts": {
+    "seed-pack-bytes": 17173290077,
+    "seed-captured-meshes": 17172426932
+  },
+  "law": "the e58 rejection: the PNG-tile route is never the served architecture and is never extended; the parked trio's fix target is the rebuilt model — the truth's captured geometry replayed as a real 3D model (AGENTS.md GOAL)",
+  "cells": [
+    {
+      "cell": "gallery-create-p389:c3,r5",
+      "state": "create:train_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]",
+      "receipt": "the compound-pick miss (the e55 landing, ae 122314 -> 145218)",
+      "ae_standing_since_e55": 145218,
+      "served_today": "the parked pixel tile (168b3a8a.png, the @ per-cell preference reads first — the e55 receipt's 'lost pick' was the TILE's own quality, the pick itself rides)",
+      "captured_mesh": {
+        "rows_ts_key": "create:train_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]#qf402d2f25d061740",
+        "mesh_file": "seed-pack/quads/f402d2f25d061740.tsv",
+        "quads": 5,
+        "replayed_in_pack": "assets/c-imagine/models/gallery/g64970.json (5 elements, one south-faced zero-depth plane per captured quad, the 14-cy light pin 0/15 riding the resolved row)"
+      },
+      "fix": "RETIRE the pixel row — the pick falls through pickResolved step 3 (byQuadState) to the #q mesh replay, the proven-live closed-pose class (the e58d receipt: 136 closed cells byte-identical)"
+    },
+    {
+      "cell": "gallery-create-p389:c3,r6",
+      "state": "create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]",
+      "receipt": "the dy=5 rect (the e55 landing, ae 65307 -> 75636 — the pixel tile present but mis-placed ~5px vertically)",
+      "ae_standing_since_e55": 75636,
+      "served_today": "the parked pixel tile (a5ee92a8.png) — the mis-placed rect, never healed (the fix target moved to the rebuilt model at the e58 stop)",
+      "captured_mesh": {
+        "rows_ts_key": "create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]#q7d698f87598693e9",
+        "mesh_file": "seed-pack/quads/7d698f87598693e9.tsv",
+        "quads": 5,
+        "replayed_in_pack": "assets/c-imagine/models/gallery/g64952.json (5 elements, the same zero-plane law, the light pin 0/15)"
+      },
+      "fix": "RETIRE the pixel row — same fall-through, the mesh replay serves"
+    },
+    {
+      "cell": "gallery-item-create-p8:c2,r1",
+      "state": "create:train_door (the bare item spelling)",
+      "receipt": "the item-gate law (the e55 landing, ae 60893 — the pixel row dropped at the build's input gate, the item channel rendered)",
+      "ae_standing_since_e55": 60893,
+      "served_today": "THE CAPTURED MESH ALREADY SERVES: the paper item definition's range_dispatch entry (threshold 301427.0, assets/minecraft/items/paper.json entries[99709]) -> c-imagine:items/i1424 = 16 elements = the captured 16-quad item-channel mesh (quads/items.tsv: create:train_door -> 72d86b56af555317); the visual-items.resolved row (cmd 301427 on minecraft:paper) confirmed",
+      "captured_mesh": {
+        "items_ts_key": "create:train_door -> 72d86b56af555317",
+        "mesh_file": "seed-pack/quads/72d86b56af555317.tsv",
+        "quads": 16,
+        "replayed_in_pack": "assets/c-imagine/models/items/i1424.json (16 elements, el0 from [0,0,8.48] to [16,16,8.5] — the thin door panel)"
+      },
+      "remaining_gap_hypothesis": "the wrapper's display block carries ONLY 'gui' (the inv route's law); the item-page cell renders through the ItemDisplay FIXED context (the gallerypage-item lane spawns ItemDisplay billboard FIXED) where the item frame's own pose (the fixed display transform) never rides — the mesh serves at the identity pose while the truth's item frame applies its own scale/translation; THE DISPLAY-POSE CLASS, a separate slice (the wrapper needs the item-frame's fixed pose or the entity rig must carry it)",
+      "fix": "NO PIXEL CHANGE — the pixel row STAYS in the table (the parked receipt rides as data); the display-pose slice owns the healing"
+    }
+  ],
+  "action_taken": {
+    "repo": "PLANETA9091/c-neopaper",
+    "change": "paper-plugin/src/main/resources/f2v/pixelroute/rows.tsv: the two block-cell rows retired (112 -> 110 scoped rows) + their two tile PNGs removed (168b3a8a.png, a5ee92a8.png); the table's header carries the retirement law",
+    "route_law": "the route SHRINKS — the e58 law (never extend) holds; the 110 standing rows ride verbatim",
+    "expected_read": "the two cells fall to the #q mesh replay; the next flight's join re-measures them from the rebuilt model — the ae moves off the e55 standings for the first time since the park"
+  },
+  "churn_watch_aftermath": "the reharvest tick's E55_PARKED_SCOPED set narrows to the item-page row; the two retired cells rejoin the regular join census — their verdicts read from the rebuilt model",
+  "local_battery": "the engine plugin build is data-only (the Java sources untouched); the committed table is not parsed by any selftest (the selftests inject their own tables — pixelCaptureOverride); the Maven build + the 15 selftests ride the engine CI on push"
+}

@@ -15,8 +15,9 @@ LEDGER only — labelled reference-only, never served:
   3. Builds the full RED census: totals, the per-shard gate table, the
      per-family RED table (family = the state's ns:block prefix), the top
      classes, every RED row's (state, cellKey, ae).
-  4. THE CHURN WATCH: the committed pixelroute ledger's 112 scoped rows
-     (paper-plugin/src/main/resources/f2v/pixelroute/rows.tsv) are checked
+  4. THE CHURN WATCH: the committed pixelroute ledger's scoped rows
+     (paper-plugin/src/main/resources/f2v/pixelroute/rows.tsv — 112 at the
+     e63 census, 110 after the e64 model-route retirement) are checked
      verdict-by-verdict against THIS flight's joins — the capture's own
      cells never cross (the e54 law); any RED among them is named.
   5. THE JUDGE'S MEASUREMENT LIST: the scoped families the ORBIT judge per
@@ -77,11 +78,12 @@ JUDGE_FAMILIES = [
 # at the e58 stop: the PNG-tile route's fix target is the rebuilt model,
 # never a PNG per cell). The churn watch names these separately from a NEW
 # crossing — a parked receipt riding RED is the standing residual, not a
-# capture-cell crossing.
+# capture-cell crossing. 15-e64: the two BLOCK rows retired to the model
+# route (the #q mesh replays existed and were shadowed by the tiles) — the
+# item-page row stays (its serve rides the captured mesh already; the
+# standing ae is the display-pose class).
 E55_PARKED_SCOPED = {
     "create:train_door|gallery-item-create-p8:c2,r1",   # the item-gate law
-    "create:train_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]|gallery-create-p389:c3,r5",  # the compound-pick miss
-    "create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]|gallery-create-p389:c3,r6",  # the dy=5 rect
 }
 
 
