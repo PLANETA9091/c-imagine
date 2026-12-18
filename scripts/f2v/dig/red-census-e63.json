@@ -58,10 +58,10 @@
   },
   {
    "class": "block",
-   "demoted": 69,
+   "demoted": 61,
    "eff": 2851,
-   "green": 2733,
-   "green_pct": 95.861,
+   "green": 2741,
+   "green_pct": 96.142,
    "ns": "ae2",
    "pages": 69,
    "red": 49,
@@ -70,25 +70,25 @@
   },
   {
    "class": "block",
-   "demoted": 172,
+   "demoted": 174,
    "eff": 5764,
    "green": 5088,
    "green_pct": 88.272,
    "ns": "biomesoplenty",
    "pages": 118,
-   "red": 504,
+   "red": 502,
    "skipped": 3302,
    "state": "MEASURED"
   },
   {
    "class": "block",
-   "demoted": 142,
+   "demoted": 147,
    "eff": 16548,
-   "green": 16147,
-   "green_pct": 97.577,
+   "green": 16140,
+   "green_pct": 97.534,
    "ns": "create",
    "pages": 408,
-   "red": 259,
+   "red": 261,
    "skipped": 14841,
    "state": "NEAR (>=90%)"
   },
@@ -106,25 +106,25 @@
   },
   {
    "class": "block",
-   "demoted": 28,
+   "demoted": 29,
    "eff": 1489,
-   "green": 1163,
-   "green_pct": 78.106,
+   "green": 1164,
+   "green_pct": 78.173,
    "ns": "farmersdelight",
    "pages": 34,
-   "red": 298,
+   "red": 296,
    "skipped": 1059,
    "state": "MEASURED"
   },
   {
    "class": "block",
-   "demoted": 6,
+   "demoted": 13,
    "eff": 890,
-   "green": 841,
-   "green_pct": 94.494,
+   "green": 838,
+   "green_pct": 94.157,
    "ns": "mekanism",
    "pages": 33,
-   "red": 43,
+   "red": 39,
    "skipped": 1590,
    "state": "NEAR (>=90%)"
   },
@@ -142,27 +142,27 @@
   },
   {
    "class": "block",
-   "demoted": 244,
+   "demoted": 246,
    "eff": 10205,
    "green": 9665,
    "green_pct": 94.708,
    "ns": "supplementaries",
    "pages": 245,
-   "red": 296,
+   "red": 294,
    "skipped": 8640,
    "state": "NEAR (>=90%)"
   },
   {
    "class": "e",
-   "demoted": 1,
+   "demoted": 0,
    "eff": 1,
-   "green": 0,
-   "green_pct": 0.0,
+   "green": 1,
+   "green_pct": 100.0,
    "ns": "ae2",
    "pages": 3,
    "red": 0,
    "skipped": 2,
-   "state": "GATED (0 red, 1 demoted report-only)"
+   "state": "GATED-GREEN (0 red)"
   },
   {
    "class": "e",
@@ -468,11 +468,11 @@
    "class": "inv",
    "demoted": 0,
    "eff": 11,
-   "green": 7,
-   "green_pct": 63.636,
+   "green": 6,
+   "green_pct": 54.545,
    "ns": "ae2",
    "pages": 11,
-   "red": 4,
+   "red": 5,
    "skipped": 0,
    "state": "DIAGNOSTIC (calibration required)"
   },
@@ -492,11 +492,11 @@
    "class": "inv",
    "demoted": 0,
    "eff": 20,
-   "green": 15,
-   "green_pct": 75.0,
+   "green": 14,
+   "green_pct": 70.0,
    "ns": "create",
    "pages": 20,
-   "red": 5,
+   "red": 6,
    "skipped": 0,
    "state": "DIAGNOSTIC (calibration required)"
   },
@@ -552,11 +552,11 @@
    "class": "inv",
    "demoted": 0,
    "eff": 8,
-   "green": 5,
-   "green_pct": 62.5,
+   "green": 6,
+   "green_pct": 75.0,
    "ns": "supplementaries",
    "pages": 8,
-   "red": 3,
+   "red": 2,
    "skipped": 0,
    "state": "DIAGNOSTIC (calibration required)"
   },
@@ -586,10 +586,10 @@
   },
   {
    "class": "item",
-   "demoted": 3,
+   "demoted": 2,
    "eff": 699,
-   "green": 646,
-   "green_pct": 92.418,
+   "green": 647,
+   "green_pct": 92.561,
    "ns": "create",
    "pages": 10,
    "red": 50,
@@ -989,7 +989,7 @@
     "biomesoplenty:fir_hanging_sign": 12,
     "biomesoplenty:fir_leaves": 1,
     "biomesoplenty:fir_sign": 1,
-    "biomesoplenty:flesh_tendons": 8,
+    "biomesoplenty:flesh_tendons": 7,
     "biomesoplenty:flowering_oak_leaves": 7,
     "biomesoplenty:glowflower": 1,
     "biomesoplenty:glowshroom": 1,
@@ -1060,7 +1060,7 @@
     "biomesoplenty:white_lavender": 1,
     "biomesoplenty:willow_door": 25,
     "biomesoplenty:willow_fence": 1,
-    "biomesoplenty:willow_hanging_sign": 13,
+    "biomesoplenty:willow_hanging_sign": 12,
     "biomesoplenty:willow_leaves": 4,
     "biomesoplenty:willow_trapdoor": 10,
     "biomesoplenty:willow_vine": 24,
@@ -1123,10 +1123,11 @@
     "create:item_vault": 1,
     "create:large_bogey": 1,
     "create:layered_scorchia": 1,
-    "create:light_blue_nixie_tube": 3,
+    "create:light_blue_nixie_tube": 2,
     "create:light_blue_valve_handle": 1,
     "create:light_gray_seat": 1,
     "create:light_gray_valve_handle": 1,
+    "create:lime_nixie_tube": 1,
     "create:lime_seat": 1,
     "create:linked_controller": 1,
     "create:magenta_nixie_tube": 1,
@@ -1172,6 +1173,7 @@
     "create:waxed_weathered_copper_shingle_slab": 1,
     "create:weathered_copper_shingle_stairs": 1,
     "create:wheat_flour": 1,
+    "create:white_nixie_tube": 2,
     "create:white_valve_handle": 1,
     "create:wooden_bracket": 1,
     "create:yellow_valve_handle": 3,
@@ -1182,7 +1184,7 @@
     "farmersdelight:brown_wall_hanging_canvas_sign": 2,
     "farmersdelight:canvas_sign": 2,
     "farmersdelight:cyan_hanging_canvas_sign": 16,
-    "farmersdelight:cyan_wall_hanging_canvas_sign": 3,
+    "farmersdelight:cyan_wall_hanging_canvas_sign": 2,
     "farmersdelight:gleaming_salad_block": 1,
     "farmersdelight:gray_hanging_canvas_sign": 11,
     "farmersdelight:gray_wall_hanging_canvas_sign": 2,
@@ -1211,7 +1213,6 @@
     "farmersdelight:rope": 26,
     "farmersdelight:rope_fence": 2,
     "farmersdelight:rope_fence_gate": 1,
-    "farmersdelight:skillet": 1,
     "farmersdelight:wall_hanging_canvas_sign": 2,
     "farmersdelight:white_canvas_sign": 2,
     "farmersdelight:white_hanging_canvas_sign": 15,
@@ -1243,7 +1244,6 @@
     "mekanism:hazmat_mask": 1,
     "mekanism:hydrofluoric_acid": 1,
     "mekanism:hydrogen": 1,
-    "mekanism:industrial_alarm": 1,
     "mekanism:ingot_osmium": 1,
     "mekanism:jetpack_armored": 1,
     "mekanism:nugget_uranium": 1,
@@ -1251,7 +1251,7 @@
     "mekanism:portable_qio_dashboard": 1,
     "mekanism:quantum_entangloporter": 1,
     "mekanism:scuba_mask": 1,
-    "mekanism:seismic_vibrator": 4,
+    "mekanism:seismic_vibrator": 1,
     "mekanism:shard_copper": 1,
     "mekanism:sps_port": 1,
     "mekanism:ultimate_energy_cube": 5,
@@ -1274,10 +1274,9 @@
     "supplementaries:bamboo_spikes": 6,
     "supplementaries:blackboard": 1,
     "supplementaries:cage": 47,
-    "supplementaries:candle_holder_blue": 2,
-    "supplementaries:candle_holder_gray": 1,
+    "supplementaries:candle_holder_light_blue": 1,
+    "supplementaries:candle_holder_magenta": 1,
     "supplementaries:candle_holder_orange": 1,
-    "supplementaries:candle_holder_yellow": 1,
     "supplementaries:crank": 1,
     "supplementaries:crystal_display": 9,
     "supplementaries:enderman_head": 5,
@@ -1286,7 +1285,7 @@
     "supplementaries:globe": 1,
     "supplementaries:gold_bars": 2,
     "supplementaries:gold_door": 2,
-    "supplementaries:gold_gate": 11,
+    "supplementaries:gold_gate": 12,
     "supplementaries:gunpowder": 6,
     "supplementaries:iron_gate": 7,
     "supplementaries:key": 1,
@@ -1300,7 +1299,7 @@
     "supplementaries:rope": 6,
     "supplementaries:rope_knot": 18,
     "supplementaries:spider_head": 3,
-    "supplementaries:stick_tomatoes": 3,
+    "supplementaries:stick_tomatoes": 2,
     "supplementaries:timber_brace": 48,
     "supplementaries:timber_cross_brace": 21,
     "supplementaries:timber_frame": 8,
@@ -1308,7 +1307,7 @@
     "supplementaries:trapped_present_orange": 1,
     "supplementaries:wild_flax": 1
    },
-   "total_red_rows": 1584
+   "total_red_rows": 1576
   },
   "law": "15-e32 the green walk law: the structure gates, the measured red mass rides as data",
   "registry_census": {
@@ -2685,13 +2684,13 @@
    {
     "cells": [
      {
-      "ae": 63010,
+      "ae": 62869,
       "cell": "gallery-sophisticatedbackpacks-p0:c2,r5",
       "state": "sophisticatedbackpacks:backpack[battery=true,facing=east,left_tank=false,open=true,right_tank=true,waterlogged=false]",
       "verdict": "RED"
      },
      {
-      "ae": 60288,
+      "ae": 60254,
       "cell": "gallery-sophisticatedbackpacks-p0:c6,r3",
       "state": "sophisticatedbackpacks:backpack[battery=true,facing=west,left_tank=true,open=false,right_tank=false,waterlogged=false]",
       "verdict": "RED"
@@ -2940,12 +2939,6 @@
    "verdict": "RED"
   },
   {
-   "ae": 79631,
-   "cell": "gallery-biomesoplenty-p32:c1,r5",
-   "state": "biomesoplenty:flesh_tendons[age=20]",
-   "verdict": "RED"
-  },
-  {
    "ae": 85620,
    "cell": "gallery-biomesoplenty-p32:c2,r5",
    "state": "biomesoplenty:flesh_tendons[age=21]",
@@ -2958,7 +2951,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 74066,
+   "ae": 72932,
    "cell": "gallery-biomesoplenty-p32:c4,r5",
    "state": "biomesoplenty:flesh_tendons[age=23]",
    "verdict": "RED"
@@ -3036,7 +3029,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 67172,
+   "ae": 67180,
    "cell": "gallery-biomesoplenty-p80:c1,r2",
    "state": "biomesoplenty:pine_hanging_sign[attached=true,rotation=4,waterlogged=false]",
    "verdict": "RED"
@@ -3108,19 +3101,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 173773,
+   "ae": 173775,
    "cell": "gallery-create-p16:c7,r0",
    "state": "create:brass_door[facing=north,half=lower,hinge=right,open=true,powered=false,visible=false]",
    "verdict": "RED"
   },
   {
-   "ae": 139342,
+   "ae": 139348,
    "cell": "gallery-create-p16:c6,r1",
    "state": "create:brass_door[facing=south,half=upper,hinge=left,open=false,powered=true,visible=false]",
    "verdict": "RED"
   },
   {
-   "ae": 104267,
+   "ae": 104266,
    "cell": "gallery-create-p16:c7,r1",
    "state": "create:brass_door[facing=south,half=upper,hinge=left,open=false,powered=false,visible=true]",
    "verdict": "RED"
@@ -3180,31 +3173,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 65068,
-   "cell": "gallery-create-p208:c10,r2",
-   "state": "create:light_blue_nixie_tube[double_face=wall,facing=west,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
    "ae": 64501,
    "cell": "gallery-create-p208:c2,r4",
    "state": "create:light_blue_nixie_tube[double_face=ceiling,facing=south,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 62291,
+   "ae": 62285,
    "cell": "gallery-create-p208:c6,r4",
    "state": "create:light_blue_nixie_tube[double_face=ceiling,facing=east,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 65356,
+   "ae": 68602,
    "cell": "gallery-create-p304:c7,r3",
    "state": "create:red_valve_handle[facing=north,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 78842,
+   "ae": 78801,
    "cell": "gallery-create-p304:c2,r4",
    "state": "create:red_valve_handle[facing=west,waterlogged=false]",
    "verdict": "RED"
@@ -3216,7 +3203,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 68124,
+   "ae": 67506,
    "cell": "gallery-create-p304:c6,r4",
    "state": "create:red_valve_handle[facing=down,waterlogged=false]",
    "verdict": "RED"
@@ -3282,25 +3269,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 80070,
+   "ae": 80450,
    "cell": "gallery-create-p384:c6,r2",
    "state": "create:sticker[extended=true,facing=east,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 65318,
+   "ae": 65325,
    "cell": "gallery-create-p384:c0,r3",
    "state": "create:sticker[extended=true,facing=west,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 64308,
+   "ae": 64743,
    "cell": "gallery-create-p384:c1,r3",
    "state": "create:sticker[extended=true,facing=up,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 66431,
+   "ae": 66460,
    "cell": "gallery-create-p384:c2,r3",
    "state": "create:sticker[extended=true,facing=up,powered=false]",
    "verdict": "RED"
@@ -3486,43 +3473,43 @@
    "verdict": "RED"
   },
   {
-   "ae": 432919,
+   "ae": 433011,
    "cell": "gallery-fluid-mekanism-p0:c1,r0",
    "state": "mekanism:chlorine",
    "verdict": "RED"
   },
   {
-   "ae": 262319,
+   "ae": 262462,
    "cell": "gallery-fluid-mekanism-p0:c2,r0",
    "state": "mekanism:ethene",
    "verdict": "RED"
   },
   {
-   "ae": 420084,
+   "ae": 420080,
    "cell": "gallery-fluid-mekanism-p0:c4,r0",
    "state": "mekanism:flowing_chlorine",
    "verdict": "RED"
   },
   {
-   "ae": 388115,
+   "ae": 388127,
    "cell": "gallery-fluid-mekanism-p0:c5,r0",
    "state": "mekanism:flowing_ethene",
    "verdict": "RED"
   },
   {
-   "ae": 792719,
+   "ae": 792657,
    "cell": "gallery-fluid-mekanism-p0:c1,r1",
    "state": "mekanism:flowing_hydrofluoric_acid",
    "verdict": "RED"
   },
   {
-   "ae": 556185,
+   "ae": 556251,
    "cell": "gallery-fluid-mekanism-p0:c2,r1",
    "state": "mekanism:flowing_hydrogen",
    "verdict": "RED"
   },
   {
-   "ae": 69579,
+   "ae": 69637,
    "cell": "gallery-item-ae2-p0:c1,r3",
    "state": "ae2:cable_interface",
    "verdict": "RED"
@@ -3654,7 +3641,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 60288,
+   "ae": 60254,
    "cell": "gallery-sophisticatedbackpacks-p0:c6,r3",
    "state": "sophisticatedbackpacks:backpack[battery=true,facing=west,left_tank=true,open=false,right_tank=false,waterlogged=false]",
    "verdict": "RED"
@@ -3666,25 +3653,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 63010,
+   "ae": 62869,
    "cell": "gallery-sophisticatedbackpacks-p0:c2,r5",
    "state": "sophisticatedbackpacks:backpack[battery=true,facing=east,left_tank=false,open=true,right_tank=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 66496,
-   "cell": "gallery-supplementaries-p32:c10,r1",
-   "state": "supplementaries:candle_holder_blue[candles=4,face=wall,facing=west,lit=true,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 76099,
-   "cell": "gallery-supplementaries-p32:c8,r3",
-   "state": "supplementaries:candle_holder_blue[candles=4,face=ceiling,facing=east,lit=true,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 64519,
+   "ae": 64573,
    "cell": "gallery-supplementaries-p80:c4,r0",
    "state": "supplementaries:enderman_head[power=0,powered=false,rotation=0,watched=false]",
    "verdict": "RED"
@@ -3714,13 +3689,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 80615,
+   "ae": 80612,
    "cell": "gallery-ae2-p1:c0,r0",
    "state": "ae2:charger[facing=north,spin=1]",
    "verdict": "RED"
   },
   {
-   "ae": 66419,
+   "ae": 66422,
    "cell": "gallery-ae2-p1:c2,r0",
    "state": "ae2:charger[facing=north,spin=3]",
    "verdict": "RED"
@@ -3750,7 +3725,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 69378,
+   "ae": 69376,
    "cell": "gallery-biomesoplenty-p113:c1,r1",
    "state": "biomesoplenty:willow_hanging_sign[attached=false,rotation=4,waterlogged=false]",
    "verdict": "RED"
@@ -3777,12 +3752,6 @@
    "ae": 96932,
    "cell": "gallery-biomesoplenty-p113:c8,r2",
    "state": "biomesoplenty:willow_hanging_sign[attached=false,rotation=13,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 111698,
-   "cell": "gallery-biomesoplenty-p113:c1,r3",
-   "state": "biomesoplenty:willow_hanging_sign[attached=false,rotation=15,waterlogged=false]",
    "verdict": "RED"
   },
   {
@@ -3852,13 +3821,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 61008,
+   "ae": 61002,
    "cell": "gallery-biomesoplenty-p49:c0,r0",
    "state": "biomesoplenty:magic_door[facing=south,half=lower,hinge=right,open=true,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 64213,
+   "ae": 64216,
    "cell": "gallery-biomesoplenty-p49:c7,r1",
    "state": "biomesoplenty:magic_door[facing=west,half=lower,hinge=right,open=false,powered=false]",
    "verdict": "RED"
@@ -3888,13 +3857,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 78699,
+   "ae": 78780,
    "cell": "gallery-biomesoplenty-p65:c3,r4",
    "state": "biomesoplenty:medium_rose_quartz_bud[facing=east,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 78866,
+   "ae": 78790,
    "cell": "gallery-biomesoplenty-p65:c5,r4",
    "state": "biomesoplenty:medium_rose_quartz_bud[facing=south,waterlogged=false]",
    "verdict": "RED"
@@ -3954,25 +3923,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 101247,
+   "ae": 101245,
    "cell": "gallery-create-p17:c0,r1",
    "state": "create:brass_door[facing=east,half=upper,hinge=right,open=false,powered=true,visible=true]",
    "verdict": "RED"
   },
   {
-   "ae": 73964,
+   "ae": 71697,
    "cell": "gallery-create-p17:c2,r1",
    "state": "create:brass_door[facing=east,half=upper,hinge=right,open=false,powered=false,visible=true]",
    "verdict": "RED"
   },
   {
-   "ae": 109366,
+   "ae": 109369,
    "cell": "gallery-create-p17:c7,r1",
    "state": "create:brass_door[facing=east,half=lower,hinge=left,open=true,powered=false,visible=false]",
    "verdict": "RED"
   },
   {
-   "ae": 84117,
+   "ae": 84120,
    "cell": "gallery-create-p17:c9,r1",
    "state": "create:brass_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=false]",
    "verdict": "RED"
@@ -3984,7 +3953,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 128971,
+   "ae": 128954,
    "cell": "gallery-create-p17:c7,r2",
    "state": "create:brass_door[facing=east,half=lower,hinge=right,open=false,powered=false,visible=true]",
    "verdict": "RED"
@@ -4086,7 +4055,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 76433,
+   "ae": 76418,
    "cell": "gallery-farmersdelight-p1:c9,r4",
    "state": "farmersdelight:black_hanging_canvas_sign[attached=true,rotation=12,waterlogged=false]",
    "verdict": "RED"
@@ -4146,7 +4115,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 62996,
+   "ae": 62999,
    "cell": "gallery-farmersdelight-p17:c6,r1",
    "state": "farmersdelight:lime_wall_hanging_canvas_sign[facing=west,waterlogged=false]",
    "verdict": "RED"
@@ -4188,19 +4157,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 81898,
+   "ae": 81901,
    "cell": "gallery-farmersdelight-p33:c2,r0",
    "state": "farmersdelight:yellow_wall_hanging_canvas_sign[facing=south,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 399537,
+   "ae": 399008,
    "cell": "gallery-fluid-mekanism-p1:c4,r0",
    "state": "mekanism:hydrofluoric_acid",
    "verdict": "RED"
   },
   {
-   "ae": 370115,
+   "ae": 370064,
    "cell": "gallery-fluid-mekanism-p1:c5,r0",
    "state": "mekanism:hydrogen",
    "verdict": "RED"
@@ -4218,13 +4187,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 60934,
+   "ae": 61338,
    "cell": "gallery-item-ae2-p1:c7,r3",
    "state": "ae2:fluid_storage_cell_1k",
    "verdict": "RED"
   },
   {
-   "ae": 74934,
+   "ae": 75996,
    "cell": "gallery-item-ae2-p1:c6,r4",
    "state": "ae2:fluix_glass_cable",
    "verdict": "RED"
@@ -4296,7 +4265,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 62451,
+   "ae": 62461,
    "cell": "gallery-item-create-p1:c7,r4",
    "state": "create:crushed_raw_iron",
    "verdict": "RED"
@@ -4332,43 +4301,37 @@
    "verdict": "RED"
   },
   {
-   "ae": 131307,
+   "ae": 131315,
    "cell": "gallery-mekanism-p1:c10,r1",
    "state": "mekanism:advanced_energy_cube[facing=south,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 80363,
+   "ae": 80367,
    "cell": "gallery-mekanism-p1:c2,r2",
    "state": "mekanism:advanced_energy_cube[facing=west,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 94816,
+   "ae": 94769,
    "cell": "gallery-mekanism-p1:c8,r2",
    "state": "mekanism:advanced_energy_cube[facing=down,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 74469,
+   "ae": 74444,
    "cell": "gallery-mekanism-p1:c2,r5",
    "state": "mekanism:advanced_fluid_tank[active=true,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 67822,
+   "ae": 67715,
    "cell": "gallery-mekanism-p1:c5,r5",
    "state": "mekanism:advanced_fluid_tank[active=false,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 74149,
-   "cell": "gallery-mekanism-p17:c4,r4",
-   "state": "mekanism:industrial_alarm[active=true,facing=west,fluid_logged=empty]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 64369,
+   "ae": 64366,
    "cell": "gallery-supplementaries-p177:c8,r1",
    "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=true,up=true,waterlogged=false,west=true]",
    "verdict": "RED"
@@ -4380,19 +4343,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 449604,
-   "cell": "gallery-supplementaries-p81:c5,r1",
-   "state": "supplementaries:enderman_head[power=3,powered=false,rotation=13,watched=true]",
-   "verdict": "RED"
-  },
-  {
    "ae": 62637,
    "cell": "gallery-biomesoplenty-p26:c2,r2",
    "state": "biomesoplenty:empyreal_wall_hanging_sign[facing=south,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 66507,
+   "ae": 66510,
    "cell": "gallery-biomesoplenty-p42:c9,r1",
    "state": "biomesoplenty:jacaranda_door[facing=west,half=lower,hinge=right,open=false,powered=true]",
    "verdict": "RED"
@@ -4410,7 +4367,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 95977,
+   "ae": 96023,
    "cell": "gallery-biomesoplenty-p42:c0,r3",
    "state": "biomesoplenty:jacaranda_door[facing=east,half=lower,hinge=left,open=false,powered=false]",
    "verdict": "RED"
@@ -4488,7 +4445,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 93159,
+   "ae": 93147,
    "cell": "gallery-create-p202:c2,r3",
    "state": "create:glass_fluid_pipe[alt=true,axis=x,waterlogged=false]",
    "verdict": "RED"
@@ -4524,7 +4481,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64379,
+   "ae": 64378,
    "cell": "gallery-create-p218:c7,r4",
    "state": "create:oak_window_pane[east=false,north=false,south=false,waterlogged=false,west=false]",
    "verdict": "RED"
@@ -4536,7 +4493,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 68747,
+   "ae": 68745,
    "cell": "gallery-farmersdelight-p10:c1,r1",
    "state": "farmersdelight:gray_wall_hanging_canvas_sign[facing=west,waterlogged=false]",
    "verdict": "RED"
@@ -4572,7 +4529,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 65425,
+   "ae": 65420,
    "cell": "gallery-farmersdelight-p26:c9,r2",
    "state": "farmersdelight:rope[east=true,north=true,south=true,tied_to_bell=false,waterlogged=false,west=true]",
    "verdict": "RED"
@@ -4608,49 +4565,49 @@
    "verdict": "RED"
   },
   {
-   "ae": 93379,
+   "ae": 93381,
    "cell": "gallery-mekanism-p10:c1,r4",
    "state": "mekanism:creative_energy_cube[facing=north,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 97541,
+   "ae": 97807,
    "cell": "gallery-mekanism-p10:c4,r4",
    "state": "mekanism:creative_energy_cube[facing=east,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 94183,
+   "ae": 94345,
    "cell": "gallery-mekanism-p10:c7,r4",
    "state": "mekanism:creative_energy_cube[facing=south,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 100566,
+   "ae": 100828,
    "cell": "gallery-mekanism-p10:c10,r4",
    "state": "mekanism:creative_energy_cube[facing=west,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 88999,
+   "ae": 89116,
    "cell": "gallery-mekanism-p10:c2,r5",
    "state": "mekanism:creative_energy_cube[facing=up,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 76628,
+   "ae": 77043,
    "cell": "gallery-mekanism-p10:c5,r5",
    "state": "mekanism:creative_energy_cube[facing=down,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 91669,
+   "ae": 92273,
    "cell": "gallery-mekanism-p10:c8,r5",
    "state": "mekanism:creative_fluid_tank[active=true,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 104795,
+   "ae": 104746,
    "cell": "gallery-mekanism-p10:c0,r6",
    "state": "mekanism:creative_fluid_tank[active=false,fluid_logged=empty]",
    "verdict": "RED"
@@ -4746,6 +4703,12 @@
    "verdict": "RED"
   },
   {
+   "ae": 60053,
+   "cell": "gallery-supplementaries-p122:c9,r6",
+   "state": "supplementaries:gold_gate[facing=east,in_wall=false,open=true,powered=false,waterlogged=false]",
+   "verdict": "RED"
+  },
+  {
    "ae": 63605,
    "cell": "gallery-supplementaries-p202:c7,r5",
    "state": "supplementaries:rope_knot[axis=y,down=true,east=false,north=true,south=true,type=wall,up=true,waterlogged=false,west=true]",
@@ -4794,7 +4757,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 83557,
+   "ae": 83578,
    "cell": "gallery-biomesoplenty-p43:c5,r3",
    "state": "biomesoplenty:jacaranda_hanging_sign[attached=true,rotation=6,waterlogged=false]",
    "verdict": "RED"
@@ -4830,7 +4793,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 127901,
+   "ae": 127894,
    "cell": "gallery-biomesoplenty-p43:c5,r5",
    "state": "biomesoplenty:jacaranda_hanging_sign[attached=false,rotation=1,waterlogged=false]",
    "verdict": "RED"
@@ -4908,7 +4871,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 838893,
+   "ae": 838900,
    "cell": "gallery-entity-supplementaries-p11:c0,r0",
    "state": "supplementaries:plunderer",
    "verdict": "RED"
@@ -4920,7 +4883,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 72673,
+   "ae": 72661,
    "cell": "gallery-farmersdelight-p11:c4,r1",
    "state": "farmersdelight:green_hanging_canvas_sign[attached=false,rotation=2,waterlogged=false]",
    "verdict": "RED"
@@ -5022,7 +4985,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64369,
+   "ae": 64366,
    "cell": "gallery-supplementaries-p171:c8,r1",
    "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=true,up=true,waterlogged=false,west=true]",
    "verdict": "RED"
@@ -5046,7 +5009,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 74371,
+   "ae": 74362,
    "cell": "gallery-supplementaries-p219:c1,r3",
    "state": "supplementaries:spider_head[powered=true,rotation=0]",
    "verdict": "RED"
@@ -5061,6 +5024,12 @@
    "ae": 68008,
    "cell": "gallery-supplementaries-p219:c8,r5",
    "state": "supplementaries:spider_head[powered=false,rotation=13]",
+   "verdict": "RED"
+  },
+  {
+   "ae": 476860,
+   "cell": "gallery-supplementaries-p91:c5,r1",
+   "state": "supplementaries:enderman_head[power=3,powered=false,rotation=14,watched=true]",
    "verdict": "RED"
   },
   {
@@ -5160,13 +5129,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 60393,
+   "ae": 60445,
    "cell": "gallery-create-p204:c6,r3",
    "state": "create:green_nixie_tube[double_face=wall_reversed,facing=west,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 64316,
+   "ae": 63923,
    "cell": "gallery-create-p204:c1,r4",
    "state": "create:green_nixie_tube[double_face=ceiling,facing=south,waterlogged=false]",
    "verdict": "RED"
@@ -5178,7 +5147,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64300,
+   "ae": 64297,
    "cell": "gallery-create-p220:c2,r1",
    "state": "create:ornate_iron_window_pane[east=false,north=true,south=true,waterlogged=false,west=false]",
    "verdict": "RED"
@@ -5196,7 +5165,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 603859,
+   "ae": 603852,
    "cell": "gallery-entity-supplementaries-p12:c0,r0",
    "state": "supplementaries:red_merchant",
    "verdict": "RED"
@@ -5208,7 +5177,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64590,
+   "ae": 64586,
    "cell": "gallery-farmersdelight-p12:c1,r1",
    "state": "farmersdelight:hanging_canvas_sign[attached=false,rotation=1,waterlogged=false]",
    "verdict": "RED"
@@ -5256,19 +5225,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 119351,
+   "ae": 119355,
    "cell": "gallery-farmersdelight-p12:c7,r3",
    "state": "farmersdelight:hanging_canvas_sign[attached=false,rotation=15,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 62812,
-   "cell": "gallery-farmersdelight-p28:c4,r3",
-   "state": "farmersdelight:skillet[facing=east,support=false,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 75664,
+   "ae": 75506,
    "cell": "gallery-supplementaries-p12:c9,r0",
    "state": "supplementaries:awning_yellow[bottom=true,facing=north,slanted=true,waterlogged=false]",
    "verdict": "RED"
@@ -5304,25 +5267,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 70632,
+   "ae": 70645,
    "cell": "gallery-supplementaries-p12:c6,r5",
    "state": "supplementaries:bamboo_spikes[facing=down,tipped=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 80465,
+   "ae": 80557,
    "cell": "gallery-supplementaries-p124:c8,r1",
    "state": "supplementaries:gunpowder[burning=0,east=up,north=up,south=side,west=side]",
    "verdict": "RED"
   },
   {
-   "ae": 87710,
+   "ae": 87713,
    "cell": "gallery-supplementaries-p124:c9,r1",
    "state": "supplementaries:gunpowder[burning=0,east=up,north=up,south=side,west=none]",
    "verdict": "RED"
   },
   {
-   "ae": 84354,
+   "ae": 84356,
    "cell": "gallery-supplementaries-p124:c10,r1",
    "state": "supplementaries:gunpowder[burning=0,east=up,north=up,south=none,west=up]",
    "verdict": "RED"
@@ -5352,7 +5315,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 63922,
+   "ae": 63925,
    "cell": "gallery-supplementaries-p204:c4,r4",
    "state": "supplementaries:rope_knot[axis=y,down=false,east=true,north=true,south=true,type=beam,up=false,waterlogged=false,west=true]",
    "verdict": "RED"
@@ -5382,19 +5345,25 @@
    "verdict": "RED"
   },
   {
+   "ae": 75264,
+   "cell": "gallery-supplementaries-p44:c10,r5",
+   "state": "supplementaries:candle_holder_light_blue[candles=4,face=ceiling,facing=north,lit=true,waterlogged=false]",
+   "verdict": "RED"
+  },
+  {
    "ae": 66783,
    "cell": "gallery-supplementaries-p92:c5,r5",
    "state": "supplementaries:enderman_head[power=0,powered=false,rotation=10,watched=false]",
    "verdict": "RED"
   },
   {
-   "ae": 61154,
+   "ae": 61890,
    "cell": "gallery-biomesoplenty-p13:c6,r4",
    "state": "biomesoplenty:brimstone_cluster[half=lower]",
    "verdict": "RED"
   },
   {
-   "ae": 88412,
+   "ae": 88432,
    "cell": "gallery-biomesoplenty-p13:c10,r4",
    "state": "biomesoplenty:cattail[half=upper]",
    "verdict": "RED"
@@ -5424,7 +5393,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 168468,
+   "ae": 168477,
    "cell": "gallery-biomesoplenty-p29:c4,r2",
    "state": "biomesoplenty:fir_hanging_sign[attached=false,rotation=14,waterlogged=false]",
    "verdict": "RED"
@@ -5448,13 +5417,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 79380,
+   "ae": 79377,
    "cell": "gallery-biomesoplenty-p77:c2,r1",
    "state": "biomesoplenty:palm_trapdoor[facing=north,half=top,open=true,powered=false,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 64364,
+   "ae": 64366,
    "cell": "gallery-biomesoplenty-p77:c10,r1",
    "state": "biomesoplenty:palm_trapdoor[facing=north,half=bottom,open=true,powered=false,waterlogged=false]",
    "verdict": "RED"
@@ -5484,7 +5453,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 153685,
+   "ae": 153714,
    "cell": "gallery-biomesoplenty-p77:c10,r3",
    "state": "biomesoplenty:palm_trapdoor[facing=west,half=top,open=true,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -5550,13 +5519,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 65931,
+   "ae": 65928,
    "cell": "gallery-farmersdelight-p13:c0,r1",
    "state": "farmersdelight:light_blue_canvas_sign[rotation=9,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 69972,
+   "ae": 69975,
    "cell": "gallery-farmersdelight-p13:c4,r1",
    "state": "farmersdelight:light_blue_canvas_sign[rotation=11,waterlogged=false]",
    "verdict": "RED"
@@ -5586,7 +5555,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 67458,
+   "ae": 67510,
    "cell": "gallery-farmersdelight-p13:c8,r3",
    "state": "farmersdelight:light_blue_hanging_canvas_sign[attached=true,rotation=4,waterlogged=false]",
    "verdict": "RED"
@@ -5664,73 +5633,73 @@
    "verdict": "RED"
   },
   {
-   "ae": 123488,
+   "ae": 124093,
    "cell": "gallery-mekanism-p13:c0,r2",
    "state": "mekanism:elite_energy_cube[facing=north,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 103932,
+   "ae": 103931,
    "cell": "gallery-mekanism-p13:c9,r2",
    "state": "mekanism:elite_energy_cube[facing=west,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 90380,
+   "ae": 90447,
    "cell": "gallery-mekanism-p13:c1,r3",
    "state": "mekanism:elite_energy_cube[facing=up,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 90893,
+   "ae": 90969,
    "cell": "gallery-mekanism-p13:c9,r5",
    "state": "mekanism:elite_fluid_tank[active=true,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 70476,
+   "ae": 71126,
    "cell": "gallery-mekanism-p13:c1,r6",
    "state": "mekanism:elite_fluid_tank[active=false,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 68966,
+   "ae": 68994,
    "cell": "gallery-mekanism-p29:c7,r2",
    "state": "mekanism:ultimate_energy_cube[facing=north,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 137541,
+   "ae": 137516,
    "cell": "gallery-mekanism-p29:c10,r2",
    "state": "mekanism:ultimate_energy_cube[facing=east,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 71923,
+   "ae": 71902,
    "cell": "gallery-mekanism-p29:c2,r3",
    "state": "mekanism:ultimate_energy_cube[facing=south,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 83559,
+   "ae": 83529,
    "cell": "gallery-mekanism-p29:c8,r3",
    "state": "mekanism:ultimate_energy_cube[facing=up,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 97088,
+   "ae": 96892,
    "cell": "gallery-mekanism-p29:c0,r4",
    "state": "mekanism:ultimate_energy_cube[facing=down,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 73436,
+   "ae": 73440,
    "cell": "gallery-mekanism-p29:c5,r6",
    "state": "mekanism:ultimate_fluid_tank[active=true,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 76624,
+   "ae": 76882,
    "cell": "gallery-mekanism-p29:c8,r6",
    "state": "mekanism:ultimate_fluid_tank[active=false,fluid_logged=empty]",
    "verdict": "RED"
@@ -5790,25 +5759,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 61062,
-   "cell": "gallery-supplementaries-p221:c7,r2",
-   "state": "supplementaries:stick_tomatoes[age=3,axis_x=true,axis_z=true,ropelogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 61910,
+   "ae": 61914,
    "cell": "gallery-supplementaries-p221:c8,r2",
    "state": "supplementaries:stick_tomatoes[age=3,axis_x=true,axis_z=false,ropelogged=true]",
    "verdict": "RED"
   },
   {
-   "ae": 71010,
+   "ae": 70782,
    "cell": "gallery-supplementaries-p221:c10,r2",
    "state": "supplementaries:stick_tomatoes[age=3,axis_x=false,axis_z=true,ropelogged=true]",
    "verdict": "RED"
   },
   {
-   "ae": 65719,
+   "ae": 65717,
    "cell": "gallery-supplementaries-p77:c8,r1",
    "state": "supplementaries:crystal_display[attached=true,facing=west,power=8,waterlogged=false]",
    "verdict": "RED"
@@ -6018,13 +5981,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 66224,
+   "ae": 66221,
    "cell": "gallery-biomesoplenty-p30:c0,r1",
    "state": "biomesoplenty:fir_sign[rotation=11,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 78048,
+   "ae": 78071,
    "cell": "gallery-biomesoplenty-p46:c5,r4",
    "state": "biomesoplenty:jacaranda_trapdoor[facing=west,half=top,open=false,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -6066,7 +6029,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 62226,
+   "ae": 62223,
    "cell": "gallery-biomesoplenty-p62:c2,r1",
    "state": "biomesoplenty:maple_hanging_sign[attached=true,rotation=4,waterlogged=false]",
    "verdict": "RED"
@@ -6210,7 +6173,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 86788,
+   "ae": 86764,
    "cell": "gallery-create-p190:c4,r3",
    "state": "create:display_link[facing=west,powered=false]",
    "verdict": "RED"
@@ -6222,7 +6185,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 99525,
+   "ae": 99535,
    "cell": "gallery-create-p222:c8,r4",
    "state": "create:packager[facing=east,linked=false,powered=false]",
    "verdict": "RED"
@@ -6234,7 +6197,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 103129,
+   "ae": 105313,
    "cell": "gallery-create-p222:c10,r4",
    "state": "create:packager[facing=east,linked=false,powered=false]",
    "verdict": "RED"
@@ -6270,19 +6233,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 75984,
+   "ae": 76945,
    "cell": "gallery-create-p222:c9,r5",
    "state": "create:packager[facing=up,linked=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 99991,
+   "ae": 102227,
    "cell": "gallery-create-p222:c10,r5",
    "state": "create:packager[facing=up,linked=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 79341,
+   "ae": 79340,
    "cell": "gallery-create-p222:c0,r6",
    "state": "create:packager[facing=up,linked=false,powered=false]",
    "verdict": "RED"
@@ -6306,7 +6269,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 92827,
+   "ae": 92826,
    "cell": "gallery-create-p222:c4,r6",
    "state": "create:packager[facing=down,linked=false,powered=false]",
    "verdict": "RED"
@@ -6342,7 +6305,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64080,
+   "ae": 64078,
    "cell": "gallery-farmersdelight-p14:c1,r1",
    "state": "farmersdelight:light_blue_hanging_canvas_sign[attached=false,rotation=12,waterlogged=false]",
    "verdict": "RED"
@@ -6492,19 +6455,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 75885,
+   "ae": 75887,
    "cell": "gallery-supplementaries-p94:c1,r1",
    "state": "supplementaries:enderman_wall_head[facing=north,power=0,powered=false,watched=false]",
    "verdict": "RED"
   },
   {
-   "ae": 63966,
+   "ae": 63963,
    "cell": "gallery-biomesoplenty-p111:c9,r0",
    "state": "biomesoplenty:willow_door[facing=north,half=lower,hinge=right,open=true,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 73262,
+   "ae": 73163,
    "cell": "gallery-biomesoplenty-p111:c10,r0",
    "state": "biomesoplenty:willow_door[facing=north,half=lower,hinge=right,open=true,powered=false]",
    "verdict": "RED"
@@ -6636,7 +6599,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 101448,
+   "ae": 101463,
    "cell": "gallery-biomesoplenty-p111:c1,r5",
    "state": "biomesoplenty:willow_door[facing=east,half=lower,hinge=left,open=false,powered=false]",
    "verdict": "RED"
@@ -6648,7 +6611,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 72416,
+   "ae": 72419,
    "cell": "gallery-biomesoplenty-p15:c7,r1",
    "state": "biomesoplenty:dead_door[facing=south,half=upper,hinge=left,open=true,powered=false]",
    "verdict": "RED"
@@ -6708,7 +6671,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 67630,
+   "ae": 67682,
    "cell": "gallery-biomesoplenty-p15:c1,r5",
    "state": "biomesoplenty:dead_door[facing=east,half=upper,hinge=right,open=false,powered=false]",
    "verdict": "RED"
@@ -6720,19 +6683,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 64255,
+   "ae": 64400,
    "cell": "gallery-biomesoplenty-p47:c10,r0",
    "state": "biomesoplenty:jacaranda_wall_sign[facing=south,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 65304,
+   "ae": 65170,
    "cell": "gallery-biomesoplenty-p79:c10,r0",
    "state": "biomesoplenty:pine_door[facing=west,half=lower,hinge=right,open=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 73344,
+   "ae": 73060,
    "cell": "gallery-biomesoplenty-p79:c2,r1",
    "state": "biomesoplenty:pine_door[facing=east,half=upper,hinge=left,open=false,powered=true]",
    "verdict": "RED"
@@ -6798,7 +6761,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 65770,
+   "ae": 65864,
    "cell": "gallery-biomesoplenty-p95:c0,r5",
    "state": "biomesoplenty:spanish_moss[age=19]",
    "verdict": "RED"
@@ -6852,7 +6815,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 83956,
+   "ae": 83959,
    "cell": "gallery-create-p15:c0,r4",
    "state": "create:brass_belt_funnel[facing=east,powered=true,shape=pushing,waterlogged=false]",
    "verdict": "RED"
@@ -6906,7 +6869,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 61707,
+   "ae": 61706,
    "cell": "gallery-create-p223:c1,r0",
    "state": "create:peculiar_bell[attachment=floor,facing=east,powered=false]",
    "verdict": "RED"
@@ -6918,7 +6881,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 73756,
+   "ae": 74393,
    "cell": "gallery-create-p223:c9,r4",
    "state": "create:pink_nixie_tube[double_face=ceiling,facing=south,waterlogged=false]",
    "verdict": "RED"
@@ -6984,7 +6947,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 80904,
+   "ae": 80901,
    "cell": "gallery-farmersdelight-p15:c2,r1",
    "state": "farmersdelight:light_gray_hanging_canvas_sign[attached=true,rotation=11,waterlogged=false]",
    "verdict": "RED"
@@ -7086,7 +7049,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 86433,
+   "ae": 86431,
    "cell": "gallery-farmersdelight-p31:c1,r1",
    "state": "farmersdelight:white_wall_hanging_canvas_sign[facing=west,waterlogged=false]",
    "verdict": "RED"
@@ -7104,7 +7067,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 75608,
+   "ae": 75794,
    "cell": "gallery-mekanism-p15:c6,r4",
    "state": "mekanism:elite_universal_cable[fluid_logged=empty]",
    "verdict": "RED"
@@ -7116,7 +7079,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 65802,
+   "ae": 65804,
    "cell": "gallery-supplementaries-p79:c0,r1",
    "state": "supplementaries:crystal_display[attached=false,facing=east,power=1,waterlogged=false]",
    "verdict": "RED"
@@ -7212,25 +7175,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 64778,
+   "ae": 64775,
    "cell": "gallery-biomesoplenty-p34:c0,r1",
    "state": "biomesoplenty:glowworm_silk[age=4]",
    "verdict": "RED"
   },
   {
-   "ae": 64924,
+   "ae": 64920,
    "cell": "gallery-biomesoplenty-p34:c1,r1",
    "state": "biomesoplenty:glowworm_silk[age=5]",
    "verdict": "RED"
   },
   {
-   "ae": 70553,
+   "ae": 70550,
    "cell": "gallery-biomesoplenty-p34:c2,r1",
    "state": "biomesoplenty:glowworm_silk[age=6]",
    "verdict": "RED"
   },
   {
-   "ae": 60752,
+   "ae": 60755,
    "cell": "gallery-biomesoplenty-p34:c9,r1",
    "state": "biomesoplenty:glowworm_silk[age=13]",
    "verdict": "RED"
@@ -7446,19 +7409,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 128836,
+   "ae": 128830,
    "cell": "gallery-create-p18:c9,r6",
    "state": "create:brass_tunnel[axis=x,shape=t_right]",
    "verdict": "RED"
   },
   {
-   "ae": 130359,
+   "ae": 130353,
    "cell": "gallery-create-p18:c10,r6",
    "state": "create:brass_tunnel[axis=x,shape=cross]",
    "verdict": "RED"
   },
   {
-   "ae": 61358,
+   "ae": 61271,
    "cell": "gallery-create-p2:c9,r0",
    "state": "create:andesite_belt_funnel[facing=west,powered=true,shape=pushing,waterlogged=false]",
    "verdict": "RED"
@@ -7470,7 +7433,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 77364,
+   "ae": 77361,
    "cell": "gallery-create-p2:c3,r2",
    "state": "create:andesite_belt_funnel[facing=east,powered=true,shape=pushing,waterlogged=false]",
    "verdict": "RED"
@@ -7506,13 +7469,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 62307,
+   "ae": 69903,
+   "cell": "gallery-create-p210:c2,r4",
+   "state": "create:lime_nixie_tube[double_face=ceiling,facing=north,waterlogged=false]",
+   "verdict": "RED"
+  },
+  {
+   "ae": 62313,
    "cell": "gallery-create-p402:c9,r5",
    "state": "create:weathered_copper_shingle_stairs[facing=south,half=bottom,shape=outer_right,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 96683,
+   "ae": 96710,
    "cell": "gallery-farmersdelight-p18:c1,r1",
    "state": "farmersdelight:magenta_hanging_canvas_sign[attached=true,rotation=14,waterlogged=false]",
    "verdict": "RED"
@@ -7572,7 +7541,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 106408,
+   "ae": 106415,
    "cell": "gallery-farmersdelight-p18:c7,r3",
    "state": "farmersdelight:magenta_hanging_canvas_sign[attached=false,rotation=12,waterlogged=false]",
    "verdict": "RED"
@@ -7608,7 +7577,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 93105,
+   "ae": 93103,
    "cell": "gallery-farmersdelight-p2:c1,r1",
    "state": "farmersdelight:black_hanging_canvas_sign[attached=false,rotation=14,waterlogged=false]",
    "verdict": "RED"
@@ -7704,7 +7673,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 61165,
+   "ae": 61170,
    "cell": "gallery-item-mekanism-p2:c7,r3",
    "state": "mekanism:hazmat_mask",
    "verdict": "RED"
@@ -7722,13 +7691,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 60359,
+   "ae": 60356,
    "cell": "gallery-item-supplementaries-p2:c8,r1",
    "state": "supplementaries:key",
    "verdict": "RED"
   },
   {
-   "ae": 91167,
+   "ae": 91208,
    "cell": "gallery-supplementaries-p226:c1,r6",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=0,waterlogged=false]",
    "verdict": "RED"
@@ -7746,13 +7715,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 94405,
+   "ae": 94466,
    "cell": "gallery-supplementaries-p226:c7,r6",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=3,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 99909,
+   "ae": 99931,
    "cell": "gallery-supplementaries-p226:c9,r6",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=4,waterlogged=false]",
    "verdict": "RED"
@@ -7836,13 +7805,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 63330,
+   "ae": 63335,
    "cell": "gallery-biomesoplenty-p35:c1,r1",
    "state": "biomesoplenty:hellbark_door[facing=north,half=upper,hinge=left,open=true,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 85475,
+   "ae": 85478,
    "cell": "gallery-biomesoplenty-p35:c9,r1",
    "state": "biomesoplenty:hellbark_door[facing=north,half=lower,hinge=left,open=true,powered=false]",
    "verdict": "RED"
@@ -7920,37 +7889,37 @@
    "verdict": "RED"
   },
   {
-   "ae": 114241,
+   "ae": 114238,
    "cell": "gallery-create-p19:c0,r0",
    "state": "create:brass_tunnel[axis=z,shape=straight]",
    "verdict": "RED"
   },
   {
-   "ae": 113063,
+   "ae": 113072,
    "cell": "gallery-create-p19:c1,r0",
    "state": "create:brass_tunnel[axis=z,shape=window]",
    "verdict": "RED"
   },
   {
-   "ae": 112715,
+   "ae": 112720,
    "cell": "gallery-create-p19:c2,r0",
    "state": "create:brass_tunnel[axis=z,shape=closed]",
    "verdict": "RED"
   },
   {
-   "ae": 106996,
+   "ae": 107001,
    "cell": "gallery-create-p19:c3,r0",
    "state": "create:brass_tunnel[axis=z,shape=t_left]",
    "verdict": "RED"
   },
   {
-   "ae": 104647,
+   "ae": 104653,
    "cell": "gallery-create-p19:c4,r0",
    "state": "create:brass_tunnel[axis=z,shape=t_right]",
    "verdict": "RED"
   },
   {
-   "ae": 105335,
+   "ae": 105342,
    "cell": "gallery-create-p19:c5,r0",
    "state": "create:brass_tunnel[axis=z,shape=cross]",
    "verdict": "RED"
@@ -7962,7 +7931,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 70310,
+   "ae": 70305,
    "cell": "gallery-create-p3:c0,r0",
    "state": "create:andesite_door[facing=south,half=upper,hinge=right,open=true,powered=true,visible=true]",
    "verdict": "RED"
@@ -8040,13 +8009,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 62535,
+   "ae": 62534,
    "cell": "gallery-create-p35:c4,r3",
    "state": "create:copycat_step[facing=west,half=bottom,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 72247,
+   "ae": 72643,
    "cell": "gallery-create-p35:c6,r3",
    "state": "create:copycat_step[facing=east,half=top,waterlogged=false]",
    "verdict": "RED"
@@ -8100,7 +8069,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 71901,
+   "ae": 81001,
    "cell": "gallery-create-p35:c3,r5",
    "state": "create:creative_fluid_tank[bottom=true,shape=window,top=false]",
    "verdict": "RED"
@@ -8124,13 +8093,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 73984,
+   "ae": 73097,
    "cell": "gallery-create-p35:c3,r6",
    "state": "create:creative_fluid_tank[bottom=false,shape=window,top=true]",
    "verdict": "RED"
   },
   {
-   "ae": 104124,
+   "ae": 103634,
    "cell": "gallery-create-p387:c8,r3",
    "state": "create:track[shape=nd,turn=true,waterlogged=false]",
    "verdict": "RED"
@@ -8142,7 +8111,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64718,
+   "ae": 64694,
    "cell": "gallery-create-p387:c6,r5",
    "state": "create:track[shape=tn,turn=true,waterlogged=false]",
    "verdict": "RED"
@@ -8178,7 +8147,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 134249,
+   "ae": 134267,
    "cell": "gallery-farmersdelight-p19:c2,r4",
    "state": "farmersdelight:orange_hanging_canvas_sign[attached=true,rotation=1,waterlogged=false]",
    "verdict": "RED"
@@ -8196,13 +8165,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 148415,
+   "ae": 148438,
    "cell": "gallery-farmersdelight-p19:c6,r6",
    "state": "farmersdelight:orange_hanging_canvas_sign[attached=true,rotation=14,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 120570,
+   "ae": 120602,
    "cell": "gallery-farmersdelight-p19:c8,r6",
    "state": "farmersdelight:orange_hanging_canvas_sign[attached=true,rotation=15,waterlogged=false]",
    "verdict": "RED"
@@ -8298,7 +8267,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 84955,
+   "ae": 87264,
    "cell": "gallery-item-create-p3:c9,r4",
    "state": "create:extendo_grip",
    "verdict": "RED"
@@ -8340,7 +8309,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 71792,
+   "ae": 71795,
    "cell": "gallery-item-mekanism-p3:c8,r3",
    "state": "mekanism:nugget_uranium",
    "verdict": "RED"
@@ -8382,7 +8351,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 71823,
+   "ae": 71893,
    "cell": "gallery-supplementaries-p227:c0,r0",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=5,waterlogged=false]",
    "verdict": "RED"
@@ -8394,19 +8363,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 81553,
+   "ae": 81552,
    "cell": "gallery-supplementaries-p227:c1,r1",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=11,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 62878,
+   "ae": 62897,
    "cell": "gallery-supplementaries-p227:c3,r1",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=12,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 91589,
+   "ae": 91592,
    "cell": "gallery-supplementaries-p227:c9,r1",
    "state": "supplementaries:timber_brace[flipped=true,has_block=true,light_level=15,waterlogged=false]",
    "verdict": "RED"
@@ -8418,7 +8387,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 80797,
+   "ae": 80820,
    "cell": "gallery-supplementaries-p227:c2,r2",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=1,waterlogged=false]",
    "verdict": "RED"
@@ -8436,31 +8405,31 @@
    "verdict": "RED"
   },
   {
-   "ae": 102189,
+   "ae": 101327,
    "cell": "gallery-supplementaries-p227:c1,r3",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=6,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 72597,
+   "ae": 72003,
    "cell": "gallery-supplementaries-p227:c3,r3",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=7,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 71488,
+   "ae": 69118,
    "cell": "gallery-supplementaries-p227:c5,r3",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=8,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 86530,
+   "ae": 86483,
    "cell": "gallery-supplementaries-p227:c7,r3",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=9,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 97071,
+   "ae": 98172,
    "cell": "gallery-supplementaries-p227:c9,r3",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=10,waterlogged=false]",
    "verdict": "RED"
@@ -8478,13 +8447,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 93666,
+   "ae": 93649,
    "cell": "gallery-supplementaries-p227:c4,r4",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=13,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 94272,
+   "ae": 94788,
    "cell": "gallery-supplementaries-p227:c6,r4",
    "state": "supplementaries:timber_brace[flipped=true,has_block=false,light_level=14,waterlogged=false]",
    "verdict": "RED"
@@ -8496,25 +8465,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 93526,
+   "ae": 93497,
    "cell": "gallery-supplementaries-p227:c10,r4",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=0,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 100149,
+   "ae": 100151,
    "cell": "gallery-supplementaries-p227:c1,r5",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=1,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 89815,
+   "ae": 89830,
    "cell": "gallery-supplementaries-p227:c3,r5",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=2,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 89702,
+   "ae": 89197,
    "cell": "gallery-supplementaries-p227:c5,r5",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=3,waterlogged=false]",
    "verdict": "RED"
@@ -8532,7 +8501,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 110904,
+   "ae": 110933,
    "cell": "gallery-supplementaries-p227:c0,r6",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=6,waterlogged=false]",
    "verdict": "RED"
@@ -8550,13 +8519,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 103940,
+   "ae": 103935,
    "cell": "gallery-supplementaries-p227:c6,r6",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=9,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 74830,
+   "ae": 75266,
    "cell": "gallery-supplementaries-p227:c8,r6",
    "state": "supplementaries:timber_brace[flipped=false,has_block=true,light_level=10,waterlogged=false]",
    "verdict": "RED"
@@ -8568,9 +8537,9 @@
    "verdict": "RED"
   },
   {
-   "ae": 79720,
-   "cell": "gallery-supplementaries-p67:c8,r2",
-   "state": "supplementaries:candle_holder_yellow[candles=4,face=ceiling,facing=west,lit=true,waterlogged=false]",
+   "ae": 64496,
+   "cell": "gallery-supplementaries-p51:c0,r6",
+   "state": "supplementaries:candle_holder_magenta[candles=3,face=ceiling,facing=east,lit=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
@@ -8604,13 +8573,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 65940,
+   "ae": 65938,
    "cell": "gallery-biomesoplenty-p100:c1,r1",
    "state": "biomesoplenty:umbran_hanging_sign[attached=true,rotation=4,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 103657,
+   "ae": 103667,
    "cell": "gallery-biomesoplenty-p100:c8,r2",
    "state": "biomesoplenty:umbran_hanging_sign[attached=true,rotation=13,waterlogged=false]",
    "verdict": "RED"
@@ -8682,7 +8651,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 80368,
+   "ae": 80366,
    "cell": "gallery-biomesoplenty-p116:c8,r1",
    "state": "biomesoplenty:willow_trapdoor[facing=west,half=top,open=true,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -8856,7 +8825,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 119236,
+   "ae": 119642,
    "cell": "gallery-biomesoplenty-p116:c8,r6",
    "state": "biomesoplenty:willow_vine[east=false,north=false,south=true,up=true,west=true]",
    "verdict": "RED"
@@ -8868,7 +8837,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 87011,
+   "ae": 87013,
    "cell": "gallery-biomesoplenty-p20:c1,r1",
    "state": "biomesoplenty:dead_trapdoor[facing=east,half=top,open=true,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -8904,7 +8873,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 84776,
+   "ae": 84789,
    "cell": "gallery-biomesoplenty-p84:c3,r4",
    "state": "biomesoplenty:rainbow_birch_leaves[distance=1,persistent=true,waterlogged=false]",
    "verdict": "RED"
@@ -8916,19 +8885,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 80055,
+   "ae": 80056,
    "cell": "gallery-biomesoplenty-p84:c7,r4",
    "state": "biomesoplenty:rainbow_birch_leaves[distance=2,persistent=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 102506,
+   "ae": 102507,
    "cell": "gallery-biomesoplenty-p84:c9,r4",
    "state": "biomesoplenty:rainbow_birch_leaves[distance=2,persistent=false,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 65137,
+   "ae": 65147,
    "cell": "gallery-biomesoplenty-p84:c2,r5",
    "state": "biomesoplenty:rainbow_birch_leaves[distance=3,persistent=false,waterlogged=false]",
    "verdict": "RED"
@@ -9000,13 +8969,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 72089,
+   "ae": 72036,
    "cell": "gallery-farmersdelight-p20:c5,r0",
    "state": "farmersdelight:orange_hanging_canvas_sign[attached=false,rotation=3,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 70205,
+   "ae": 70209,
    "cell": "gallery-farmersdelight-p20:c0,r1",
    "state": "farmersdelight:orange_hanging_canvas_sign[attached=false,rotation=6,waterlogged=false]",
    "verdict": "RED"
@@ -9168,7 +9137,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 82440,
+   "ae": 82425,
    "cell": "gallery-item-create-p4:c2,r4",
    "state": "create:light_gray_seat",
    "verdict": "RED"
@@ -9204,37 +9173,37 @@
    "verdict": "RED"
   },
   {
-   "ae": 81337,
+   "ae": 81339,
    "cell": "gallery-item-mekanism-p4:c1,r1",
    "state": "mekanism:shard_copper",
    "verdict": "RED"
   },
   {
-   "ae": 63801,
+   "ae": 63830,
    "cell": "gallery-mekanism-p20:c9,r2",
    "state": "mekanism:nutritional_liquifier[active=true,facing=west]",
    "verdict": "RED"
   },
   {
-   "ae": 64245,
+   "ae": 64294,
    "cell": "gallery-mekanism-p20:c1,r3",
    "state": "mekanism:nutritional_liquifier[active=false,facing=south]",
    "verdict": "RED"
   },
   {
-   "ae": 83725,
+   "ae": 83773,
    "cell": "gallery-mekanism-p20:c2,r3",
    "state": "mekanism:nutritional_liquifier[active=false,facing=west]",
    "verdict": "RED"
   },
   {
-   "ae": 66183,
+   "ae": 66223,
    "cell": "gallery-mekanism-p20:c3,r3",
    "state": "mekanism:nutritional_liquifier[active=false,facing=east]",
    "verdict": "RED"
   },
   {
-   "ae": 71659,
+   "ae": 67965,
    "cell": "gallery-supplementaries-p148:c0,r5",
    "state": "supplementaries:netherite_door[facing=north,half=upper,hinge=left,open=true,powered=true]",
    "verdict": "RED"
@@ -9246,7 +9215,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 64634,
+   "ae": 64650,
    "cell": "gallery-supplementaries-p148:c9,r6",
    "state": "supplementaries:netherite_door[facing=south,half=upper,hinge=right,open=true,powered=true]",
    "verdict": "RED"
@@ -9258,25 +9227,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 125450,
+   "ae": 114161,
    "cell": "gallery-supplementaries-p228:c0,r1",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=1,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 76127,
+   "ae": 76112,
    "cell": "gallery-supplementaries-p228:c2,r1",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=2,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 92419,
+   "ae": 92417,
    "cell": "gallery-supplementaries-p228:c8,r1",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=5,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 115658,
+   "ae": 115660,
    "cell": "gallery-supplementaries-p228:c10,r1",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=6,waterlogged=false]",
    "verdict": "RED"
@@ -9294,13 +9263,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 99187,
+   "ae": 99734,
    "cell": "gallery-supplementaries-p228:c9,r2",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=11,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 132651,
+   "ae": 132685,
    "cell": "gallery-supplementaries-p228:c0,r3",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=12,waterlogged=false]",
    "verdict": "RED"
@@ -9318,7 +9287,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 70477,
+   "ae": 70487,
    "cell": "gallery-supplementaries-p228:c6,r3",
    "state": "supplementaries:timber_brace[flipped=false,has_block=false,light_level=15,waterlogged=false]",
    "verdict": "RED"
@@ -9366,7 +9335,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 75224,
+   "ae": 74716,
    "cell": "gallery-supplementaries-p228:c0,r5",
    "state": "supplementaries:timber_cross_brace[has_block=true,light_level=7,waterlogged=false]",
    "verdict": "RED"
@@ -9492,7 +9461,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 69296,
+   "ae": 69289,
    "cell": "gallery-biomesoplenty-p37:c0,r2",
    "state": "biomesoplenty:hellbark_hanging_sign[attached=false,rotation=2,waterlogged=false]",
    "verdict": "RED"
@@ -9528,7 +9497,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 73235,
+   "ae": 73226,
    "cell": "gallery-biomesoplenty-p53:c9,r3",
    "state": "biomesoplenty:magic_trapdoor[facing=west,half=top,open=true,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -9600,6 +9569,18 @@
    "verdict": "RED"
   },
   {
+   "ae": 71717,
+   "cell": "gallery-create-p405:c2,r1",
+   "state": "create:white_nixie_tube[double_face=wall,facing=north,waterlogged=false]",
+   "verdict": "RED"
+  },
+  {
+   "ae": 82267,
+   "cell": "gallery-create-p405:c6,r1",
+   "state": "create:white_nixie_tube[double_face=wall,facing=west,waterlogged=false]",
+   "verdict": "RED"
+  },
+  {
    "ae": 61606,
    "cell": "gallery-create-p405:c9,r6",
    "state": "create:white_valve_handle[facing=south,waterlogged=false]",
@@ -9654,7 +9635,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 95425,
+   "ae": 95420,
    "cell": "gallery-farmersdelight-p21:c1,r1",
    "state": "farmersdelight:pink_hanging_canvas_sign[attached=true,rotation=1,waterlogged=false]",
    "verdict": "RED"
@@ -9726,7 +9707,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 61726,
+   "ae": 61722,
    "cell": "gallery-farmersdelight-p21:c6,r4",
    "state": "farmersdelight:pink_hanging_canvas_sign[attached=false,rotation=4,waterlogged=false]",
    "verdict": "RED"
@@ -9798,7 +9779,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 68610,
+   "ae": 68607,
    "cell": "gallery-item-create-p5:c2,r1",
    "state": "create:oak_window",
    "verdict": "RED"
@@ -9828,13 +9809,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 119391,
+   "ae": 119423,
    "cell": "gallery-mekanism-p5:c0,r1",
    "state": "mekanism:basic_energy_cube[facing=east,fluid_logged=empty]",
    "verdict": "RED"
   },
   {
-   "ae": 96225,
+   "ae": 96228,
    "cell": "gallery-mekanism-p5:c9,r1",
    "state": "mekanism:basic_energy_cube[facing=up,fluid_logged=empty]",
    "verdict": "RED"
@@ -9918,31 +9899,31 @@
    "verdict": "RED"
   },
   {
-   "ae": 63721,
+   "ae": 63696,
    "cell": "gallery-supplementaries-p149:c2,r1",
    "state": "supplementaries:netherite_door[facing=west,half=upper,hinge=left,open=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 84032,
+   "ae": 83989,
    "cell": "gallery-supplementaries-p149:c0,r3",
    "state": "supplementaries:netherite_door[facing=east,half=upper,hinge=right,open=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 65224,
+   "ae": 65216,
    "cell": "gallery-supplementaries-p229:c0,r0",
    "state": "supplementaries:timber_cross_brace[has_block=false,light_level=2,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 77973,
+   "ae": 77972,
    "cell": "gallery-supplementaries-p229:c1,r1",
    "state": "supplementaries:timber_cross_brace[has_block=false,light_level=8,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 80924,
+   "ae": 80927,
    "cell": "gallery-supplementaries-p229:c9,r1",
    "state": "supplementaries:timber_cross_brace[has_block=false,light_level=12,waterlogged=false]",
    "verdict": "RED"
@@ -10002,7 +9983,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 84224,
+   "ae": 88709,
    "cell": "gallery-ae2-p22:c9,r2",
    "state": "ae2:molecular_assembler[powered=false]",
    "verdict": "RED"
@@ -10020,13 +10001,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 142405,
+   "ae": 142383,
    "cell": "gallery-biomesoplenty-p102:c6,r6",
    "state": "biomesoplenty:umbran_trapdoor[facing=north,half=top,open=false,powered=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 112784,
+   "ae": 116091,
    "cell": "gallery-biomesoplenty-p102:c8,r6",
    "state": "biomesoplenty:umbran_trapdoor[facing=north,half=top,open=false,powered=false,waterlogged=false]",
    "verdict": "RED"
@@ -10038,7 +10019,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 140973,
+   "ae": 140883,
    "cell": "gallery-biomesoplenty-p22:c6,r4",
    "state": "biomesoplenty:empyreal_hanging_sign[attached=true,rotation=1,waterlogged=false]",
    "verdict": "RED"
@@ -10290,7 +10271,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 60834,
+   "ae": 60818,
    "cell": "gallery-create-p6:c10,r1",
    "state": "create:andesite_table_cloth[entity=false]",
    "verdict": "RED"
@@ -10302,49 +10283,49 @@
    "verdict": "RED"
   },
   {
-   "ae": 159446,
+   "ae": 159482,
    "cell": "gallery-create-p6:c4,r2",
    "state": "create:andesite_tunnel[axis=x,shape=t_right]",
    "verdict": "RED"
   },
   {
-   "ae": 156516,
+   "ae": 156552,
    "cell": "gallery-create-p6:c5,r2",
    "state": "create:andesite_tunnel[axis=x,shape=cross]",
    "verdict": "RED"
   },
   {
-   "ae": 159302,
+   "ae": 159338,
    "cell": "gallery-create-p6:c6,r2",
    "state": "create:andesite_tunnel[axis=z,shape=straight]",
    "verdict": "RED"
   },
   {
-   "ae": 156151,
+   "ae": 156178,
    "cell": "gallery-create-p6:c7,r2",
    "state": "create:andesite_tunnel[axis=z,shape=window]",
    "verdict": "RED"
   },
   {
-   "ae": 159094,
+   "ae": 159121,
    "cell": "gallery-create-p6:c8,r2",
    "state": "create:andesite_tunnel[axis=z,shape=closed]",
    "verdict": "RED"
   },
   {
-   "ae": 156712,
+   "ae": 156730,
    "cell": "gallery-create-p6:c9,r2",
    "state": "create:andesite_tunnel[axis=z,shape=t_left]",
    "verdict": "RED"
   },
   {
-   "ae": 161611,
+   "ae": 161629,
    "cell": "gallery-create-p6:c10,r2",
    "state": "create:andesite_tunnel[axis=z,shape=t_right]",
    "verdict": "RED"
   },
   {
-   "ae": 159263,
+   "ae": 159290,
    "cell": "gallery-create-p6:c0,r3",
    "state": "create:andesite_tunnel[axis=z,shape=cross]",
    "verdict": "RED"
@@ -10392,13 +10373,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 100282,
+   "ae": 100306,
    "cell": "gallery-item-create-p6:c2,r5",
    "state": "create:red_valve_handle",
    "verdict": "RED"
   },
   {
-   "ae": 67561,
+   "ae": 67568,
    "cell": "gallery-supplementaries-p118:c2,r1",
    "state": "supplementaries:flower_box[face=ceiling,facing=east,light_level=12,waterlogged=false]",
    "verdict": "RED"
@@ -10410,7 +10391,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 69518,
+   "ae": 69515,
    "cell": "gallery-supplementaries-p118:c8,r1",
    "state": "supplementaries:flower_box[face=ceiling,facing=east,light_level=15,waterlogged=false]",
    "verdict": "RED"
@@ -10428,7 +10409,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 78331,
+   "ae": 80981,
    "cell": "gallery-supplementaries-p150:c10,r4",
    "state": "supplementaries:netherite_trapdoor[facing=west,half=bottom,lavalogged=false,open=true,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -10488,7 +10469,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 71698,
+   "ae": 72422,
    "cell": "gallery-supplementaries-p54:c0,r1",
    "state": "supplementaries:candle_holder_orange[candles=3,face=wall,facing=east,lit=true,waterlogged=false]",
    "verdict": "RED"
@@ -10518,7 +10499,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 97038,
+   "ae": 97042,
    "cell": "gallery-supplementaries-p6:c5,r6",
    "state": "supplementaries:awning_brown[bottom=false,facing=north,slanted=true,waterlogged=false]",
    "verdict": "RED"
@@ -10602,7 +10583,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 72566,
+   "ae": 72563,
    "cell": "gallery-biomesoplenty-p23:c2,r1",
    "state": "biomesoplenty:empyreal_hanging_sign[attached=false,rotation=5,waterlogged=false]",
    "verdict": "RED"
@@ -10662,19 +10643,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 85495,
+   "ae": 85493,
    "cell": "gallery-biomesoplenty-p55:c1,r1",
    "state": "biomesoplenty:mahogany_door[facing=east,half=upper,hinge=left,open=false,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 83509,
+   "ae": 83958,
    "cell": "gallery-biomesoplenty-p55:c2,r1",
    "state": "biomesoplenty:mahogany_door[facing=east,half=upper,hinge=left,open=false,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 99849,
+   "ae": 99852,
    "cell": "gallery-biomesoplenty-p55:c9,r1",
    "state": "biomesoplenty:mahogany_door[facing=east,half=lower,hinge=left,open=false,powered=true]",
    "verdict": "RED"
@@ -10896,7 +10877,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 94969,
+   "ae": 94966,
    "cell": "gallery-farmersdelight-p23:c2,r1",
    "state": "farmersdelight:purple_hanging_canvas_sign[attached=true,rotation=14,waterlogged=false]",
    "verdict": "RED"
@@ -11070,7 +11051,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 70685,
+   "ae": 70733,
    "cell": "gallery-item-create-p7:c2,r4",
    "state": "create:small_ochrum_brick_slab",
    "verdict": "RED"
@@ -11094,7 +11075,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 101745,
+   "ae": 101683,
    "cell": "gallery-supplementaries-p151:c0,r1",
    "state": "supplementaries:netherite_trapdoor[facing=east,half=bottom,lavalogged=false,open=true,powered=false,waterlogged=false]",
    "verdict": "RED"
@@ -11142,7 +11123,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 103848,
+   "ae": 103829,
    "cell": "gallery-supplementaries-p23:c1,r3",
    "state": "supplementaries:cage[facing=north,light_level=0,waterlogged=false]",
    "verdict": "RED"
@@ -11202,7 +11183,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 66522,
+   "ae": 66496,
    "cell": "gallery-supplementaries-p23:c3,r5",
    "state": "supplementaries:cage[facing=north,light_level=12,waterlogged=false]",
    "verdict": "RED"
@@ -11220,7 +11201,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 91178,
+   "ae": 91126,
    "cell": "gallery-supplementaries-p23:c0,r6",
    "state": "supplementaries:cage[facing=south,light_level=0,waterlogged=false]",
    "verdict": "RED"
@@ -11241,12 +11222,6 @@
    "ae": 100594,
    "cell": "gallery-supplementaries-p23:c10,r6",
    "state": "supplementaries:cage[facing=south,light_level=5,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 69755,
-   "cell": "gallery-supplementaries-p39:c0,r6",
-   "state": "supplementaries:candle_holder_gray[candles=4,face=ceiling,facing=north,lit=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
@@ -11292,7 +11267,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 74457,
+   "ae": 74428,
    "cell": "gallery-biomesoplenty-p104:c1,r6",
    "state": "biomesoplenty:white_lavender",
    "verdict": "RED"
@@ -11430,19 +11405,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 164251,
+   "ae": 163809,
    "cell": "gallery-biomesoplenty-p72:c10,r4",
    "state": "biomesoplenty:palm_door[facing=north,half=upper,hinge=right,open=true,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 79506,
+   "ae": 79940,
    "cell": "gallery-biomesoplenty-p72:c2,r5",
    "state": "biomesoplenty:palm_door[facing=north,half=lower,hinge=left,open=true,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 63491,
+   "ae": 63069,
    "cell": "gallery-biomesoplenty-p72:c3,r5",
    "state": "biomesoplenty:palm_door[facing=north,half=lower,hinge=left,open=true,powered=false]",
    "verdict": "RED"
@@ -11460,13 +11435,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 120856,
+   "ae": 121312,
    "cell": "gallery-biomesoplenty-p72:c10,r5",
    "state": "biomesoplenty:palm_door[facing=south,half=upper,hinge=left,open=true,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 126346,
+   "ae": 127614,
    "cell": "gallery-biomesoplenty-p72:c1,r6",
    "state": "biomesoplenty:palm_door[facing=south,half=upper,hinge=left,open=false,powered=true]",
    "verdict": "RED"
@@ -11508,13 +11483,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 87436,
+   "ae": 87439,
    "cell": "gallery-biomesoplenty-p8:c7,r1",
    "state": "biomesoplenty:bramble_leaves[facing=west]",
    "verdict": "RED"
   },
   {
-   "ae": 104014,
+   "ae": 104012,
    "cell": "gallery-biomesoplenty-p88:c1,r1",
    "state": "biomesoplenty:redwood_hanging_sign[attached=false,rotation=14,waterlogged=false]",
    "verdict": "RED"
@@ -11532,7 +11507,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 67242,
+   "ae": 67239,
    "cell": "gallery-create-p200:c0,r1",
    "state": "create:framed_glass_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]",
    "verdict": "RED"
@@ -11568,7 +11543,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 68223,
+   "ae": 68225,
    "cell": "gallery-create-p392:c1,r5",
    "state": "create:warped_window_pane[east=true,north=true,south=false,waterlogged=false,west=false]",
    "verdict": "RED"
@@ -11592,7 +11567,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 107972,
+   "ae": 107991,
    "cell": "gallery-farmersdelight-p24:c2,r2",
    "state": "farmersdelight:red_hanging_canvas_sign[attached=true,rotation=2,waterlogged=false]",
    "verdict": "RED"
@@ -11646,21 +11621,15 @@
    "verdict": "RED"
   },
   {
-   "ae": 61345,
+   "ae": 61134,
    "cell": "gallery-farmersdelight-p8:c4,r0",
    "state": "farmersdelight:cyan_hanging_canvas_sign[attached=false,rotation=11,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 72154,
+   "ae": 73016,
    "cell": "gallery-farmersdelight-p8:c1,r1",
    "state": "farmersdelight:cyan_hanging_canvas_sign[attached=false,rotation=15,waterlogged=false]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 68844,
-   "cell": "gallery-farmersdelight-p8:c5,r1",
-   "state": "farmersdelight:cyan_wall_hanging_canvas_sign[facing=south,waterlogged=false]",
    "verdict": "RED"
   },
   {
@@ -11706,7 +11675,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 62712,
+   "ae": 62705,
    "cell": "gallery-mekanism-p24:c8,r3",
    "state": "mekanism:quantum_entangloporter[facing=south,fluid_logged=empty]",
    "verdict": "RED"
@@ -11730,13 +11699,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 79328,
+   "ae": 79310,
    "cell": "gallery-supplementaries-p136:c3,r4",
    "state": "supplementaries:iron_gate[facing=west,in_wall=true,open=true,powered=false,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 71928,
+   "ae": 71937,
    "cell": "gallery-supplementaries-p136:c7,r4",
    "state": "supplementaries:iron_gate[facing=west,in_wall=true,open=false,powered=false,waterlogged=false]",
    "verdict": "RED"
@@ -11748,19 +11717,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 78396,
+   "ae": 78266,
    "cell": "gallery-supplementaries-p136:c2,r5",
    "state": "supplementaries:iron_gate[facing=west,in_wall=false,open=false,powered=true,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 60830,
+   "ae": 60474,
    "cell": "gallery-supplementaries-p136:c8,r5",
    "state": "supplementaries:iron_gate[facing=east,in_wall=true,open=true,powered=false,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 83485,
+   "ae": 83455,
    "cell": "gallery-supplementaries-p136:c10,r5",
    "state": "supplementaries:iron_gate[facing=east,in_wall=true,open=false,powered=true,waterlogged=false]",
    "verdict": "RED"
@@ -11802,13 +11771,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 70813,
+   "ae": 70992,
    "cell": "gallery-supplementaries-p24:c1,r0",
    "state": "supplementaries:cage[facing=south,light_level=6,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 74139,
+   "ae": 74141,
    "cell": "gallery-supplementaries-p24:c9,r0",
    "state": "supplementaries:cage[facing=south,light_level=10,waterlogged=false]",
    "verdict": "RED"
@@ -11826,7 +11795,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 69254,
+   "ae": 69257,
    "cell": "gallery-supplementaries-p24:c4,r1",
    "state": "supplementaries:cage[facing=south,light_level=13,waterlogged=false]",
    "verdict": "RED"
@@ -11934,7 +11903,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 103481,
+   "ae": 103421,
    "cell": "gallery-supplementaries-p24:c2,r5",
    "state": "supplementaries:cage[facing=east,light_level=2,waterlogged=false]",
    "verdict": "RED"
@@ -11970,7 +11939,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 62722,
+   "ae": 62916,
    "cell": "gallery-biomesoplenty-p41:c3,r2",
    "state": "biomesoplenty:icy_iris[half=upper]",
    "verdict": "RED"
@@ -11988,19 +11957,19 @@
    "verdict": "RED"
   },
   {
-   "ae": 82740,
+   "ae": 82735,
    "cell": "gallery-biomesoplenty-p73:c0,r0",
    "state": "biomesoplenty:palm_door[facing=south,half=lower,hinge=right,open=true,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 82582,
+   "ae": 82585,
    "cell": "gallery-biomesoplenty-p73:c10,r0",
    "state": "biomesoplenty:palm_door[facing=west,half=upper,hinge=right,open=false,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 74799,
+   "ae": 74374,
    "cell": "gallery-biomesoplenty-p73:c1,r1",
    "state": "biomesoplenty:palm_door[facing=west,half=lower,hinge=left,open=true,powered=true]",
    "verdict": "RED"
@@ -12012,25 +11981,25 @@
    "verdict": "RED"
   },
   {
-   "ae": 89735,
+   "ae": 89738,
    "cell": "gallery-biomesoplenty-p73:c5,r1",
    "state": "biomesoplenty:palm_door[facing=west,half=lower,hinge=right,open=true,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 81994,
+   "ae": 82000,
    "cell": "gallery-biomesoplenty-p73:c6,r1",
    "state": "biomesoplenty:palm_door[facing=west,half=lower,hinge=right,open=true,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 86005,
+   "ae": 85540,
    "cell": "gallery-biomesoplenty-p73:c7,r1",
    "state": "biomesoplenty:palm_door[facing=west,half=lower,hinge=right,open=false,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 108656,
+   "ae": 108651,
    "cell": "gallery-biomesoplenty-p73:c8,r1",
    "state": "biomesoplenty:palm_door[facing=west,half=lower,hinge=right,open=false,powered=false]",
    "verdict": "RED"
@@ -12042,7 +12011,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 108876,
+   "ae": 108878,
    "cell": "gallery-biomesoplenty-p73:c10,r1",
    "state": "biomesoplenty:palm_door[facing=east,half=upper,hinge=left,open=true,powered=false]",
    "verdict": "RED"
@@ -12054,7 +12023,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 127458,
+   "ae": 127489,
    "cell": "gallery-biomesoplenty-p73:c1,r2",
    "state": "biomesoplenty:palm_door[facing=east,half=upper,hinge=left,open=false,powered=false]",
    "verdict": "RED"
@@ -12066,13 +12035,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 84474,
+   "ae": 85232,
    "cell": "gallery-biomesoplenty-p73:c7,r2",
    "state": "biomesoplenty:palm_door[facing=east,half=lower,hinge=left,open=true,powered=false]",
    "verdict": "RED"
   },
   {
-   "ae": 90978,
+   "ae": 90510,
    "cell": "gallery-biomesoplenty-p73:c8,r2",
    "state": "biomesoplenty:palm_door[facing=east,half=lower,hinge=left,open=false,powered=true]",
    "verdict": "RED"
@@ -12084,13 +12053,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 86410,
+   "ae": 85957,
    "cell": "gallery-biomesoplenty-p73:c1,r3",
    "state": "biomesoplenty:palm_door[facing=east,half=lower,hinge=right,open=false,powered=true]",
    "verdict": "RED"
   },
   {
-   "ae": 91691,
+   "ae": 90762,
    "cell": "gallery-biomesoplenty-p73:c2,r3",
    "state": "biomesoplenty:palm_door[facing=east,half=lower,hinge=right,open=false,powered=false]",
    "verdict": "RED"
@@ -12120,7 +12089,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 79622,
+   "ae": 79625,
    "cell": "gallery-farmersdelight-p25:c6,r1",
    "state": "farmersdelight:red_wall_hanging_canvas_sign[facing=east,waterlogged=false]",
    "verdict": "RED"
@@ -12138,7 +12107,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 71260,
+   "ae": 71278,
    "cell": "gallery-farmersdelight-p25:c8,r5",
    "state": "farmersdelight:rice_roll_medley_block[facing=west,servings=8]",
    "verdict": "RED"
@@ -12156,13 +12125,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 114967,
+   "ae": 114949,
    "cell": "gallery-farmersdelight-p9:c3,r2",
    "state": "farmersdelight:gray_hanging_canvas_sign[attached=true,rotation=2,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 87092,
+   "ae": 87083,
    "cell": "gallery-farmersdelight-p9:c5,r2",
    "state": "farmersdelight:gray_hanging_canvas_sign[attached=true,rotation=3,waterlogged=false]",
    "verdict": "RED"
@@ -12180,7 +12149,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 142298,
+   "ae": 142284,
    "cell": "gallery-farmersdelight-p9:c7,r4",
    "state": "farmersdelight:gray_hanging_canvas_sign[attached=true,rotation=15,waterlogged=false]",
    "verdict": "RED"
@@ -12210,25 +12179,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 63244,
-   "cell": "gallery-mekanism-p25:c8,r5",
-   "state": "mekanism:seismic_vibrator[active=true,facing=north,fluid_logged=empty]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 84224,
-   "cell": "gallery-mekanism-p25:c3,r6",
-   "state": "mekanism:seismic_vibrator[active=true,facing=west,fluid_logged=empty]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 84418,
-   "cell": "gallery-mekanism-p25:c6,r6",
-   "state": "mekanism:seismic_vibrator[active=true,facing=east,fluid_logged=empty]",
-   "verdict": "RED"
-  },
-  {
-   "ae": 69856,
+   "ae": 69880,
    "cell": "gallery-mekanism-p25:c9,r6",
    "state": "mekanism:seismic_vibrator[active=false,facing=north,fluid_logged=empty]",
    "verdict": "RED"
@@ -12240,7 +12191,7 @@
    "verdict": "RED"
   },
   {
-   "ae": 60595,
+   "ae": 60597,
    "cell": "gallery-supplementaries-p121:c4,r1",
    "state": "supplementaries:gold_bars[east=false,north=true,south=true,waterlogged=false,west=true]",
    "verdict": "RED"
@@ -12276,13 +12227,13 @@
    "verdict": "RED"
   },
   {
-   "ae": 77031,
+   "ae": 77030,
    "cell": "gallery-supplementaries-p25:c0,r0",
    "state": "supplementaries:cage[facing=east,light_level=12,waterlogged=false]",
    "verdict": "RED"
   },
   {
-   "ae": 78791,
+   "ae": 78794,
    "cell": "gallery-supplementaries-p25:c2,r0",
    "state": "supplementaries:cage[facing=east,light_level=13,waterlogged=false]",
    "verdict": "RED"
@@ -12296,15 +12247,15 @@
  ],
  "run": {
   "head_sha": "?",
-  "id": 49587022512,
+  "id": 50173598188,
   "run_number": 0
  },
  "shard_crosscheck": {
   "deltas": {
    "shard 0": {
     "delta": 1,
-    "join_reds": 144,
-    "verdict_reds": 145
+    "join_reds": 140,
+    "verdict_reds": 141
    },
    "shard 12": {
     "delta": 1,
@@ -12313,8 +12264,8 @@
    },
    "shard 13": {
     "delta": 1,
-    "join_reds": 91,
-    "verdict_reds": 92
+    "join_reds": 90,
+    "verdict_reds": 91
    },
    "shard 14": {
     "delta": 1,
@@ -12333,8 +12284,8 @@
    },
    "shard 5": {
     "delta": 2,
-    "join_reds": 96,
-    "verdict_reds": 98
+    "join_reds": 98,
+    "verdict_reds": 100
    },
    "shard 6": {
     "delta": 1,
@@ -12343,31 +12294,31 @@
    },
    "shard 7": {
     "delta": 1,
-    "join_reds": 124,
-    "verdict_reds": 125
+    "join_reds": 123,
+    "verdict_reds": 124
    }
   },
-  "join_reds_total": 1574,
+  "join_reds_total": 1566,
   "law": "the tick's per-shard join counts vs the flight verdict's own shards[i].reds \u2014 deltas named, the verdict is the authority",
-  "verdict_reds_total": 1584
+  "verdict_reds_total": 1576
  },
  "shard_reds": {
-  "gallery-report-0": 144,
-  "gallery-report-1": 112,
-  "gallery-report-10": 62,
-  "gallery-report-11": 51,
+  "gallery-report-0": 140,
+  "gallery-report-1": 109,
+  "gallery-report-10": 63,
+  "gallery-report-11": 52,
   "gallery-report-12": 54,
-  "gallery-report-13": 91,
+  "gallery-report-13": 90,
   "gallery-report-14": 94,
   "gallery-report-15": 108,
-  "gallery-report-2": 102,
+  "gallery-report-2": 103,
   "gallery-report-3": 136,
   "gallery-report-4": 142,
-  "gallery-report-5": 96,
+  "gallery-report-5": 98,
   "gallery-report-6": 88,
-  "gallery-report-7": 124,
-  "gallery-report-8": 116,
-  "gallery-report-9": 54
+  "gallery-report-7": 123,
+  "gallery-report-8": 115,
+  "gallery-report-9": 51
  },
  "tick": "15-e63 leg (b) THE RE-HARVEST LOOP TICK",
  "top_families": [
@@ -12492,10 +12443,6 @@
    "reds": 14
   },
   {
-   "family": "biomesoplenty:willow_hanging_sign",
-   "reds": 13
-  },
-  {
    "family": "biomesoplenty:cypress_leaves",
    "reds": 13
   },
@@ -12530,19 +12477,23 @@
   {
    "family": "biomesoplenty:umbran_hanging_sign",
    "reds": 13
+  },
+  {
+   "family": "biomesoplenty:redwood_hanging_sign",
+   "reds": 13
   }
  ],
  "totals": {
-  "red_rows": 1574
+  "red_rows": 1566
  },
  "verdict_counts": {
-  "ANIMATED": 339,
+  "ANIMATED": 362,
   "DISSOLVED-RACE": 4,
-  "DYNAMIC": 233,
-  "GREEN": 40083,
+  "DYNAMIC": 230,
+  "GREEN": 40084,
   "OPEN-FAILED": 6,
-  "RED": 1584,
-  "SPILL": 372,
+  "RED": 1576,
+  "SPILL": 359,
   "skipped": 33183
  }
 }
