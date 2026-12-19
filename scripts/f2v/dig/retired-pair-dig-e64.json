@@ -1,0 +1,58 @@
+{
+  "dig": "the retired pair's replay-delta dig + the display-pose hypothesis's disproof (the 15-e64 leg (c), the no-shots law — the evidence rides the gallery flight's own artifacts, never pixels of a new render)",
+  "source_run": 50376148134,
+  "source_head": "b97e4c00 (the lab) + c-neopaper 115c212+ec3e977 (the engine the pack re-bake rode)",
+  "source_artifacts": {
+    "gallery-verdict": "artifact 17269028539 (attempt 2, total_red_rows 1575, all 16 shard gates 0)",
+    "gallery-report-5": "artifact 17269103210 (the shard hosting gallery-create-p389: the diff crops + join-create-p389.json)",
+    "gallery-report-8": "artifact 17269103061-shard-8 report (the shard hosting gallery-item-create-p8: the diff crops + join-item-create-p8.json)",
+    "verdict_base": "run 50311664158 (#800) gallery-verdict artifact 17236870389 — the byte base of the red-set diff",
+    "jar": "create-1.21.1-6.0.10.jar (the ladder lock's own pin, scripts/cimscene/mods.lock create=6.0.10+mc1.21.1, fetched from the Modrinth CDN the fetch-ladder.sh rides)"
+  },
+  "law": "the e58 stop: the PNG-tile route is never the served architecture and is never extended; the fix target is the rebuilt model; the no-shots directive stands (the verification rides logs/metrics/artifacts); the honest re-analysis law (AGENTS.md working loop step 4) — a hypothesis the run evidence disproves is named disproven, never silently carried",
+  "retired_pair": {
+    "gallery-create-p389:c3,r5": {
+      "state": "create:train_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]",
+      "ae_standing_e55": 145218,
+      "ae_now": 122314,
+      "join_shift": [0, -1],
+      "verdict": "RED — the honest re-measure off the e55 parking: the #q mesh replay (g64970) serves, the parked tile 168b3a8a.png is gone from the pack (the c-neopaper 115c212 retirement), the old parked ae is ABSENT from the flight's whole red census (byte-verified against the #800 base: the red-set diff carries 9 left / 8 came, net -1)",
+      "delta_axes": {
+        "geometry": "no standing offset: the best-shift landscape is shallow — the join's own [0,-1] and the ±6 search's (-1,1) both remove only ~18.3% of the tile SAD (248007 -> 202599); the content delta dominates, no geometric law re-asserted",
+        "light": "OURS DARKER on the significant-diff pixels (|diff|>40): mean luma truth 101.3 vs ours 87.2 = -14.0 — the single 14-cy light pin per resolved row (the replay's serve law) vs the truth's smooth per-vertex light; the state's family rides lightGradientScope's measured leaders (create:train_door, the e62 dig's own 12 gq on 2 of the ledger rows) and the capture side's per-vertex tail rides live since e61 — the flip itself stays parked (see action_taken)",
+        "content": "1035 significant px spread across all four column and row quarters (299/344/258/134 cols, 251/256/266/262 rows) — not edge-banded, the interior carries the delta too"
+      }
+    },
+    "gallery-create-p389:c3,r6": {
+      "state": "create:train_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]",
+      "ae_standing_e55": 75636,
+      "ae_now": 65131,
+      "join_shift": [-2, 5],
+      "verdict": "RED — the same honest re-measure (the #q mesh replay g64952 serves; the parked mis-placed rect a5ee92a8.png is gone)",
+      "delta_axes": {
+        "geometry": "the best-shift lands [-2,5] — the parked tile's own dy=5 magnitude — but the landscape is shallow (213239 -> 171681 at (-2,5), ~19.5% removal; the ±6 search agrees) and the GREEN lower-half neighbour c2,r6 (the same half, hinge=left, open=false) rides [-1,0]: the dy=5 magnitude reads as the shallow-minimum artifact of a content-dominated tile, NOT the e55 rect's law returning — a standing placement would move the neighbour too, and it is green",
+        "light": "OURS BRIGHTER on the significant-diff pixels: truth 96.4 vs ours 114.0 = +17.7 — the OPPOSITE sign of the upper cell's -14.0: one fixed pin per row overshoots the lower panel and undershoots the upper panel — the within-mesh light gradient is exactly the axis the parked LIGHT_GRADIENT_LIVE machinery owns (the e61 capture live, the e62 scope names the family, the serve side's flip parked)",
+        "content": "767 significant px spread (296/225/125/121 cols, 98/139/289/241 rows)"
+      }
+    }
+  },
+  "item_cell_addendum": {
+    "cell": "gallery-item-create-p8:c2,r1 (the item-gate law, the last E55_PARKED_SCOPED row)",
+    "standing_ae": 60893,
+    "verdict_this_flight": "RED, shift [1,0], luma_scale 1.131 — unchanged from the e55 standing",
+    "hypothesis_disproved": "the e64 leg (b)'s own remaining_gap_hypothesis — 'the wrapper's display block carries only gui; the item-page cell renders through the ItemDisplay FIXED context; the item frame's fixed display transform never rides' — is disproven on three independent legs:",
+    "evidence": {
+      "jar": "assets/create/models/item/train_door.json = {\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"create:item/train_door\"}} — NO display block anywhere in the item chain (minecraft:item/generated is the builtin/generated stub, code-synthesized, carries no display); the truth client resolves IDENTITY transforms for every display context on this item — there is no 'fixed pose' to emit even if we wanted one",
+      "lane_law": "the cimscene item lane (CimSceneMod, the gallery-item walk) spawns minecraft:item_display with billboard:\"fixed\" — the BILLBOARD MODE (no auto-rotation of the entity), not the item's display context; both stacks render the item through ItemDisplayContext.NONE (the dig's own measured code fact, the e64 leg (b) receipt's own words) — NO display transform applies on either stack, so the wrapper's gui-only display block and the parent minecraft:block/block's fixed entry are lane-dead for the item pages",
+      "pixels": "the render-verifying read: the door item's body byte-matches truth in the flight's own crops (pose equal, projection equal) — if ANY context transform rode the wrapper (the parent's fixed = the vanilla block/block entry), the flat panel would render mirrored and half-scale against the truth's identity pose; it does not. The tile's actual delta (2658/3136 nonzero px, best shift (1,0) removing 34%) is CONTENT, not pose"
+    },
+    "redirect": "the item cell's fix target moves to the ITEM-SPRITE CONTENT axis — the same measured class as the page's other three reds (vertical_framed_glass_pane [1,0], waxed_weathered_copper_shingle_slab [1,-2], wheat_flour [-1,-2]; all four carry the elevated luma_scale 1.120-1.201 against the page's greens 0.907-1.056 = ours renders ~12-20% darker before the fit): the item-page residual is ONE class, the parked cell rides it with the other three, and the display-pose slice is CLOSED as disproven (the honest re-analysis law)",
+    "pixel_row_stays": "the pixelroute row STAYS in the table (the parked receipt rides as data) — unchanged from the leg (b) law; E55_PARKED_SCOPED keeps exactly this one entry"
+  },
+  "action_taken": "THE RECEIPT ONLY — no render-side change this leg: LIGHT_GRADIENT_LIVE stays false (the flip rides the ORBIT judge per the e62 parking law — the no-shots deferral's own law; the scope's measured leaders already name create:train_door, so the flip's blast radius is pre-named), no engine commit, no pack change; the matrix rides green (all 16 gates 0, churn watch 110 scoped rows, 0 not-in-join, 1 parked RED = the item-gate law cell, 0 new crossings — byte-verified from the flight's own artifacts); the local battery: the dig json parses, the crop numbers byte-recomputed from the extracted artifacts",
+  "next_legs_pre_registered": [
+    "the item-sprite content axis's dig — the four p8 reds' tile anatomy (the sprite/atlas route: the captured item mesh's texel sources vs the truth's live sprite rendering; the ours-darker ~12-20% signature names the light/sprite pipeline as the first suspect) on the next flight's artifacts, no shots",
+    "the ORBIT judge per family — deferred honestly under the standing no-shots directive; fires on the budget's return; the machinery rides ready (orbit-join.py's per-family table, the e63 measurement list: sophisticatedbackpacks:backpack 3, create:wooden_bracket 1, create:train_door 9)",
+    "the re-harvest loop tick rides regardless"
+  ]
+}
