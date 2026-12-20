@@ -47,6 +47,43 @@ THE ROUTES (what each variant discriminates):
           the uv windows verbatim. The dig's "(the mips ride)" reading's
           own arm — predicted worse (the pre-blur), the honest kill if the
           magnify class carries the ae.
+  bilin57/bilin64   THE E68 WIDENING (the judge's live axis): the whole
+          sprite bilinear-resized to 57/64 px, the uv verbatim — KILLED
+          MEASURED (the ae worse than ctl on every cell); the kill rides
+          as the corrected arm's precedent: 57.0-vs-57.3 + the (0,0)
+          origin = the drift the e70 battery must not repeat.
+  ramp    15-e70 THE RAMP-ALIGNMENT BATTERY (the alpha-axis-dig-e69.json
+          next-legs pre-registration's own leg, the corrected arm): the
+          RGBA sprite pre-resampled to the MEASURED SCREEN SCALE at the
+          10x sub-grid — the e66's own projection law applied per mesh:
+          F_PX = 360/tan(35deg) = 514.13, the front face's depth
+          zc = Z - (front_z - 8)/16 (the Ry180 pose, the display at
+          z+0.5, the camera feet z=0.5 -> the eye z cancels), the scale
+          = F_PX/zc px/block (the door/pane/flour front z_m=8.5 ->
+          57.325 px/block = the e66's measured 57.3 anchor; the slab's
+          front z_m=16 -> 60.486), the bake N = round(scale * 10) =
+          573 / 605 — the scale drift killed EXACTLY (the residual
+          0.02-0.04% = 0.01-0.03 screen px over the span, under the
+          fetch's own quantization). The uv windows ride VERBATIM (the
+          whole-sprite tile: the model-uv frame maps the same texels at
+          the 10x density). THE PHASE-ALIGNED ORIGIN IS INTRINSIC: the
+          tile texel m = the continuous bilinear blend evaluated at the
+          texel-center position (m+0.5)*16/N - 0.5 (PIL's own center
+          convention), and ours' texel-edge-quantized nearest fetch
+          (the measured nearest-consistent sampler law) reads m =
+          floor(u*N) -> the blend at u*16 - 0.5 +- 16/(2N) texel — the
+          SAME continuous function at the SAME model position regardless
+          of the fractional screen origin: the ramps land where the
+          truth's bilinear boundary lands for EVERY cell's origin, no
+          per-cell phase baking exists or is needed. The selftest proves
+          the receipt (the fractional-origin sweep: the fetched profile
+          vs the direct blend within the quantization bound). The
+          literal 58px bake + the uv window rescaled to the 57.3 span
+          computes to a 1.2% CONTENT compression (the blend positions
+          scaled 57.326/58, the ramps drifting 0.7px at the far end) —
+          the very drift the e69 named; the 10x bake is the corrected
+          arm and the integer-window reading dies on the arithmetic
+          before the flight.
 
 THE STAGING (the funnel-probe pattern, the seed-pack build's report-only
 fixtures, staged in the gitignored seed-pack/, never walk cells):
@@ -89,6 +126,7 @@ Usage:
 """
 import argparse
 import hashlib
+import math
 import os
 import shutil
 import sys
@@ -104,13 +142,14 @@ CELLS = [
     ("c3r4", 3, 4, "create:waxed_weathered_copper_shingle_slab", 76118, "8083fa586e4c988e"),
     ("c8r5", 8, 5, "create:wheat_flour", 62405, "4ebf8460bd55e440"),
 ]
-VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64"]
+VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64",
+            "ramp"]
 # THE ITEM BAND (the e66 measured rig): 11x7 = 77 cells, X0=-5, Y0=-60, Z=9;
 # the item displays summon at (x+0.5, y+0.5, z+0.5) — the probe pages place
 # the variant cells at the ORIGINAL slots so the crop law (the join's own
 # crop_cell at the wall-plane projection) yields the same 56px tile.
 X0, Y0, Z = -5, -60, 9
-# THE PROBE PAGES: p9920..p9935 = 16 isolated (4 meshes x 4 variants, the
+# THE PROBE PAGES: p9920.. = one isolated page per (mesh, variant) pair (the
 # e16 isolation law), p9992 = the wide band. MAXP=460 caps the walk strides
 # — the probe pages never collide with any stride page.
 PAGE0 = 9920
@@ -121,6 +160,22 @@ FTILE_GUTTER = 2
 # THE SDENS DENSITY (the 14-cd precedent: the tile keeps the 4px/texel
 # screen density; the client minifies it ~0.9x at the item pages' ~3.58)
 SDENS = 4
+# 15-e70 THE RAMP ROUTE'S PROJECTION LAW (the e66's own rig, applied per
+# mesh): the camera feet (0.5, -60, 0.5), yaw 0/pitch 0 (looking +z), the
+# fov 70 VERTICAL -> F_PX = 360/tan(35deg); the item display summons at
+# z+0.5; the Ry180 pose maps the front face (the model +z rows) to world
+# z = (Z+0.5) - (front_z-8)/16; the eye z (0.5) cancels -> the front
+# face's depth zc = Z - (front_z-8)/16 and the screen scale = F_PX/zc
+# px/block. The bake rides the 10x sub-grid: N = round(scale*10) -> the
+# fetch quantization 16/(2N) texel = 0.014 screen px, the scale residual
+# under it. THE DRIFT LAW (the e69): 57.0-vs-57.3 + the (0,0) origin must
+# not repeat — the 10x bake kills both by construction. (The measured
+# anchors: the door/pane/flour front z_m=8.5 -> 57.325 px/block = the
+# e66's measured 57.3, bake 573; the slab's front z_m=16 -> 60.486,
+# bake 605.)
+F_PX = 360.0 / 0.7002075382097097   # 514.133 = 360/tan(35deg), the e66 rig
+RAMP_SUB = 10
+MODEL_CENTER = 8.0                  # the item model's center (8,8,8)
 PROBE_NS = "c-imagine:iprobe"
 
 
@@ -142,6 +197,35 @@ def write_rows(path, rows):
 
 def digest(*parts):
     return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()[:16]
+
+
+def front_face_z(mesh_rows):
+    """The front face's model z (the max z among the model +z-normal rows,
+    the Newell normal in the e66 dig's own accumulation). The sprite faces
+    ride n_z > 0 in the captured model space (the e65: the front = +512 on
+    the full 16x16 window). The honest fallback = the item display's
+    default 1-unit depth (front at 8.5)."""
+    best = None
+    for r in mesh_rows:
+        vs = [[float(r[3 + k * 5 + j]) for j in range(3)] for k in range(4)]
+        n = [0.0, 0.0, 0.0]
+        for i in range(4):
+            a, b = vs[i], vs[(i + 1) % 4]
+            n[0] += (a[1] - b[1]) * (a[2] + b[2])
+            n[1] += (a[2] - b[2]) * (a[0] + b[0])
+            n[2] += (a[0] - b[0]) * (a[1] + b[1])
+        if n[2] > 1e-6:
+            zmax = max(v[2] for v in vs)
+            if best is None or zmax > best:
+                best = zmax
+    return MODEL_CENTER + 0.5 if best is None else best
+
+
+def ramp_size(front_z):
+    """The bake size N at the 10x screen-scale sub-grid (the e66 law).
+    zc = Z - (front_z - 8)/16; the scale = F_PX/zc px/block."""
+    zc = Z - (front_z - MODEL_CENTER) / 16.0
+    return int(round(F_PX / zc * RAMP_SUB))
 
 
 def load_sprite(quads, aliases, sprite):
@@ -211,6 +295,21 @@ def bilin_tile(src, px):
     return src.resize((px, px), Image.BILINEAR)
 
 
+def ramp_tile(src, front_z):
+    """15-e70 THE RAMP-ALIGNMENT ROUTE (the corrected arm): the whole
+    sprite pre-resampled to the MEASURED SCREEN SCALE at the 10x sub-grid
+    (the e66 law per mesh — see ramp_size). The tile texel m = the
+    continuous bilinear blend at the texel-center position
+    (m+0.5)*16/N - 0.5 — PIL's own center convention, the phase-aligned
+    origin intrinsic (the fetched ramps land at the truth's boundary
+    positions for every fractional screen origin, the selftest receipt).
+    Non-square sprites scale each dim by the same factor."""
+    n = ramp_size(front_z)
+    w, h = src.size
+    return src.resize((max(1, int(round(w * n / 16.0))),
+                       max(1, int(round(h * n / 16.0)))), Image.BILINEAR)
+
+
 def mip2_tile(src):
     """The mip-class tile: the whole sprite box-downsamples 2x2 -> 1
     (alpha averaged — the mip-1 content emulated at bake)."""
@@ -230,10 +329,14 @@ def mip2_tile(src):
     return out
 
 
-def derive_variants(mesh_rows, seed_dir):
+def derive_variants(mesh_rows, seed_dir, ramp_front_z=None):
     """{variant: [41-col rows]} per mesh + the derived tiles written under
     quads/textures/ + the honest-absence receipt list. The tile cache keys
-    on (base, variant, window) — the shared windows share the tile."""
+    on (base, variant, window) — the shared windows share the tile. The
+    ramp bake size rides the mesh's own front face (front_face_z when the
+    caller passes no explicit value)."""
+    if ramp_front_z is None:
+        ramp_front_z = front_face_z(mesh_rows)
     quads = os.path.join(seed_dir, "f2v", "quads")
     aliases = {}
     apath = os.path.join(quads, "sprite-aliases.tsv")
@@ -253,8 +356,9 @@ def derive_variants(mesh_rows, seed_dir):
         out["ctl"].append(list(r))
         if src is None:
             missing.append(sprite)
-            for v in ("ftile", "sdens4", "mip2"):
-                out[v].append(list(r))   # the honest absence: unchanged rows
+            for v in VARIANTS:
+                if v != "ctl":
+                    out[v].append(list(r))   # the honest absence: unchanged rows
             continue
         us = [float(r[3 + i * 5 + 3]) for i in range(4)]
         vv = [float(r[3 + i * 5 + 4]) for i in range(4)]
@@ -278,11 +382,13 @@ def derive_variants(mesh_rows, seed_dir):
             r2[o + 3] = f"{remap_uv(us[i], u_lo, u_hi, ul, uh):.4f}"
             r2[o + 4] = f"{remap_uv(vv[i], v_lo, v_hi, vl, vh):.4f}"
         out["ftile"].append(r2)
-        # --- sdens4 / mip2 / bilin57 / bilin64: the whole-sprite tiles,
-        # the uv verbatim
+        # --- sdens4 / mip2 / bilin57 / bilin64 / ramp: the whole-sprite
+        # tiles, the uv verbatim (the ramp's bake size rides the mesh's
+        # own front face — computed once per mesh outside the row loop)
         for v, fn in (("sdens4", sdens_tile), ("mip2", mip2_tile),
                       ("bilin57", lambda t: bilin_tile(t, 57)),
-                      ("bilin64", lambda t: bilin_tile(t, 64))):
+                      ("bilin64", lambda t: bilin_tile(t, 64)),
+                      ("ramp", lambda t: ramp_tile(t, ramp_front_z))):
             key = (base, v)
             entry = tiles.get(key)
             if entry is None:
@@ -467,6 +573,81 @@ def selftest():
     # col2=(0,0,0,0), col3=(230,220,180,255) -> (115,110,90,127)
     got = mp[1, 2]
     assert got == (115, 110, 90, 127), got  # (0+230)//2 per channel, alpha 510//4
+    # 15-e70 THE RAMP ROUTE'S RECEIPTS (the corrected arm):
+    # (a) the size law — the synthetic mesh's front at z=8.5 -> the e66's
+    # measured 57.325 px/block -> the 10x bake 573; a z=16 front (the slab
+    # class) -> 605; the front_face_z detection rides the Newell +z rows
+    assert front_face_z(mesh) == 8.5, front_face_z(mesh)
+    assert ramp_size(8.5) == 573, ramp_size(8.5)
+    assert ramp_size(16.0) == 605, ramp_size(16.0)
+    rr = variants["ramp"][0]
+    d5 = rr[0][1:]
+    t5 = Image.open(f"{tmp}/f2v/quads/textures/{d5}.png")
+    assert t5.size == (573, 573), t5.size
+    assert rr[3 + 3] == front[3 + 3] and rr[3 + 4] == front[3 + 4], "uv moved"
+    # (b) THE BLEND ALGEBRA — a 1-D step sprite (cols 0..7 = 40, cols
+    # 8..15 = 200): the tile texel m = the continuous blend at
+    # (m+0.5)*16/573 - 0.5 (PIL's center convention); the 50% point sits
+    # at m=286 (p=7.5), the pure regions reproduce the texels, the
+    # transition spans m 269..304 (p in (7,8) = 36 texels) monotone
+    step = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    spx2 = step.load()
+    for y in range(16):
+        for x in range(16):
+            v = 40 if x < 8 else 200
+            spx2[x, y] = (v, v, v, 255)
+    st = ramp_tile(step, 8.5)
+    assert st.size == (573, 573), st.size
+    stp = st.load()
+    mid = 573 // 2
+    m50 = int(round((7.5 + 0.5) * 573.0 / 16.0 - 0.5))
+    assert m50 == 286, m50
+    got50 = stp[m50, mid][0]
+    assert abs(got50 - 120) <= 2, (m50, got50)
+    assert stp[100, mid][0] == 40, stp[100, mid]
+    assert stp[400, mid][0] == 200, stp[400, mid]
+    prof = [stp[m, mid][0] for m in range(269, 305)]
+    assert all(prof[i] <= prof[i + 1] for i in range(len(prof) - 1)), \
+        "the transition not monotone"
+    assert prof[0] < 45 and prof[-1] > 195, (prof[0], prof[-1])
+    # (c) THE PHASE-ALIGNMENT RECEIPT (the drift-must-not-repeat proof):
+    # simulate ours' texel-edge-quantized nearest fetch (m = floor(u*N))
+    # against the direct continuous blend f(u*16-0.5) for FRACTIONAL
+    # screen origins — the fetched profile must reproduce the truth's
+    # blend within the quantization bound for EVERY origin (the
+    # phase-aligned origin intrinsic); the bilin57 arm's error rides
+    # LARGER under the same sweep (the e69 drift, measured here)
+    S = F_PX / (Z - (8.5 - 8.0) / 16.0)          # 57.325 px/block, exact
+    tsprite = [40.0] * 8 + [200.0] * 16
+
+    def blend_at(pos):
+        a = int(math.floor(pos))
+        fr = pos - a
+        ca = tsprite[max(0, min(15, a))]
+        cb = tsprite[max(0, min(15, a + 1))]
+        return ca * (1.0 - fr) + cb * fr
+
+    def fetch_err(tile_px, mid_row, n, scale):
+        worst = 0.0
+        for o in (0.0, 0.17, 0.5, 0.83):
+            for x in range(58):
+                u = (x + 0.5 - o) / scale
+                if u < 0 or u >= 1:
+                    continue
+                m = int(math.floor(u * n))
+                m = max(0, min(n - 1, m))
+                got = tile_px[m, mid_row][0]
+                want = blend_at(u * 16.0 - 0.5)
+                worst = max(worst, abs(got - want))
+        return worst
+
+    err_ramp = fetch_err(stp, mid, 573, S)
+    assert err_ramp <= 4.0, err_ramp
+    st57 = step.resize((57, 57), Image.BILINEAR)
+    err_b57 = fetch_err(st57.load(), 28, 57, S)
+    assert err_b57 > err_ramp, (err_b57, err_ramp)
+    print(f"  the ramp receipts: the 50% blend {got50} at m={m50}, "
+          f"the fetch error ramp573={err_ramp:.1f} vs bilin57={err_b57:.1f} luma")
     # the digest law: deterministic across runs
     v2, m2 = derive_variants(mesh, tmp)
     assert v2["ftile"][0][0] == fr[0], "digest drifted"
@@ -510,6 +691,8 @@ def selftest():
     ghost[0] = "test:missing"
     v3, m3 = derive_variants([ghost], tmp)
     assert m3 == ["test:missing"] and v3["ftile"][0][0] == "test:missing"
+    # the ramp honest absence rides the same law
+    assert v3["ramp"][0][0] == "test:missing", v3["ramp"][0][0]
     print("item-sampling-probe-e67 selftest: ALL OK")
 
 

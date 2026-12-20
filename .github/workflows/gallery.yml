@@ -1301,10 +1301,19 @@ jobs:
           # probe route on the four p8 item reds): the face-tile route vs
           # the atlas-window route (the ctl) vs the mip-class variants
           # A/B'd on the item RIG itself (the c-imagine:iprobe/* CMD
-          # carriers through the paper.json range_dispatch, the probe pages
-          # p9920..p9935 + the wide p9992 at the ORIGINAL item slots — the
-          # e16 isolation law; MAXP=460 keeps them off every stride). The
-          # ours s0 probe step shoots them via `cim gallerypage-item` (the
+          # carriers through the paper.json range_dispatch, the probe
+          # pages p9920.. + the wide p9992 at the ORIGINAL item slots —
+          # the e16 isolation law; MAXP=460 keeps them off every stride).
+          # 15-e68 widened the set with the bilin57/bilin64 arms (KILLED
+          # measured — the kill rides as the corrected arm's precedent);
+          # 15-e70 adds the ramp arm (the alpha-axis-dig-e69.json next-legs
+          # pre-registration's own leg, the corrected arm): the sprite
+          # pre-resampled to the MEASURED screen scale at the 10x sub-grid
+          # (the e66's own projection law per mesh — 573/605 px, the
+          # 57.0-vs-57.3 + the (0,0) origin drift killed by construction,
+          # the phase-aligned origin intrinsic). 7 routes x 4 meshes = 28
+          # probe items, the pages p9920..p9947 + the wide p9992. The ours
+          # s0 probe step shoots them via `cim gallerypage-item` (the
           # same summon law the ours item cells ride) and the OFFLINE
           # judge (item-sampling-verdict-e67.py, the next standing's first
           # act) re-diffs the probe crops against the flight's own truth
@@ -4787,20 +4796,22 @@ jobs:
           fi   # 15-e30l the s0-only funnel-slot battery
           # 15-e67 THE ITEM-CHANNEL SAMPLING BATTERY (report-only, never
           # gates; s0 carries it): the e66 next-legs pre-registration's own
-          # leg — the four p8 item reds' mesh variants (ctl/ftile/sdens4/
-          # mip2 x 4 meshes = 16 probe items) shot through THE ITEM RIG
-          # ITSELF (`cim gallerypage-item` — the same summon law the ours
-          # item cells ride: the display at (x+0.5, y+0.5, z+0.5), billboard
-          # FIXED, brightness 15/15, the depth-law translation). The probe
-          # pages p9920..p9935 carry ONE variant cell each at the ORIGINAL
-          # item slot (the e16 isolation law — the projection matches the
-          # real cell's own off-axis angle; MAXP=460 keeps them off every
-          # stride); the wide p9992 = the recorded manual frame, never
-          # parsed. The stable pair-diff quadruplet per variant (a1/a2
-          # display-present, b1/b2 after the kill, the e30l protocol); the
-          # OFFLINE judge (item-sampling-verdict-e67.py) re-diffs the probe
-          # crops against the flight's own truth crops through the join's
-          # own code (the next standing's first act).
+          # leg — the four p8 item reds' mesh variants (7 routes x 4
+          # meshes = 28 probe items: ctl/ftile/sdens4/mip2/bilin57/
+          # bilin64/ramp — the e68 bilinear arms killed measured, the e70
+          # ramp arm = the corrected screen-scale bake) shot through THE
+          # ITEM RIG ITSELF (`cim gallerypage-item` — the same summon law
+          # the ours item cells ride: the display at (x+0.5, y+0.5, z+0.5),
+          # billboard FIXED, brightness 15/15, the depth-law translation).
+          # The probe pages p9920..p9947 carry ONE variant cell each at the
+          # ORIGINAL item slot (the e16 isolation law — the projection
+          # matches the real cell's own off-axis angle; MAXP=460 keeps them
+          # off every stride); the wide p9992 = the recorded manual frame,
+          # never parsed. The stable pair-diff quadruplet per variant
+          # (a1/a2 display-present, b1/b2 after the kill, the e30l
+          # protocol); the OFFLINE judge (item-sampling-verdict-e67.py)
+          # re-diffs the probe crops against the flight's own truth crops
+          # through the join's own code (the next standing's first act).
           if [ "$SI" = "0" ]; then
             mkdir -p gallery-report ours-shots
             MF="srv-wall/c-imagine/scenes/gallery-item-create-p9920.tsv"
@@ -4811,10 +4822,11 @@ jobs:
             rcon "gamerule advance_time false" "time set day" >/dev/null 2>&1 || true
             # 15-e36 THE BATTERY FOLLOWS ITS OWN PAGES: the enumeration
             # rides the seed's own manifests, never a hardcoded count; the
-            # 9935 bound = the instrument's own 16-page set (the runaway
-            # guard, the funnel step's own form)
+            # 9947 bound = the instrument's own 28-page set (7 routes x 4
+            # meshes, the e70 widening; the runaway guard, the funnel
+            # step's own form)
             PG=9920
-            while [ -f "$SC/gallery-item-create-p$PG.tsv" ] && [ "$PG" -le 9943 ]; do
+            while [ -f "$SC/gallery-item-create-p$PG.tsv" ] && [ "$PG" -le 9947 ]; do
               PF="$SC/gallery-item-create-p$PG.tsv"
               VN=$(grep -o "iprobe/[0-9a-f]*-[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's|^iprobe/||')
               if [ -z "$VN" ]; then

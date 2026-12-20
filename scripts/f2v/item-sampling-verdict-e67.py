@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """15-e67 THE ITEM-CHANNEL SAMPLING BATTERY'S OFFLINE AE JUDGE — the ae per
-the ladder's own law (the e66 next-legs pre-registration's judge leg).
+the ladder's own law (the e66 next-legs pre-registration's judge leg;
+widened 15-e70 by the ramp-alignment battery's own arm table).
 
 THE LAW (the e52 discipline verbatim): the probe crops re-diff against the
 flight's own truth crops through THE JOIN'S OWN CODE imported verbatim
@@ -59,7 +60,9 @@ CELLS = [
     ("c3r4", 3, 4, "create:waxed_weathered_copper_shingle_slab", 76118, "8083fa586e4c988e"),
     ("c8r5", 8, 5, "create:wheat_flour", 62405, "4ebf8460bd55e440"),
 ]
-VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64"]
+# 15-e70 THE WIDENING: the ramp arm (the corrected screen-scale bake) joins
+# the table; the old six re-ride as the byte-identity control.
+VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64", "ramp"]
 
 
 def shot_crop(path, col, row):
