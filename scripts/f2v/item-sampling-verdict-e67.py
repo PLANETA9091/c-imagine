@@ -59,7 +59,7 @@ CELLS = [
     ("c3r4", 3, 4, "create:waxed_weathered_copper_shingle_slab", 76118, "8083fa586e4c988e"),
     ("c8r5", 8, 5, "create:wheat_flour", 62405, "4ebf8460bd55e440"),
 ]
-VARIANTS = ["ctl", "ftile", "sdens4", "mip2"]
+VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64"]
 
 
 def shot_crop(path, col, row):

@@ -4814,7 +4814,7 @@ jobs:
             # 9935 bound = the instrument's own 16-page set (the runaway
             # guard, the funnel step's own form)
             PG=9920
-            while [ -f "$SC/gallery-item-create-p$PG.tsv" ] && [ "$PG" -le 9935 ]; do
+            while [ -f "$SC/gallery-item-create-p$PG.tsv" ] && [ "$PG" -le 9943 ]; do
               PF="$SC/gallery-item-create-p$PG.tsv"
               VN=$(grep -o "iprobe/[0-9a-f]*-[a-z0-9]*" "$PF" 2>/dev/null | head -1 | sed 's|^iprobe/||')
               if [ -z "$VN" ]; then

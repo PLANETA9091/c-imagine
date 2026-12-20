@@ -104,7 +104,7 @@ CELLS = [
     ("c3r4", 3, 4, "create:waxed_weathered_copper_shingle_slab", 76118, "8083fa586e4c988e"),
     ("c8r5", 8, 5, "create:wheat_flour", 62405, "4ebf8460bd55e440"),
 ]
-VARIANTS = ["ctl", "ftile", "sdens4", "mip2"]
+VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64"]
 # THE ITEM BAND (the e66 measured rig): 11x7 = 77 cells, X0=-5, Y0=-60, Z=9;
 # the item displays summon at (x+0.5, y+0.5, z+0.5) — the probe pages place
 # the variant cells at the ORIGINAL slots so the crop law (the join's own
@@ -202,6 +202,15 @@ def sdens_tile(src):
     return src.resize((w * SDENS, h * SDENS), Image.NEAREST)
 
 
+def bilin_tile(src, px):
+    """15-e68 THE BILINEAR-DENSITY ROUTE (the judge's own live axis): the
+    whole sprite bilinear-resizes to px px/tile (the truth's mip-0
+    magnification filter emulated at bake — the boundary blends land in
+    the tile's own pixels; ours' nearest fetch then rides ~1:1 and
+    reproduces the truth's smooth staircase)."""
+    return src.resize((px, px), Image.BILINEAR)
+
+
 def mip2_tile(src):
     """The mip-class tile: the whole sprite box-downsamples 2x2 -> 1
     (alpha averaged — the mip-1 content emulated at bake)."""
@@ -269,8 +278,11 @@ def derive_variants(mesh_rows, seed_dir):
             r2[o + 3] = f"{remap_uv(us[i], u_lo, u_hi, ul, uh):.4f}"
             r2[o + 4] = f"{remap_uv(vv[i], v_lo, v_hi, vl, vh):.4f}"
         out["ftile"].append(r2)
-        # --- sdens4 / mip2: the whole-sprite tiles, the uv verbatim
-        for v, fn in (("sdens4", sdens_tile), ("mip2", mip2_tile)):
+        # --- sdens4 / mip2 / bilin57 / bilin64: the whole-sprite tiles,
+        # the uv verbatim
+        for v, fn in (("sdens4", sdens_tile), ("mip2", mip2_tile),
+                      ("bilin57", lambda t: bilin_tile(t, 57)),
+                      ("bilin64", lambda t: bilin_tile(t, 64))):
             key = (base, v)
             entry = tiles.get(key)
             if entry is None:
@@ -473,8 +485,8 @@ def selftest():
         for r in mesh:
             f.write("\t".join(r) + "\n")
     rec = run(tmp)
-    assert rec["cells"] == 16, rec["cells"]
-    assert len(rec["items"]) == 16, rec["items"]
+    assert rec["cells"] == len(CELLS) * len(VARIANTS), rec["cells"]
+    assert len(rec["items"]) == len(CELLS) * len(VARIANTS), rec["items"]
     p0 = open(f"{tmp}/scenes/gallery-item-create-p{PAGE0}.tsv").read().splitlines()
     assert p0[0].startswith("#"), p0[0]
     cell0 = p0[1].split("\t")
@@ -484,7 +496,8 @@ def selftest():
     # the cmds ride 950000+ ascending
     vi = [ln for ln in open(f"{tmp}/f2v/visual-items.tsv").read().splitlines()
           if "iprobe/" in ln]
-    assert len(vi) == 16 and vi[0].endswith("\t950000.0"), vi[0]
+    assert len(vi) == len(CELLS) * len(VARIANTS), len(vi)
+    assert vi[0].endswith("\t950000.0"), vi[0]
     # the idempotence: the second run lands byte-identical staging
     before = {fn: open(f"{tmp}/scenes/{fn}").read()
               for fn in os.listdir(f"{tmp}/scenes")}
