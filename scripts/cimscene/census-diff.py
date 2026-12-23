@@ -64,16 +64,50 @@ def load_entries(path, label):
 
 
 def main():
-    if len(sys.argv) not in (3, 5):
-        sys.exit("usage: census-diff.py <truth.tsv> <layer.tsv> "
-                 "[truth-entries.tsv layer-entries.tsv]")
-    truth = load_counts(sys.argv[1], "truth")
-    layer = load_counts(sys.argv[2], "layer")
+    # The CONTENT-MATRIX per-group gates (owner directive 2026-12-23) scope
+    # one registry per group (blocks / items / mobs / ...) off the SAME two
+    # TSVs; the legacy whole-file invocations (create-census-diff) keep
+    # working unchanged — --registry is an optional flag, never a rewrite.
+    args = list(sys.argv[1:])
+    mode = "gate"
+    if "--mode" in args:
+        i = args.index("--mode")
+        if i + 1 >= len(args):
+            sys.exit("--mode needs a value")
+        mode = args[i + 1]
+        if mode not in ("gate", "report"):
+            sys.exit(f"--mode must be gate|report, got {mode!r}")
+        del args[i:i + 2]
+    registries: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i] == '--registry':
+            if i + 1 >= len(args):
+                sys.exit('--registry needs a value')
+            registries.append(args[i + 1])
+            del args[i:i + 2]
+        else:
+            i += 1
+    if len(args) not in (2, 4):
+        sys.exit("usage: census-diff.py [--mode gate|report] [--registry REG]... "
+                 "<truth.tsv> <layer.tsv> [truth-entries.tsv layer-entries.tsv]")
+    truth = load_counts(args[0], "truth")
+    layer = load_counts(args[1], "layer")
+    if registries:
+        known = {k[0] for k in truth} | {k[0] for k in layer}
+        unknown = sorted(set(registries) - known)
+        if unknown:
+            print(f"NOTE: registries absent from BOTH stacks: {', '.join(unknown)}")
+        truth = {k: v for k, v in truth.items() if k[0] in registries}
+        layer = {k: v for k, v in layer.items() if k[0] in registries}
 
     t_entries = l_entries = None
-    if len(sys.argv) == 5:
-        t_entries = load_entries(sys.argv[3], "truth-entries")
-        l_entries = load_entries(sys.argv[4], "layer-entries")
+    if len(args) == 4:
+        t_entries = load_entries(args[2], "truth-entries")
+        l_entries = load_entries(args[3], "layer-entries")
+        if registries:
+            t_entries = {r: v for r, v in t_entries.items() if r in registries}
+            l_entries = {r: v for r, v in l_entries.items() if r in registries}
 
     red = False
     keys = sorted(set(truth) | set(layer))
@@ -116,6 +150,10 @@ def main():
                 print(f"  ... +{len(only_l) - MAX_ROWS} more only-in-layer")
 
     if red:
+        if mode == "report":
+            print("CENSUS PARITY: REPORT — the deltas above are the named gaps "
+                  "(report-first, the flip law gates after measured stable x2)")
+            sys.exit(0)
         print("CENSUS PARITY: RED — the stacks do not register identical sets")
         sys.exit(1)
     print("CENSUS PARITY: GREEN — registration parity across stacks")

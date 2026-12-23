@@ -1,0 +1,395 @@
+name: content-matrix
+
+# THE CONTENT MATRICES (owner directive 2026-12-23): instead of ONE matrix,
+# SEVERAL — per content group: blocks, items, mobs, particles, sounds,
+# block entities, menus, fluids, worldgen registries, collision and the
+# semi-transparent contract. Every group is verified against ORIGINAL
+# NeoForge: ONE truth boot (real NeoForge 21.1.265 server + the full
+# ladder) and ONE layer boot (the shadow-space M2 harness, same mods)
+# carry ALL groups' emitter artifacts; the per-group parity jobs join them.
+#
+# The cimscene content emitters (CimSceneMod.writeContentEmitters /
+# writeEntityConstruct) produce on BOTH stacks, byte-comparably:
+#   scene-manifest(-ext)(-entries).tsv  registry/namespace/count|id —
+#                                       the registration census (main set
+#                                       unchanged; ext = fluid, biome,
+#                                       enchantment, mob_effect, damage
+#                                       type, attribute, game event, data
+#                                       component, recipe type/serializer,
+#                                       creative tab, profession, POI,
+#                                       cat/frog/painting variants)
+#   collision.tsv    per blockstate, the exact collision boxes (the
+#                    getCollisionShape().toAabbs() shape-space, 14-e343)
+#   occlusion.tsv    per blockstate, the semi-transparent contract
+#                    (renderShape, canOcclude, lightBlock, skylight,
+#                    solidRender, viewBlocking, fluid)
+#   entity-construct.tsv  per entity type, the EntityType.create(level)
+#                    factory receipt — a LEVEL was required, so it rides
+#                    ServerStarted only: the truth server emits it, the M2
+#                    harness (no world) honestly does not, and the mobs
+#                    join names that absence instead of faking a green.
+#
+# THE FLIP LAW (owner's standing rule, the SOUND_FLIP precedent): every
+# cross-stack join is born REPORT-FIRST — the verdict table and the named
+# gaps print into the step summary and the artifacts, the run stays green.
+# A group flips to a hard gate by setting CONTENT_FLIP: "gate" — only after
+# (a) its datum measured stable on two consecutive full runs AND (b) its
+# named gaps are fixed. The STRUCTURE gates below are hard from day one:
+# both boots, every emitter marker, the truth-side census rows for every
+# ladder namespace (the measured MODPACK facts), the layer's honest
+# entity-construct absence. A boot that dies is always red.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches-ignore: ['ci/menu-compare-2']
+    paths:
+      - 'scene-mod/**'
+      - 'scripts/**'
+      - 'crates/**'
+      - '.github/workflows/content-matrix.yml'
+
+env:
+  # THE LADDER (gallery.yml is the single source; identical pins in
+  # scripts/cimscene/mods.lock — content mods + mandatory companions).
+  LADDER_SLUGS: "create biomes-o-plenty glitchcore terrablender dynamictrees combat-roll playeranimator cloth-config guideme ae2 mekanism sophisticated-backpacks sophisticated-core jade supplementaries moonlight farmers-delight"
+  LADDER_NS: "create biomesoplenty dynamictrees combat_roll ae2 mekanism sophisticatedbackpacks jade supplementaries farmersdelight"
+  # THE ONE-SWITCH FLIP (see the header): report = the joins name gaps and
+  # stay green; gate = the joins red on any gap. Flip per the flip law.
+  CONTENT_FLIP: "report"
+
+jobs:
+  truth-content:
+    name: content truth — real NeoForge 21.1.265 + full ladder
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
+
+      - name: build cimtest + cimscene
+        run: |
+          gradle build --no-daemon -p neopaper/test-mods
+          gradle build --no-daemon -p scene-mod
+
+      - name: restore NeoForge server layer (cache)
+        id: layer-cache
+        uses: actions/cache@v4
+        with:
+          path: layer-srv
+          key: neoforge-layer-21.1.265
+
+      - name: download + install NeoForge 21.1.265 server (cache miss)
+        if: steps.layer-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sL --max-time 300 -o nf-srv-installer.jar \
+            "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.265/neoforge-21.1.265-installer.jar"
+          java -jar nf-srv-installer.jar --installServer layer-srv
+
+      - name: fetch the ladder (locked)
+        run: bash scripts/cimscene/fetch-ladder.sh mods-ladder $LADDER_SLUGS
+
+      - name: prepare server directory
+        run: |
+          cp -r layer-srv srv-content
+          mkdir -p srv-content/mods
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar srv-content/mods/
+          cp scene-mod/build/libs/cimscene-1.0.0.jar srv-content/mods/
+          cp mods-ladder/*.jar srv-content/mods/
+          echo "eula=true" > srv-content/eula.txt
+          cat > srv-content/server.properties <<'PROPS'
+          online-mode=false
+          difficulty=peaceful
+          level-type=flat
+          level-seed=42
+          view-distance=4
+          simulation-distance=4
+          spawn-protection=0
+          PROPS
+
+      - name: boot real NeoForge + full ladder
+        run: |
+          set -euo pipefail
+          cd srv-content
+          mkfifo console.in
+          tail -f console.in | ./run.sh > boot.log 2>&1 &
+          cd ..
+          for i in $(seq 1 300); do
+            grep -q "Done (" srv-content/boot.log 2>/dev/null && break
+            sleep 2
+          done
+          grep -q "Done (" srv-content/boot.log || { tail -80 srv-content/boot.log; exit 1; }
+          echo "content-truth: server up"
+
+      - name: assert the content emitters + the measured census rows
+        run: |
+          set -euo pipefail
+          B=srv-content/boot.log
+          SC=srv-content/c-imagine/scenes/scene-manifest.tsv
+          SX=srv-content/c-imagine/scenes/scene-manifest-ext.tsv
+          fail() { echo "ASSERTION FAILED: $1"; tail -40 "$B"; exit 1; }
+          grep -q "\[cimscene\] census written scene-manifest.tsv" "$B" \
+            || fail "main census missing on the truth stack"
+          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv entity-construct.tsv; do
+            grep -q "content emitter written $f" "$B" || fail "content emitter $f missing"
+          done
+          # the measured MODPACK facts (the truth-side structure gate):
+          # every content ladder ns registers blocks; combat_roll registers
+          # NO visual content — its ladder value is the sound registry;
+          # jade is a HUD provider — boot + census file only, honestly
+          # no-rows (the tier2-truth law, verbatim).
+          for NS in create biomesoplenty dynamictrees ae2 mekanism \
+                    sophisticatedbackpacks supplementaries farmersdelight; do
+            awk -F'\t' -v ns="$NS" '$1=="block" && $2==ns {ok=1} END{exit !ok}' "$SC" \
+              || fail "no block census row for $NS (truth stack)"
+          done
+          awk -F'\t' '$1=="sound" && $2=="combat_roll" {ok=1} END{exit !ok}' "$SC" \
+            || fail "no sound census row for combat_roll (truth stack)"
+          # the ext census sanity: the fluid + biome registries landed rows
+          awk -F'\t' '$1=="fluid" {ok=1} END{exit !ok}' "$SX" \
+            || fail "no fluid rows in the ext census"
+          awk -F'\t' '$1=="biome" {ok=1} END{exit !ok}' "$SX" \
+            || fail "no biome rows in the ext census"
+          # the collision/occlusion contracts carry the vanilla control too
+          for f in collision.tsv occlusion.tsv; do
+            N=$(wc -l < "srv-content/c-imagine/scenes/$f")
+            [ "$N" -gt 500 ] || fail "$f looks truncated ($N lines)"
+            echo "$f rows=$N"
+          done
+          echo "content-truth: ALL OK"
+
+      - name: upload truth content artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-truth
+          path: |
+            srv-content/boot.log
+            srv-content/c-imagine/scenes/scene-manifest.tsv
+            srv-content/c-imagine/scenes/scene-manifest-entries.tsv
+            srv-content/c-imagine/scenes/scene-manifest-ext.tsv
+            srv-content/c-imagine/scenes/scene-manifest-ext-entries.tsv
+            srv-content/c-imagine/scenes/collision.tsv
+            srv-content/c-imagine/scenes/occlusion.tsv
+            srv-content/c-imagine/scenes/entity-construct.tsv
+          if-no-files-found: error
+
+  layer-content:
+    name: content layer — shadow-space harness + full ladder
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: checkout the engine (c-neopaper)
+        uses: actions/checkout@v4
+        with:
+          repository: PLANETA9091/c-neopaper
+          path: neopaper
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true   # one writer (ci.yml); per-job 226 MB homes evicted every other cache
+
+      - name: build rust (release)
+        run: cd neopaper && cargo build --release --quiet
+
+      - name: build java bootstrap
+        run: bash neopaper/scripts/build-bootstrap.sh
+
+      - name: build cimtest + cimscene
+        run: |
+          gradle build --no-daemon -p neopaper/test-mods
+          gradle build --no-daemon -p scene-mod
+
+      - name: restore NeoForge 1.21.1 layer (cache)
+        id: layer-cache
+        uses: actions/cache@v4
+        with:
+          path: layer1211
+          key: neoforge-layer-21.1.265
+
+      - name: download + install NeoForge 1.21.1 layer (cache miss)
+        if: steps.layer-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sL --max-time 300 -o nf-installer.jar \
+            "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.265/neoforge-21.1.265-installer.jar"
+          java -jar nf-installer.jar --installServer layer1211
+
+      - name: fetch the ladder (locked)
+        run: bash scripts/cimscene/fetch-ladder.sh mods-ladder $LADDER_SLUGS
+
+      - name: assemble mods dir
+        run: |
+          mkdir -p mods
+          cp mods-ladder/*.jar mods/
+          cp neopaper/test-mods/build/libs/cimtest-1.0.0.jar mods/
+          cp scene-mod/build/libs/cimscene-1.0.0.jar mods/
+
+      - name: run shadow-space harness with the full ladder
+        run: bash neopaper/scripts/run-m2-harness.sh layer1211/libraries mods out-content
+
+      - name: assert the layer content emitters
+        run: |
+          set -euo pipefail
+          fail() { echo "ASSERTION FAILED: $1"; tail -60 out-content/harness.log; exit 1; }
+          L=out-content/harness.log
+          grep -q "mod execution ok" "$L" || fail "layer mod execution FAILED with the full ladder"
+          grep -q "\[cimscene\] census written scene-manifest.tsv" "$L" || fail "main census missing in the layer"
+          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv; do
+            grep -q "content emitter written $f" "$L" || fail "content emitter $f missing in the layer"
+          done
+          # THE HONEST ABSENCE (pre-registered): the M2 harness never starts
+          # a world, so the entity-construct receipts CANNOT ride the layer
+          # leg — the file must be ABSENT, and the mobs join names it.
+          test ! -f out-content/c-imagine/scenes/entity-construct.tsv \
+            || fail "entity-construct.tsv emitted by a worldless harness — impossible"
+          for f in collision.tsv occlusion.tsv; do
+            N=$(wc -l < "out-content/c-imagine/scenes/$f")
+            [ "$N" -gt 500 ] || fail "layer $f looks truncated ($N lines)"
+            echo "layer $f rows=$N"
+          done
+          echo "content-layer: ALL OK"
+
+      - name: upload layer content artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-layer
+          path: |
+            out-content/harness.log
+            out-content/c-imagine/scenes/scene-manifest.tsv
+            out-content/c-imagine/scenes/scene-manifest-entries.tsv
+            out-content/c-imagine/scenes/scene-manifest-ext.tsv
+            out-content/c-imagine/scenes/scene-manifest-ext-entries.tsv
+            out-content/c-imagine/scenes/collision.tsv
+            out-content/c-imagine/scenes/occlusion.tsv
+          if-no-files-found: error
+
+  parity:
+    name: parity — ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [truth-content, layer-content]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: blocks,        join: census,     registry: block }
+          - { group: items,         join: census,     registry: item }
+          - { group: mobs,          join: census,     registry: entity }
+          - { group: particles,     join: census,     registry: particle }
+          - { group: sounds,        join: census,     registry: sound }
+          - { group: blockentities, join: census,     registry: block_entity }
+          - { group: menus,         join: census,     registry: menu }
+          - { group: fluids,        join: census-ext, registry: fluid }
+          - { group: worldgen,      join: census-ext, registry: "" }
+          - { group: collision,     join: contract,   file: collision.tsv, keys: 3 }
+          - { group: transparent,   join: contract,   file: occlusion.tsv, keys: 3 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: content-truth
+          path: truth
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: content-layer
+          path: layer
+
+      - name: ${{ matrix.group }} parity join (mode ${{ env.CONTENT_FLIP }} — the flip law)
+        env:
+          GROUP: ${{ matrix.group }}
+          JOIN: ${{ matrix.join }}
+          REGISTRY: ${{ matrix.registry }}
+          FILE: ${{ matrix.file }}
+          KEYS: ${{ matrix.keys }}
+        run: |
+          set -euo pipefail
+          T=$(find truth -name scene-manifest.tsv | head -1)
+          L=$(find layer -name scene-manifest.tsv | head -1)
+          TE=$(find truth -name scene-manifest-entries.tsv | head -1)
+          LE=$(find layer -name scene-manifest-entries.tsv | head -1)
+          TX=$(find truth -name scene-manifest-ext.tsv | head -1)
+          LX=$(find layer -name scene-manifest-ext.tsv | head -1)
+          TXE=$(find truth -name scene-manifest-ext-entries.tsv | head -1)
+          LXE=$(find layer -name scene-manifest-ext-entries.tsv | head -1)
+          CD=scripts/cimscene/census-diff.py
+          KD=scripts/cimscene/contract-diff.py
+          echo "== content parity: $GROUP ($JOIN) mode=$CONTENT_FLIP =="
+          case "$JOIN" in
+            census)
+              python3 $CD --mode "$CONTENT_FLIP" --registry "$REGISTRY" \
+                "$T" "$L" "$TE" "$LE" | tee "parity-$GROUP.txt"
+              ;;
+            census-ext)
+              if [ -n "$REGISTRY" ]; then
+                python3 $CD --mode "$CONTENT_FLIP" --registry "$REGISTRY" \
+                  "$TX" "$LX" "$TXE" "$LXE" | tee "parity-$GROUP.txt"
+              else
+                # the worldgen group joins EVERY ext registry at once
+                python3 $CD --mode "$CONTENT_FLIP" "$TX" "$LX" "$TXE" "$LXE" | tee "parity-$GROUP.txt"
+              fi
+              ;;
+            contract)
+              TFILE=$(find truth -name "$FILE" | head -1)
+              LFILE=$(find layer -name "$FILE" | head -1)
+              test -n "$TFILE" || { echo "truth artifact missing: $FILE"; exit 1; }
+              test -n "$LFILE" || { echo "layer artifact missing: $FILE"; exit 1; }
+              echo "truth=$TFILE layer=$LFILE"
+              python3 $KD --key-cols "$KEYS" --mode "$CONTENT_FLIP" \
+                "$TFILE" "$LFILE" | tee "parity-$GROUP.txt"
+              ;;
+          esac
+          # THE MOBS GROUP'S SECOND LEG: the entity-construct receipts. The
+          # truth side emits them (a real server has a world); the layer
+          # side cannot (the M2 harness has none — the pre-registered
+          # honest absence), so the join rides the truth file alone and
+          # reports the receipts per namespace. It flips cross-stack the
+          # day the layer leg gains a world.
+          if [ "$GROUP" = "mobs" ]; then
+            TC=$(find truth -name entity-construct.tsv | head -1)
+            if [ -n "$TC" ]; then
+              python3 scripts/cimscene/entity-construct-receipt.py "$TC" | tee -a "parity-$GROUP.txt"
+            else
+              echo "entity-construct receipts missing on the truth stack" | tee -a "parity-$GROUP.txt"
+            fi
+          fi
+          cat "parity-$GROUP.txt" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CONTENT_FLIP" = "gate" ]; then
+            grep -q "PARITY: GREEN" "parity-$GROUP.txt" || {
+              echo "$GROUP parity RED — the gaps above are the fix backlog"
+              exit 1
+            }
+          fi
+
+      - name: upload the parity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-report-${{ matrix.group }}
+          path: parity-${{ matrix.group }}.txt
+          if-no-files-found: ignore

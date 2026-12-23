@@ -66,6 +66,8 @@ import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.item.armortrim.ArmorTrim;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.Block;
@@ -161,6 +163,40 @@ public final class CimSceneMod {
         CENSUSED.put("menu", BuiltInRegistries.MENU);
     }
 
+    /**
+     * The CONTENT-MATRIX extension registries (owner directive 2026-12-23,
+     * "instead of one matrix several — Blocks, Items, Mobs, Particles,
+     * Semi-transparent, Collision, Sound — and EVERYTHING"): the content
+     * registries the main census never covered. Same shape, same emit
+     * points, a SEPARATE file — the main scene-manifest.tsv contract that
+     * every existing job greps stays byte-identical (the flip law: a new
+     * channel is born as its own artifact, never folded into a proven one).
+     *
+     * <p>Wolf variant is deliberately absent: in 1.21.1 it rides the
+     * datapack registries, not BuiltInRegistries — a static keySet here
+     * would emit a wrong-world census. The scene's variant walk already
+     * covers wolves honestly.
+     */
+    private static final Map<String, Registry<?>> EXT_CENSUSED = new LinkedHashMap<>();
+    static {
+        EXT_CENSUSED.put("fluid", BuiltInRegistries.FLUID);
+        EXT_CENSUSED.put("biome", BuiltInRegistries.BIOME);
+        EXT_CENSUSED.put("enchantment", BuiltInRegistries.ENCHANTMENT);
+        EXT_CENSUSED.put("mob_effect", BuiltInRegistries.MOB_EFFECT);
+        EXT_CENSUSED.put("damage_type", BuiltInRegistries.DAMAGE_TYPE);
+        EXT_CENSUSED.put("attribute", BuiltInRegistries.ATTRIBUTE);
+        EXT_CENSUSED.put("game_event", BuiltInRegistries.GAME_EVENT);
+        EXT_CENSUSED.put("data_component_type", BuiltInRegistries.DATA_COMPONENT_TYPE);
+        EXT_CENSUSED.put("recipe_type", BuiltInRegistries.RECIPE_TYPE);
+        EXT_CENSUSED.put("recipe_serializer", BuiltInRegistries.RECIPE_SERIALIZER);
+        EXT_CENSUSED.put("creative_mode_tab", BuiltInRegistries.CREATIVE_MODE_TAB);
+        EXT_CENSUSED.put("villager_profession", BuiltInRegistries.VILLAGER_PROFESSION);
+        EXT_CENSUSED.put("point_of_interest", BuiltInRegistries.POI_TYPES);
+        EXT_CENSUSED.put("cat_variant", BuiltInRegistries.CAT_VARIANT);
+        EXT_CENSUSED.put("frog_variant", BuiltInRegistries.FROG_VARIANT);
+        EXT_CENSUSED.put("painting_variant", BuiltInRegistries.PAINTING_VARIANT);
+    }
+
     public CimSceneMod(IEventBus modBus) {
         modBus.addListener(this::commonSetup);
         NeoForge.EVENT_BUS.addListener(this::serverStarted);
@@ -220,10 +256,17 @@ public final class CimSceneMod {
         // not (yet) proven to fire. serverStarted re-emits the same file —
         // last-wins, identical content.
         writeCensus("scene-manifest.tsv");
+        // THE CONTENT-MATRIX EMITTERS (owner directive 2026-12-23): the
+        // extension census + the collision/occlusion contracts ride the
+        // SAME level-free emit point on BOTH stacks — the M2 harness never
+        // starts a world, so anything that needs a Level cannot live here.
+        writeContentEmitters();
     }
 
     private void serverStarted(ServerStartedEvent event) {
         writeCensus("scene-manifest.tsv");
+        writeContentEmitters();
+        writeEntityConstruct("entity-construct.tsv", event.getServer().overworld());
         LOGGER.info("[cimscene] server started ok (census emitter armed)");
         // THE PARTICLE-FILLER SELFARM (the individual test contract): a
         // marker file "c-imagine/scenes/particle-selfarm" carrying
@@ -250,6 +293,10 @@ public final class CimSceneMod {
 
     // --- census -----------------------------------------------------------
 
+    private static void writeCensus(String fileName) {
+        writeCensus(CENSUSED, fileName);
+    }
+
     /**
      * Counts registry entries per namespace and emits the TSV. The per-namespace
      * split is the shape the diff job joins across stacks: real NeoForge vs the
@@ -261,12 +308,15 @@ public final class CimSceneMod {
      * (one block missing, one extra sound). The exact set join in
      * census-diff.py is the "every block, every sound, every particle" gate
      * the parity program is built on.
+     *
+     * @param censused the registry map to count — the main census set or the
+     *                 content-matrix extension set (same shape, separate file)
      */
-    private static void writeCensus(String fileName) {
+    private static void writeCensus(Map<String, Registry<?>> censused, String fileName) {
         Map<String, Map<String, Integer>> perRegistry = new TreeMap<>();
         StringBuilder entries = new StringBuilder("registry\tnamespace\tid\n");
         int total = 0;
-        for (Map.Entry<String, Registry<?>> e : CENSUSED.entrySet()) {
+        for (Map.Entry<String, Registry<?>> e : censused.entrySet()) {
             for (ResourceLocation id : e.getValue().keySet()) {
                 perRegistry.computeIfAbsent(e.getKey(), k -> new TreeMap<>())
                         .merge(id.getNamespace(), 1, Integer::sum);
@@ -297,6 +347,162 @@ public final class CimSceneMod {
                     .collect(Collectors.joining(",")));
         } catch (IOException ioe) {
             LOGGER.error("[cimscene] census write failed {}: {}", fileName, ioe.toString());
+        }
+    }
+
+    /**
+     * The CONTENT-MATRIX emitters (owner directive 2026-12-23): the
+     * extension census + the per-state collision and occlusion contracts,
+     * emitted at the level-free points on BOTH stacks. Every emitter wraps
+     * each subject in its own try/catch and writes the failure INTO the
+     * row — a parity contract includes the failure modes; a crash that
+     * kills the whole emission would hide the divergence, not name it.
+     */
+    private static void writeContentEmitters() {
+        writeCensus(EXT_CENSUSED, "scene-manifest-ext.tsv");
+        writeCollision();
+        writeOcclusion();
+    }
+
+    /**
+     * THE COLLISION CONTRACT: per blockstate, the exact collision boxes the
+     * state serves ({@code getCollisionShape(EmptyBlockGetter, ZERO)} →
+     * {@code toAabbs()}, the same shape-space the layer's placedbox spans
+     * ride — measured 14-e343). Serialized with {@code Double.toString} —
+     * the JVM-spec'd decimal algorithm, byte-stable across the two CI
+     * stacks — never a 1/16 quantization (a 0.438 box rounded to 7/16
+     * would hide real drift). An empty shape serializes as an empty boxes
+     * column: a walk-through state IS parity content.
+     */
+    private static void writeCollision() {
+        StringBuilder tsv = new StringBuilder("namespace\tblock\tstate\tboxes\n");
+        long states = 0;
+        long errors = 0;
+        for (ResourceLocation bid : BuiltInRegistries.BLOCK.keySet()) {
+            Block block = BuiltInRegistries.BLOCK.get(bid);
+            for (BlockState st : block.getStateDefinition().getPossibleStates()) {
+                states++;
+                String boxes;
+                try {
+                    List<AABB> aabbs = st.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs();
+                    StringBuilder sb = new StringBuilder();
+                    for (AABB bb : aabbs) {
+                        if (sb.length() > 0) sb.append(';');
+                        sb.append(Double.toString(bb.minX)).append(',')
+                                .append(Double.toString(bb.minY)).append(',')
+                                .append(Double.toString(bb.minZ)).append(',')
+                                .append(Double.toString(bb.maxX)).append(',')
+                                .append(Double.toString(bb.maxY)).append(',')
+                                .append(Double.toString(bb.maxZ));
+                    }
+                    boxes = sb.toString();
+                } catch (Throwable t) {
+                    errors++;
+                    boxes = "error:" + t.getClass().getSimpleName();
+                }
+                tsv.append(bid.getNamespace()).append('\t')
+                        .append(bid.getPath()).append('\t')
+                        .append(stateString(st, bid)).append('\t')
+                        .append(boxes).append('\n');
+            }
+        }
+        emitScenesFile("collision.tsv", tsv, states, errors);
+    }
+
+    /**
+     * THE SEMI-TRANSPARENT CONTRACT (the user's "semi transparent" matrix):
+     * per blockstate, the server-visible transparency contract fields —
+     * the render shape, occlusion, light blocking, skylight propagation,
+     * the solid-render lighting check, view blocking and the carried
+     * fluid. This is the honest server-side datum: the client render LAYER
+     * (solid/cutout/translucent) is a client class and cannot ride a
+     * server census; the pixel gallery already owns the visual join, these
+     * rows receipt the CONTRACT the visuals must agree with.
+     */
+    private static void writeOcclusion() {
+        StringBuilder tsv = new StringBuilder("namespace\tblock\tstate\trenderShape\tcanOcclude\tlightBlock\t"
+                + "skylightDown\tsolidRender\tviewBlocking\tfluid\n");
+        long states = 0;
+        long errors = 0;
+        for (ResourceLocation bid : BuiltInRegistries.BLOCK.keySet()) {
+            Block block = BuiltInRegistries.BLOCK.get(bid);
+            for (BlockState st : block.getStateDefinition().getPossibleStates()) {
+                states++;
+                String row;
+                try {
+                    FluidState fs = st.getFluidState();
+                    String fluid = fs.isEmpty() ? "none"
+                            : BuiltInRegistries.FLUID.getKey(fs.getType()).toString();
+                    row = st.getRenderShape().name() + '\t' + st.canOcclude() + '\t'
+                            + st.getLightBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) + '\t'
+                            + st.propagatesSkylightDown(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) + '\t'
+                            + st.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) + '\t'
+                            + st.isViewBlocking(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) + '\t'
+                            + fluid;
+                } catch (Throwable t) {
+                    errors++;
+                    row = "error:" + t.getClass().getSimpleName();
+                }
+                tsv.append(bid.getNamespace()).append('\t')
+                        .append(bid.getPath()).append('\t')
+                        .append(stateString(st, bid)).append('\t')
+                        .append(row).append('\n');
+            }
+        }
+        emitScenesFile("occlusion.tsv", tsv, states, errors);
+    }
+
+    /**
+     * THE ENTITY-CONSTRUCT RECEIPTS: every registered entity type run
+     * through {@code EntityType.create(level)} — the factory the real
+     * server and the layer's bridge both ride. Needs a Level, so it rides
+     * ONLY the ServerStarted emit point (the M2 harness never starts a
+     * world — the honest absence is named in the join, never faked).
+     * A failed construct is parity content too: the failure class rides
+     * the row and both stacks must fail the same way.
+     */
+    private static void writeEntityConstruct(String fileName, Level level) {
+        if (level == null) {
+            LOGGER.info("[cimscene] entity construct skipped (no overworld at ServerStarted)");
+            return;
+        }
+        StringBuilder tsv = new StringBuilder("namespace\tentity\tresult\n");
+        long ok = 0;
+        long failed = 0;
+        for (ResourceLocation eid : BuiltInRegistries.ENTITY_TYPE.keySet()) {
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(eid);
+            String result;
+            try {
+                Entity e = type.create(level);
+                if (e != null) {
+                    e.discard();
+                    result = "ok";
+                } else {
+                    result = "null";
+                }
+            } catch (Throwable t) {
+                result = "failed:" + t.getClass().getSimpleName();
+            }
+            if ("ok".equals(result)) ok++;
+            else failed++;
+            tsv.append(eid.getNamespace()).append('\t')
+                    .append(eid.getPath()).append('\t')
+                    .append(result).append('\n');
+        }
+        emitScenesFile(fileName, tsv, ok + failed, failed);
+    }
+
+    /** Shared scenes-dir writer + the one grep marker per emitter file. */
+    private static void emitScenesFile(String fileName, StringBuilder tsv,
+                                       long rows, long flagged) {
+        try {
+            Path parent = Path.of("c-imagine", "scenes");
+            Files.createDirectories(parent);
+            Files.writeString(parent.resolve(fileName), tsv.toString(), StandardCharsets.UTF_8);
+            LOGGER.info("[cimscene] content emitter written {} rows={} flagged={}",
+                    fileName, rows, flagged);
+        } catch (IOException ioe) {
+            LOGGER.error("[cimscene] content emitter write failed {}: {}", fileName, ioe.toString());
         }
     }
 
