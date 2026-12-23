@@ -49,6 +49,18 @@ first honest measurement cannot silently red the whole ladder while the fix
 backlog is being worked; it also exists so a green report can never be
 confused with a closed gap — every report names its gaps.
 
+**FLIPPED 2026-12-24** — all eleven groups now run `--mode gate`. Receipts:
+(a) stability — five consecutive full flights with the same verdicts
+(51335886897, 51342154053, 51384000572, 51418690706, 51418701512); (b) gaps —
+the last named gaps (the dynamictrees rooty family, §5) were closed by the
+15-e78 legs and the two post-fix flights (51418690706 push, 51418701512
+dispatch) measured **0 deltas** on collision and transparent, verified by
+re-reading the artifacts by hand (99,763 keys both stacks, rooty_mud
+`[0.875]`/15/false byte-identical). The honest absences that stay named, not
+gated: the mobs construct receipts' one null (no `minecraft:player` factory on
+a dedicated server) and the worldgen datapack receipts riding the truth stack
+alone (both pre-registered in §4.6/§3; they are receipts, not gaps).
+
 The already-proven exception rides unchanged: Create's registration parity
 stays HARD-gated by `mod-matrix.yml` `create-census-diff` (the law's first
 gate), and the gallery pixel gates stay exactly as hard as they were.

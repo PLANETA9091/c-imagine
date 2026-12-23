@@ -55,8 +55,14 @@ env:
   LADDER_SLUGS: "create biomes-o-plenty glitchcore terrablender dynamictrees combat-roll playeranimator cloth-config guideme ae2 mekanism sophisticated-backpacks sophisticated-core jade supplementaries moonlight farmers-delight"
   LADDER_NS: "create biomesoplenty dynamictrees combat_roll ae2 mekanism sophisticatedbackpacks jade supplementaries farmersdelight"
   # THE ONE-SWITCH FLIP (see the header): report = the joins name gaps and
-  # stay green; gate = the joins red on any gap. Flip per the flip law.
-  CONTENT_FLIP: "report"
+  # stay green; gate = the joins red on any gap. Flipped 2026-12-24 per the
+  # flip law — (a) every datum measured stable on FIVE consecutive full
+  # flights (51335886897 / 51342154053 / 51384000572 / 51418690706 /
+  # 51418701512) and (b) every named gap fixed (the dynamictrees rooty
+  # family closed by the 15-e78 cache re-bake legs: c-neopaper 74c3da0 +
+  # the LoadComplete emit point; measured 0 deltas x2, artifacts re-read
+  # by hand, not trusted from the badge).
+  CONTENT_FLIP: "gate"
 
 jobs:
   truth-content:
