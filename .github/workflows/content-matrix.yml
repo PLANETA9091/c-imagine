@@ -149,10 +149,13 @@ jobs:
           # content-emitter wording (measured flight 51330636368)
           grep -q "census written scene-manifest-ext.tsv" "$B" \
             || fail "ext census missing on the truth stack"
-          for f in collision.tsv occlusion.tsv entity-construct.tsv \
-                   scene-manifest-datapack.tsv scene-manifest-datapack-entries.tsv; do
+          for f in collision.tsv occlusion.tsv entity-construct.tsv scene-manifest-datapack.tsv; do
             grep -q "content emitter written $f" "$B" || fail "content emitter $f missing"
           done
+          # the datapack entries file rides the ONE datapack log line — the
+          # file itself is the second receipt (measured flight 51333857245)
+          test -f srv-content/c-imagine/scenes/scene-manifest-datapack-entries.tsv \
+            || fail "scene-manifest-datapack-entries.tsv missing on disk"
           # the measured MODPACK facts (the truth-side structure gate):
           # every content ladder ns registers blocks; combat_roll registers
           # NO visual content — its ladder value is the sound registry;
