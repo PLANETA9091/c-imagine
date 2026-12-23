@@ -365,7 +365,18 @@ jobs:
       - name: same menu, same click results
         run: |
           # Timestamps and timings differ; what the menu is and what each click did may not.
-          norm() { grep -oE '\[cimlive\] selftest .*' "$1" | grep -v 'facade level' ; }
+          # The shadow-space relocation prefix differs too — the layer's own loader
+          # contract (FmlHost: "Everything reaches the relocated stack reflectively
+          # with the RELOCATED binary names"): the same class, the same line, the
+          # same behavior, one namespace. Measured 2026-12-17 (run 50117468798,
+          # line 364c364): the identical NPE at MinecraftServer.java:1956 read
+          # net.minecraft.* on truth and cim.shadow.mc1211.net.minecraft.* on the
+          # layer — the only diff line in the whole walk. The normalizer strips
+          # the loader's namespace head (cim.shadow.<ns>. — mc1211, neoforge,
+          # mojang, every relocation target) and NOTHING else: the message, the
+          # line numbers, the whole call chain still have to match byte-for-byte
+          # after it, or the diff goes red exactly as before.
+          norm() { grep -oE '\[cimlive\] selftest .*' "$1" | grep -v 'facade level' | sed -E 's@cim\.shadow\.[A-Za-z0-9_]+\.@@g' ; }
           norm all/live-truth/truth-live.txt > truth.txt
           norm all/live-layer/layer-live.txt > layer.txt
           { echo "### live menus, real NeoForge vs layer"; echo; echo '```'; grep -E 'summary|kinds' truth.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
