@@ -107,7 +107,35 @@ legs, each pre-registered before landing):
    names this absence instead of faking it). Closes the day the layer leg
    gains a world (the engine boot route).
 
-## 5. Where the artifacts live
+## 5. The first measured datum (flight 51335886897, commit fdf3e178, attempt 1)
+
+Both boots green, all eleven group jobs green (report-first), the emitters
+measured:
+
+| Dimension | Measured | Verdict |
+|---|---|---|
+| block registry join | 2,910 ids, 11 namespace rows | SET-OK — exact parity |
+| item registry join | 3,778 ids, 13 rows | SET-OK |
+| entity registry join | 165 ids, 10 rows | SET-OK |
+| particle registry join | 181 ids, 8 rows | SET-OK |
+| sound registry join | 1,860 ids, 9 rows | SET-OK |
+| block_entity registry join | 409 ids, 11 rows | SET-OK |
+| menu registry join | 162 ids, 7 rows | SET-OK |
+| fluid registry join | 58 ids, 6 rows | SET-OK |
+| ext census join | 53 rows (attribute/cat variant/creative tab/data component/recipe/profession) | SET-OK |
+| datapack census receipts (truth) | 5 registries, 334 ids (biome/enchantment/damage/POI/painting) | receipted |
+| entity-construct receipts (truth) | 165 constructs, 1 honest null (minecraft `player` — no factory on a dedicated server) | receipted |
+| collision contract join | 99,763 states, **80 deltas — ALL dynamictrees**: `mangrove_roots`/`rooty_mud` serve top 1.0 in the layer vs 0.875 on real NeoForge | REPORT — the layer's rooty-soil collision is a full cube where the original is 7/8 |
+| occlusion contract join | 99,763 states, ≥200 deltas (bounded print) — the SAME `dynamictrees:rooty_*` family: the layer serves `lightBlock=0/skylightDown=true` where real NeoForge serves `lightBlock=15/skylightDown=false` | REPORT — the layer's rooty-soil light contract is see-through where the original blocks light |
+
+The named fix leg (pre-registered, owner's loop law): the dynamictrees
+rooty-soil family's block contract in the layer — the collision top and the
+light block/skylight fields for the `rooty_*` states — rides the engine
+repo's block-state translation (c-neopaper), one focused leg. Until then
+the joins stay REPORT-FIRST; the flip to hard gates happens per the flip
+law after the fix + measured stable x2.
+
+## 6. Where the artifacts live
 
 Every content-matrix run uploads `content-truth` / `content-layer` (the raw
 emitter TSVs + boot logs) and `parity-report-<group>` (the join verdicts).
