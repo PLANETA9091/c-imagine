@@ -1048,7 +1048,7 @@ jobs:
         id: seed-inputs
         run: |
           T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
-          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e171: the workflow's own pack steps = the pack's inputs too (the e170 lesson: the copy-loop edit was invisible to the key — the stale pack = the honest negative twice)
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'gallery-plugin/src/**', 'gallery-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e171: the workflow's own pack steps = the pack's inputs too (the e170 lesson: the copy-loop edit was invisible to the key — the stale pack = the honest negative twice); 15-e77: the pack build rides the LAB's gallery plugin (the engine ships no visual translator, 43ca41b) — the P list hashes the lab's own sources
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
@@ -1081,7 +1081,7 @@ jobs:
           set -euo pipefail
           HIT=false
           if [ -f seed-pack/f2v/inputs.sha1 ] && [ "$(cat seed-pack/f2v/inputs.sha1)" = "$SEED_INPUTS" ] \
-             && [ -f seed-pack/f2v/pack.sha1 ] && [ -f seed-pack/plugin/cim-paper-plugin.jar ]; then
+             && [ -f seed-pack/f2v/pack.sha1 ] && [ -f seed-pack/plugin/cim-gallery-plugin.jar ]; then
             HIT=true
           fi
           if [ "$HIT" = "true" ]; then
@@ -1212,7 +1212,7 @@ jobs:
           test -f seed-pack/f2v/fluidfaces/index.tsv \
             && echo "fluid faces: $(wc -l < seed-pack/f2v/fluidfaces/index.tsv) line(s)"
 
-      - name: build plugin (maven) + F2vPack pack (cache miss)
+      - name: build gallery plugin (maven) + F2vPack pack (cache miss)
         if: steps.pack-verify.outputs.hit != 'true'
         env:
           SEED_INPUTS: ${{ steps.seed-inputs.outputs.hash }}
@@ -1220,11 +1220,14 @@ jobs:
           set -euo pipefail
           PV=$(bash neopaper/scripts/resolve-paper-version.sh 26.3)
           echo "paper-api: $PV"
-          mvn -B -ntp -Dpaper.version="$PV" package -f neopaper/paper-plugin/pom.xml
-          (cd neopaper/paper-plugin && mvn -B -ntp -q dependency:build-classpath \
-            -Dmdep.outputFile=target/selftest-cp.txt)
-          test -f neopaper/paper-plugin/target/cim-paper-plugin.jar
-          test -f neopaper/paper-plugin/target/selftest-cp.txt
+          # 15-e77: the pack builder + the page replay ride the LAB's own
+          # gallery plugin (the engine's refactor 43ca41b removed the embedded
+          # translator; the port = the pre-refactor f2v surface verbatim).
+          mvn -B -ntp -Dpaper.version="$PV" package -f gallery-plugin/pom.xml
+          (cd gallery-plugin && mvn -B -ntp -q dependency:build-classpath \
+            -Dmdep.outputFile=target/gallery-cp.txt)
+          test -f gallery-plugin/target/cim-gallery-plugin.jar
+          test -f gallery-plugin/target/gallery-cp.txt
           # the pack build consumes the manifests (the CMD space) + the mod
           # jars + the VANILLA client jar (--assets: the vanilla-parent
           # resolution must ride the same client that renders the pack —
@@ -1334,7 +1337,7 @@ jobs:
             seed-pack/scenes seed-pack/f2v/visual-particles.tsv
           test -f seed-pack/f2v/visual-sounds.tsv
           test -f seed-pack/f2v/visual-particles.tsv
-          FCPL="$(cat neopaper/paper-plugin/target/selftest-cp.txt)"
+          FCPL="$(cat gallery-plugin/target/gallery-cp.txt)"
           # 14-e256: the 1.21.1 client-extra jar rides the assets list AFTER
           # the 26.3 client — first-match-wins keeps the 26.3 art where both
           # carry the sprite and fills the gaps for the sprites 26.3 RENAMED
@@ -1351,7 +1354,7 @@ jobs:
           # missing sprite stamped into the items-bound cuboid). The
           # slot-closure bind in GalleryPack closes the class on the FULL def.
           JAVA_HOME=${{ steps.jdk25.outputs.path }} PATH=${{ steps.jdk25.outputs.path }}/bin:$PATH \
-            java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
+            java -cp "gallery-plugin/target/cim-gallery-plugin.jar:$FCPL" dev.cim.f2v.F2vPack \
             --build srv-wall/mods seed-pack/f2v \
             --assets "visual-client/client.jar:$EXTRA121" 2>&1 | tee pack-build.log
           # 14-e78 THE WORLD PAYLOAD: the walk's world = the environment the
@@ -1444,8 +1447,8 @@ jobs:
               print(f"LOADER-UNBAKED FLOOD: {PCT:.1f}% of the modded manifest rows have no pack composite — the pack build is broken; fix the resolver instead of demoting the gate")
               sys.exit(1)
           PY
-          cp neopaper/paper-plugin/target/cim-paper-plugin.jar seed-pack/plugin/
-          cp neopaper/paper-plugin/target/selftest-cp.txt seed-pack/plugin/
+          cp gallery-plugin/target/cim-gallery-plugin.jar seed-pack/plugin/
+          cp gallery-plugin/target/gallery-cp.txt seed-pack/plugin/
           cp seed-truth/boot-walk.log seed-pack/boot-walk.log
           # the FRESHNESS STAMP: this payload is valid only for THIS input
           # tree; the verify steps (seed + ours shards) compare it against
@@ -2813,7 +2816,7 @@ jobs:
         id: seed-inputs
         run: |
           T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"   # == seed-truth's key
-          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e179: the e171 lesson completed — the pack-side P carried the workflow file, this ours-side twin did not (the seed-verify stamp mismatched every flight and the shards fell to the artifact fallback); the two P lists are now byte-identical
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'gallery-plugin/src/**', 'gallery-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # 14-e179: the e171 lesson completed — the pack-side P carried the workflow file, this ours-side twin did not (the seed-verify stamp mismatched every flight and the shards fell to the artifact fallback); the two P lists are now byte-identical; 15-e77: the gallery plugin's own sources
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
@@ -2858,7 +2861,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f seed-pack/f2v/pack.sha1 || { echo "seed payload stale: no pack.sha1"; exit 1; }
-          test -f seed-pack/plugin/cim-paper-plugin.jar || { echo "seed payload stale: no plugin jar"; exit 1; }
+          test -f seed-pack/plugin/cim-gallery-plugin.jar || { echo "seed payload stale: no plugin jar"; exit 1; }
           # block manifests of EVERY ladder namespace (per-ns glob is exact)
           N=0
           for NS in $LADDER_NS; do
@@ -2948,7 +2951,7 @@ jobs:
           # nochannel/empty in the join — the honest backlog, never staged
           # away.
           mkdir -p srv-wall/plugins srv-wall/c-imagine/f2v srv-wall/c-imagine/scenes
-          cp seed-pack/plugin/cim-paper-plugin.jar srv-wall/plugins/
+          cp seed-pack/plugin/cim-gallery-plugin.jar srv-wall/plugins/
           cp -r seed-pack/f2v/. srv-wall/c-imagine/f2v/
           cp -r seed-pack/scenes/. srv-wall/c-imagine/scenes/
           ls srv-wall/c-imagine/scenes/ | wc -l
@@ -5442,7 +5445,7 @@ jobs:
         id: seed-inputs
         run: |
           T="${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$(awk '/^  seed-truth:$/{f=1} /^  seed-pack:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)"
-          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'neopaper/paper-plugin/src/**', 'neopaper/paper-plugin/pom.xml', '.github/workflows/gallery.yml') }}"
+          P="${{ hashFiles('scripts/f2v/**', 'neopaper/scripts/resolve-paper-version.sh', 'scripts/fetch-visual-client.py', 'gallery-plugin/src/**', 'gallery-plugin/pom.xml', '.github/workflows/gallery.yml') }}"   # the sm lane rides the same pack inputs (the two P lists stay byte-identical); 15-e77: the gallery plugin's own sources
           echo "truth=$T" >> "$GITHUB_OUTPUT"
           echo "hash=$(printf '%s:%s' "$T" "$P" | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 

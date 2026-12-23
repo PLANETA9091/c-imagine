@@ -1,0 +1,15 @@
+name: cim-gallery
+version: 0.1.0
+main: dev.cim.f2v.GalleryPlugin
+api-version: '1.21'
+description: The F2V gallery instrument carrier (the lab's own pack build/serve + the ours-lane page replay; the engine ships no visual translator, 43ca41b)
+author: PLANETA9091
+website: https://github.com/PLANETA9091/c-imagine
+commands:
+  cim:
+    description: the gallery replay surface (gallerypage*/galleryclear/gallerypin/galleryvariant*/pack/lightpoke/guiclose)
+    usage: /cim
+    # 14-e7: the walk's light poke arrives as `cimscene lightpoke 0 0` (the
+    # truth-leg command spelling, shared by both legs' workflows) — the
+    # alias routes it into this dispatcher.
+    aliases: [cimscene]

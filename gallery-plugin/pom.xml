@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>dev.cim</groupId>
+    <artifactId>cim-gallery-plugin</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <name>c-imagine gallery plugin</name>
+    <description>The F2V gallery instrument carrier (15-e77): the pack build
+        (F2vPack --build offline CLI), the pack serve (PackHttp/PackOffer) and
+        the ours-lane page replay (the cim gallerypage* commands) — ported
+        verbatim from c-neopaper 43ca41b^ after the engine refactor removed
+        the embedded visual translator. The engine's own bridge surfaces stay
+        in c-neopaper's thin plugin; this jar carries only the lab's
+        instrument.</description>
+
+    <properties>
+        <!-- JDK 25 reads Paper's v69 API; repository plugin bytecode stays Java 21. -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Overridden by CI after resolving the newest stable 26.3 API build. -->
+        <paper.version>26.3.build.223-stable</paper.version>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>papermc</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- gson + joml ride paper-api transitively (the same classpath the
+             pre-refactor plugin built against — the F2vPack CLI resolves
+             them through dependency:build-classpath exactly as before). -->
+        <dependency>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>${paper.version}</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>cim-gallery-plugin</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>build-classpath</id>
+                        <phase>package</phase>
+                        <goals><goal>build-classpath</goal></goals>
+                        <configuration>
+                            <mdep.outputFile>target/gallery-cp.txt</mdep.outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
