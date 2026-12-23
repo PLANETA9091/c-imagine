@@ -128,12 +128,36 @@ measured:
 | collision contract join | 99,763 states, **80 deltas — ALL dynamictrees**: `mangrove_roots`/`rooty_mud` serve top 1.0 in the layer vs 0.875 on real NeoForge | REPORT — the layer's rooty-soil collision is a full cube where the original is 7/8 |
 | occlusion contract join | 99,763 states, ≥200 deltas (bounded print) — the SAME `dynamictrees:rooty_*` family: the layer serves `lightBlock=0/skylightDown=true` where real NeoForge serves `lightBlock=15/skylightDown=false` | REPORT — the layer's rooty-soil light contract is see-through where the original blocks light |
 
-The named fix leg (pre-registered, owner's loop law): the dynamictrees
-rooty-soil family's block contract in the layer — the collision top and the
-light block/skylight fields for the `rooty_*` states — rides the engine
-repo's block-state translation (c-neopaper), one focused leg. Until then
-the joins stay REPORT-FIRST; the flip to hard gates happens per the flip
-law after the fix + measured stable x2.
+The named fix leg (pre-registered as the engine's "block-state translation";
+the 15-e78 dig measured the REAL mechanism and re-pointed the fix): the deltas
+come from the block-state CACHE, not from a translation loss. The dig chain,
+all primary sources: DynamicTrees 1.7.2 decompile — `SoilBlock` delegates
+`getCollisionShape` / `getLightBlock` / `propagatesSkylightDown` to its
+`SoilProperties.primitiveSoilBlock` (resolved from the treepack JSONs'
+`primitive_soil` field at common setup via `MANAGER.setup()`); vanilla
+`BlockStateBase` decompile — collision, lightBlock and skylightDown ALL return
+the freeze-time `Cache` when present; NeoForge's
+`NeoForgeRegistryCallbacks$BlockCallbacks.onBake` — `initCache()` runs at
+freeze, BEFORE the setup resolves the primitives (the cache bakes the AIR-era
+contract: full cube / 0 / true); `ReloadableServerResources.updateRegistryTags`
+→ `Blocks.rebuildCache()` — the REAL server re-bakes every state's cache during
+the datapack reload, AFTER the setup, so the truth stack reaches the correct
+contract (7/8 / 15 / false) by `ServerStarted`. The layer never runs a datapack
+reload — its cache stayed frozen at the AIR-era values; the local M2 harness
+probe measured it end to end (common setup: 34/34 primitives AIR; load-complete:
+primitive=mud yet values STILL 1.0/0/true — the emit-point race alone was never
+the whole story; after the fix: 0.875/15/false, byte-identical to truth).
+
+The landed fix, two honest legs (2026-12-24): (1) engine `c-neopaper`
+74c3da0 — the M2 harness calls the REAL `Blocks.rebuildCache()` after every
+mod's common setup drained and before finish delivers LoadComplete (the layer's
+reload-equivalent point; never a hand-written cache); (2) lab — cimscene's
+level-free content emitters moved from common setup to `FMLLoadCompleteEvent`
+(deterministic post-setup on both stacks; the truth stack's LoadComplete emit
+is stale and last-wins-overwritten by ServerStarted, whose values equal the
+post-setup contract the layer now serves). Until the next flight measures it,
+the joins stay REPORT-FIRST; the flip to hard gates happens per the flip law
+after the fix is measured stable x2.
 
 ## 6. Where the artifacts live
 

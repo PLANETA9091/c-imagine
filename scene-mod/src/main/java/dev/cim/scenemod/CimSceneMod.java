@@ -103,6 +103,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -218,6 +219,7 @@ public final class CimSceneMod {
 
     public CimSceneMod(IEventBus modBus) {
         modBus.addListener(this::commonSetup);
+        modBus.addListener(this::loadComplete);
         NeoForge.EVENT_BUS.addListener(this::serverStarted);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
         NeoForge.EVENT_BUS.addListener(this::onEntityJoinLevel);
@@ -275,10 +277,38 @@ public final class CimSceneMod {
         // not (yet) proven to fire. serverStarted re-emits the same file —
         // last-wins, identical content.
         writeCensus("scene-manifest.tsv");
+        // THE CONTENT EMITTERS MOVED OFF THIS POINT (measured, flight
+        // 51342154053's artifacts + the 15-e78 dig): at common setup the
+        // block-state cache still carries the FREEZE-TIME bake — NeoForge's
+        // BlockCallbacks.onBake runs initCache() at freeze, BEFORE the mods'
+        // common setup mutates the contracts their states serve (the measured
+        // case: Dynamic Trees resolves every rooty soil's primitiveSoilBlock
+        // at common setup — SoilBlock then delegates collision/light/skylight
+        // to that primitive, and vanilla serves both from the cache). The
+        // truth stack re-bakes at the datapack reload
+        // (ReloadableServerResources.updateRegistryTags → Blocks.rebuildCache)
+        // and its ServerStarted emit reads the correct values; the layer's
+        // common-setup snapshot carried the stale freeze-era contract for the
+        // whole dynamictrees rooty family (collision 80 deltas, occlusion
+        // 200+). The emitters now ride loadComplete — the deterministic
+        // post-setup point on BOTH stacks (the engine's layer re-bakes the
+        // cache with the real Blocks.rebuildCache before finish delivers
+        // LoadComplete; the truth stack's LoadComplete emit is stale and
+        // last-wins-overwritten by ServerStarted, whose values are the same
+        // post-setup contract the layer now serves).
+    }
+
+    private void loadComplete(FMLLoadCompleteEvent event) {
         // THE CONTENT-MATRIX EMITTERS (owner directive 2026-12-23): the
         // extension census + the collision/occlusion contracts ride the
         // SAME level-free emit point on BOTH stacks — the M2 harness never
         // starts a world, so anything that needs a Level cannot live here.
+        // The point is FMLLoadCompleteEvent (real FML staging on every
+        // stack, sync, after ALL mods' common setup drained; on the layer
+        // the engine re-bakes the block-state cache with the real
+        // Blocks.rebuildCache before finish delivers it — the dig receipt:
+        // c-neopaper 74c3da0).
+        LOGGER.info("[cimscene] load-complete emitters armed");
         writeContentEmitters();
     }
 
