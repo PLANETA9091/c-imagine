@@ -122,8 +122,9 @@ def main():
             out = out.replace("package dev.cim.hud;", "package dev.cim.f2v;")
             rel = "dev/cim/f2v/" + os.path.basename(p)
         else:
-            rel = p.replace("paper-plugin/src/main/java/dev/f2v/",
-                            "dev/cim/f2v/discovery/")
+            # one package = one directory: the five dev.f2v.* packages
+            # collapse into dev.cim.f2v.discovery, so every file lands flat
+            rel = "dev/cim/f2v/discovery/" + os.path.basename(p)
         assert out.rstrip().endswith("}"), f"brace balance: {n}"
         dest = os.path.join(outdir, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -136,8 +137,7 @@ def main():
     for n in sorted(seen):
         p = names[n]
         rel = ("dev/cim/f2v/" + os.path.basename(p)) if "/dev/cim/hud/" in p \
-            else p.replace("paper-plugin/src/main/java/dev/f2v/",
-                           "dev/cim/f2v/discovery/")
+            else "dev/cim/f2v/discovery/" + os.path.basename(p)
         text = open(os.path.join(outdir, rel), encoding="utf-8").read()
         if "dev.f2v." in text:
             bad.append((rel, "residual dev.f2v. reference"))
