@@ -172,18 +172,20 @@ public final class CimSceneMod {
      * every existing job greps stays byte-identical (the flip law: a new
      * channel is born as its own artifact, never folded into a proven one).
      *
-     * <p>Wolf variant is deliberately absent: in 1.21.1 it rides the
-     * datapack registries, not BuiltInRegistries — a static keySet here
-     * would emit a wrong-world census. The scene's variant walk already
-     * covers wolves honestly.
+     * <p>THIS MAP IS THE LEVEL-FREE (BuiltInRegistries-backed) SET ONLY.
+     * The compile receipt (flight 51325609870) named the others: biome,
+     * enchantment, damage type and painting variant are DATAPACK registries
+     * in 1.21.1 — they ride {@link #DATAPACK_CENSUSED} through the level's
+     * RegistryAccess at ServerStarted; POI rides there too (its static
+     * field name was also refused by the compiler; the key route is
+     * mapping-stable). Wolf variant is deliberately absent: in 1.21.1 it
+     * rides the datapack registries keyed per-world — the scene's variant
+     * walk already covers wolves honestly.
      */
     private static final Map<String, Registry<?>> EXT_CENSUSED = new LinkedHashMap<>();
     static {
         EXT_CENSUSED.put("fluid", BuiltInRegistries.FLUID);
-        EXT_CENSUSED.put("biome", BuiltInRegistries.BIOME);
-        EXT_CENSUSED.put("enchantment", BuiltInRegistries.ENCHANTMENT);
         EXT_CENSUSED.put("mob_effect", BuiltInRegistries.MOB_EFFECT);
-        EXT_CENSUSED.put("damage_type", BuiltInRegistries.DAMAGE_TYPE);
         EXT_CENSUSED.put("attribute", BuiltInRegistries.ATTRIBUTE);
         EXT_CENSUSED.put("game_event", BuiltInRegistries.GAME_EVENT);
         EXT_CENSUSED.put("data_component_type", BuiltInRegistries.DATA_COMPONENT_TYPE);
@@ -191,10 +193,27 @@ public final class CimSceneMod {
         EXT_CENSUSED.put("recipe_serializer", BuiltInRegistries.RECIPE_SERIALIZER);
         EXT_CENSUSED.put("creative_mode_tab", BuiltInRegistries.CREATIVE_MODE_TAB);
         EXT_CENSUSED.put("villager_profession", BuiltInRegistries.VILLAGER_PROFESSION);
-        EXT_CENSUSED.put("point_of_interest", BuiltInRegistries.POI_TYPES);
         EXT_CENSUSED.put("cat_variant", BuiltInRegistries.CAT_VARIANT);
         EXT_CENSUSED.put("frog_variant", BuiltInRegistries.FROG_VARIANT);
-        EXT_CENSUSED.put("painting_variant", BuiltInRegistries.PAINTING_VARIANT);
+    }
+
+    /**
+     * The DATAPACK-side extension registries (the compile receipt's own
+     * finding, flight 51325609870: BuiltInRegistries.BIOME / ENCHANTMENT /
+     * DAMAGE_TYPE / POI_TYPES / PAINTING_VARIANT do not exist in 1.21.1 —
+     * these registries are keyed, loaded per RegistryAccess and read here
+     * through {@code registryOrThrow} at ServerStarted where an access
+     * exists). The M2 harness never starts a world, so the layer leg emits
+     * NOTHING for these — the honest absence the join names, exactly like
+     * the entity-construct receipts.
+     */
+    private static final Map<String, ResourceKey<? extends Registry<?>>> DATAPACK_CENSUSED = new LinkedHashMap<>();
+    static {
+        DATAPACK_CENSUSED.put("biome", Registries.BIOME);
+        DATAPACK_CENSUSED.put("enchantment", Registries.ENCHANTMENT);
+        DATAPACK_CENSUSED.put("damage_type", Registries.DAMAGE_TYPE);
+        DATAPACK_CENSUSED.put("poi_types", Registries.POI_TYPES);
+        DATAPACK_CENSUSED.put("painting_variant", Registries.PAINTING_VARIANT);
     }
 
     public CimSceneMod(IEventBus modBus) {
@@ -267,6 +286,7 @@ public final class CimSceneMod {
         writeCensus("scene-manifest.tsv");
         writeContentEmitters();
         writeEntityConstruct("entity-construct.tsv", event.getServer().overworld());
+        writeDataPackCensus("scene-manifest-datapack.tsv", event.getServer().overworld());
         LOGGER.info("[cimscene] server started ok (census emitter armed)");
         // THE PARTICLE-FILLER SELFARM (the individual test contract): a
         // marker file "c-imagine/scenes/particle-selfarm" carrying
@@ -501,6 +521,63 @@ public final class CimSceneMod {
             Files.writeString(parent.resolve(fileName), tsv.toString(), StandardCharsets.UTF_8);
             LOGGER.info("[cimscene] content emitter written {} rows={} flagged={}",
                     fileName, rows, flagged);
+        } catch (IOException ioe) {
+            LOGGER.error("[cimscene] content emitter write failed {}: {}", fileName, ioe.toString());
+        }
+    }
+
+    /**
+     * THE DATAPACK-SIDE CENSUS: the registries the compile receipt moved
+     * here (biome, enchantment, damage type, POI, painting variants) read
+     * through the level's RegistryAccess — a world (or a server) must
+     * exist, so this rides ServerStarted only. Every registry is wrapped:
+     * one unreadable registry logs its error and contributes no rows —
+     * the join treats the missing rows as the gap, never silently green.
+     */
+    private static void writeDataPackCensus(String fileName, Level level) {
+        if (level == null) {
+            LOGGER.info("[cimscene] datapack census skipped (no overworld at ServerStarted)");
+            return;
+        }
+        Map<String, Map<String, Integer>> perRegistry = new TreeMap<>();
+        StringBuilder entries = new StringBuilder("registry\tnamespace\tid\n");
+        int total = 0;
+        for (Map.Entry<String, ResourceKey<? extends Registry<?>>> e : DATAPACK_CENSUSED.entrySet()) {
+            try {
+                // the dynamicIds precedent, verbatim shape: a raw ResourceKey
+                // cast through registryOrThrow — the access resolves any
+                // registry the key names, static or datapack-backed
+                @SuppressWarnings("unchecked")
+                Registry<?> reg = level.registryAccess().registryOrThrow((ResourceKey) e.getValue());
+                for (ResourceLocation id : reg.keySet()) {
+                    perRegistry.computeIfAbsent(e.getKey(), k -> new TreeMap<>())
+                            .merge(id.getNamespace(), 1, Integer::sum);
+                    entries.append(e.getKey()).append('\t')
+                            .append(id.getNamespace()).append('\t')
+                            .append(id.getPath()).append('\n');
+                    total++;
+                }
+            } catch (Throwable t) {
+                LOGGER.error("[cimscene] datapack census registry {} unreadable: {}",
+                        e.getKey(), t.toString());
+            }
+        }
+        StringBuilder tsv = new StringBuilder("registry\tnamespace\tcount\n");
+        for (Map.Entry<String, Map<String, Integer>> e : perRegistry.entrySet()) {
+            for (Map.Entry<String, Integer> ns : e.getValue().entrySet()) {
+                tsv.append(e.getKey()).append('\t')
+                        .append(ns.getKey()).append('\t')
+                        .append(ns.getValue()).append('\n');
+            }
+        }
+        String entriesName = fileName.replaceAll("\\.tsv$", "-entries.tsv");
+        try {
+            Path parent = Path.of("c-imagine", "scenes");
+            Files.createDirectories(parent);
+            Files.writeString(parent.resolve(fileName), tsv.toString(), StandardCharsets.UTF_8);
+            Files.writeString(parent.resolve(entriesName), entries.toString(), StandardCharsets.UTF_8);
+            LOGGER.info("[cimscene] content emitter written {} registries={} entries={}",
+                    fileName, perRegistry.size(), total);
         } catch (IOException ioe) {
             LOGGER.error("[cimscene] content emitter write failed {}: {}", fileName, ioe.toString());
         }

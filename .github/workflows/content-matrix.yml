@@ -144,7 +144,8 @@ jobs:
           fail() { echo "ASSERTION FAILED: $1"; tail -40 "$B"; exit 1; }
           grep -q "\[cimscene\] census written scene-manifest.tsv" "$B" \
             || fail "main census missing on the truth stack"
-          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv entity-construct.tsv; do
+          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv entity-construct.tsv \
+                   scene-manifest-datapack.tsv scene-manifest-datapack-entries.tsv; do
             grep -q "content emitter written $f" "$B" || fail "content emitter $f missing"
           done
           # the measured MODPACK facts (the truth-side structure gate):
@@ -159,11 +160,16 @@ jobs:
           done
           awk -F'\t' '$1=="sound" && $2=="combat_roll" {ok=1} END{exit !ok}' "$SC" \
             || fail "no sound census row for combat_roll (truth stack)"
-          # the ext census sanity: the fluid + biome registries landed rows
+          # the ext census sanity: fluid rows landed (the level-free set);
+          # the datapack census sanity: biome rows landed (the access set —
+          # the compile receipt moved them there, flight 51325609870)
           awk -F'\t' '$1=="fluid" {ok=1} END{exit !ok}' "$SX" \
             || fail "no fluid rows in the ext census"
-          awk -F'\t' '$1=="biome" {ok=1} END{exit !ok}' "$SX" \
-            || fail "no biome rows in the ext census"
+          SD=srv-content/c-imagine/scenes/scene-manifest-datapack.tsv
+          awk -F'\t' '$1=="biome" {ok=1} END{exit !ok}' "$SD" \
+            || fail "no biome rows in the datapack census"
+          awk -F'\t' '$1=="enchantment" {ok=1} END{exit !ok}' "$SD" \
+            || fail "no enchantment rows in the datapack census"
           # the collision/occlusion contracts carry the vanilla control too
           for f in collision.tsv occlusion.tsv; do
             N=$(wc -l < "srv-content/c-imagine/scenes/$f")
@@ -183,6 +189,8 @@ jobs:
             srv-content/c-imagine/scenes/scene-manifest-entries.tsv
             srv-content/c-imagine/scenes/scene-manifest-ext.tsv
             srv-content/c-imagine/scenes/scene-manifest-ext-entries.tsv
+            srv-content/c-imagine/scenes/scene-manifest-datapack.tsv
+            srv-content/c-imagine/scenes/scene-manifest-datapack-entries.tsv
             srv-content/c-imagine/scenes/collision.tsv
             srv-content/c-imagine/scenes/occlusion.tsv
             srv-content/c-imagine/scenes/entity-construct.tsv
@@ -260,11 +268,16 @@ jobs:
           for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv; do
             grep -q "content emitter written $f" "$L" || fail "content emitter $f missing in the layer"
           done
-          # THE HONEST ABSENCE (pre-registered): the M2 harness never starts
-          # a world, so the entity-construct receipts CANNOT ride the layer
-          # leg — the file must be ABSENT, and the mobs join names it.
-          test ! -f out-content/c-imagine/scenes/entity-construct.tsv \
-            || fail "entity-construct.tsv emitted by a worldless harness — impossible"
+          # THE HONEST ABSENCES (pre-registered): the M2 harness never
+          # starts a world, so the entity-construct receipts AND the
+          # datapack census (biome/enchantment/damage/POI/painting through
+          # the RegistryAccess) CANNOT ride the layer leg — the files must
+          # be ABSENT, and the mobs/worldgen joins name that.
+          for absent in entity-construct.tsv scene-manifest-datapack.tsv \
+                        scene-manifest-datapack-entries.tsv; do
+            test ! -f "out-content/c-imagine/scenes/$absent" \
+              || fail "$absent emitted by a worldless harness — impossible"
+          done
           for f in collision.tsv occlusion.tsv; do
             N=$(wc -l < "out-content/c-imagine/scenes/$f")
             [ "$N" -gt 500 ] || fail "layer $f looks truncated ($N lines)"
@@ -376,6 +389,21 @@ jobs:
               python3 scripts/cimscene/entity-construct-receipt.py "$TC" | tee -a "parity-$GROUP.txt"
             else
               echo "entity-construct receipts missing on the truth stack" | tee -a "parity-$GROUP.txt"
+            fi
+          fi
+          # THE WORLDGEN GROUP'S SECOND LEG: the datapack census receipts
+          # (biome/enchantment/damage/POI/painting through the
+          # RegistryAccess). The truth side emits them; the layer side
+          # cannot (the M2 harness has no world — the pre-registered honest
+          # absence), so these print as the truth-stack receipt table and
+          # flip cross-stack the day the layer leg gains a world.
+          if [ "$GROUP" = "worldgen" ]; then
+            TD=$(find truth -name scene-manifest-datapack.tsv | head -1)
+            if [ -n "$TD" ]; then
+              echo "--- datapack census receipts (truth stack) ---" | tee -a "parity-$GROUP.txt"
+              cat "$TD" | tee -a "parity-$GROUP.txt"
+            else
+              echo "datapack census missing on the truth stack" | tee -a "parity-$GROUP.txt"
             fi
           fi
           cat "parity-$GROUP.txt" >> "$GITHUB_STEP_SUMMARY"

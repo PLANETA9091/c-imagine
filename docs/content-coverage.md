@@ -28,7 +28,7 @@ over those artifacts:
 | `blockentities` | census-diff `--registry block_entity` | every block-entity type |
 | `menus` | census-diff `--registry menu` | every menu/screen type |
 | `fluids` | census-diff `--registry fluid` (ext census) | every fluid |
-| `worldgen` | census-diff (ext census, whole file) | biome, enchantment, mob effect, damage type, attribute, game event, data component, recipe type/serializer, creative tab, profession, POI, cat/frog/painting variants |
+| `worldgen` | census-diff (ext census, whole file) + the datapack receipts | the level-free ext registries (mob effect, attribute, game event, data component, recipe type/serializer, creative tab, profession, cat/frog variants) joined cross-stack; the datapack registries (biome, enchantment, damage type, POI, painting variants — read through the RegistryAccess at ServerStarted, the compile receipt's own finding, flight 51325609870) print as the truth-stack receipts and flip cross-stack the day the layer leg gains a world |
 | `collision` | contract-diff `collision.tsv` | per blockstate: the exact collision boxes (`getCollisionShape().toAabbs()`), all mods |
 | `transparent` | contract-diff `occlusion.tsv` | per blockstate: the semi-transparent contract — renderShape, canOcclude, lightBlock, skylight, solidRender, viewBlocking, fluid |
 
