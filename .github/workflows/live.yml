@@ -30,17 +30,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: checkout the engine (c-neopaper)
-        uses: actions/checkout@v4
-        with:
-          repository: PLANETA9091/c-neopaper
-          path: neopaper
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 25
           cache: maven
-          cache-dependency-path: neopaper/paper-plugin/pom.xml
+          cache-dependency-path: gallery-plugin/pom.xml
       - name: restore mods
         id: mods
         uses: actions/cache@v4
@@ -52,9 +47,15 @@ jobs:
         run: bash scripts/cimscene/fetch-ladder.sh mods-ladder $(grep -vE '^\s*(#|$)' scripts/cimscene/mods.lock | cut -d= -f1)
       - name: scan the buttons
         run: |
-          (cd neopaper/paper-plugin && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/cp.txt)
-          java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$(cat neopaper/paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-buttons.tsv
-          java -cp "neopaper/paper-plugin/target/cim-paper-plugin.jar:$(cat neopaper/paper-plugin/target/cp.txt)" dev.cim.hud.LiveButtons mods-ladder live-stateful.tsv --stateful
+          # THE LIVE-SCANNER PORT (15-e80): the owner's engine refactor 43ca41b
+          # deleted dev.cim.hud.LiveButtons with the whole dev.f2v.vm.discovery
+          # stack; the scanner now rides the LAB's jar (gallery-plugin, the
+          # port-live-scanner-e80.py mechanical port — 50 classes, package
+          # heads rewritten, zero Paper coupling, audited). Same CLI, same
+          # inputs (mods-ladder), same TSV contract the selftests consume.
+          (cd gallery-plugin && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/cp.txt)
+          java -cp "gallery-plugin/target/cim-gallery-plugin.jar:$(cat gallery-plugin/target/cp.txt)" dev.cim.f2v.LiveButtons mods-ladder live-buttons.tsv
+          java -cp "gallery-plugin/target/cim-gallery-plugin.jar:$(cat gallery-plugin/target/cp.txt)" dev.cim.f2v.LiveButtons mods-ladder live-stateful.tsv --stateful
           cut -f1,4,5 live-buttons.tsv | head -40
       - uses: actions/upload-artifact@v4
         with:

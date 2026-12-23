@@ -43,6 +43,34 @@
             <version>${paper.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- THE LIVE-SCANNER PORT (15-e80): dev.cim.f2v.discovery + LiveButtons
+             audited to compile against these four only — zero Paper/Bukkit/
+             Minecraft coupling; the scanner runs as an offline CLI against
+             the mod jars, the plugin classes never load it at runtime. -->
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <version>9.7</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm-tree</artifactId>
+            <version>9.7</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm-analysis</artifactId>
+            <version>9.7</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.maven</groupId>
+            <artifactId>maven-artifact</artifactId>
+            <version>3.8.5</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
