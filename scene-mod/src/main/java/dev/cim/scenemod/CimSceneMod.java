@@ -212,7 +212,7 @@ public final class CimSceneMod {
         DATAPACK_CENSUSED.put("biome", Registries.BIOME);
         DATAPACK_CENSUSED.put("enchantment", Registries.ENCHANTMENT);
         DATAPACK_CENSUSED.put("damage_type", Registries.DAMAGE_TYPE);
-        DATAPACK_CENSUSED.put("poi_types", Registries.POI_TYPES);
+        DATAPACK_CENSUSED.put("poi_types", Registries.POINT_OF_INTEREST_TYPE);
         DATAPACK_CENSUSED.put("painting_variant", Registries.PAINTING_VARIANT);
     }
 
