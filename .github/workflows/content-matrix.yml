@@ -144,7 +144,12 @@ jobs:
           fail() { echo "ASSERTION FAILED: $1"; tail -40 "$B"; exit 1; }
           grep -q "\[cimscene\] census written scene-manifest.tsv" "$B" \
             || fail "main census missing on the truth stack"
-          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv entity-construct.tsv \
+          # the ext census rides writeCensus (the overload) — its marker is
+          # the census-written wording, the emitters' own files carry the
+          # content-emitter wording (measured flight 51330636368)
+          grep -q "census written scene-manifest-ext.tsv" "$B" \
+            || fail "ext census missing on the truth stack"
+          for f in collision.tsv occlusion.tsv entity-construct.tsv \
                    scene-manifest-datapack.tsv scene-manifest-datapack-entries.tsv; do
             grep -q "content emitter written $f" "$B" || fail "content emitter $f missing"
           done
@@ -265,7 +270,10 @@ jobs:
           L=out-content/harness.log
           grep -q "mod execution ok" "$L" || fail "layer mod execution FAILED with the full ladder"
           grep -q "\[cimscene\] census written scene-manifest.tsv" "$L" || fail "main census missing in the layer"
-          for f in scene-manifest-ext.tsv collision.tsv occlusion.tsv; do
+          # the ext census rides writeCensus — the census-written wording
+          # (the measured flight's own log lines)
+          grep -q "census written scene-manifest-ext.tsv" "$L" || fail "ext census missing in the layer"
+          for f in collision.tsv occlusion.tsv; do
             grep -q "content emitter written $f" "$L" || fail "content emitter $f missing in the layer"
           done
           # THE HONEST ABSENCES (pre-registered): the M2 harness never
