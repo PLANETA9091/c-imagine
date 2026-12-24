@@ -188,8 +188,33 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         bootPhase("f2v-init");
         f2vAutoOfferInit();
         bootPhase("f2v-offer");
+        liveLaneInit();
+        bootPhase("live-lane");
         log().info(LOG_PREFIX + "boot phase: onEnable total="
                 + ((System.nanoTime() - phaseStart) / 1_000_000) + " ms");
+    }
+
+    /**
+     * 15-e81 THE LIVE LANE: the {@code [cim-live] paper *} surface rides the LAB's jar
+     * (scripts/f2v/port-live-lane-e81.py — the LiveBridge + CimPlugin.runNetLeg live blocks
+     * the owner's refactor 43ca41b deleted, extracted line-exact from 43ca41b^). Armed only
+     * when the live workflow drives it (CIM_LIVETEST*), exactly the old CimPlugin's env gate;
+     * the driver thread waits for the protocol bot, then runs the same flight shape (the
+     * Create filter open/move/button/close, the toolbox block reopen, the placed backpack)
+     * with the assertion texts byte-exact. Without the env vars the lane never starts —
+     * the gallery flights see nothing new.
+     */
+    private void liveLaneInit() {
+        boolean armed = System.getenv("CIM_LIVETEST") != null
+                || System.getenv("CIM_LIVETEST_BUTTON") != null
+                || System.getenv("CIM_LIVETEST_BLOCK") != null
+                || System.getenv("CIM_LIVETEST_PLACE") != null;
+        if (!armed) {
+            return;
+        }
+        Path mods = Path.of(System.getProperty("user.dir"), "mods");
+        new LiveLane(getLogger(), this, mods).start();
+        log().info(LOG_PREFIX + "live lane armed (CIM_LIVETEST*); the driver waits for the protocol bot");
     }
 
     // ---- F2V 2.0 visual pipeline (M5.2) ---------------------------------------

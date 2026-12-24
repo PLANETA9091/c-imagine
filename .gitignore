@@ -7,6 +7,7 @@ cargo-timing*.html
 .gradle/
 *.class
 /scene-mod/build/
+gallery-plugin/target/
 
 # CI artifacts and local probe output (AGENTS.md: artifacts only, never committed)
 /ci-artifacts/

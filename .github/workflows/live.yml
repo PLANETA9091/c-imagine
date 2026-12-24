@@ -240,6 +240,16 @@ jobs:
       - name: build paper plugin jar
         working-directory: neopaper/paper-plugin
         run: mvn -q -B package
+      - name: build the lab jar (the live lane's carrier, 15-e81)
+        # THE LIVE-LANE PORT: the owner's refactor 43ca41b deleted the lane's home
+        # (dev.cim.hud.LiveBridge + the CimPlugin live blocks); the lane now rides
+        # the LAB's gallery-plugin jar (scripts/f2v/port-live-lane-e81.py — extracted
+        # line-exact from 43ca41b^, the boundary wired through PaperBridge to the
+        # engine's surviving surfaces). The [cim-live] paper * markers, the boot
+        # loop's break shape and every assertion text stay byte-exact.
+        run: |
+          PV=$(bash neopaper/scripts/resolve-paper-version.sh 26.3)
+          mvn -B -ntp -Dpaper.version="$PV" package -f gallery-plugin/pom.xml
       - name: build + package module
         env:
           CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/neopaper/java/cim-bootstrap/build/cim-bootstrap.jar
@@ -280,6 +290,7 @@ jobs:
           unzip -o neopaper/dist/module-imagine.zip -d srv/modules/
           mkdir -p srv/plugins srv/mods
           cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv/plugins/
+          cp gallery-plugin/target/cim-gallery-plugin.jar srv/plugins/
           cp mods-create/*.jar neopaper/live-mod/build/libs/cimlive-1.0.0.jar srv/mods/
           cp neopaper/scripts/log4j2-layer.xml srv/
           echo "eula=true" > srv/eula.txt
