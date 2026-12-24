@@ -209,12 +209,25 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 || System.getenv("CIM_LIVETEST_BUTTON") != null
                 || System.getenv("CIM_LIVETEST_BLOCK") != null
                 || System.getenv("CIM_LIVETEST_PLACE") != null;
-        if (!armed) {
+        // 15-e85 THE SURVIVAL LANE: the same lane carries the survival legs
+        // (scripts/f2v/port-survival-lane-e85.py) and arms under survival.yml's
+        // env gate the same way the old CimPlugin net leg did.
+        boolean survivalArmed = System.getenv("CIM_SURVIVAL_ITEM") != null
+                || System.getenv("CIM_WORLDGEN_PROBE") != null;
+        if (!armed && !survivalArmed) {
             return;
         }
         Path mods = Path.of(System.getProperty("user.dir"), "mods");
-        new LiveLane(getLogger(), this, mods).start();
-        log().info(LOG_PREFIX + "live lane armed (CIM_LIVETEST*); the driver waits for the protocol bot");
+        LiveLane lane = new LiveLane(getLogger(), this, mods);
+        lane.readCarriersOnce();
+        if (survivalArmed) {
+            // the survival legs ride Bukkit events (the carrier guard, the chunk
+            // adoption, the world save, the break path) — the old ScreenHud was a
+            // Listener; the lane registers the same handlers when the smoke arms it
+            getServer().getPluginManager().registerEvents(lane, this);
+        }
+        lane.start();
+        log().info(LOG_PREFIX + "live lane armed (CIM_LIVETEST*/CIM_SURVIVAL_*); the driver waits for the protocol bot");
     }
 
     // ---- F2V 2.0 visual pipeline (M5.2) ---------------------------------------

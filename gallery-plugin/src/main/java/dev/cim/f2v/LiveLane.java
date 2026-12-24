@@ -17,6 +17,12 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import java.io.IOException;
+import java.nio.file.Files;
 
 /**
  * The live lane (roadmap M6.3): a mod menu's clicks run in the mod's own
@@ -25,7 +31,7 @@ import org.bukkit.inventory.ItemStack;
  * protocol); the carrier maps stay empty packless and the flights ride
  * the stand-in path of {@link LiveBridge#toPaper}.
  */
-public final class LiveLane {
+public final class LiveLane implements org.bukkit.event.Listener {
 
     static final String LANE_PREFIX = "[c-imagine] ";
 
@@ -554,6 +560,77 @@ public final class LiveLane {
                     log.info("[cim-live] paper " + line);
                 }
             }
+            // Worldgen probe (survival.yml, boot 1): a far square of chunks is generated now, after the
+            // layer's listing, and the carriers of the named mod block below y=70 are counted.
+            // 14-e253: the probe loads its chunks ASYNC (the old callSync shape sync-loaded far
+            // chunks on the main thread — the wedge class the survival smoke died of); the probe
+            // logs its [cim-worldgen] lines itself once the square is loaded.
+            String worldgenProbe = System.getenv("CIM_WORLDGEN_PROBE");
+            if (worldgenProbe != null && !worldgenProbe.isBlank()) {
+                PaperBridge.worldgenAwaitReady(120_000L);
+                // The chunks generated before the layer answered (the spawn area) are decorated by the backfill
+                // on the main thread; the probe reads the counters only once they are all done (pending=0).
+                PaperBridge.worldgenAwaitBackfill(120_000L);
+                String carrierId = worldgenProbe.trim();
+                org.bukkit.World overworld = plugin.getServer().getWorlds().get(0);
+                this.worldgenProbe.probe(overworld, carrierId, 100, 100, 3, 70);
+            }
+            // Survival smoke (survival.yml): a carrier placed by the mod item's own use, saved and
+            // restarted, adopted again and broken. The first boot places it; the second one (phase
+            // "resume") adopts it and breaks it. Off unless CIM_SURVIVAL_ITEM names the block.
+            String survivalItem = System.getenv("CIM_SURVIVAL_ITEM");
+            if (survivalItem != null && !survivalItem.isBlank()) {
+                Player target = bot;
+                String item = survivalItem.trim();
+                // A player's first click waits for the layer's real server, as a real player's would.
+                int waited = 0;
+                while (waited < 300 && !callSync(this::liveReady)) {
+                    Thread.sleep(1000);
+                    waited++;
+                }
+                log.info("[cim-survival] layer ready after " + waited + " s: " + callSync(this::liveReady));
+                if ("resume".equals(System.getenv("CIM_SURVIVAL_PHASE"))) {
+                    for (String line : callSync(() -> this.survivalResume(target, item))) {
+                        log.info("[cim-survival] " + line);
+                    }
+                    Thread.sleep(2000); // about 40 server ticks (2 s at 20 TPS): the adopted block entity ticks with no menu open
+                    for (String line : callSync(() -> this.survivalBreak(target, item))) {
+                        log.info("[cim-survival] " + line);
+                    }
+                } else {
+                    for (String line : callSync(() -> this.survivalPlace(target, item))) {
+                        log.info("[cim-survival] " + line);
+                    }
+                    Thread.sleep(2000); // about 40 server ticks (2 s at 20 TPS): the placed block entity ticks with no menu open
+                    // The docs/bugs.md #9 legs (survival.yml): the placedbox collision, the full-cell
+                    // law and the seat route on the live server — off unless CIM_SURVIVAL_COLLISION
+                    // turns them on (the smoke's own receipts keep their shape).
+                    if (System.getenv("CIM_SURVIVAL_COLLISION") != null) {
+                        for (String line : callSync(() -> this.survivalCollisionPlace(target))) {
+                            log.info("[cim-survival] " + line);
+                        }
+                        Thread.sleep(3000); // about 60 ticks (3 s at 20 TPS): the cows settle onto the shapes
+                        for (String line : callSync(() -> this.survivalCollisionStand(target))) {
+                            log.info("[cim-survival] " + line);
+                        }
+                        for (String line : callSync(() -> this.survivalCollisionCleanup(target))) {
+                            log.info("[cim-survival] " + line);
+                        }
+                        // docs/bugs.md #17: the whole-footprint break (the door's other half goes with it).
+                        for (String line : callSync(() -> this.survivalMultipart(target))) {
+                            log.info("[cim-survival] " + line);
+                        }
+                        // docs/bugs.md #8 (15-e4): the position-keyed guard's live receipt —
+                        // the drift lands, the record heals, the vanilla re-derive never runs.
+                        for (String line : callSync(() -> this.survivalGuard(target))) {
+                            log.info("[cim-survival] " + line);
+                        }
+                    }
+                    for (String line : callSync(() -> this.survivalKeep(target, item))) {
+                        log.info("[cim-survival] " + line);
+                    }
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
@@ -592,6 +669,1065 @@ public final class LiveLane {
         } catch (java.util.concurrent.ExecutionException e) {
             Throwable c = e.getCause() == null ? e : e.getCause();
             throw new IllegalStateException("live lane main-thread hop failed: " + c, c);
+        }
+    }
+
+// ---- 15-e85 THE SURVIVAL LANE's own fields (line-exact from ScreenHud) ----
+
+private static final int NOTE_MAX = 24;
+
+/** The layered-use verdict the old ScreenHud carried (the Use enum, line-exact shape). */
+private enum Use { IDLE, ACTED }
+
+/** The worldgen probe the lane boots (the ported ModWorldgen.probe, D12). */
+private WorldgenProbe worldgenProbe;
+
+/** The carrier rows load: once, from the walk's f2v files (the old constructor's call). */
+private boolean carriersRead;
+
+void readCarriersOnce() {
+    if (carriersRead) {
+        return;
+    }
+    carriersRead = true;
+    try {
+        readCarriers(java.nio.file.Path.of(System.getProperty("user.dir"), "c-imagine", "f2v"));
+    } catch (Exception e) {
+        log.warning(LANE_PREFIX + "carrier read failed: " + e);
+    }
+    worldgenProbe = new WorldgenProbe(plugin, blockCarrierRows::get);
+    // D11: the old HudBootstrap.enable started the recipe export at boot
+    // (LiveRecipes.start(plugin, screens::liveBridge, screens::carrier)) —
+    // the same call, the lane's own suppliers.
+    LiveRecipes.start(plugin, this::liveBridge, this::carrier);
+}
+
+/** The old ScreenHud 350-352 supplier shape, for LiveRecipes (D11). */
+LiveBridge liveBridge() {
+    return live();
+}
+
+/** The old HudBootstrap.liveReady (LiveBridge.ready(), the smoke's wait). */
+boolean liveReady() {
+    return LiveBridge.ready();
+}
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalGround, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** Survival smoke ground: a stone block 5 west and 5 north of the spawn, the carrier stands above it. */
+    private static Block survivalGround() {
+        return org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock().getRelative(-5, -1, -5);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalPlace, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Survival smoke (CIM_SURVIVAL_ITEM, first boot): a carrier item clicked onto a stone block
+     * through {@link #placeOrUse}, the call onUse makes for a mod item on a block. The smoke calls it
+     * directly, not through a PlayerInteractEvent, so onUse's own item-id gate is not exercised.
+     * Then a redstone block beside it. Lines are asserted by survival.yml.
+     */
+    public List<String> survivalPlace(Player player, String itemId) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("no layer: survival unavailable");
+            return out;
+        }
+        Block ground = survivalGround();
+        ground.setType(Material.STONE, false);
+        Block at = ground.getRelative(org.bukkit.block.BlockFace.UP);
+        at.setType(Material.AIR, false);
+        player.teleport(at.getLocation().add(2.5, 0, 0.5));
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(bridge.stackOf(itemId, 1));
+        boolean did = placeOrUse(player, bridge, ground, org.bukkit.block.BlockFace.UP, null, null);
+        if (!did || carried(at) == null) {
+            out.add("place " + itemId + " -> refused (carried " + carried(at) + ", block "
+                    + at.getBlockData().getAsString() + ")");
+            return out;
+        }
+        String placed = at.getBlockData().getAsString();
+        out.add("place " + itemId + " -> carrier key " + carrierKey(placed) + " state " + placed
+                + " at " + at.getX() + "," + at.getY() + "," + at.getZ());
+        out.add("ticking after place: " + bridge.tickingCount());
+        Block beside = at.getRelative(org.bukkit.block.BlockFace.EAST);
+        beside.setType(Material.AIR, false);
+        beside.setType(Material.REDSTONE_BLOCK, true);
+        String pulsed = at.getBlockData().getAsString();
+        out.add("redstone beside -> carried " + carried(at) + " key " + carrierKey(pulsed) + " state " + pulsed);
+        beside.setType(Material.AIR, true);
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalKeep, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+
+    /** Survival smoke, first boot, after 40 server ticks with no menu open: still ticking, world saved. */
+    public List<String> survivalKeep(Player player, String itemId) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        Block at = survivalGround().getRelative(org.bukkit.block.BlockFace.UP);
+        if (bridge == null) {
+            out.add("no layer: survival unavailable");
+            return out;
+        }
+        out.add("ticking after 40 ticks: " + bridge.tickingCount() + " carried " + carried(at));
+        // The same write onWorldSave makes: the ticking data goes into the chunk before the world saves.
+        if (bridge.saveAll(this::carried)) {
+            logTicking();
+        }
+        at.getWorld().save();
+        out.add("saved: world written with the placed block entity kept, ticking " + bridge.tickingCount());
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalResume, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+
+    /** Survival smoke, second boot: the chunk loads, the layer adopts the kept block entity again. */
+    public List<String> survivalResume(Player player, String itemId) {
+        List<String> out = new ArrayList<>();
+        Block at = survivalGround().getRelative(org.bukkit.block.BlockFace.UP);
+        // Loading the chunk (if it is not loaded yet) fires ChunkLoadEvent; live() adopts every loaded chunk.
+        at.getChunk();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("no layer: survival unavailable");
+            return out;
+        }
+        String state = at.getBlockData().getAsString();
+        out.add("resume: carried " + carried(at) + " key " + carrierKey(state) + " state " + state);
+        out.add("resume: ticking " + bridge.tickingCount());
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalBreak, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+
+    /** Survival smoke, second boot: broken by a survival player through Bukkit's own break, the mod's drop. */
+    public List<String> survivalBreak(Player player, String itemId) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        Block at = survivalGround().getRelative(org.bukkit.block.BlockFace.UP);
+        player.teleport(at.getLocation().add(2.5, 0, 0.5));
+        player.getInventory().clear();
+        // A survival player mines with the right tool: blocks that require one (Create's
+        // depot is stone-like) drop nothing to a bare hand, on NeoForge as here.
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        out.add("ticking before break: " + (bridge == null ? -1 : bridge.tickingCount()));
+        boolean broke = player.breakBlock(at);
+        out.add("break " + itemId + " -> broke " + broke + " block now " + at.getType());
+        out.add("ticking after break: " + (bridge == null ? -1 : bridge.tickingCount()));
+        for (org.bukkit.entity.Entity e : at.getWorld().getNearbyEntities(at.getLocation().add(0.5, 0.5, 0.5), 2, 2, 2)) {
+            if (e instanceof org.bukkit.entity.Item item) {
+                out.add("dropped " + itemId(item.getItemStack()) + " x" + item.getItemStack().getAmount());
+            }
+        }
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: collisionFields, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    // The docs/bugs.md #9 legs (CIM_SURVIVAL_COLLISION, first boot): the placedbox collision, the
+    // full-cell law and the seat route measured on the live server. The carriers are picked from
+    // THIS build's own rows (knownDisplay — no hand-guessed ids), the physics read is a vanilla
+    // cow (the server's own entity physics: the protocol bot's position is client-authoritative,
+    // a teleport to it never settles — the cow does), and the control cow over the full-cell
+    // carrier discriminates a dead physics from a wrong shape.
+    private Block collisionSlab;
+    private Block collisionCube;
+    private org.bukkit.entity.Cow collisionSlabCow;
+    private org.bukkit.entity.Cow collisionCubeCow;
+    private int tries;
+    private boolean collisionStandable;
+
+    // ---- 15-e85 THE SURVIVAL LANE: displayBlockMatching, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** First display-family row whose id matches {@code pattern}, or null (the receipt names it). */
+    private String displayBlockMatching(java.util.regex.Pattern pattern) {
+        return blockCarrierRows.values().stream()
+                .filter(r -> r.isDisplay() && pattern.matcher(r.moddedBlockId()).find())
+                .map(F2vPack.VisualBlock::moddedBlockId)
+                .sorted()
+                .findFirst().orElse(null);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: num3, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private static String num3(double v) {
+        return String.format(java.util.Locale.ROOT, "%.3f", v);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: shapeTop, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** The stored collision boxes' highest cell-relative top at {@code at} (1.0 when none stored: the barrier's own). */
+    private static double shapeTop(Block at) {
+        List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(at);
+        if (boxes == null || boxes.isEmpty()) {
+            return 1.0;
+        }
+        double top = 0;
+        for (org.bukkit.util.BoundingBox box : boxes) {
+            top = Math.max(top, box.getMaxY());
+        }
+        return top;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalCollisionPlace, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Survival smoke, the docs/bugs.md #9 legs (first boot): places a display-family slab and a
+     * display-family full block from this build's own rows through {@link #placeOrUse} (the layer's
+     * own placedbox spans ride the answer), receipts the carriers, the stored boxes and the live
+     * proxies, drops a vanilla cow onto each shape, and clicks the slab for the seat route (the
+     * table ships empty — the pre-fix silence is the expected answer). The stand read and the
+     * cleanup follow as their own steps, after the physics settle.
+     */
+    public List<String> survivalCollisionPlace(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("collision: no layer, the legs unavailable");
+            return out;
+        }
+        tries = 0;
+        collisionStandable = false;
+        String slabId = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)slab(?:_|$)"));
+        if (slabId == null) {
+            out.add("collision: no display-family slab in this build's rows (the falsifier is named, not guessed)");
+        }
+        // The SHAPE leg: the STANDABLE PARTIAL-HEIGHT display shape when this build carries one —
+        // the falsifier's teeth (a wide top, below the cell ceiling: the half-height claim needs a
+        // top a physics body can rest on). The candidates ride this build's own rows sorted, every
+        // try receipted, a miss names itself; the first row is the deterministic fallback.
+        String shapeId = null;
+        boolean standable = false;
+        // The shape cell: a fresh stone ground three cells south of the survival ground.
+        Block cground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-3, -1, -3);
+        cground.setType(Material.STONE, false);
+        Block cat = cground.getRelative(org.bukkit.block.BlockFace.UP);
+        cat.setType(Material.AIR, false);
+        collisionCube = cat;
+        List<F2vPack.VisualBlock> displayRows = blockCarrierRows.values().stream()
+                .filter(F2vPack.VisualBlock::isDisplay)
+                .sorted(java.util.Comparator.comparing(F2vPack.VisualBlock::moddedBlockId))
+                .toList();
+        for (F2vPack.VisualBlock cand : displayRows) {
+            if (tries >= 10) {
+                break;
+            }
+            tries++;
+            if (collisionCube != null && carried(collisionCube) != null) {
+                player.getInventory().clear();
+                player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+                player.breakBlock(collisionCube);
+            }
+            cat.setType(Material.AIR, false);
+            player.getInventory().clear();
+            player.getInventory().setItemInMainHand(bridge.stackOf(cand.moddedBlockId(), 1));
+            boolean did = placeOrUse(player, bridge, cground, org.bukkit.block.BlockFace.UP, null, null);
+            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(cat);
+            double wide = 0;
+            double top = 1.0;
+            if (boxes != null) {
+                for (org.bukkit.util.BoundingBox box : boxes) {
+                    wide = Math.max(wide, Math.min(box.getWidthX(), box.getWidthZ()));
+                    top = Math.max(top, box.getMaxY());
+                }
+            }
+            boolean full = boxes == null;
+            boolean candStandable = !full && wide >= 0.8 && top < 1.0;
+            out.add("collision: shape try " + tries + " " + cand.moddedBlockId() + " -> placed " + did
+                    + " carrier=" + cat.getType() + " boxes="
+                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
+                    + " proxies=" + CarrierCollision.proxyCount(cat)
+                    + " wide=" + num3(wide) + " top=" + num3(top)
+                    + " standable=" + candStandable);
+            if (candStandable || (shapeId == null)) {
+                shapeId = cand.moddedBlockId();
+                standable = candStandable;
+                if (candStandable) {
+                    break;
+                }
+            }
+        }
+        collisionStandable = standable;
+        // The slab leg: a fresh stone ground two cells south of the survival ground.
+        Block sground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-5, -1, -3);
+        sground.setType(Material.STONE, false);
+        Block sat = sground.getRelative(org.bukkit.block.BlockFace.UP);
+        sat.setType(Material.AIR, false);
+        collisionSlab = sat;
+        if (slabId != null) {
+            player.getInventory().clear();
+            player.getInventory().setItemInMainHand(bridge.stackOf(slabId, 1));
+            boolean did = placeOrUse(player, bridge, sground, org.bukkit.block.BlockFace.UP, null, null);
+            List<org.bukkit.util.BoundingBox> boxes = CarrierCollision.stored(sat);
+            out.add("collision: slab " + slabId + " -> placed " + did + " carrier=" + sat.getType()
+                    + " carried=" + carried(sat) + " boxes="
+                    + (boxes == null ? "none" : boxes.size() + " " + boxes)
+                    + " proxies=" + CarrierCollision.proxyCount(sat)
+                    + " at " + sat.getX() + "," + sat.getY() + "," + sat.getZ());
+            collisionSlabCow = sat.getWorld().spawn(sat.getLocation().add(0.5, 0.51, 0.5),
+                    org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
+        }
+        // The control cow over the chosen shape (a full cell holds it at the ceiling — the
+        // barrier's own collision IS the shape there; a partial shape reads its own top).
+        if (shapeId != null) {
+            // The chosen shape stands already (the loop's last try left it placed): the cow goes on top.
+            collisionCubeCow = cat.getWorld().spawn(cat.getLocation().add(0.5, 0.51, 0.5),
+                    org.bukkit.entity.Cow.class, cow -> { cow.setInvulnerable(true); cow.setPersistent(false); });
+        }
+        // The seat route (docs/bugs.md #10): the table ships empty — the click answers nothing.
+        // It rides whichever carrier landed (the shape's, when the ladder has no display slab).
+        Block seatAt = collisionSlab != null && carried(collisionSlab) != null ? collisionSlab
+                : collisionCube != null && carried(collisionCube) != null ? collisionCube : null;
+        if (seatAt != null) {
+            boolean sat2 = CarrierInteractions.sit(player, seatAt, carried(seatAt));
+            out.add("collision: seat click -> "
+                    + (sat2 ? "MOUNTED (unexpected: the table ships empty)" : "no tabled action (the pre-fix silence)"));
+            if (sat2) {
+                player.leaveVehicle();
+            }
+        }
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalCollisionStand, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** Survival smoke, the #9 legs, after the physics settle: the cows' feet Y against the shapes. */
+    public List<String> survivalCollisionStand(Player player) {
+        List<String> out = new ArrayList<>();
+        if (collisionSlab != null && collisionSlabCow != null && collisionSlabCow.isValid()) {
+            double feet = collisionSlabCow.getLocation().getY();
+            double expected = collisionSlab.getY() + 0.5;
+            out.add("collision: slab stand feet=" + num3(feet) + " expected=" + num3(expected)
+                    + " held=" + (Math.abs(feet - expected) < 0.2) + " (the cow: "
+                    + collisionSlabCow.getLocation().getBlockX() + "," + collisionSlabCow.getLocation().getBlockY()
+                    + "," + collisionSlabCow.getLocation().getBlockZ() + ")");
+        } else {
+            out.add("collision: slab stand INCONCLUSIVE (no cow: "
+                    + (collisionSlabCow == null ? "never spawned" : "gone by the read") + ")");
+        }
+        if (collisionCube != null && collisionCubeCow != null && collisionCubeCow.isValid()) {
+            double feet = collisionCubeCow.getLocation().getY();
+            // THE SHAPE-TOP falsifier (the 14-e348 finding rides it): the cow at the SHAPE's own
+            // top — a slab's half height, a pane's full height. The receipt records the shape's
+            // maxY it read, so a mismatch names the barrier law (the full-cell collision still
+            // stands) rather than a dead physics: the control holds at the shape's top only when
+            // the shape reaches the cell's ceiling; the triage owns the gap otherwise.
+            double top = collisionCube.getY() + shapeTop(collisionCube);
+            out.add("collision: shape control feet=" + num3(feet) + " shapeTop=" + num3(top)
+                    + " standable=" + collisionStandable
+                    + " held=" + (Math.abs(feet - top) < 0.2));
+        } else {
+            out.add("collision: shape control INCONCLUSIVE (no cow: "
+                    + (collisionCubeCow == null ? "never spawned" : "gone by the read") + ")");
+        }
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalCollisionCleanup, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** Survival smoke, the #9 legs, the cleanup: the carriers break, the proxies and the keys go. */
+    public List<String> survivalCollisionCleanup(Player player) {
+        List<String> out = new ArrayList<>();
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        for (Block at : new Block[] {collisionSlab, collisionCube}) {
+            if (at == null) {
+                continue;
+            }
+            String kind = carried(at) == null ? "block" : "carrier";
+            boolean broke = player.breakBlock(at);
+            out.add("collision: cleanup " + kind + " at " + at.getX() + "," + at.getY() + "," + at.getZ()
+                    + " broke=" + broke + " now=" + at.getType()
+                    + " proxies=" + CarrierCollision.proxyCount(at)
+                    + " stored=" + (CarrierCollision.stored(at) == null ? "none" : "KEY"));
+        }
+        collisionSlab = null;
+        collisionCube = null;
+        collisionSlabCow = null;
+        collisionCubeCow = null;
+        out.add("collision: done");
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalMultipart, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Survival smoke, the docs/bugs.md #17 leg (first boot, rides CIM_SURVIVAL_COLLISION): a
+     * multipart block placed whole, the lower half broken by the survival route — the
+     * whole-footprint law must carry the OTHER half's Paper carrier away (the barrier, its
+     * display, its collision and its seat). The id is picked from this build's own part table.
+     */
+    public List<String> survivalMultipart(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("multipart: no layer, the leg unavailable");
+            return out;
+        }
+        // The two-cell falsifier wants a DOOR (the other half is another CELL). The part table
+        // carries the single-cell families (a fence's or pane's arms — trivially true there), so
+        // the door rows are read from the display rows directly; a part-table-only block is the
+        // honest fallback and its receipt says the law is trivially true on it.
+        String id = displayBlockMatching(java.util.regex.Pattern.compile("(?:^|_)door(?:_|$)"));
+        if (id == null) {
+            id = DisplayCarriers.multipartIds().stream()
+                    .filter(blockCarrierRows::containsKey).sorted().findFirst().orElse(null);
+        }
+        if (id == null) {
+            out.add("multipart: no multipart block in this build's part table (the leg names it, not guesses)");
+            out.add("multipart: done");
+            return out;
+        }
+        Block ground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-7, -1, -3);
+        ground.setType(Material.STONE, false);
+        Block lower = ground.getRelative(org.bukkit.block.BlockFace.UP);
+        lower.setType(Material.AIR, false);
+        Block upper = lower.getRelative(org.bukkit.block.BlockFace.UP);
+        upper.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(bridge.stackOf(id, 1));
+        boolean did = placeOrUse(player, bridge, ground, org.bukkit.block.BlockFace.UP, null, null);
+        boolean upperHadCarrier = carried(upper) != null;
+        out.add("multipart: place " + id + " -> placed " + did
+                + " lower carrier=" + lower.getType() + " carried=" + carried(lower)
+                + " | upper carrier=" + upper.getType() + " carried=" + carried(upper)
+                + " at " + lower.getX() + "," + lower.getY() + "," + lower.getZ());
+        if (carried(lower) == null) {
+            out.add("multipart: INCONCLUSIVE (no carrier at the lower half: " + lower.getType()
+                    + " — the block rides the note family, #17's falsifier has no teeth here)");
+            out.add("multipart: done");
+            return out;
+        }
+        // The survival route breaks the LOWER half: the layer's break recomputes the cells the
+        // removal changed (the other half) and the whole-footprint law carries the upper carrier away.
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        boolean broke = player.breakBlock(lower);
+        boolean whole = (!upperHadCarrier && upper.getType() == Material.AIR)
+                || (upperHadCarrier && upper.getType() == Material.AIR && carried(upper) == null);
+        out.add("multipart: break the lower half -> broke=" + broke
+                + " lower now=" + lower.getType() + " carried=" + carried(lower)
+                + " | upper now=" + upper.getType() + " carried=" + carried(upper)
+                + " upperHadCarrier=" + upperHadCarrier);
+        out.add("multipart: whole-footprint " + (whole ? "HELD (the upper half went with it)" : "FAILED (the upper half floated)")
+                + (upperHadCarrier ? "" : " (the upper half never carried — single-cell block, the law is trivially true)"));
+        out.add("multipart: done");
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: survivalGuard, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Survival smoke, the docs/bugs.md #8 leg (15-e4): the position-keyed guard on the live
+     * server. A note-family carrier is placed (the placement writes the position's record),
+     * its state is FORCE-DRIFTED (the boot-remap class: the instruments are walked until the
+     * live state leaves the map — a map-covered drift heals the same way and names itself),
+     * a neighbour update fires the physics guard, and the drift heals from the record. The
+     * falsifiers: the record written at placement, the drift named, the heal landed.
+     */
+    public List<String> survivalGuard(Player player) {
+        List<String> out = new ArrayList<>();
+        LiveBridge bridge = live();
+        if (bridge == null) {
+            out.add("guard: no layer, the leg unavailable");
+            return out;
+        }
+        String id = blockCarrierRows.values().stream()
+                .filter(r -> !r.isDisplay())
+                .sorted(java.util.Comparator.comparing(F2vPack.VisualBlock::moddedBlockId))
+                .map(F2vPack.VisualBlock::moddedBlockId)
+                .findFirst().orElse(null);
+        if (id == null) {
+            out.add("guard: no note-family row in this build's rows (the falsifier is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        Block gground = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation().getBlock()
+                .getRelative(-9, -1, -3);
+        gground.setType(Material.STONE, false);
+        Block gat = gground.getRelative(org.bukkit.block.BlockFace.UP);
+        gat.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(bridge.stackOf(id, 1));
+        boolean did = placeOrUse(player, bridge, gground, org.bukkit.block.BlockFace.UP, null, null);
+        String record = CarrierGuard.placedState(gat);
+        if (!did || !CarrierGuard.isCarrierMaterial(gat.getType())) {
+            out.add("guard: " + id + " -> placed " + did + " carrier=" + gat.getBlockData().getAsString()
+                    + " (the block rides another family here — the leg is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: placed " + id + " carrier=" + gat.getBlockData().getAsString()
+                + " at " + gat.getX() + "," + gat.getY() + "," + gat.getZ());
+        if (record == null) {
+            out.add("guard: FAIL — the placement wrote no record (the placement path must record)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: record written state=" + record);
+        // THE DRIFT: the boot-remap class. The instruments are walked until the live state
+        // leaves the map (the honest out-of-map receipt); when the map covers the whole grid
+        // (every neighbour state is itself a carrier), the note steps instead and the
+        // map-covered class names itself — the record wins over the map in both.
+        String driftedState = null;
+        String driftClass = null;
+        if (gat.getBlockData() instanceof org.bukkit.block.data.type.NoteBlock nb) {
+            for (org.bukkit.Instrument inst : org.bukkit.Instrument.values()) {
+                try {
+                    nb.setInstrument(inst);
+                    gat.setBlockData(nb, false);
+                } catch (IllegalArgumentException e) {
+                    continue; // this instrument does not ride this build's data version
+                }
+                String live = gat.getBlockData().getAsString();
+                String key = carrierKey(live);
+                if (key == null || !blockCarriers.containsKey(key)) {
+                    driftedState = live;
+                    driftClass = "out-of-map";
+                    break;
+                }
+            }
+            if (driftedState == null) {
+                int next = (nb.getNote().getId() + 1) % (NOTE_MAX + 1);
+                nb.setNote(new org.bukkit.Note(next));
+                gat.setBlockData(nb, false);
+                driftedState = gat.getBlockData().getAsString();
+                driftClass = "map-covered";
+            }
+        }
+        if (driftedState == null) {
+            out.add("guard: the carrier is not a note block (the drift route is named, not guessed)");
+            out.add("guard: done");
+            return out;
+        }
+        out.add("guard: drift " + driftClass + " -> " + driftedState
+                + " carried=" + carried(gat) + " record=" + record);
+        // THE SNOW CLASS: a neighbour update fires the physics guard at the carrier.
+        Block beside = gat.getRelative(org.bukkit.block.BlockFace.EAST);
+        beside.setType(Material.STONE, true);
+        String after = gat.getBlockData().getAsString();
+        out.add("guard: after the neighbour update -> " + after + " carried=" + carried(gat));
+        // THE IDENTITY LAW: the carrier's own key (carrierKey) is what carried() matches on —
+        // the heal lands when the state's key equals the record's key (the property-spelling
+        // drift between the pack's carrierState text and Paper's getAsString is not a drift:
+        // the 15-e6 receipt learned this the honest way — the heal WORKED, the leg's raw
+        // string compare failed it).
+        String afterKey = carrierKey(after);
+        String recordKey = carrierKey(record);
+        if (after.equals(record) || (afterKey != null && afterKey.equals(recordKey))) {
+            out.add("guard: healed (the record wins, the vanilla re-derive never landed)");
+        } else {
+            out.add("guard: FAIL — the drift stood (the guard did not heal): " + after);
+        }
+        beside.setType(Material.AIR, false);
+        player.getInventory().clear();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+        player.breakBlock(gat);
+        out.add("guard: done");
+        return out;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: breakDrops, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Whether breaking a mod block spawns its drops for this game mode: a creative player breaks it for nothing
+     * (vanilla's rule for every block).
+     */
+    static boolean breakDrops(org.bukkit.GameMode mode) {
+        return mode != org.bukkit.GameMode.CREATIVE;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: readCarriers, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private void readCarriers(Path f2v) throws IOException {
+        Path items = f2v.resolve("visual-items.resolved.tsv");
+        if (Files.isRegularFile(items)) {
+            for (F2vPack.VisualItem row : F2vPack.readManifest(items)) {
+                itemCarriers.put(row.cmd(), row.moddedId());
+                carrierRows.put(row.moddedId(), row);
+            }
+        }
+        allocatedItems.clear();
+        allocatedItems.addAll(F2vPack.readAllocatedItems(f2v));
+        // the rows the pack was built from: the manifest plus the boot-time allocation
+        for (F2vPack.VisualBlock row : F2vPack.readEffectiveBlocks(f2v)) {
+            blockCarriers.put(row.key(), row.moddedBlockId());
+            blockCarrierRows.put(row.moddedBlockId(), row);
+            displayFamily |= row.isDisplay();
+        }
+        // S3a: the per-state looks of the multi-look blocks (absent before the S2 pack: no looks)
+        DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
+        // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
+        DisplayCarriers.setParts(dev.cim.f2v.BlockParts.load(f2v));
+        // docs/bugs.md #10: the interaction table (the sit route; absent = no seats)
+        CarrierInteractions.load(f2v);
+        // docs/bugs.md #13: the tint classes + the vanilla colormaps (the live biome tint)
+        LiveBiomeTint.load(f2v);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: logTicking, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private void logTicking() {
+        log.info("[c-imagine] live: ticking " + live.tickingCount() + " placed block entities");
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: onCarrierNote, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Survival guard: a carrier is a note-block state the pack draws as a mod block, so a
+     * vanilla note change would silently turn it into a different mod block. A carrier
+     * never plays a note and never takes vanilla's right-click note cycling. The position
+     * record (docs/bugs.md #8, 15-e4) extends both denials to the drifted class.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onCarrierNote(org.bukkit.event.block.NotePlayEvent event) {
+        if (carried(event.getBlock()) != null || CarrierGuard.placedState(event.getBlock()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: onCarrierPhysics, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** Neighbor updates (redstone, a block set below) must not re-tune a carrier. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onCarrierPhysics(org.bukkit.event.block.BlockPhysicsEvent event) {
+        if (projectedDoor(event.getBlock()) != null) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!isCarrierType(event.getChangedType())) {
+            return;
+        }
+        // docs/bugs.md #8 THE POSITION-KEYED GUARD (15-e4): the matrix rides
+        // CarrierGuard.decision — a carrier position cancels its physics; a drifted one
+        // HEALS from the record (the record wins over the map: a boot remap can make the
+        // map lie, and a drifted state that became ANOTHER mod block's carrier heals too).
+        // The lazy record: an old placement joins the law where no record exists — the
+        // authoritative record is never overwritten with the live state.
+        Block block = event.getBlock();
+        String placed = CarrierGuard.placedState(block);
+        String live = block.getBlockData().getAsString();
+        boolean mapMatch = carried(block) != null;
+        boolean drifted = CarrierGuard.drifted(placed, live);
+        CarrierGuard.Decision d = CarrierGuard.decision(mapMatch, placed != null, drifted);
+        if (d == CarrierGuard.Decision.IGNORE) {
+            return;
+        }
+        if (d == CarrierGuard.Decision.CANCEL) {
+            if (mapMatch && placed == null) {
+                CarrierGuard.record(block, live);
+            }
+            event.setCancelled(true);
+            return;
+        }
+        try {
+            block.setBlockData(org.bukkit.Bukkit.createBlockData(placed), false);
+            log.info("[cim-screen] carrier healed at " + block.getX() + "," + block.getY() + ","
+                    + block.getZ() + ": " + live + " -> " + placed + " (the placed state re-applied)");
+        } catch (IllegalArgumentException e) {
+            CarrierGuard.forget(block);
+            log.info("[cim-screen] carrier record at " + block.getX() + "," + block.getY() + ","
+                    + block.getZ() + " dropped (the recorded state is unreadable here)");
+        }
+        event.setCancelled(true);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: onCarrierUse, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Either hand's right-click on a carrier: the item may still be used, the note block may
+     * not. A vanilla note block one step below a carrier must not be tuned onto it either:
+     * the right-click would turn it into a mod block's look.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onCarrierUse(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        Block block = event.getClickedBlock();
+        if (carried(block) != null || tunesOntoCarrier(block) || CarrierGuard.placedState(block) != null) {
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        }
+    }
+
+    /** True when one vanilla right-click (note + 1, wrapping at 24 to 0) would land a plain note block on a carrier. */
+    private boolean tunesOntoCarrier(Block block) {
+        if (block == null || block.getType() != Material.NOTE_BLOCK || blockCarriers.isEmpty()) {
+            return false;
+        }
+        String next = steppedKey(block.getBlockData().getAsString());
+        return next != null && blockCarriers.containsKey(next);
+    }
+
+    /** {@code harp:5} of a note-block state, with the note one vanilla step up; null when unreadable. */
+    static String steppedKey(String state) {
+        String key = carrierKey(state);
+        if (key == null || !state.contains("note_block")) {
+            return null; // only the note family steps: a mushroom face key is not a note
+        }
+        int colon = key.lastIndexOf(':');
+        try {
+            int note = Integer.parseInt(key.substring(colon + 1));
+            return key.substring(0, colon + 1) + ((note + 1) % (NOTE_MAX + 1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: neighbourListeners, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Neighbour updates for the layer's tracked blocks: a redstone power change, a block placed or broken next
+     * to one. Cheap: a chunk-keyed quick reject, then six cell lookups; only a hit queues a "neighbour" line,
+     * which the next layer tick delivers (see LiveBridge.tick). BlockPhysicsEvent is not used (too hot).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRedstoneNeighbour(org.bukkit.event.block.BlockRedstoneEvent event) {
+        neighbourEvent(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlaceNeighbour(org.bukkit.event.block.BlockPlaceEvent event) {
+        neighbourEvent(event.getBlockPlaced());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreakNeighbour(org.bukkit.event.block.BlockBreakEvent event) {
+        neighbourEvent(event.getBlock());
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: neighbourEvent, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private void neighbourEvent(org.bukkit.block.Block block) {
+        LiveBridge bridge = this.live;
+        if (bridge == null) {
+            return;
+        }
+        bridge.neighbourChanged(block.getWorld().getName(), block.getX(), block.getY(), block.getZ(),
+                block.getType().getKey().toString());
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: onWorldSave, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** The world saves: the ticking blocks' data goes into their chunks first. */
+    @EventHandler
+    public void onWorldSave(org.bukkit.event.world.WorldSaveEvent event) {
+        if (live != null && live.saveAll(this::carried)) {
+            logTicking();
+        }
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: onBreak, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    public void onBreak(org.bukkit.event.block.BlockBreakEvent event) {
+        Block block = event.getBlock();
+        String modded = carried(block);
+        if (modded == null) {
+            return;
+        }
+        if (modded.equals(projectedDoor(block))) {
+            namedVisualCut("a projected door broke — the outline trace and the panels"
+                    + " are the cut surface; the carrier path takes the break");
+        }
+        // the carrier goes with the break (the event is not cancelled): its display goes too
+        boolean display = DisplayCarriers.isDisplayCarrier(block.getType());
+        LiveBridge bridge = live();
+        if (bridge != null && !LiveBridge.ready()) {
+            // the mod's own drop needs the layer's real server: keep the block until it is up
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text("Mods are still starting"));
+            return;
+        }
+        // The carrier's own vanilla drop (a note block) never spawns: the mod block's drop is the item below.
+        event.setDropItems(false);
+        if (bridge == null) {
+            if (display) {
+                DisplayCarriers.remove(block);
+            }
+            CarrierGuard.forget(block); // the record goes where the carrier goes
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=none: the mod item drops itself");
+            // No layer to run the mod's loot table (no loot data exists on Paper): the carrier stands for the block's
+            // drop, as the door break does. A guess, kept deliberately: dropping nothing would silently eat the block.
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), carrier(modded));
+            }
+            return;
+        }
+        ItemStack heldBefore = event.getPlayer().getInventory().getItemInMainHand().clone();
+        LiveBridge.Broken broken = bridge.breakBlock(event.getPlayer(), block, modded, this::carried);
+        if (broken.state().error() != null) {
+            // The layer still holds the block: Paper keeps it too (no drop, no display removal), so the two agree.
+            event.setCancelled(true);
+            log.warning("[cim-screen] live break failed, block kept: " + broken.state().error());
+            log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=error spilled=0");
+            return;
+        }
+        if (display) {
+            DisplayCarriers.remove(block);
+        }
+        CarrierGuard.forget(block); // the record goes where the carrier goes
+        if (bridge.release(block, null, "break")) {
+            logTicking();
+        }
+        applyNeighbourStates(bridge, broken, block.getWorld());
+        org.bukkit.Location at = block.getLocation().add(0.5, 0.5, 0.5);
+        // The layer's loot table decided what spilled (tool, silk touch, harvest); a creative break gives nothing.
+        for (ItemStack stack : broken.spilled()) {
+            if (breakDrops(event.getPlayer().getGameMode())) {
+                block.getWorld().dropItemNaturally(at, stack);
+            }
+        }
+        bridge.applyInventory(event.getPlayer(), broken.state());
+        Player breaker = event.getPlayer();
+        if (!heldBefore.getType().isAir() && "-".equals(broken.state().inventory()[0])) {
+            // The tool wore out in the layer: the item is gone, and it breaks as a vanilla tool does.
+            breaker.getWorld().playSound(breaker.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 0.8f, 1f);
+        }
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> bridge.resyncHeld(breaker, broken.state()));
+        log.info("[cim-screen] " + event.getPlayer().getName() + " broke " + modded + ": " + broken.spilled().size()
+                + " stack(s) dropped, layer removed=" + broken.removed());
+        // one line per break, whatever the carrier: the live run reads the drop decision from here
+        log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " display=" + display
+                + " removed=" + broken.removed() + " spilled=" + broken.spilled().size()
+                + " mode=" + event.getPlayer().getGameMode());
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: applyPlacements, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private boolean applyPlacements(Player player, LiveBridge bridge, Block clicked, LiveBridge.UseOn result) {
+        var world = clicked.getWorld();
+        for (LiveBridge.Placement p : result.placements()) {
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            boolean inPlace = at.equals(clicked) && carried(clicked) != null;
+            boolean free = at.getType().isAir() || at.isReplaceable() || inPlace || carrierCell(at);
+            if (!placementAllowed(result.covers(p.x(), p.y(), p.z()), free, projectedDoor(at) != null)) {
+                log.info("[cim-screen] " + p.id() + " at " + p.x() + "," + p.y() + "," + p.z()
+                        + " lands on " + at.getBlockData().getAsString() + ", not a free cell: refused");
+                return false;
+            }
+            switch (placementKind(p.id())) {
+                case "mod" -> {
+                    if (blockCarrierRows.get(p.id()) == null) {
+                        log.info("[cim-screen] " + p.id() + " placed in the layer has no carrier here");
+                        return false;
+                    }
+                }
+                case "vanilla" -> {
+                    if (!readableState(p.state())) {
+                        log.info("[cim-screen] " + p.state() + " placed in the layer is not a Paper state: refused");
+                        return false;
+                    }
+                }
+                default -> { }
+            }
+        }
+        StringBuilder placed = new StringBuilder();
+        for (LiveBridge.Placement p : result.placements()) {
+            Block at = world.getBlockAt(p.x(), p.y(), p.z());
+            String kind = placementKind(p.id());
+            if (kind.equals("mod")) {
+                F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
+                if (knownDisplay(row.moddedBlockId())) {
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
+                    at.setType(Material.BARRIER, false);
+                    DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+                    // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
+                    // DoorCollision proxies carry the block's own shape (empty = keep-existing);
+                    // the yield law swaps a non-full-cell shape's holder (14-e350)
+                    CarrierCollision.place(at, p.collision());
+                } else {
+                    if (DisplayCarriers.isDisplayCarrier(at.getType())) {
+                        DisplayCarriers.remove(at);
+                    }
+                    CarrierGuard.forget(at); // the note record dies where the note carrier does
+                    at.setBlockData(org.bukkit.Bukkit.createBlockData(F2vPack.carrierState(row)), false);
+                    CarrierGuard.record(at, at.getBlockData().getAsString()); // the FULL state text: the drift law compares live strings
+                }
+                bridge.keepPlaced(at, p.id(), p.blockEntity());
+                bridge.keepPlacedState(at, p.state());
+                if (bridge.track(at, p.id(), p.blockEntity())) {
+                    logTicking();
+                }
+            } else {
+                // A vanilla block or air is not a mod block: whatever carrier and tracking the cell had go
+                // (a display, a note carrier, the kept state, the ticking block), whether or not it was a carrier.
+                if (DisplayCarriers.idAt(at) != null) {
+                    DisplayCarriers.remove(at);
+                }
+                CarrierCollision.remove(at);
+                CarrierInteractions.remove(at);
+                CarrierGuard.forget(at); // the record goes where the carrier goes
+                bridge.forgetPlacedState(at);
+                bridge.release(at, null);
+                at.setBlockData(org.bukkit.Bukkit.createBlockData(kind.equals("air") ? "minecraft:air" : p.state()), false);
+            }
+            placed.append(p.id()).append(" at ").append(at.getX()).append(',').append(at.getY()).append(',')
+                    .append(at.getZ()).append("; ");
+        }
+        log.info("[cim-screen] " + player.getName() + " placed " + placed.toString().trim());
+        return true;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: carrierCell, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /** A carrier Paper holds in this cell: a note block, or a barrier with its item display. */
+    private boolean carrierCell(Block at) {
+        return DisplayCarriers.idAt(at) != null || carried(at) != null;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: placementAllowed, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * Whether a placement the layer made is applied. Inside the neighbourhood it was sent it always is (a change
+     * there is authoritative); outside it only into a free cell. A projected door cell never is.
+     */
+    static boolean placementAllowed(boolean sent, boolean freeCell, boolean projectedDoor) {
+        return !projectedDoor && (sent || freeCell);
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: placeOrUse, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
+                               String clickedId, org.bukkit.util.Vector hit) {
+        return placeOrUse(player, bridge, clicked, face, clickedId, hit, player.isSneaking());
+    }
+
+    private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
+                               String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+        return layerUse(player, bridge, clicked, face, clickedId, hit, sneaking) == Use.ACTED;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: layerUse, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    private Use layerUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
+                         String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+        // Paper's storage as the layer saw it at the click: the diff base for the layer's changes.
+        ItemStack[] before = player.getInventory().getStorageContents();
+        LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId, sneaking, hit, this::carried);
+        // One line per mod use, so a click that does nothing is visible in the log.
+        org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
+        String heldId = held.getType().isAir() ? "air" : held.getType().getKey().toString();
+        boolean acted = result.blockActed() || !result.placements().isEmpty();
+        log.info("[cim-screen] " + player.getName() + " use-on " + heldId + " at " + clicked.getX() + ","
+                + clicked.getY() + "," + clicked.getZ() + " face " + face.name().toLowerCase(java.util.Locale.ROOT)
+                + " -> " + result.placements().size() + " placements, acted=" + acted
+                + ", open=" + result.state().open());
+        if (result.state().error() != null) {
+            log.warning("[cim-screen] live use-on failed: " + result.state().error());
+            return Use.IDLE;
+        }
+        // S3a: a display block the use changed (the placement carries its new state) shows that state's look
+        for (LiveBridge.Placement changed : result.placements()) {
+            Block at = clicked.getWorld().getBlockAt(changed.x(), changed.y(), changed.z());
+            String id = DisplayCarriers.idAt(at);
+            // A carrier the use replaces with another block (a strip) is re-placed below, not re-looked.
+            if (id != null && knownDisplay(id) && (!at.equals(clicked) || changed.id().equals(id))) {
+                DisplayCarriers.updateState(at, id, changed.state());
+                bridge.keepPlacedState(at, changed.state());
+            }
+        }
+        if (result.placements().size() == 2) {
+            namedVisualCut("a two-placement (multipart/door) use — the projected outline "
+                    + "is the cut surface; the placements apply through the normal path");
+        }
+        // Every block the layer's use placed or removed goes into Paper's world (the layer is the authority for the
+        // whole click); a refused plan leaves the world as it was and the click falls through as before.
+        boolean did = !result.placements().isEmpty() && applyPlacements(player, bridge, clicked, result);
+        if (result.state().open()) {
+            // A menu the clicked carrier's own use opened is the block's (its capture is keyed by block:);
+            // any other menu is the held item's.
+            String opener = clickedId != null ? "block:" + clickedId
+                    : "item:" + itemId(player.getInventory().getItemInMainHand());
+            did |= openLiveLaneVariant(player, result.state(), opener);
+        } else {
+            // What the layer's use consumed or put down is the truth: the inventory follows it, after this event.
+            // A use that placed nothing and was not the block's own (hand crank on a plain block, bone meal on a
+            // sapling) still spends the held item in the layer; without this resync Paper kept the stack (hand-triage 32/38).
+            applyLayerInventoryLater(player, bridge, result.state(), before);
+        }
+        // A click the clicked mod block's own code took (a depot's item, a strip) is this click's
+        // use: the vanilla use of the same click is not run on top of it.
+        if (did || result.blockActed()) {
+            return Use.ACTED;
+        }
+        return Use.IDLE;
+    }
+
+    // ---- 15-e85 THE SURVIVAL LANE: applyLayerInventoryLater, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
+
+    /**
+     * The layer's inventory lands on the next tick, after the interact event that caused it has finished, then the
+     * client gets a container resync so its view of the stack is the server's (a survival client predicts the
+     * placement and the decrement; a cancelled use sends no slot update of its own).
+     */
+    private void applyLayerInventoryLater(Player player, LiveBridge bridge, LiveBridge.State state,
+                                          ItemStack[] before) {
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            // Only the slots the layer changed are written: a vanilla pickup made this tick is not overwritten.
+            bridge.applyInventoryChanged(player, state, before);
+            player.updateInventory();
+        });
+    }
+
+    // ---- 15-e85 THE LANE VARIANTS (the named cuts D7/D8/D9/D10) ----
+
+    /** One named log for the deleted visual-surface branches (never silent). */
+    private void namedVisualCut(String what) {
+        log.warning(LANE_PREFIX + "the visual screen surface is the owner's deleted stack "
+                + "(43ca41b); the survival lane keeps the interaction surface: " + what);
+    }
+
+    /**
+     * D7: the old layerUse's openLive branch — a use that opened a menu gets the old
+     * no-screen behavior byte-for-byte (the old openLive's scene-less path:
+     * keepBlockEntity + close + its warning line).
+     */
+    private boolean openLiveLaneVariant(Player player, LiveBridge.State state, String opener) {
+        if (state.error() != null) {
+            log.warning("[cim-screen] live open failed for " + player.getName() + ": " + state.error());
+            return false;
+        }
+        if (!state.open()) {
+            live().keepBlockEntity(player, live().close(player));
+            return false;
+        }
+        namedVisualCut("a live menu opened (" + state.menuType()
+                + ") — the lab lane keeps its data (kept on close) and draws no screen");
+        live().keepBlockEntity(player, live().close(player));
+        log.warning("[cim-screen] live menu " + state.menuType() + " has no screen to draw");
+        return false;
+    }
+
+    /** D8: the door-collision runtime maps (the ported DoorCollision class stays; the maps stay cut). */
+    private void removeDoorCollision(Block block) {
+        namedVisualCut("door collision proxies teardown skipped for " + block.getLocation());
+    }
+
+    /**
+     * D10 (the onChunkLoad lane variant): the chunk-load display reconciliation
+     * (adoptDisplays/migrateLegacyDoors/restoreDoorAnchors) is the deleted visual surface;
+     * the carrier adoption through the bridge is the old tail, verbatim.
+     */
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onChunkLoad(org.bukkit.event.world.ChunkLoadEvent event) {
+        namedVisualCut("chunk-load display reconciliation is the cut surface (the carriers adopt through the bridge)");
+        if (!LiveBridge.available()) {
+            return;
+        }
+        LiveBridge bridge = live();
+        if (bridge != null && bridge.adoptChunk(event.getChunk(), this::carried)) {
+            logTicking();
         }
     }
 }

@@ -62,6 +62,8 @@ jobs:
       - name: build paper plugin jar
         working-directory: neopaper/paper-plugin
         run: mvn -q -B package
+      - name: build the lab's lane jar (the e85 port: the survival lane rides the lab's jar)
+        run: (cd gallery-plugin && mvn -q -B -DskipTests package)
       - name: build + package module (cimlive included, no manual copy later)
         env:
           CIM_BOOTSTRAP_JAR: ${{ github.workspace }}/neopaper/java/cim-bootstrap/build/cim-bootstrap.jar
@@ -109,6 +111,15 @@ jobs:
           test -f srv/modules/imagine/cimlive-1.0.0.jar || { echo "ASSERTION FAILED: the module zip carries no cimlive jar"; exit 1; }
           mkdir -p srv/plugins srv/mods
           cp neopaper/paper-plugin/target/cim-paper-plugin.jar srv/plugins/
+          # 15-e85: the survival lane rides the LAB's jar — the owner's engine
+          # refactor 43ca41b deleted HudBootstrap.survival* with the whole
+          # dev.cim.hud stack AND ModWorldgen.probe; the port
+          # (scripts/f2v/port-survival-lane-e85.py) carries the survival drivers,
+          # the placement surface, the carrier listeners, LiveRecipes and the
+          # worldgen probe VERBATIM from 43ca41b^ into dev.cim.f2v, wired by value
+          # across the plugin boundary (PaperBridge). The assertion texts stay
+          # byte-exact; no gate weakens.
+          cp gallery-plugin/target/cim-gallery-plugin.jar srv/plugins/
           cp mods-create/*.jar srv/mods/
           cp neopaper/scripts/log4j2-layer.xml srv/
           echo "eula=true" > srv/eula.txt

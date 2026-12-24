@@ -95,4 +95,63 @@ public final class PaperBridge {
             throw new IllegalStateException("engine bridge surface drift: EnchantGate.enchantsOf", e);
         }
     }
+    // ---- 15-e85 THE WORLDGEN SURFACES (D12/D13) — the same boundary law as
+    // above: the engine's own counters, invoked reflectively, loud when absent.
+
+    /**
+     * dev.cim.worldgen.ModWorldgen.awaitReady(long) across the boundary —
+     * measured alive at engine HEAD (a148f81:177). False when the layer's
+     * worldgen plan never answered (the old probe's "no worldgen plan" path).
+     */
+    public static boolean worldgenAwaitReady(long ms) {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot read the worldgen plan");
+        }
+        try {
+            return (Boolean) Class
+                    .forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("awaitReady", long.class).invoke(null, ms);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.awaitReady", e);
+        }
+    }
+
+    /** dev.cim.worldgen.ModWorldgen.awaitBackfill(long) across the boundary (HEAD a148f81:194). */
+    public static boolean worldgenAwaitBackfill(long ms) {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot await the backfill");
+        }
+        try {
+            return (Boolean) Class
+                    .forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("awaitBackfill", long.class).invoke(null, ms);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.awaitBackfill", e);
+        }
+    }
+
+    /** dev.cim.worldgen.ModWorldgen.stats() across the boundary (HEAD a148f81:818) — the backfill's own counters. */
+    public static String worldgenStats() {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot read the worldgen stats");
+        }
+        try {
+            return (String) Class
+                    .forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("stats").invoke(null);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.stats", e);
+        }
+    }
+
+    /** The old probe's plan check: the engine's awaitReady(0) (ready now, no wait). */
+    public static boolean worldgenPlanReady() {
+        return worldgenAwaitReady(0L);
+    }
 }
