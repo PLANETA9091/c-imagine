@@ -12,12 +12,15 @@ root = tempfile.mkdtemp(prefix="rc-test-")
 scenes = os.path.join(root, "scenes")
 os.makedirs(scenes, exist_ok=True)
 
-# the registered census: block/ae2 = charger + io_port; item/ae2 = compass;
-# sound/create = wrench_rotate. minecraft (registered, never exercised) rides.
+# the registered census: block/ae2 = charger + io_port + carried_liquid;
+# item/ae2 = compass; sound/create = wrench_rotate. minecraft (registered,
+# never exercised) rides. carried_liquid is the 12-ao class: every state
+# fluid-carried, the block wall never seats it — the FLUID lane draws it.
 with open(os.path.join(root, "entries.tsv"), "w") as fh:
     fh.write("registry\tnamespace\tid\n")
     fh.write("block\tae2\tcharger\n")
     fh.write("block\tae2\tio_port\n")
+    fh.write("block\tae2\tcarried_liquid\n")
     fh.write("item\tae2\tcompass\n")
     fh.write("sound\tcreate\twrench_rotate\n")
     fh.write("block\tminecraft\tstone\n")
@@ -50,6 +53,13 @@ page("gallery-sound-create-p1.tsv", "cell\tx\ty\tz\tsound\tnote", [
 page("gallery-biome-ae2-p1.tsv", "cell\tx\ty\tz\tbiome\tdyn\tnote", [
     "cell\t-5\t-60\t9\tminecraft:plains\t0\tok",
 ])
+# THE FLUID CREDIT's proof source: the fluid lane's own cell rows — the
+# carried_liquid block is placed HERE (the fluid column, the state
+# qualified), and a skip row must stay an absence (never a credit)
+page("gallery-fluid-ae2-p1.tsv", "cell\tx\ty\tz\tfluid\tdyn\tchannel\textra", [
+    "cell\t-5\t-60\t9\tae2:carried_liquid[level=8]\t1\tblock\tminecraft:air",
+    "skip\t-1\t-1\t-1\tae2:ghost_liquid[level=3]\t1\tblock\tminecraft:air",
+])
 
 out = subprocess.run(
     [sys.executable,
@@ -69,10 +79,18 @@ def expect(cond, msg):
         failures.append(msg)
 
 b = rc["registries"].get("block", {}).get("ae2", {})
-expect(b.get("registered") == 2, f"block/ae2 registered=2, got {b.get('registered')}")
+expect(b.get("registered") == 3, f"block/ae2 registered=3, got {b.get('registered')}")
 expect(b.get("exercised") == 1, f"block/ae2 exercised=1 (the iso lane must not double-count), got {b.get('exercised')}")
-expect(b.get("unexercised_count") == 1, f"block/ae2 unexercised=1, got {b.get('unexercised_count')}")
+expect(b.get("fluid_credit_count") == 1,
+       f"block/ae2 fluid_credit=1 (the fluid lane's own cell row credited), got {b.get('fluid_credit_count')}")
+expect(b.get("fluid_credit") == ["carried_liquid"],
+       f"block/ae2 fluid_credit=[carried_liquid], got {b.get('fluid_credit')}")
+expect(b.get("unexercised_count") == 1,
+       f"block/ae2 unexercised=1 (registered - exercised - credit), got {b.get('unexercised_count')}")
 expect(b.get("unexercised") == ["io_port"], f"block/ae2 unexercised=[io_port], got {b.get('unexercised')}")
+# the fluid lane's skip row names an id the registry never knew — it must
+# NOT become a reverse (the reverse check stays block-lane-only)
+expect(b.get("reverse_count") == 0, f"block/ae2 reverse=0 (fluid skip rows never reverse), got {b.get('reverse_count')}")
 i = rc["registries"].get("item", {}).get("ae2", {})
 expect(i.get("exercised") == 1, f"item/ae2 exercised=1, got {i.get('exercised')}")
 s = rc["registries"].get("sound", {}).get("create", {})
@@ -80,8 +98,9 @@ expect(s.get("exercised") == 1, f"sound/create exercised=1 (the skip row is an a
 expect(s.get("reverse_count") == 0, f"sound/create reverse=0, got {s.get('reverse_count')}")
 expect("biome" not in rc["registries"], "biome must never join the census (no registry lane)")
 t = rc["totals"]
-expect(t.get("registered") == 5, f"totals registered=5, got {t.get('registered')}")
+expect(t.get("registered") == 6, f"totals registered=6, got {t.get('registered')}")
 expect(t.get("exercised") == 3, f"totals exercised=3, got {t.get('exercised')}")
+expect(t.get("fluid_credit") == 1, f"totals fluid_credit=1, got {t.get('fluid_credit')}")
 gaps = rc["integrity"].get("named_gaps")
 expect(gaps == ["menu", "block_entity"], f"named gaps receipted, got {gaps}")
 

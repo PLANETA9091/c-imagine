@@ -30,6 +30,20 @@ Per-registry exercise sources (the page-manifest column law):
               ride be-uncovered/gated/variant files; both need their own
               exercise parser before they can join this census honestly).
 
+THE FLUID CREDIT (15-e83, the 12-ao law's own accounting closed): a block
+id whose every state is fluid-carried never sits on the block wall — its
+picture is drawn by the FLUID lane (gallery-fluid-<ns>-p<p>.tsv, the fluid
+column, cell rows only). Measured 51602987049: all 18 unexercised mekanism
+blocks (brine, ethene, oxygen, ...) plus create:chocolate/honey,
+biomesoplenty:blood/liquid_null, supplementaries:lumisene are `cell` rows
+on the fluid manifests — the vanilla client SAW them, the census counted
+them absent because the credit had no channel. The credit is NAMED, never
+blurred: exercised stays the block lane's own measurement, fluid_credit is
+its own field with its own ids, unexercised = registered - exercised -
+fluid_credit, and the reverse check stays block-lane-only (a fluid-lane id
+the block registry never knew is the fluid registry's business, not a
+reverse).
+
 Usage:
   registry-census.py --scenes <merged scenes dir> --entries <scene-manifest-entries.tsv> \
       --json <out.json>
@@ -55,6 +69,9 @@ CLASS_TO_REGISTRY = {
     "particle": "particle",
     "sound": "sound",
 }
+# the fluid lane is not a registry join (entries.tsv carries no fluid
+# registry) — its cell rows are the BLOCK credit's proof source instead
+FLUID_CLASS = "fluid"
 NAMED_GAPS = ["menu", "block_entity"]
 MAX_UNEXERCISED_LIST = 50
 
@@ -76,8 +93,9 @@ def read_page(path, registry):
     with open(path, encoding="utf-8", errors="replace") as fh:
         header = fh.readline().rstrip("\n").split("\t")
         # the id column: the first non-structural column after cell/x/y/z
+        # ("fluid" = the fluid lane's own column law, the credit's source)
         for i, name in enumerate(header):
-            if name in ("state", "item", "entity", "particle", "sound"):
+            if name in ("state", "item", "entity", "particle", "sound", "fluid"):
                 col = i
                 break
         if col is None:
@@ -114,6 +132,7 @@ def main():
               file=sys.stderr)
 
     exercised = defaultdict(set)  # (registry, ns) -> {id}
+    fluid_cells = defaultdict(set)  # ns -> {id} — the fluid lane's own cell rows
     pages_seen = 0
     no_id_column = []
     for path in sorted(glob.glob(os.path.join(args.scenes, "gallery-*.tsv"))):
@@ -122,6 +141,16 @@ def main():
         if not m:
             continue
         cls, ns = m.group(1), m.group(2)
+        if cls == FLUID_CLASS:
+            # the credit's proof source: the fluid lane's cell rows, per ns
+            ids, problem = read_page(path, FLUID_CLASS)
+            if problem:
+                no_id_column.append(base)
+                continue
+            if ids:
+                pages_seen += 1
+                fluid_cells[ns] |= ids
+            continue
         registry = CLASS_TO_REGISTRY.get(cls, "block" if cls is None else None)
         if registry is None:
             continue  # biome/gui/inv/variant/... — not a registry lane here
@@ -141,9 +170,20 @@ def main():
         ex_ids = exercised.get(key, set())
         unex = sorted(reg_ids - ex_ids)
         reverse = sorted(ex_ids - reg_ids)
+        # THE FLUID CREDIT (block registry only): the id never sat on the
+        # block wall but the fluid lane's own cell rows placed it — the
+        # 12-ao accounting closed. Named as its own field, never blurred
+        # into exercised; the reverse check stays block-lane-only.
+        credit = []
+        if reg == "block":
+            credit = sorted(set(unex) & fluid_cells.get(ns, set()))
+            if credit:
+                unex = [u for u in unex if u not in set(credit)]
         registries.setdefault(reg, {})[ns] = {
             "registered": len(reg_ids),
             "exercised": len(ex_ids),
+            "fluid_credit_count": len(credit),
+            "fluid_credit": credit[: args.max_list],
             "unexercised_count": len(unex),
             "unexercised": unex[: args.max_list],
             "reverse_count": len(reverse),
@@ -157,6 +197,8 @@ def main():
                               for v in r.values()),
             "exercised": sum(v["exercised"] for r in registries.values()
                              for v in r.values()),
+            "fluid_credit": sum(v["fluid_credit_count"] for r in registries.values()
+                                for v in r.values()),
             "unexercised": sum(v["unexercised_count"] for r in registries.values()
                                for v in r.values()),
             "reverse": sum(v["reverse_count"] for r in registries.values()
@@ -169,15 +211,17 @@ def main():
             "named_gaps": NAMED_GAPS,
         },
     }
-    # the stdout table (the receipt line)
-    print(f"{'registry':12s} {'ns':24s} {'reg':>6s} {'ex':>6s} {'unex':>6s} {'rev':>5s}")
+    # the stdout table (the receipt line; fc = the fluid credit)
+    print(f"{'registry':12s} {'ns':24s} {'reg':>6s} {'ex':>6s} {'fc':>5s} {'unex':>6s} {'rev':>5s}")
     for reg, rows in registries.items():
         for ns, v in rows.items():
             print(f"{reg:12s} {ns:24s} {v['registered']:6d} {v['exercised']:6d}"
-                  f" {v['unexercised_count']:6d} {v['reverse_count']:5d}")
+                  f" {v['fluid_credit_count']:5d} {v['unexercised_count']:6d}"
+                  f" {v['reverse_count']:5d}")
     t = out["totals"]
     print(f"TOTAL registered={t['registered']} exercised={t['exercised']} "
-          f"unexercised={t['unexercised']} reverse={t['reverse']}")
+          f"fluid_credit={t['fluid_credit']} unexercised={t['unexercised']} "
+          f"reverse={t['reverse']}")
     if args.out_json:
         os.makedirs(os.path.dirname(args.out_json) or ".", exist_ok=True)
         with open(args.out_json, "w", encoding="utf-8") as fh:
