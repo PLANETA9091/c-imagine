@@ -154,4 +154,27 @@ public final class PaperBridge {
     public static boolean worldgenPlanReady() {
         return worldgenAwaitReady(0L);
     }
+
+    /**
+     * dev.cim.worldgen.ModWorldgen.setCarrierStates(Map&lt;String,String&gt;) across the
+     * boundary (the engine's 300ba75, 15-e86): hands the populator the carrier-state table
+     * (modded id -> the note-block/mushroom state text its ledger row names). The rows are
+     * the LAB's own (the F2V ledger lives here since the repo split); the display-family
+     * rows stay out (a populator cannot spawn entities — the old recordDisplay surface
+     * stays deleted). Loud when the engine is absent: the worldgen carrier translation is
+     * the engine's own behavior, never a silent fake.
+     */
+    public static void worldgenSetCarrierStates(java.util.Map<String, String> byModdedId) {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot inject the worldgen carrier states");
+        }
+        try {
+            Class.forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("setCarrierStates", java.util.Map.class).invoke(null, byModdedId);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.setCarrierStates", e);
+        }
+    }
 }

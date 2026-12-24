@@ -696,6 +696,17 @@ void readCarriersOnce() {
         log.warning(LANE_PREFIX + "carrier read failed: " + e);
     }
     worldgenProbe = new WorldgenProbe(plugin, blockCarrierRows::get);
+    // 15-e86 THE WORLDGEN CARRIER TABLE: the populator's carrier translation rides
+    // the lab's ledger across the boundary (the engine's own data() reads what this
+    // lane hands over) — the non-display rows only (a populator cannot spawn
+    // entities; the display families reach the world through the lab's surfaces).
+    java.util.Map<String, String> carrierStates = new HashMap<>();
+    for (Map.Entry<String, F2vPack.VisualBlock> e : blockCarrierRows.entrySet()) {
+        if (!e.getValue().isDisplay()) {
+            carrierStates.put(e.getKey(), F2vPack.carrierState(e.getValue()));
+        }
+    }
+    PaperBridge.worldgenSetCarrierStates(carrierStates);
     // D11: the old HudBootstrap.enable started the recipe export at boot
     // (LiveRecipes.start(plugin, screens::liveBridge, screens::carrier)) —
     // the same call, the lane's own suppliers.
