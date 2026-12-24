@@ -136,20 +136,29 @@ from PIL import Image
 # THE FOUR P8 ITEM REDS (the e66 dig's own CELLS table — the measured aes
 # ride the #801 attempt-2 flight, the standing values the battery's ctl
 # reproduces modulo the ae-only churn):
-# THE RE-PIN (15-e76, measured flight 51335886894's fresh pack, the
-# quads/items.tsv index): the owner's engine refactor (43ca41b removed the
-# embedded visual translator, the sprite route dispatches the external
-# NeoForge mod — the NEW sprite-aliases.tsv route) shifted the captured
-# content of the three assembly/sprite meshes (train_door, the wide pane,
-# the flat flour sprite) while the standard slab mesh stayed byte-identical
-# (8083fa586e4c988e re-measured UNCHANGED — the block-model route did not
-# move). The re-pin names the measured post-refactor hashes; the ae values
-# keep their dig lineage (the churn is the join's own documented axis).
+# THE PIN HISTORY (the dig receipt, 15-e82): the pins are pointers into the
+# payload's CONTENT-ADDRESSED mesh store (quads/<hash>.tsv, named by the
+# quad dump's content hash, indexed by quads/items.tsv item->hash). The
+# e67 original pins (72d86b56af555317 / 2665903794cc6926 / 8083fa586e4c988e
+# / 4ebf8460bd55e440) rode every flight through cache hits; 15-e76 re-pinned
+# three of them (7a2433ea9185c1eb / 83e34da8fbaacee9 / db498f827e727412)
+# from flight 51335886894's fresh pack — a pack built while the owner's
+# refactor (43ca41b) was mid-flight. 15-e82: the FIRST fresh walk since
+# then (this repo's scene-mod change re-keyed the truth cache — the walk
+# re-ran and re-measured) names the ORIGINAL e67 values again, byte-level
+# via the payload's own quads/items.tsv index (train_door ->
+# 72d86b56af555317, pane -> 2665903794cc6926, slab unchanged ->
+# 8083fa586e4c988e, flour -> 4ebf8460bd55e440) — the e76 hashes were the
+# transient post-refactor state, not the standing content. The pins ride
+# the CURRENT measured payload (and the judge's own untouched table — the
+# judge predates the re-pin and never moved, which is how the e76 drift
+# stayed readable: the judge is report-only, the probe's missing-mesh
+# assert is the hard gate that named it).
 CELLS = [
-    ("c2r1", 2, 1, "create:train_door", 60893, "7a2433ea9185c1eb"),
-    ("c1r2", 1, 2, "create:vertical_framed_glass_pane", 80476, "83e34da8fbaacee9"),
+    ("c2r1", 2, 1, "create:train_door", 60893, "72d86b56af555317"),
+    ("c1r2", 1, 2, "create:vertical_framed_glass_pane", 80476, "2665903794cc6926"),
     ("c3r4", 3, 4, "create:waxed_weathered_copper_shingle_slab", 76118, "8083fa586e4c988e"),
-    ("c8r5", 8, 5, "create:wheat_flour", 62405, "db498f827e727412"),
+    ("c8r5", 8, 5, "create:wheat_flour", 62405, "4ebf8460bd55e440"),
 ]
 VARIANTS = ["ctl", "ftile", "sdens4", "mip2", "bilin57", "bilin64",
             "ramp"]
