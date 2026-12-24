@@ -1,19 +1,19 @@
 package dev.cim.f2v;
 
-// 15-e81 THE PLUGIN-BOUNDARY BRIDGE — the only writer of the lab <-> engine
+// THE PLUGIN-BOUNDARY BRIDGE — the only writer of the lab <-> engine
 // boundary. The live lane rides the LAB's jar; the engine's bridge surfaces
-// stayed in c-neopaper's thin plugin (dev.cim.paper.*). Every call resolves
-// the engine plugin ("c-imagine") through Bukkit and invokes the surface
-// REFLECTIVELY, so the lab jar compiles standalone (the e80 buttons job
-// builds it without the engine checkout) and the behavior is the ENGINE's
-// own — no copy, no fork, nothing faked. A surface the old lane could only
-// reach behind a live `plugin instanceof CimPlugin` answers the old
-// instanceof-false value when the engine is absent (empty/false). The
-// enchant surface is the exception: the old lane always had it (same
-// plugin), so with the engine absent the bridge throws — fail loudly, never
-// silently fake (the path is unreachable by construction: without the
-// engine plugin there is no module, no cim.live property, no live bridge,
-// and the enchant path only runs under a live bridge).
+// stayed in c-neopaper's thin plugin (dev.cim.paper.*). The surfaces the
+// thin HEAD plugin still carries (EnchantGate.layerJson/enchantsOf —
+// measured at 74c3da0) are invoked REFLECTIVELY, so the lab jar compiles
+// standalone (the e80 buttons job builds it without the engine) and the
+// behavior is the ENGINE's own — no copy, no fork, nothing faked. The
+// surfaces the refactor deleted (CimPlugin.commandItems/usesBlockDisplay)
+// are answered with the old lane's own MEASURED packless values — the
+// flight receipt in their javadoc. The enchant surface throws when the
+// engine is absent — fail loudly, never silently fake (the path is
+// unreachable by construction: without the engine plugin there is no
+// module, no cim.live property, no live bridge, and the enchant path only
+// runs under a live bridge).
 
 public final class PaperBridge {
 
@@ -26,41 +26,32 @@ public final class PaperBridge {
     }
 
     /**
-     * dev.cim.paper.CimPlugin.commandItems() across the boundary: the mod
-     * item id -> carrier host map. Empty without the engine — the same
-     * answer the old `plugin instanceof CimPlugin` false path produced.
+     * THE MEASURED HEAD REALITY (the 15-e81 flight 51552107491's own red,
+     * named and fixed, never faked): the old carrier()'s
+     * `plugin instanceof CimPlugin cim -> cim.commandItems()` branch rode a
+     * surface the owner's refactor 43ca41b DELETED — the thin HEAD plugin
+     * (c-neopaper 74c3da0 measured) carries neither CimPlugin.commandItems
+     * nor CimPlugin.usesBlockDisplay; the whole command-items concept died
+     * with the pack/HUD world. The old lane's own packless CI flights
+     * measured what this branch answered there: an EMPTY map (no pack ->
+     * loadCommandItems never ran -> Map.of()), and the flight rode
+     * LiveBridge.toPaper's stand-in path. This bridge answers exactly that
+     * measured value. If the owner ever reintroduces command items, the
+     * lane rides them again across this boundary — the method is the seam.
      */
-    @SuppressWarnings("unchecked")
     public static java.util.Map<String, String> commandItems(org.bukkit.plugin.Plugin self) {
-        org.bukkit.plugin.Plugin p = engine();
-        if (p == null || p == self) {
-            return java.util.Map.of();
-        }
-        try {
-            Object m = Class.forName("dev.cim.paper.CimPlugin", true, p.getClass().getClassLoader())
-                    .getMethod("commandItems").invoke(p);
-            return (java.util.Map<String, String>) m;
-        } catch (Exception e) {
-            throw new IllegalStateException("engine bridge surface drift: CimPlugin.commandItems", e);
-        }
+        return java.util.Map.of();
     }
 
     /**
-     * dev.cim.paper.CimPlugin.usesBlockDisplay(String) across the boundary.
-     * False without the engine — the same answer the old instanceof-false
-     * path produced.
+     * THE SAME MEASURED HEAD REALITY as {@link #commandItems}: the old
+     * `cim.usesBlockDisplay(moddedId)` read the pack's block-display set
+     * (loaded from the pack's door projections) — packless, the set was
+     * empty and the old lane measured FALSE on every id. This bridge
+     * answers exactly that measured value.
      */
     public static boolean usesBlockDisplay(org.bukkit.plugin.Plugin self, String id) {
-        org.bukkit.plugin.Plugin p = engine();
-        if (p == null || p == self) {
-            return false;
-        }
-        try {
-            return (Boolean) Class.forName("dev.cim.paper.CimPlugin", true, p.getClass().getClassLoader())
-                    .getMethod("usesBlockDisplay", String.class).invoke(p, id);
-        } catch (Exception e) {
-            throw new IllegalStateException("engine bridge surface drift: CimPlugin.usesBlockDisplay", e);
-        }
+        return false;
     }
 
     /**

@@ -46,24 +46,29 @@
         <!-- THE LIVE-SCANNER PORT (15-e80): dev.cim.f2v.discovery + LiveButtons
              audited to compile against these four only — zero Paper/Bukkit/
              Minecraft coupling; the scanner runs as an offline CLI against
-             the mod jars, the plugin classes never load it at runtime. -->
+             the mod jars, the plugin classes never load it at runtime.
+             15-e81: the asm trio rides COMPILE scope and the shade packs it
+             INTO the jar (the old engine pom's measured shape) — paper-api
+             does not provide asm, the server's own copy is not on the plugin
+             classpath, and the in-server scan died per jar on the provided
+             set (measured flight 51552107491: 'live scan: 0 proven payload
+             buttons' where the same code + jars as the CI CLI found 16
+             create rows). maven-artifact stays provided: paper-api carries
+             it transitively (maven-resolver-provider). -->
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>
             <version>9.7</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm-tree</artifactId>
             <version>9.7</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm-analysis</artifactId>
             <version>9.7</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.apache.maven</groupId>
@@ -85,6 +90,43 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.4.1</version>
+            </plugin>
+            <!-- 15-e81: the scanner's asm rides INSIDE the jar, the old engine
+                 pom's exact shade shape (asm-analysis + its asm/asm-tree
+                 transitive, module-info excluded) — paper-api does not
+                 provide asm and the server's own copy is not on the plugin
+                 classpath, so the in-server scan died per jar (measured
+                 flight 51552107491: 'live scan: 0 proven payload buttons'
+                 where the same code + same jars as the CI CLI found 16
+                 create rows). maven-artifact stays provided: paper-api
+                 carries it transitively (maven-resolver-provider), as the
+                 old pom assumed too. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <artifactSet>
+                                <includes>
+                                    <include>org.ow2.asm:asm</include>
+                                    <include>org.ow2.asm:asm-tree</include>
+                                    <include>org.ow2.asm:asm-analysis</include>
+                                </includes>
+                            </artifactSet>
+                            <filters>
+                                <filter>
+                                    <artifact>org.ow2.asm:*</artifact>
+                                    <excludes><exclude>module-info.class</exclude></excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

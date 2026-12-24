@@ -557,7 +557,14 @@ public final class LiveLane {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
-            log.warning(LANE_PREFIX + "f2v net leg: failed: " + e);
+            // D6-side (the 51552107491 receipt): the first flight's red hid its root
+            // behind two wrapping levels; the walk below logs every cause in the chain,
+            // so the next red names itself at the source.
+            StringBuilder chain = new StringBuilder(String.valueOf(e));
+            for (Throwable c = e.getCause(); c != null; c = c.getCause()) {
+                chain.append(" <- ").append(c);
+            }
+            log.warning(LANE_PREFIX + "f2v net leg: failed: " + chain);
         }
     }
 
