@@ -5861,6 +5861,17 @@ jobs:
       - name: sm mesh-replay joins (diagnostic)
         run: |
           set -uo pipefail
+          # THE INSTRUMENT FIX (15-e83, measured across flights 51446163441 /
+          # 51555199886 / 51602987049): every sm join died rc=1 on
+          # "ModuleNotFoundError: No module named 'numpy'" (gallery-diff.py
+          # line 72) — the tile lane's own join step installs numpy+pillow
+          # and this step never did, so join-sm-*.json wrote 0 files and the
+          # sm-census reported mesh_pages=0 / mesh_share=0.0 for EVERY family
+          # across ALL flights: the tile-vs-mesh promotion evidence (the
+          # e289 instrument, the e281 killer fact ae=46 mesh vs 84,144 tile)
+          # was BLIND while the lane itself walked and shot green. Diagnostic
+          # stays diagnostic — this lane never gates.
+          pip install -q numpy pillow
           mkdir -p gallery-report-sm
           # THE DEADLINE LAW (15-e1): the pool rides pjoin-lib (the wall-clock
           # ceiling per worker, the self-naming hung receipt, the pool always
