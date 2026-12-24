@@ -62,7 +62,7 @@ jobs:
       - name: build paper plugin jar
         working-directory: neopaper/paper-plugin
         run: mvn -q -B package
-      - name: build the lab's lane jar (the e85 port: the survival lane rides the lab's jar)
+      - name: build the lab jar (the survival lane's carrier, 15-e85)
         run: (cd gallery-plugin && mvn -q -B -DskipTests package)
       - name: build + package module (cimlive included, no manual copy later)
         env:
