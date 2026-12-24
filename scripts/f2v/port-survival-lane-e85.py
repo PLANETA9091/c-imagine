@@ -174,7 +174,7 @@ def main():
          "private void neighbourEvent(org.bukkit.block.Block block) {"),
         ("onWorldSave", screen, 772, 778,
          "public void onWorldSave(org.bukkit.event.world.WorldSaveEvent event) {"),
-        ("onBreak", screen, 2540, 2631,
+        ("onBreak", screen, 2539, 2631,
          "public void onBreak(org.bukkit.event.block.BlockBreakEvent event) {"),
         ("applyPlacements", screen, 3176, 3248,
          "private boolean applyPlacements(Player player, LiveBridge bridge, Block clicked, LiveBridge.UseOn result) {"),
@@ -310,7 +310,12 @@ def main():
               "            Thread.currentThread().interrupt();\n"
               "        } catch (Exception e) {")
     assert anchor in lane, "drive() catch anchor not found"
-    lane = lane.replace(anchor, drive_cont + "\n" + anchor, 1)
+    if "CIM_WORLDGEN_PROBE" not in lane:
+        # idempotence: the landed drive may already carry the block (the e85
+        # landing itself) — the insert runs once, never duplicated
+        lane = lane.replace(anchor, drive_cont + "\n" + anchor, 1)
+    else:
+        print("[skip] drive(): the worldgen+survival block already rides")
 
     # every other slice appends before the class end
     order = ["survivalGround", "survivalPlace", "survivalKeep", "survivalResume",
@@ -529,11 +534,15 @@ boolean liveReady() {
 LANE_EXTRAS = '''
     // ---- 15-e85 THE LANE VARIANTS (the named cuts D7/D8/D9/D10) ----
 
-    /** One named log for the deleted visual-surface branches (never silent). */
+    /** The once-only named log for the deleted visual-surface branches (never silent, never noisy). */
     private void namedVisualCut(String what) {
-        log.warning(LANE_PREFIX + "the visual screen surface is the owner's deleted stack "
-                + "(43ca41b); the survival lane keeps the interaction surface: " + what);
+        if (!visualCutNamed) {
+            visualCutNamed = true;
+            log.warning(LANE_PREFIX + "the visual screen surface is the owner's deleted stack "
+                    + "(43ca41b); the survival lane keeps the interaction surface: " + what);
+        }
     }
+    private volatile boolean visualCutNamed;
 
     /**
      * D7: the old layerUse's openLive branch — a use that opened a menu gets the old

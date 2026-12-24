@@ -1427,6 +1427,7 @@ boolean liveReady() {
 
     // ---- 15-e85 THE SURVIVAL LANE: onBreak, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
 
+    @EventHandler
     public void onBreak(org.bukkit.event.block.BlockBreakEvent event) {
         Block block = event.getBlock();
         String modded = carried(block);
@@ -1684,9 +1685,13 @@ boolean liveReady() {
 
     /** One named log for the deleted visual-surface branches (never silent). */
     private void namedVisualCut(String what) {
-        log.warning(LANE_PREFIX + "the visual screen surface is the owner's deleted stack "
-                + "(43ca41b); the survival lane keeps the interaction surface: " + what);
+        if (!visualCutNamed) {
+            visualCutNamed = true;
+            log.warning(LANE_PREFIX + "the visual screen surface is the owner's deleted stack "
+                    + "(43ca41b); the survival lane keeps the interaction surface: " + what);
+        }
     }
+    private volatile boolean visualCutNamed;
 
     /**
      * D7: the old layerUse's openLive branch — a use that opened a menu gets the old
