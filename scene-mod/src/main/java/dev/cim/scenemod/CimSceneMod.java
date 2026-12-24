@@ -1447,6 +1447,13 @@ public final class CimSceneMod {
         java.util.List<java.util.Map.Entry<BlockPos, BlockState>> placed = new java.util.ArrayList<>();
         List<String> manifestRows = new ArrayList<>();
         manifestRows.add("wall\tcol\trow\tx\ty\tz\tstate\tref");
+        // 15-e84 THE FALLING WINDOW ON THE SECOND WALL LOOP (the e83 law's
+        // own scope extended): this loop IS a gallery wall placement loop —
+        // a falling cell placed here must seat exactly as it seats on the
+        // truth walk's loop (the mixin cancels only the onPlace fall
+        // schedule while the window is armed; anywhere else falls run
+        // vanilla-true).
+        GALLERY_WALL_PLACING = true;
         try (java.io.BufferedReader r = java.nio.file.Files.newBufferedReader(manifest)) {
             String line;
             int idx = 0;
@@ -1466,7 +1473,32 @@ public final class CimSceneMod {
                 try {
                     BlockState st = BlockStateParser.parseForBlock(
                             BuiltInRegistries.BLOCK.asLookup(), stateStr, false).blockState();
-                    level.setBlock(pos, st, 3);
+                    // 15-e84 THE PLACEMENT-LAW ALIGNMENT (the mesh lane's wall
+                    // red mass measured at the source): the ours loop placed
+                    // with flag 3 (UPDATE_NEIGHBORS) while the truth lane's
+                    // own wall law rides UPDATE_CLIENTS|UPDATE_KNOWN_SHAPE —
+                    // "the wall shows every state as given". The measured
+                    // flight (51616523951, the sm-census read by hand + the
+                    // truth-vs-ours cell crops): the wall family = 6899 of
+                    // the mesh lane's reds where the tile lane holds 796 —
+                    // the pack model verified HONEST against the mod jar's
+                    // own multipart (ae2 quartz_pillar_wall east=low north=low
+                    // south=low up=false west=none -> c-imagine:gallery/g3324:
+                    // exactly the 3 low arms [8,0,5]-[16,14,11] /
+                    // [5,0,0]-[11,14,8] / [5,0,8]-[11,14,16], no post — the
+                    // vanilla template_wall_side geometry byte-equal) while
+                    // the ours cell rendered the up=true post+arms: flag 3's
+                    // own shape updates let vanilla re-derive the wall's
+                    // connections (3 non-opposite arms raise the post)
+                    // against neighbours the truth never offers, and the e248
+                    // convergence fixpoint (moved 28-32 per page every probe,
+                    // the boot log's own receipt) re-fired the same
+                    // re-derivation toward a settled-walk target the truth
+                    // lane abandoned at the 14-era flag law. The ours wall =
+                    // the truth wall's own law, verbatim: the state the
+                    // manifest carries is the state the world holds and the
+                    // client sees.
+                    level.setBlock(pos, st, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                     built++;
                     placed.add(java.util.Map.entry(pos, st));
                     // the f2v overlay: the plain-key resolve, then the tier-2
@@ -1639,32 +1671,40 @@ public final class CimSceneMod {
         } catch (Exception e) {
             LOGGER.error("[cimscene] gallery-ours: manifest read failed", e);
             return 0;
+        } finally {
+            GALLERY_WALL_PLACING = false;
         }
-        // 14-e248 THE CONVERGENCE PASS (measured the e244/e247 joins: the
-        // wall-connection states = the ONE red class cross-family — the
-        // vanilla wall's connection state machine rides the flag-3 shape
-        // updates and the batch's fixpoint can land one update short of the
-        // truth's own settled walk; the re-set re-fires the update chain =
-        // the idempotent convergence probe — the flight MEASURES whether
-        // the pass closes the class)
+        // 15-e84 THE CONVERGENCE PASS, RE-ADMITTED AS THE AS-GIVEN PROBE
+        // (the e248/e249 receipts' premise measured dead at flight
+        // 51616523951): the pass was built to converge the flag-3 shape
+        // chain "one update short of the truth's own settled walk" — a
+        // target the truth lane abandoned at the 14-era flag law
+        // (UPDATE_CLIENTS|UPDATE_KNOWN_SHAPE, "the wall shows every state
+        // as given"): its boot log receipt (moved 28-32 per page, EVERY
+        // probe, never 0) is the re-derivation churn itself, the fixpoint
+        // chasing vanilla's own connection state machine against neighbours
+        // the truth never offers. Under the aligned placement law above the
+        // re-derivation never arms: the re-set now re-asserts the placed
+        // state with the SAME truth flags and the moved counter becomes the
+        // honest as-given instrument — moved != 0 would name a block whose
+        // own placement logic mutates the world under the wall law (a
+        // finding, reported in the boot log, never hidden); moved 0 = the
+        // fixpoint the wall law demands ("every state as placed" holds).
         for (java.util.Map.Entry<BlockPos, BlockState> e : placed) {
-            level.setBlock(e.getKey(), e.getValue(), 3);
+            level.setBlock(e.getKey(), e.getValue(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
-        // 14-e249 THE BOUNDED FIXPOINT: the e248 pass = ONE probe, measured
-        // -10.2% on the two-sample offline join (511 -> 459 reds over the
-        // s0+s3 quartets, 58 cells improved / 6 regressed, the like-with-like
-        // pipeline) — the walls/fence-gates class moved but did NOT close
-        // (459 reds = 9.37% remain), the fixpoint = one update short on the
-        // remaining placements. Up to two more identical probes, each with
-        // the moved-state counter receipted in the boot log (the counter =
-        // the convergence measure: 0 moved = the fixpoint reached, the
-        // remaining reds = the walk-order surface, the named neighbor-aware
-        // build order = the next direction). The e248 probe above = iter 0.
+        // 15-e84 THE BOUNDED PROBE, SAME LAW (the e249 receipt's fixpoint
+        // premise is the same dead target the 15-e84 comment above names):
+        // the iterations stay as the as-given instrument, the flags ride the
+        // truth's law, and the moved counter keeps its boot-log receipt —
+        // under the aligned placement law moved 0 = "every state as placed"
+        // holds across the whole wall (the wall law's own fixpoint); any
+        // moved != 0 names a placement-time mutator and lands as a finding.
         for (int iter = 1; iter <= 2; iter++) {
             int moved = 0;
             for (java.util.Map.Entry<BlockPos, BlockState> e : placed) {
                 BlockState cur = level.getBlockState(e.getKey());
-                level.setBlock(e.getKey(), e.getValue(), 3);
+                level.setBlock(e.getKey(), e.getValue(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 if (level.getBlockState(e.getKey()) != cur) {
                     moved++;
                 }
