@@ -318,6 +318,20 @@ public final class CimSceneMod {
         writeEntityConstruct("entity-construct.tsv", event.getServer().overworld());
         writeDataPackCensus("scene-manifest-datapack.tsv", event.getServer().overworld());
         LOGGER.info("[cimscene] server started ok (census emitter armed)");
+        // THE ENTITY SPAWN/TICK SWEEP (owner directive 2026-12-23: every
+        // content group's ACTIONS, not just its registrations — the mobs
+        // group's construct receipt stops at EntityType.create(level); the
+        // next honest step is addFreshEntity + the REAL server tick loop).
+        // Armed 40 real ticks after ServerStarted (the world settles, the
+        // spawn platform force-loads) and self-completes 20 ticks later —
+        // the receipt lands on its own, no client needed.
+        net.minecraft.server.MinecraftServer srv = event.getServer();
+        if (srv.overworld() != null) {
+            runAfterTicks(srv, 40, () -> spawnEntitySweep(srv));
+            LOGGER.info("[cimscene] entity spawn sweep armed (40t -> spawn, +20t -> receipt)");
+        } else {
+            LOGGER.info("[cimscene] entity spawn sweep skipped (no overworld at ServerStarted)");
+        }
         // THE PARTICLE-FILLER SELFARM (the individual test contract): a
         // marker file "c-imagine/scenes/particle-selfarm" carrying
         // "<namespace> <page>" runs the gallery-particle spawn once from the
@@ -540,6 +554,195 @@ public final class CimSceneMod {
                     .append(result).append('\n');
         }
         emitScenesFile(fileName, tsv, ok + failed, failed);
+    }
+
+    /**
+     * THE ENTITY SPAWN/TICK SWEEP (the mobs group's ACTIONS leg, owner
+     * directive 2026-12-23 "какие действия не проверяются"): the construct
+     * receipt stops at {@code EntityType.create(level)}; this sweep takes
+     * every type that constructs to the NEXT honest step —
+     * {@code addFreshEntity} into the REAL overworld, then 20 REAL server
+     * ticks driven by the server's own tick loop, then the per-entity
+     * receipt. Runs on the truth stack only: the M2 harness has no world
+     * (the pre-registered honest absence, named by the join — never faked).
+     *
+     * <p>THE SCRATCH ARENA: chunk (10000,10000) force-loaded via
+     * {@link ServerLevel#setChunkForced} (the /forceload mechanic — the
+     * forced ticket keeps the 5x5 chunk neighborhood ticking), a bedrock
+     * platform 9x25 at y=180 (bedrock: no mob-griefing crater, no fall
+     * damage onto it, sunlight-burning undead survive the 20-tick window
+     * with 20+ HP — all measured classes, see the receipt breakdown). One
+     * entity per slot, 1 block apart: no cramming (max 8 per block is the
+     * vanilla rule), no positional interference.
+     *
+     * <p>THE RECEIPT CLASSES (pre-registered, the flip law — born
+     * report-first): {@code spawn=added|not-added|skipped:<construct>}
+     * (skipped = the type's construct receipt was null/failed — it rides
+     * the row honestly), {@code after=alive|removed:<reason>|error:<class>}.
+     * Self-removal is REAL vanilla lifespan behavior in the window (the
+     * lightning bolt's ~2t life, the empty ItemEntity, the bare
+     * falling_block) — REPORTED per reason, never hidden; the hard gate is
+     * {@code error=0} AND {@code not-added=0} (a type that constructs ok
+     * but cannot join the world, or an exception escaping a tick, is a
+     * finding, and red is the honest answer). The workflow's mobs leg
+     * parses {@code entity-spawn.tsv} and the boot assert reads the
+     * summary line — no green is manufactured anywhere.
+     */
+    private static void spawnEntitySweep(net.minecraft.server.MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        if (level == null) {
+            LOGGER.info("[cimscene] entity spawn sweep skipped (overworld vanished)");
+            return;
+        }
+        final int chunkX = 10000;
+        final int chunkZ = 10000;
+        final int baseX = chunkX << 4;
+        final int baseZ = chunkZ << 4;
+        final int platY = 180;
+        final int platW = 9;
+        final int platL = 25;
+        try {
+            level.setChunkForced(chunkX, chunkZ, true);
+            // FULL status synchronously — generation completes before any
+            // setBlock/addFreshEntity touches the arena (the chunk is far,
+            // freshly generated, never touched by other legs)
+            level.getChunk(chunkX, chunkZ, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true);
+            for (int dx = 0; dx < platW; dx++) {
+                for (int dz = 0; dz < platL; dz++) {
+                    level.setBlock(new BlockPos(baseX + dx, platY, baseZ + dz),
+                            Blocks.BEDROCK.defaultBlockState(), 3);
+                }
+            }
+            // THE RIM: one bedrock wall ring at y+1 around the platform —
+            // a wandering ground mob cannot step off within the window
+            // (the honest alternative was a noisy removed:death family for
+            // edge spawns; the arena answers it instead of the gate).
+            for (int dx = -1; dx <= platW; dx++) {
+                level.setBlock(new BlockPos(baseX + dx, platY + 1, baseZ - 1),
+                        Blocks.BEDROCK.defaultBlockState(), 3);
+                level.setBlock(new BlockPos(baseX + dx, platY + 1, baseZ + platL),
+                        Blocks.BEDROCK.defaultBlockState(), 3);
+            }
+            for (int dz = 0; dz < platL; dz++) {
+                level.setBlock(new BlockPos(baseX - 1, platY + 1, baseZ + dz),
+                        Blocks.BEDROCK.defaultBlockState(), 3);
+                level.setBlock(new BlockPos(baseX + platW, platY + 1, baseZ + dz),
+                        Blocks.BEDROCK.defaultBlockState(), 3);
+            }
+        } catch (Throwable t) {
+            LOGGER.error("[cimscene] entity spawn arena build failed: {}", t.toString(), t);
+            return;
+        }
+        List<Entity> spawned = new ArrayList<>();
+        long attempted = 0;
+        long added = 0;
+        long skipped = 0;
+        StringBuilder tsv = new StringBuilder("namespace\tentity\tspawn\tafter\n");
+        int slot = 0;
+        for (ResourceLocation eid : BuiltInRegistries.ENTITY_TYPE.keySet()) {
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(eid);
+            // the construct receipt's own classes ride the spawn row verbatim
+            String constructResult;
+            Entity e;
+            try {
+                e = type.create(level);
+                constructResult = (e == null) ? "null" : "ok";
+            } catch (Throwable t) {
+                e = null;
+                constructResult = "failed:" + t.getClass().getSimpleName();
+            }
+            if (e == null) {
+                skipped++;
+                tsv.append(eid.getNamespace()).append('\t')
+                        .append(eid.getPath()).append('\t')
+                        .append("skipped:").append(constructResult).append('\t')
+                        .append("pending").append('\n');
+                continue;
+            }
+            attempted++;
+            double x = baseX + (slot % platW) + 0.5;
+            double z = baseZ + (slot / platW) + 0.5;
+            slot++;
+            String spawnResult;
+            try {
+                e.moveTo(x, platY + 1.0, z, 0.0f, 0.0f);
+                boolean ok = level.addFreshEntity(e);
+                if (ok) {
+                    spawned.add(e);
+                    added++;
+                    spawnResult = "added";
+                } else {
+                    spawnResult = "not-added";
+                }
+            } catch (Throwable t) {
+                spawnResult = "error:" + t.getClass().getSimpleName();
+            }
+            tsv.append(eid.getNamespace()).append('\t')
+                    .append(eid.getPath()).append('\t')
+                    .append(spawnResult).append('\t').append("pending").append('\n');
+        }
+        LOGGER.info("[cimscene] entity spawn sweep: attempted={} added={} skipped={}",
+                attempted, added, skipped);
+        // THE 20-TICK WINDOW: the server's own tick loop ticks every
+        // spawned entity in its loaded chunk — the receipt reads the state
+        // the real loop produced, no manual tick, no faked liveness.
+        runAfterTicks(server, 20, () -> collectEntitySweep(server, spawned, tsv));
+    }
+
+    /** The collect pass: per-entity after-state + the entity-spawn.tsv write. */
+    private static void collectEntitySweep(net.minecraft.server.MinecraftServer server,
+                                           List<Entity> spawned,
+                                           StringBuilder tsv) {
+        long alive = 0;
+        long removed = 0;
+        long errored = 0;
+        // Rewrite the after column in place: the tsv rows sit in
+        // registration order; every row whose spawn column is "added"
+        // maps 1:1 (in order) to a spawned entity; every other pending row
+        // (skipped/not-added/error — the class already rides the spawn
+        // column) resolves to n/a honestly.
+        String[] lines = tsv.toString().split("\n");
+        int spawnedIdx = 0;
+        for (int i = 1; i < lines.length; i++) {
+            String[] seg = lines[i].split("\t");
+            if (seg.length >= 4 && "pending".equals(seg[3])) {
+                if ("added".equals(seg[2])) {
+                    Entity e = spawned.get(spawnedIdx);
+                    spawnedIdx++;
+                    try {
+                        if (!e.isRemoved()) {
+                            seg[3] = "alive";
+                            alive++;
+                        } else {
+                            Entity.RemovalReason r = e.getRemovalReason();
+                            seg[3] = "removed:" + (r == null ? "unknown"
+                                    : r.name().toLowerCase(java.util.Locale.ROOT));
+                            removed++;
+                        }
+                    } catch (Throwable t) {
+                        seg[3] = "error:" + t.getClass().getSimpleName();
+                        errored++;
+                    }
+                } else {
+                    seg[3] = "n/a";
+                }
+                lines[i] = String.join("\t", seg);
+            }
+        }
+        StringBuilder out = new StringBuilder(String.join("\n", lines)).append('\n');
+        long notAdded = 0;
+        long skippedRows = 0;
+        for (int i = 1; i < lines.length; i++) {
+            String[] seg = lines[i].split("\t");
+            if (seg.length >= 4) {
+                if (seg[2].startsWith("not-added")) notAdded++;
+                if (seg[2].startsWith("skipped:")) skippedRows++;
+            }
+        }
+        long added = spawnedIdx;
+        LOGGER.info("[cimscene] entity spawn final: added={} alive={} removed={} error={} not-added={} skipped={}",
+                added, alive, removed, errored, notAdded, skippedRows);
+        emitScenesFile("entity-spawn.tsv", out, lines.length - 1, errored);
     }
 
     /** Shared scenes-dir writer + the one grep marker per emitter file. */

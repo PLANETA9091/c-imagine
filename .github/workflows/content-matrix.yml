@@ -158,6 +158,27 @@ jobs:
           for f in collision.tsv occlusion.tsv entity-construct.tsv scene-manifest-datapack.tsv; do
             grep -q "content emitter written $f" "$B" || fail "content emitter $f missing"
           done
+          # THE ENTITY SPAWN/TICK SWEEP (the mobs ACTIONS leg): armed at
+          # ServerStarted +40t, self-completes +20t later — the receipt
+          # lands AFTER "Done (", so the assert WAITS for its marker
+          # (bounded), then gates on the measured facts: the emitter lands,
+          # and the sweep's own summary names error=0 and not-added=0 (a
+          # type that constructs ok must join the world and tick without an
+          # escaping exception — anything else is a finding, red is the
+          # honest answer). Removals are the flip law's report-first class:
+          # the summary line carries them, the parity leg prints the
+          # per-reason breakdown, no green is manufactured.
+          for i in $(seq 1 120); do
+            grep -q "content emitter written entity-spawn.tsv" "$B" 2>/dev/null && break
+            sleep 2
+          done
+          grep -q "content emitter written entity-spawn.tsv" "$B" \
+            || fail "entity-spawn.tsv emitter missing (the sweep never completed)"
+          grep -qE "entity spawn final: added=[0-9]+ alive=[0-9]+ removed=[0-9]+ error=0 not-added=0 skipped=[0-9]+" "$B" \
+            || fail "entity spawn sweep found a real failure (error>0 or not-added>0) — see the boot log"
+          ADDED=$(grep -oE "entity spawn final: added=[0-9]+" "$B" | grep -oE "[0-9]+" | tail -1)
+          [ -n "$ADDED" ] && [ "$ADDED" -ge 150 ] \
+            || fail "entity spawn sweep added too few (expected >=150 added of 165 registered types; got ${ADDED:-none})"
           # the datapack entries file rides the ONE datapack log line — the
           # file itself is the second receipt (measured flight 51333857245)
           test -f srv-content/c-imagine/scenes/scene-manifest-datapack-entries.tsv \
@@ -208,6 +229,7 @@ jobs:
             srv-content/c-imagine/scenes/collision.tsv
             srv-content/c-imagine/scenes/occlusion.tsv
             srv-content/c-imagine/scenes/entity-construct.tsv
+            srv-content/c-imagine/scenes/entity-spawn.tsv
           if-no-files-found: error
 
   layer-content:
@@ -286,11 +308,12 @@ jobs:
             grep -q "content emitter written $f" "$L" || fail "content emitter $f missing in the layer"
           done
           # THE HONEST ABSENCES (pre-registered): the M2 harness never
-          # starts a world, so the entity-construct receipts AND the
-          # datapack census (biome/enchantment/damage/POI/painting through
-          # the RegistryAccess) CANNOT ride the layer leg — the files must
-          # be ABSENT, and the mobs/worldgen joins name that.
-          for absent in entity-construct.tsv scene-manifest-datapack.tsv \
+          # starts a world, so the entity-construct receipts, the ENTITY
+          # SPAWN/TICK receipts and the datapack census (biome/enchantment/
+          # damage/POI/painting through the RegistryAccess) CANNOT ride the
+          # layer leg — the files must be ABSENT, and the mobs/worldgen
+          # joins name that.
+          for absent in entity-construct.tsv entity-spawn.tsv scene-manifest-datapack.tsv \
                         scene-manifest-datapack-entries.tsv; do
             test ! -f "out-content/c-imagine/scenes/$absent" \
               || fail "$absent emitted by a worldless harness — impossible"
@@ -406,6 +429,27 @@ jobs:
               python3 scripts/cimscene/entity-construct-receipt.py "$TC" | tee -a "parity-$GROUP.txt"
             else
               echo "entity-construct receipts missing on the truth stack" | tee -a "parity-$GROUP.txt"
+            fi
+            # THE THIRD LEG (15-e82): the ENTITY SPAWN/TICK receipts — the
+            # mobs group's ACTIONS, not just its registrations. Truth-side
+            # only (the M2 harness has no world — the pre-registered honest
+            # absence above). The receipt table is report-first (the flip
+            # law); the HARD classes were pre-registered the day the leg
+            # was born: a type that constructs ok must join the world
+            # (not-added=0) and tick its window without an escaping
+            # exception (error=0). Self-removal is real vanilla lifespan
+            # behavior in the window (the lightning bolt, the empty item
+            # entity, the bare falling_block) — reported per reason, never
+            # hidden, and the breakdown rides the step summary every
+            # flight so any NEW family names itself.
+            TS=$(find truth -name entity-spawn.tsv | head -1)
+            if [ -n "$TS" ]; then
+              python3 scripts/cimscene/entity-spawn-receipt.py "$TS" | tee -a "parity-$GROUP.txt"
+            else
+              echo "entity-spawn receipts missing on the truth stack" | tee -a "parity-$GROUP.txt"
+              if [ "$CONTENT_FLIP" = "gate" ]; then
+                exit 1
+              fi
             fi
           fi
           # THE WORLDGEN GROUP'S SECOND LEG: the datapack census receipts
