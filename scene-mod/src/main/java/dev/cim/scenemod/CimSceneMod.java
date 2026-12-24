@@ -1037,6 +1037,22 @@ public final class CimSceneMod {
     static final int GALLERY_Y0 = -60;   // bottom row sits on the floor
     static final int GALLERY_Z = 9;
 
+    /**
+     * THE FALLING-SUPPRESSION WINDOW (15-e83): armed ONLY inside the gallery
+     * wall's placement loop; while armed the {@code FallingBlockMixin}
+     * cancels FallingBlock.onPlace's fall schedule — the wall's own law
+     * ("every state as given", the UPDATE_KNOWN_SHAPE support-pop suppression)
+     * extended to the scheduled-fall class. Measured 51602987049: the packed
+     * wall made supplementaries:raked_gravel's canSurvive (non-solid above
+     * demanded) false at tick time on every state, the block turned to
+     * vanilla gravel, and the modded look never seated — the manifest
+     * honestly carried the CONVERTED state, so the fix is the schedule
+     * cancellation inside this window only, falls run vanilla-true anywhere
+     * else. Volatile: written on the server thread, read from the mixin on
+     * the same thread — the volatile marks the cross-file contract.
+     */
+    public static volatile boolean GALLERY_WALL_PLACING = false;
+
     /** Sparse pitch-2 coordinates for small entity variants. The base entity
      * census uses isolated pages: native assembly rigs can own neighboring
      * blocks even when their bare entity type reports a small bounding box. */
@@ -1229,6 +1245,17 @@ public final class CimSceneMod {
         List<BlockPos> placedPos = new ArrayList<>();
         List<Integer> placedIndex = new ArrayList<>();
         String[] rowStr = new String[slice.size()];
+        // THE FALLING-SUPPRESSION WINDOW (15-e83, the wall's own law extended
+        // to scheduled falls): FallingBlock.onPlace schedules the fall tick at
+        // +getDelayAfterPlace(), and by tick time the packed wall has made
+        // canSurvive false (measured 51602987049: all raked_gravel states
+        // settled into vanilla gravel — the mod demands non-solid above, the
+        // packed wall never offers it; the manifest honestly carried the
+        // CONVERTED state and the modded look never seated). While this flag
+        // is armed the FallingBlockMixin cancels ONLY the fall schedule —
+        // anywhere else falls run vanilla-true.
+        GALLERY_WALL_PLACING = true;
+        try {
         for (int i = 0; i < slice.size(); i++) {
             BlockState st = slice.get(i);
             ResourceLocation bid = BuiltInRegistries.BLOCK.getKey(st.getBlock());
@@ -1275,7 +1302,9 @@ public final class CimSceneMod {
             placedPos.add(pos);
             placedIndex.add(i);
         }
-
+        } finally {
+            GALLERY_WALL_PLACING = false;
+        }
         // SETTLE PASS: re-read every placed cell and write the settled state
         for (int j = 0; j < placedPos.size(); j++) {
             BlockPos pos = placedPos.get(j);

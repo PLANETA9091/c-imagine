@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "LevelGuardMixin",
-    "SoundPacketCaptureMixin"
+    "SoundPacketCaptureMixin",
+    "FallingBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 1
