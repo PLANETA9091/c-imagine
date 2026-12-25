@@ -434,6 +434,40 @@ def classify(over, dyn, gated_dyn, air, animated, spill_near):
     return "RED"
 
 
+def parse_beanim_states(path):
+    """15-e90: the dig's visual-gallery-beanim.tsv (state TAB evidence).
+
+    Returns {bare state prefix: evidence}. A missing/unreadable path is the
+    EMPTY LAW (the honest degradation, never a crash — the same contract the
+    --animated-states table carries). Comment/header lines are skipped; the
+    state column matches by its bare prefix before any [ or #q.
+    """
+    table = {}
+    if not path or not pathlib.Path(path).is_file():
+        return table
+    try:
+        with open(path, encoding="utf-8") as ah:
+            for line in ah:
+                line = line.rstrip("\n")
+                if not line or line.startswith("#") or line.startswith("state\t"):
+                    continue
+                parts = line.split("\t", 1)
+                if len(parts) == 2 and parts[0].strip():
+                    table[parts[0].strip().split("[", 1)[0].split("#q", 1)[0]] = \
+                        parts[1].strip()
+    except OSError:
+        return {}
+    return table
+
+
+def beanim_match(state, table):
+    """The BE-ANIM match law: the row's state (any spelling — bare, [props],
+    #q-suffixed) matches a table entry through its bare prefix. Returns the
+    evidence string, or None when the state is not BE-animated."""
+    bare = state.split("[", 1)[0].split("#q", 1)[0]
+    return table.get(bare)
+
+
 def _selftest():
     """15-e13: the band-anchor's own legs, offline (no flight needed).
 
@@ -492,6 +526,30 @@ def _selftest():
     o4 = wall_frame(x_shift=300)
     fire, receipt = band_anchor_fire(t.astype(float), o4.astype(float), (95, 405))
     check("leg 4 the 300px x-shift fires", fire, True)
+
+    # 15-e90 THE BE-ANIM LAW's own legs (offline, the table + the match law)
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tab = pathlib.Path(td) / "visual-gallery-beanim.tsv"
+        ev = "BellowsBlockTile.tick: power!=0 -> height=0.0625*cos(...)"
+        tab.write_text("# header comment\n"
+                       "state\tevidence\n"
+                       f"supplementaries:bellows\t{ev}\n"
+                       "create:bell\tanother\n", encoding="utf-8")
+        parsed = parse_beanim_states(str(tab))
+        check("leg 5 the table parses two families with evidence",
+              parsed.get("supplementaries:bellows") == ev
+              and parsed.get("create:bell") == "another", True)
+        check("leg 5b the #q-suffixed spelling matches through the bare prefix",
+              beanim_match("supplementaries:bellows[facing=down,power=7]#qefbfcf",
+                           parsed) == ev, True)
+        check("leg 5c an unmatched state returns None",
+              beanim_match("supplementaries:cage[north=false]", parsed) is None, True)
+        check("leg 6 the missing file is the empty law",
+              parse_beanim_states(str(pathlib.Path(td) / "absent.tsv")) == {},
+              True)
+        check("leg 6b the empty path is the empty law",
+              parse_beanim_states("") == {}, True)
 
     print(f"gallery-diff band-anchor selftest {'ALL OK' if not fails else 'FAILED: ' + str(fails)}")
     return not fails
@@ -561,6 +619,22 @@ def main():
                          "checkerboard, run 43299753683's fluid forensics). The "
                          "demotion applies to RED rows only — a green row stays "
                          "green — and counts LOUD in the per-page animated total.")
+    ap.add_argument("--beanim-states", default="",
+                    help="15-e90: the dig's visual-gallery-beanim.tsv (state TAB "
+                         "evidence) — the 14-dx-f law's BlockEntityRenderer analog. "
+                         "Rows whose state matches an entry (the bare prefix before "
+                         "any [ or #q) demote to BE-ANIM: the truth's own BER "
+                         "animates this state (the jar's own tick/BER law is the "
+                         "evidence, zero heuristics), the served pack model is a "
+                         "real 3D model at ONE pose of that animation, and the "
+                         "cross-leg delta is the animation phase of a free-running "
+                         "per-BE clock — never a fidelity gap, and MOTION PARITY "
+                         "STAYS THE NAMED GAP until the adopt surface lands (the "
+                         "measured class: supplementaries:bellows, the e89 flight "
+                         "51781486346, 83 mesh REDs). The demotion applies to RED "
+                         "rows only — a green row stays green — and counts LOUD in "
+                         "the per-page be_anim total; the evidence string rides the "
+                         "demoted row as be_evidence.")
     ap.add_argument("--pitch", type=int, default=1,
                     help="cell pitch in blocks (the sparse entity grid uses "
                          "2 — mirror of CimSceneMod.ENTITY_PITCH); the crop "
@@ -625,6 +699,13 @@ def main():
                 if len(parts) >= 2 and int(parts[1]) >= 2:
                     animated_states.add(parts[0].split("#q", 1)[0])
     animated_bare_ids = {a.split("[", 1)[0].split("#q", 1)[0] for a in animated_states}
+    # 15-e90: the dig's BE-animated states — the bare state prefixes whose
+    # truth render is a BlockEntityRenderer animation (the jar's own tick/BER
+    # law is the table's evidence). A RED row matching one of these demotes
+    # to BE-ANIM (the free-running per-BE animation-phase class): the served
+    # pack model is a real 3D model at ONE pose of a real animation, and no
+    # static pose can phase-match the truth's free-running clock.
+    beanim_table = parse_beanim_states(args.beanim_states)
     # PROJECTION GUARD (worklog 12-ac): per-cell verdicts are meaningless on
     # a stale pair or a drifted camera. The threshold is HALF A CELL (24 px
     # at 70 deg): stale pairs / camera teleports miss by hundreds of px,
@@ -652,6 +733,7 @@ def main():
     dynamic = 0
     spill = 0
     animated_n = 0
+    be_anim_n = 0
     fam_demoted = 0
     dissolved_race = 0
     cells = 0
@@ -935,10 +1017,26 @@ def main():
                                      or (still_bare is not None
                                          and still_bare in animated_bare_ids)):
                 verdict = "ANIMATED"
+            # 15-e90 THE BE-ANIM LAW (the 14-dx-f law's BER analog): a RED row
+            # whose state matches the dig's beanim table demotes to BE-ANIM
+            # with the table's own evidence riding the row — the truth's own
+            # BlockEntityRenderer animates this state (the jar's tick/BER law,
+            # zero heuristics), the served pack model is a real 3D model at ONE
+            # pose of that animation, and the cross-leg delta is the animation
+            # phase of a free-running per-BE clock. Never a fidelity gap; MOTION
+            # PARITY STAYS THE NAMED GAP until the adopt surface lands. RED rows
+            # only — a green row stays green; the missing file is the empty law.
+            be_evidence = None
+            if verdict == "RED":
+                be_evidence = beanim_match(state, beanim_table)
+                if be_evidence is not None:
+                    verdict = "BE-ANIM"
             if dyn or air:
                 dynamic += 1
             if verdict == "ANIMATED":
                 animated_n += 1
+            elif verdict == "BE-ANIM":
+                be_anim_n += 1
             elif verdict == "SPILL":
                 spill += 1
             elif verdict == "DISSOLVED-RACE":
@@ -954,17 +1052,23 @@ def main():
                     dd / f"{page}_c{col}_r{row}_truth.png")
                 Image.fromarray(co.astype(np.uint8)).save(
                     dd / f"{page}_c{col}_r{row}_ours.png")
-            rows.append({"page": page, "col": col, "row": row, "state": state,
-                         "ae": v, "shift": [dx, dy], "verdict": verdict,
-                         "luma_norm": luma_norm, "luma_fit": co_used is True,
-                         "luma_mode": res["luma_mode"],
-                         "luma_scale": round(scale, 3), "dyn_spill": sn,
-                         "dyn_family": fam,
-                         "self_ae": [sa_t, sa_o]})
+            row_out = {"page": page, "col": col, "row": row, "state": state,
+                       "ae": v, "shift": [dx, dy], "verdict": verdict,
+                       "luma_norm": luma_norm, "luma_fit": co_used is True,
+                       "luma_mode": res["luma_mode"],
+                       "luma_scale": round(scale, 3), "dyn_spill": sn,
+                       "dyn_family": fam,
+                       "self_ae": [sa_t, sa_o]}
+            if be_evidence is not None:
+                # the demoted row carries the table's own evidence (the jar's
+                # law) — the named class is auditable, never a silent relabel
+                row_out["be_evidence"] = be_evidence
+            rows.append(row_out)
 
     report = {
         "cells": cells, "skipped": skipped, "red": red, "dynamic": dynamic,
-        "spill": spill, "animated": animated_n, "family_demoted": fam_demoted,
+        "spill": spill, "animated": animated_n, "be_anim": be_anim_n,
+        "family_demoted": fam_demoted,
         "dissolved_race": dissolved_race,
         "gate": args.gate, "verdict": "GREEN" if red == 0 else "RED",
         "rows": rows,
@@ -975,7 +1079,7 @@ def main():
         report["misaligned"] = misaligned_pages
     pathlib.Path(args.out).write_text(json.dumps(report, indent=1))
     print(f"gallery-diff: {report['verdict']} cells={cells} red={red} "
-          f"spill={spill} animated={animated_n} dynamic={dynamic} "
+          f"spill={spill} animated={animated_n} be_anim={be_anim_n} dynamic={dynamic} "
           f"family_demoted={fam_demoted} dissolved_race={dissolved_race} "
           f"skipped={skipped} gate={args.gate} -> {args.out}")
     return 0 if red == 0 else 2

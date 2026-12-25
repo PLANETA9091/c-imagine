@@ -2954,6 +2954,14 @@ jobs:
           cp seed-pack/plugin/cim-gallery-plugin.jar srv-wall/plugins/
           cp -r seed-pack/f2v/. srv-wall/c-imagine/f2v/
           cp -r seed-pack/scenes/. srv-wall/c-imagine/scenes/
+          # 15-e90 THE BE-ANIM EVIDENCE TABLE rides the block joins (the dig's
+          # own committed artifact — scripts/cimscene/visual-gallery-beanim.tsv,
+          # generated from the ladder jar's BER/BE law): a RED row whose bare
+          # state matches an entry demotes RED -> BE-ANIM (the 14-dx-f law's
+          # BER analog). The BLOCK join only — the item composite's gui render
+          # is not a BER subject, so the item/fluid/iso joins never carry the
+          # flag (scope honesty, the law's semantics hold on the block wall).
+          cp scripts/cimscene/visual-gallery-beanim.tsv srv-wall/c-imagine/f2v/
           ls srv-wall/c-imagine/scenes/ | wc -l
           # 14-e78 THE WORLD RESTORE: the seed's world = the environment the
           # truth's shots rendered — the fresh-gen flat world rendered the
@@ -4964,6 +4972,7 @@ jobs:
                 --diff-dir "gallery-report/diff-$NS-p$p" --gate-dyn \
                 --anim-floor 1000 \
                 --animated-states srv-wall/c-imagine/f2v/visual-gallery-animation.tsv \
+                --beanim-states srv-wall/c-imagine/f2v/visual-gallery-beanim.tsv \
                 --demote-family '^dynamictrees:[a-z_0-9]*(leaves|branch|root|trunk|sapling|pod|cocoa)[a-z_0-9]*(?:\[|$)' \
                 --demote-family '^biomesoplenty:[a-z_0-9]*(leaves|vine)[a-z_0-9]*\[.*mossy=true[,\]]' \
                 --demote-family '^supplementaries:hourglass(?:\[|$)' \
@@ -5557,6 +5566,13 @@ jobs:
           # evidence (the bare-id match, ae2:fluix_wall 2). The same table
           # the tile joins read, staged like-for-like.
           cp seed-pack/f2v/visual-gallery-animation.tsv srv-wall/c-imagine/f2v/
+          # 15-e90 THE BE-ANIM EVIDENCE TABLE rides the sm staging like-for-like
+          # (the dig's committed artifact): the sm block join demotes the
+          # BE-animated families' RED rows on the jar's own law — the e89
+          # receipt's named structural class (supplementaries:bellows 83) dies
+          # from the RED mass into the named BE-ANIM class, motion parity
+          # staying the pre-registered adopt-surface gap.
+          cp scripts/cimscene/visual-gallery-beanim.tsv srv-wall/c-imagine/f2v/
           cat > srv-wall/server.properties <<PROPS
           online-mode=false
           white-list=false
@@ -5914,8 +5930,15 @@ jobs:
               ANIM=""
               [ -f "srv-wall/c-imagine/f2v/visual-gallery-animation.tsv" ] && \
                 ANIM="--gate-dyn --anim-floor 1000 --animated-states srv-wall/c-imagine/f2v/visual-gallery-animation.tsv"
+              # 15-e90 THE BE-ANIM LAW rides the sm join like-for-like: the dig's
+              # own table (the jar's BER/BE law) demotes the BE-animated
+              # families' RED rows — the 14-dx-f analog, RED rows only, GREEN
+              # never flips; the demoted rows carry be_evidence.
+              BEANIM=""
+              [ -f "srv-wall/c-imagine/f2v/visual-gallery-beanim.tsv" ] && \
+                BEANIM="--beanim-states srv-wall/c-imagine/f2v/visual-gallery-beanim.tsv"
               pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
-                --manifest "$M" $ANIM \
+                --manifest "$M" $ANIM $BEANIM \
                 --out "gallery-report-sm/join-sm-$NS-p$p.json" \
                 --pitch 2 \
                 --demote-family '^dynamictrees:[a-z_0-9]*(leaves|branch|root|trunk|sapling|pod|cocoa)[a-z_0-9]*(?:\[|$)' \
@@ -6035,8 +6058,17 @@ jobs:
           # per family (tile_dyn / mesh_dyn) and NAMED AS DATA — a demoted
           # class is a named receipt, never a staged-away one; the sort
           # keeps the demoted families visible (red + dyn mass).
+          # 15-e90 SCHEMA v3 — the BE-ANIM columns: the dig's beanim table
+          # (the ladder jar's own BER/BE law, zero heuristics) demotes the
+          # BE-animated families' RED rows (the 14-dx-f law's BER analog);
+          # they count per family (tile_be / mesh_be) and stay NAMED AS DATA
+          # — the class names the MECHANISM (the truth's own BER animates
+          # the state; the served model is static at one pose), motion
+          # parity stays the pre-registered adopt-surface gap, never a
+          # staged-away red and never a model-parity claim.
           fam = collections.defaultdict(lambda: {"tile_red": 0, "mesh_red": 0,
                                                  "tile_dyn": 0, "mesh_dyn": 0,
+                                                 "tile_be": 0, "mesh_be": 0,
                                                  "tile_ae_sum": 0, "mesh_ae_sum": 0})
           tile_pages = mesh_pages = 0
           for f in glob.glob('reports/*/join-*.json'):
@@ -6055,6 +6087,8 @@ jobs:
                       fam[k]["tile_ae_sum"] += int(row.get('ae') or 0)
                   elif row.get('verdict') == 'DYNAMIC':
                       fam[k]["tile_dyn"] += 1
+                  elif row.get('verdict') == 'BE-ANIM':
+                      fam[k]["tile_be"] += 1
           for f in glob.glob('sm-meta/*/gallery-report-sm/join-sm-*.json'):
               try:
                   r = json.load(open(f))
@@ -6068,14 +6102,20 @@ jobs:
                       fam[k]["mesh_ae_sum"] += int(row.get('ae') or 0)
                   elif row.get('verdict') == 'DYNAMIC':
                       fam[k]["mesh_dyn"] += 1
+                  elif row.get('verdict') == 'BE-ANIM':
+                      fam[k]["mesh_be"] += 1
           rows = sorted(fam.items(), key=lambda kv: -(kv[1]["tile_red"] + kv[1]["mesh_red"]
-                                                      + kv[1]["tile_dyn"] + kv[1]["mesh_dyn"]))
+                                                      + kv[1]["tile_dyn"] + kv[1]["mesh_dyn"]
+                                                      + kv[1]["tile_be"] + kv[1]["mesh_be"]))
           out = {
-              "schema": "sm-census-v2",
+              "schema": "sm-census-v3",
               "status": "REPORT-ONLY — the promotion evidence, never gates; "
-                        "v2 (15-e88): the sm join rides the tile lane's own "
-                        "demote contract, the demoted rows count per family "
-                        "(tile_dyn / mesh_dyn) and stay named as data",
+                        "v3 (15-e90): the BE-ANIM columns count the dig's "
+                        "jar-evidenced BER-animation class per family "
+                        "(tile_be / mesh_be) beside the v2 dyn columns — "
+                        "the class names the mechanism, motion parity stays "
+                        "the named adopt-surface gap, never a staged-away "
+                        "red and never a model-parity claim",
               "tile_pages": tile_pages, "mesh_pages": mesh_pages,
               "families": [
                   {"family": k, **v, "mesh_share": round(
@@ -6085,17 +6125,21 @@ jobs:
           }
           json.dump(out, open('sm-census/sm-census.json', 'w'), indent=1)
           print(f"{'family':46s} {'tile_red':>8s} {'mesh_red':>8s} "
-                f"{'tile_dyn':>8s} {'mesh_dyn':>8s} {'mesh_share':>10s}")
+                f"{'tile_dyn':>8s} {'mesh_dyn':>8s} {'tile_be':>8s} {'mesh_be':>8s} {'mesh_share':>10s}")
           for k, v in rows[:30]:
               print(f"{k:46s} {v['tile_red']:8d} {v['mesh_red']:8d} "
                     f"{v['tile_dyn']:8d} {v['mesh_dyn']:8d} "
+                    f"{v['tile_be']:8d} {v['mesh_be']:8d} "
                     f"{v['mesh_red']/max(1,v['tile_red']+v['mesh_red']):10.3f}")
           t_tile = sum(v["tile_red"] for v in fam.values())
           t_mesh = sum(v["mesh_red"] for v in fam.values())
           t_tiledyn = sum(v["tile_dyn"] for v in fam.values())
           t_meshdyn = sum(v["mesh_dyn"] for v in fam.values())
+          t_tilebe = sum(v["tile_be"] for v in fam.values())
+          t_meshbe = sum(v["mesh_be"] for v in fam.values())
           print(f"TOTAL tile_red={t_tile} mesh_red={t_mesh} "
-                f"tile_dyn={t_tiledyn} mesh_dyn={t_meshdyn}")
+                f"tile_dyn={t_tiledyn} mesh_dyn={t_meshdyn} "
+                f"tile_be={t_tilebe} mesh_be={t_meshbe}")
           PY
       - name: upload the sm census
         if: always()

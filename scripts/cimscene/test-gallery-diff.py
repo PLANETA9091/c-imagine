@@ -305,6 +305,99 @@ class AnimatedStates(unittest.TestCase):
             self.assertEqual(report["rows"][0]["verdict"], "RED")
 
 
+class BeAnimStates(unittest.TestCase):
+    """15-e90: a RED row whose truth render is a BlockEntityRenderer animation
+    (the dig's visual-gallery-beanim.tsv, the jar's own tick/BER law as the
+    evidence) demotes to BE-ANIM — the free-running per-BE animation-phase
+    class, the 14-dx-f law's BER analog. The evidence string rides the demoted
+    row; a green row stays green; an unmatched state stays RED; a missing file
+    is the empty law. MOTION PARITY STAYS THE NAMED GAP — the class names the
+    mechanism, it never claims model parity."""
+
+    @staticmethod
+    def _pair(root):
+        random = np.random.default_rng(90)
+        truth = random.integers(0, 256, (gd.H, gd.W, 3), dtype=np.uint8)
+        ours = truth.copy()
+        _, (x0, y0, x1, y1) = gd.crop_cell(truth, 0, 0)
+        ours[y0:y1, x0:x1] = random.integers(0, 256, (y1 - y0, x1 - x0, 3), dtype=np.uint8)
+        Image.fromarray(truth).save(root / "truth.png")
+        Image.fromarray(ours).save(root / "ours.png")
+
+    @staticmethod
+    def _run(root, manifest, extra=()):
+        arguments = ["gallery-diff.py", "--truth", str(root / "truth.png"),
+                     "--ours", str(root / "ours.png"), "--manifest", str(manifest),
+                     "--gate-dyn", "--gate", "100", "--out", str(root / "report.json"),
+                     *extra]
+        with patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()):
+            gd.main()
+        return json.loads((root / "report.json").read_text())
+
+    def test_the_listed_state_demotes_with_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            self._pair(root)
+            manifest = root / "gallery-test-p0.tsv"
+            manifest.write_text("cell\tx\ty\tz\tstate\tdyn\tlight\n"
+                                "cell\t-5\t-60\t9\tsupplementaries:bellows[facing=down,power=7]\t1\t0\n")
+            tab = root / "visual-gallery-beanim.tsv"
+            tab.write_text("# 15-e90 THE BE-ANIM EVIDENCE TABLE\n"
+                           "state\tevidence\n"
+                           "supplementaries:bellows\tBellowsBlockTile.tick: power!=0 -> height=0.0625*cos(2PI*((t-t0)/period mod 1))-0.0625\n")
+            report = self._run(root, manifest, ["--beanim-states", str(tab)])
+            self.assertEqual(report["rows"][0]["verdict"], "BE-ANIM")
+            self.assertIn("be_evidence", report["rows"][0])
+            self.assertIn("BellowsBlockTile.tick", report["rows"][0]["be_evidence"])
+            self.assertEqual(report["verdict"], "GREEN")
+            self.assertEqual(report["be_anim"], 1)
+            self.assertEqual(report["red"], 0)
+
+    def test_an_unmatched_state_stays_red(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            self._pair(root)
+            manifest = root / "gallery-test-p0.tsv"
+            manifest.write_text("cell\tx\ty\tz\tstate\tdyn\tlight\n"
+                                "cell\t-5\t-60\t9\tsupplementaries:cage[north=false]\t1\t0\n")
+            tab = root / "visual-gallery-beanim.tsv"
+            tab.write_text("state\tevidence\n"
+                           "supplementaries:bellows\tBellowsBlockTile.tick\n")
+            report = self._run(root, manifest, ["--beanim-states", str(tab)])
+            self.assertEqual(report["rows"][0]["verdict"], "RED")
+            self.assertEqual(report["verdict"], "RED")
+            self.assertEqual(report["be_anim"], 0)
+
+    def test_a_green_row_never_flips(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            random = np.random.default_rng(91)
+            truth = random.integers(0, 256, (gd.H, gd.W, 3), dtype=np.uint8)
+            Image.fromarray(truth).save(root / "truth.png")
+            Image.fromarray(truth).save(root / "ours.png")
+            manifest = root / "gallery-test-p0.tsv"
+            manifest.write_text("cell\tx\ty\tz\tstate\tdyn\tlight\n"
+                                "cell\t-5\t-60\t9\tsupplementaries:bellows[facing=up,power=12]\t1\t0\n")
+            tab = root / "visual-gallery-beanim.tsv"
+            tab.write_text("state\tevidence\n"
+                           "supplementaries:bellows\tBellowsBlockTile.tick\n")
+            report = self._run(root, manifest, ["--beanim-states", str(tab)])
+            self.assertEqual(report["rows"][0]["verdict"], "GREEN")
+            self.assertNotIn("be_evidence", report["rows"][0])
+            self.assertEqual(report["be_anim"], 0)
+
+    def test_a_missing_file_is_the_empty_law(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            self._pair(root)
+            manifest = root / "gallery-test-p0.tsv"
+            manifest.write_text("cell\tx\ty\tz\tstate\tdyn\tlight\n"
+                                "cell\t-5\t-60\t9\tsupplementaries:bellows[facing=south,power=3]\t1\t0\n")
+            report = self._run(root, manifest,
+                               ["--beanim-states", str(root / "absent.tsv")])
+            self.assertEqual(report["rows"][0]["verdict"], "RED")
+
+
 class DemoteFamilyHourGlass(unittest.TestCase):
     """14-e14: the state-synced BE-dust layer (supplementaries:hourglass — the
     light_level property is the glowstone dust's light; the real mod's tile

@@ -1,0 +1,371 @@
+{
+ "schema": "bellows-dig-e90",
+ "pre_registration": "docs/worklog.md 15-e90 (2026-12-25T13:06:27+00:00)",
+ "flight": {
+  "run_id": 51781486346,
+  "head_sha": "66495072",
+  "verdict": "52/52 SUCCESS (the e89 flight receipt)"
+ },
+ "jar": {
+  "name": "supplementaries-1.21.1-4.0.2-neoforge.jar",
+  "source": "https://cdn.modrinth.com/data/fFEIiSDQ/versions/rWq0ko29/supplementaries-1.21.1-4.0.2-neoforge.jar",
+  "sha256": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0",
+  "pin": "scripts/cimscene/mods.lock supplementaries=1.21.1-4.0.2"
+ },
+ "law": {
+  "named_at": "Vineflower decompile of BellowsBlockTileRenderer / BellowsBlockTile / CommonConfigs$Redstone (the jar above)",
+  "block_model": "assets/supplementaries/models/block/bellows.json is particle-only \u2014 the blockstate is one variant; the whole render is the BlockEntityRenderer",
+  "parts": {
+   "center": "texOffs(0,0) addBox(-2,-2,-8,4,1,1); texOffs(0,2) addBox(-2,1,-8,4,1,1); texOffs(0,19) addBox(-8,-1,-8,16,2,16) \u2014 FIXED",
+   "top": "texOffs(0,0) addBox(-8,5,-8,16,3,16) rendered TWICE: translate(0, dh, 0) and translate(0, -0.8125 - dh, 0)",
+   "leather": "texOffs(0,37) addBox(-7,-5,-7,14,10,14), rendered under poseStack.scale(1, 1 + 3.2*dh, 1)"
+  },
+  "transform": "translate(0.5,0.5,0.5) + mulPose(RotHlpr.rot(tile.getDirection())) + scale(-1,-1,1); material = ModMaterials.BELLOWS_MATERIAL (entitySolid), atlas 64x64 (bellows.png + bellows_top.png)",
+  "tick": {
+   "condition": "power != 0 read from the blockstate EVERY tick (BellowsBlock.POWER); else the BE relaxes to rest",
+   "height": "height = 0.0625*cos(2PI*((t - startTime)/period mod 1)) - 0.0625",
+   "height_range": [
+    -0.125,
+    0.0
+   ],
+   "period": "period = base_period - (power-1)*power_scaling = 78 - (power-1)*3 (CommonConfigs$Redstone base_period=78, power_scaling=3; the config's own equation comment: air=(sin(2PI*ticks/period)<0))",
+   "clock": "FREE-RUNNING per BE: startTime is set the first tick the power arrives (tile.startTime == 0L -> startTime = time); no phase pin exists for any static model",
+   "dh": "dh = Mth.lerp(partialTicks, prevHeight, height) \u2014 the BER's own variable; leather breathes scale 0.6..1.0 in Y, the planks part \u00b1dh"
+  },
+  "period_table": {
+   "1": 78,
+   "2": 75,
+   "3": 72,
+   "4": 69,
+   "5": 66,
+   "6": 63,
+   "7": 60,
+   "8": 57,
+   "9": 54,
+   "10": 51,
+   "11": 48,
+   "12": 45,
+   "13": 42,
+   "14": 39,
+   "15": 36
+  }
+ },
+ "wall_census": {
+  "rows_total": 96,
+  "lattice": "6 facings (up/down/north/south/east/west) x 16 powers (0..15)",
+  "pages": {
+   "supplementaries-p14": "shard 14",
+   "supplementaries-p15": "shard 15"
+  },
+  "distinct_quad_hashes": 35,
+  "hashes_per_facing": {
+   "down": 9,
+   "east": 1,
+   "north": 1,
+   "south": 6,
+   "up": 10,
+   "west": 8
+  },
+  "span_signatures_per_facing": {
+   "down": 1,
+   "east": 1,
+   "north": 1,
+   "south": 1,
+   "up": 1,
+   "west": 1
+  },
+  "capture_structure": "ONE captured pose per facing: each facing's span signature is a single class shared by ALL 16 power variants of that facing (6 span-classes over 35 byte-distinct capture files \u2014 the per-state captured light fields make the files distinct, the geometry is per-facing); the dump caught each facing's BE at its own phase",
+  "leather_10.0_span_count_per_facing": {
+   "down": 63,
+   "east": 0,
+   "north": 6,
+   "south": 0,
+   "up": 0,
+   "west": 32
+  },
+  "leather_6.0_span_count_per_facing": {
+   "down": 0,
+   "east": 0,
+   "north": 0,
+   "south": 0,
+   "up": 0,
+   "west": 0
+  },
+  "captured_pose": {
+   "verdict": "ONE POSE PER FACING; the down/north/west classes carry the leather's native 10.0 y-spans (the rest-pose mark); the east/south/up classes carry no 10.0 span on any axis \u2014 their captured pose is the dump's own phase and the dig does not guess it; NO class carries a 6.0 full-compression span",
+   "evidence": "addBox(-7,-5,-7,14,10,14) at scale (1+3.2*dh)=1.0 reads a 10.0 span on the faces whose long axis lies along y (rest); a full-compression capture (dh=-0.125) would read 6.0 and none does",
+   "scope_honesty": "the pose question is SECONDARY: the served model is static per facing either way, and the truth's powered cells oscillate on a free-running clock around ANY static pose \u2014 the phase class stands regardless"
+  }
+ },
+ "mesh_lane": {
+  "rows": 96,
+  "red": 83,
+  "green": 13,
+  "red_ae": {
+   "min": 61609,
+   "max": 558253,
+   "sum": 21077638
+  },
+  "red_by_power": {
+   "0": 5,
+   "1": 4,
+   "2": 4,
+   "3": 6,
+   "4": 6,
+   "5": 5,
+   "6": 5,
+   "7": 5,
+   "8": 5,
+   "9": 5,
+   "10": 5,
+   "11": 6,
+   "12": 5,
+   "13": 5,
+   "14": 6,
+   "15": 6
+  },
+  "green_rows": [
+   {
+    "state": "supplementaries:bellows[facing=north,power=0]",
+    "ae": 12269
+   },
+   {
+    "state": "supplementaries:bellows[facing=north,power=1]",
+    "ae": 47442
+   },
+   {
+    "state": "supplementaries:bellows[facing=north,power=2]",
+    "ae": 47442
+   },
+   {
+    "state": "supplementaries:bellows[facing=up,power=1]",
+    "ae": 19474
+   },
+   {
+    "state": "supplementaries:bellows[facing=up,power=2]",
+    "ae": 19474
+   },
+   {
+    "state": "supplementaries:bellows[facing=up,power=12]",
+    "ae": 19474
+   },
+   {
+    "state": "supplementaries:bellows[facing=up,power=13]",
+    "ae": 19474
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=5]",
+    "ae": 59502
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=6]",
+    "ae": 59502
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=7]",
+    "ae": 25261
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=8]",
+    "ae": 25261
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=9]",
+    "ae": 27161
+   },
+   {
+    "state": "supplementaries:bellows[facing=down,power=10]",
+    "ae": 27161
+   }
+  ],
+  "identical_ae_groups": {
+   "19474": [
+    "supplementaries:bellows[facing=up,power=1]",
+    "supplementaries:bellows[facing=up,power=2]",
+    "supplementaries:bellows[facing=up,power=12]",
+    "supplementaries:bellows[facing=up,power=13]"
+   ],
+   "25261": [
+    "supplementaries:bellows[facing=down,power=7]",
+    "supplementaries:bellows[facing=down,power=8]"
+   ],
+   "27161": [
+    "supplementaries:bellows[facing=down,power=9]",
+    "supplementaries:bellows[facing=down,power=10]"
+   ],
+   "47442": [
+    "supplementaries:bellows[facing=north,power=1]",
+    "supplementaries:bellows[facing=north,power=2]"
+   ],
+   "59502": [
+    "supplementaries:bellows[facing=down,power=5]",
+    "supplementaries:bellows[facing=down,power=6]"
+   ],
+   "61609": [
+    "supplementaries:bellows[facing=north,power=3]",
+    "supplementaries:bellows[facing=north,power=4]"
+   ],
+   "73015": [
+    "supplementaries:bellows[facing=down,power=11]",
+    "supplementaries:bellows[facing=down,power=12]"
+   ],
+   "82111": [
+    "supplementaries:bellows[facing=south,power=7]",
+    "supplementaries:bellows[facing=south,power=8]",
+    "supplementaries:bellows[facing=west,power=2]",
+    "supplementaries:bellows[facing=west,power=3]"
+   ],
+   "89487": [
+    "supplementaries:bellows[facing=up,power=3]",
+    "supplementaries:bellows[facing=up,power=4]",
+    "supplementaries:bellows[facing=up,power=14]",
+    "supplementaries:bellows[facing=up,power=15]"
+   ],
+   "115441": [
+    "supplementaries:bellows[facing=down,power=3]",
+    "supplementaries:bellows[facing=down,power=4]",
+    "supplementaries:bellows[facing=down,power=14]",
+    "supplementaries:bellows[facing=down,power=15]"
+   ],
+   "140010": [
+    "supplementaries:bellows[facing=south,power=2]",
+    "supplementaries:bellows[facing=south,power=3]"
+   ],
+   "153591": [
+    "supplementaries:bellows[facing=south,power=0]",
+    "supplementaries:bellows[facing=south,power=1]"
+   ],
+   "163852": [
+    "supplementaries:bellows[facing=south,power=9]",
+    "supplementaries:bellows[facing=south,power=10]",
+    "supplementaries:bellows[facing=west,power=4]",
+    "supplementaries:bellows[facing=west,power=5]"
+   ],
+   "172401": [
+    "supplementaries:bellows[facing=west,power=1]",
+    "supplementaries:bellows[facing=west,power=12]"
+   ],
+   "193674": [
+    "supplementaries:bellows[facing=south,power=4]",
+    "supplementaries:bellows[facing=south,power=5]"
+   ],
+   "203896": [
+    "supplementaries:bellows[facing=up,power=5]",
+    "supplementaries:bellows[facing=up,power=6]",
+    "supplementaries:bellows[facing=down,power=0]",
+    "supplementaries:bellows[facing=down,power=1]"
+   ],
+   "207999": [
+    "supplementaries:bellows[facing=east,power=0]",
+    "supplementaries:bellows[facing=east,power=11]"
+   ],
+   "265909": [
+    "supplementaries:bellows[facing=up,power=7]",
+    "supplementaries:bellows[facing=down,power=2]"
+   ],
+   "281101": [
+    "supplementaries:bellows[facing=north,power=6]",
+    "supplementaries:bellows[facing=north,power=7]",
+    "supplementaries:bellows[facing=east,power=1]",
+    "supplementaries:bellows[facing=east,power=2]"
+   ],
+   "283721": [
+    "supplementaries:bellows[facing=south,power=11]",
+    "supplementaries:bellows[facing=south,power=12]",
+    "supplementaries:bellows[facing=west,power=6]",
+    "supplementaries:bellows[facing=west,power=7]"
+   ],
+   "289610": [
+    "supplementaries:bellows[facing=east,power=14]",
+    "supplementaries:bellows[facing=east,power=15]"
+   ],
+   "303730": [
+    "supplementaries:bellows[facing=north,power=12]",
+    "supplementaries:bellows[facing=north,power=13]",
+    "supplementaries:bellows[facing=east,power=7]",
+    "supplementaries:bellows[facing=east,power=8]"
+   ],
+   "317927": [
+    "supplementaries:bellows[facing=north,power=14]",
+    "supplementaries:bellows[facing=north,power=15]",
+    "supplementaries:bellows[facing=east,power=9]",
+    "supplementaries:bellows[facing=east,power=10]"
+   ],
+   "327492": [
+    "supplementaries:bellows[facing=south,power=15]",
+    "supplementaries:bellows[facing=west,power=0]",
+    "supplementaries:bellows[facing=west,power=10]",
+    "supplementaries:bellows[facing=west,power=11]"
+   ],
+   "331856": [
+    "supplementaries:bellows[facing=north,power=8]",
+    "supplementaries:bellows[facing=north,power=9]",
+    "supplementaries:bellows[facing=east,power=3]",
+    "supplementaries:bellows[facing=east,power=4]"
+   ],
+   "345980": [
+    "supplementaries:bellows[facing=south,power=13]",
+    "supplementaries:bellows[facing=south,power=14]",
+    "supplementaries:bellows[facing=west,power=8]",
+    "supplementaries:bellows[facing=west,power=9]"
+   ],
+   "357297": [
+    "supplementaries:bellows[facing=east,power=12]",
+    "supplementaries:bellows[facing=east,power=13]"
+   ],
+   "358789": [
+    "supplementaries:bellows[facing=west,power=15]",
+    "supplementaries:bellows[facing=up,power=0]",
+    "supplementaries:bellows[facing=up,power=10]",
+    "supplementaries:bellows[facing=up,power=11]"
+   ],
+   "401956": [
+    "supplementaries:bellows[facing=north,power=10]",
+    "supplementaries:bellows[facing=north,power=11]",
+    "supplementaries:bellows[facing=east,power=5]",
+    "supplementaries:bellows[facing=east,power=6]"
+   ],
+   "558253": [
+    "supplementaries:bellows[facing=west,power=13]",
+    "supplementaries:bellows[facing=west,power=14]",
+    "supplementaries:bellows[facing=up,power=8]",
+    "supplementaries:bellows[facing=up,power=9]"
+   ]
+  },
+  "identical_ae_class": "each facing's 16 power variants render the SAME served mesh while the truth's continuous phase quantizes onto the pixel grid (the leather's edges project to whole pixel rows; nearby phases rasterize identically) \u2014 the phase class's own discrete fingerprint, measured, not guessed",
+  "self_frames": "none \u2014 the sm lane shoots one frame per page; no self-pair evidence exists on this lane (the 14-dw floor law cannot fire here)"
+ },
+ "tile_lane": {
+  "rows": 96,
+  "verdicts": {
+   "GREEN": 88,
+   "ANIMATED": 8
+  },
+  "red": 0,
+  "self_ae_truth_range": [
+   0,
+   64426
+  ],
+  "self_ae_ours_range": [
+   0,
+   757
+  ],
+  "reading": "the tile side's animated rows ride ANIMATED on the 14-dw measured self-pair law (p14: 8 rows over-gate with the truth moving); the sub-gate rows stay GREEN with the truth's own movement riding as data (self_ae) \u2014 SUB-GATE PHASE LUCK, never motion parity: ours-side self_ae ~0 = the static served model"
+ },
+ "classification_gap": {
+  "before": "the same physical class (the BE animation phase) rides ANIMATED/GREEN on the tile lane (measured self-pairs) and RED on the mesh lane (no self frames, no table row) \u2014 83 rows read as a fidelity failure while the delta is the animation phase of a BE no static pack model can carry",
+  "after": "the BE-ANIM law (the 14-dx-f analog, jar-evidenced): the mesh join demotes RED -> BE-ANIM on the table's evidence; the tile joins ride the same flag (a no-op today \u2014 zero tile bellows REDs); the census v3 counts tile_be / mesh_be per family; MOTION PARITY STAYS THE NAMED GAP until the adopt surface lands"
+ },
+ "beanim_table": {
+  "path": "scripts/cimscene/visual-gallery-beanim.tsv",
+  "shape": "state TAB evidence (one row per BE-animated state family; the join matches the bare state prefix before any [/#q)",
+  "v1_scope": "supplementaries:bellows ONLY \u2014 the dig's own measured class; the other gated BE-shaped families (create:blue_nixie_tube 12, create:blaze_burner 11, create:chute 9, ae2:light_detector 9, the canvas signs' BER art) ride as they ride today \u2014 the adopt-surface leg's own per-family business, never waved in by regex"
+ },
+ "falsifiers": [
+  "the sm bellows rows must ride BE-ANIM not RED (mesh_red 347 -> ~264, mesh_be 83)",
+  "the census v3 must carry the be columns with bellows the top BE family",
+  "the tile joins' outputs must stay byte-shaped (zero BE-ANIM demotions on the tile side today)",
+  "every existing receipt byte-shape intact",
+  "the flip law's stable-x2 clock restarts at the e90 census (two stable flights under v3 before any flip reading)"
+ ]
+}
