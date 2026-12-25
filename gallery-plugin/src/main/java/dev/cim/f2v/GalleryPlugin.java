@@ -227,6 +227,9 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             getServer().getPluginManager().registerEvents(lane, this);
         }
         lane.start();
+        // 15-e87: the chunks loaded before the lane listened reconcile their
+        // worldgen display-family blocks once (the old adoptLoadedDisplays).
+        lane.adoptLoadedDisplays();
         log().info(LOG_PREFIX + "live lane armed (CIM_LIVETEST*/CIM_SURVIVAL_*); the driver waits for the protocol bot");
     }
 

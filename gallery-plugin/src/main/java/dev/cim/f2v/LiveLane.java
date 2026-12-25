@@ -103,6 +103,16 @@ public final class LiveLane implements org.bukkit.event.Listener {
                 || dev.cim.f2v.PaperBridge.usesBlockDisplay(plugin, moddedId));
     }
 
+    /** The old ScreenHud.stateAt: the kept state text a placed block carries ({@code bs_x_y_z}). */
+    private String stateAt(org.bukkit.block.Block block) {
+        return plugin == null ? null : LiveBridge.placedState(plugin, block);
+    }
+
+    /** The old ModWorldgenDebug gate: the same {@code cim.worldgen.debug} property. */
+    private static boolean worldgenDebug() {
+        return Boolean.getBoolean("cim.worldgen.debug");
+    }
+
     static Material itemCarrierHost(Material host) {
         return isCarrierType(host) ? Material.PAPER : host;
     }
@@ -707,6 +717,18 @@ void readCarriersOnce() {
         }
     }
     PaperBridge.worldgenSetCarrierStates(carrierStates);
+    // 15-e87 THE DISPLAY-FAMILY WORLDGEN ROUTE: the populator records a display-family set
+    // (this build's display rows — the same count the pack line names) for its chunk's load
+    // instead of writing a carrier (a populator cannot spawn entities); the chunk-load adopt
+    // below flushes the queue and spawns the displays. The old recordDisplay/flushDisplays
+    // surface, restored across the bridge (the D-ledger's named cut closes).
+    java.util.List<String> displayIds = new java.util.ArrayList<>();
+    for (F2vPack.VisualBlock row : blockCarrierRows.values()) {
+        if (row.isDisplay()) {
+            displayIds.add(row.moddedBlockId());
+        }
+    }
+    PaperBridge.worldgenSetDisplayIds(displayIds);
     // D11: the old HudBootstrap.enable started the recipe export at boot
     // (LiveRecipes.start(plugin, screens::liveBridge, screens::carrier)) —
     // the same call, the lane's own suppliers.
@@ -1731,13 +1753,64 @@ boolean liveReady() {
     }
 
     /**
-     * D10 (the onChunkLoad lane variant): the chunk-load display reconciliation
-     * (adoptDisplays/migrateLegacyDoors/restoreDoorAnchors) is the deleted visual surface;
-     * the carrier adoption through the bridge is the old tail, verbatim.
+     * A loaded chunk's display-family blocks get their displays reconciled. A chunk whose entities
+     * are not in yet is reconciled on the next tick. (15-e87: the old ScreenHud.adoptDisplays,
+     * line-exact — the flush rides the engine across the PaperBridge boundary; the door
+     * migrations stay cut with the owner's refactor (the D-ledger's named surfaces), and the
+     * old migrateChunk per-tick throttle stays cut with them — the adopt runs inline, the
+     * chunk's own scan is one PDC pass.)
+     */
+    private void adoptDisplays(org.bukkit.Chunk chunk) {
+        if (!displayFamily) {
+            return; // no display rows in this build: no chunk PDC to read
+        }
+        // Worldgen just placed display-family blocks (BOP leaves and friends):
+        // the populator cannot spawn entities, so it queued them by position.
+        // Writing the chunk PDC first lets the adopt below create the displays.
+        try {
+            int queued = PaperBridge.worldgenFlushDisplays(chunk);
+            if (queued > 0 && worldgenDebug()) {
+                log.info(LANE_PREFIX + "live: chunk " + chunk.getX() + "," + chunk.getZ()
+                        + " carried " + queued + " display(s) from worldgen");
+            }
+        } catch (RuntimeException e) {
+            log.warning(LANE_PREFIX + "live: display flush failed: " + e);
+        }
+        if (chunk.isEntitiesLoaded() || plugin == null) {
+            DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+            CarrierCollision.adopt(chunk); // docs/bugs.md #9: the stored collision re-adopts
+            return;
+        }
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (chunk.isLoaded()) {
+                DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
+                CarrierCollision.adopt(chunk);
+            }
+        });
+    }
+
+    /**
+     * Boot: the loaded chunks' display-family blocks are reconciled once the lane listens (the
+     * chunks loaded before it did not fire a load event for it). (The old adoptLoadedDisplays;
+     * the door migrations stay cut with the owner's refactor — the D-ledger's named surfaces;
+     * the D3 audited cut's tick-loop walk stays cut — this walks nothing but the chunk list.)
+     */
+    public void adoptLoadedDisplays() {
+        for (org.bukkit.World world : org.bukkit.Bukkit.getWorlds()) {
+            for (org.bukkit.Chunk chunk : world.getLoadedChunks()) {
+                adoptDisplays(chunk);
+            }
+        }
+    }
+
+    /**
+     * 15-e87: the chunk-load display reconciliation rides again (the old ScreenHud tail — the
+     * flush + the adopt above; the door migrations stay cut with the owner's refactor, the
+     * D-ledger's named surfaces); the carrier adoption through the bridge stays verbatim.
      */
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
     public void onChunkLoad(org.bukkit.event.world.ChunkLoadEvent event) {
-        namedVisualCut("chunk-load display reconciliation is the cut surface (the carriers adopt through the bridge)");
+        adoptDisplays(event.getChunk());
         if (!LiveBridge.available()) {
             return;
         }

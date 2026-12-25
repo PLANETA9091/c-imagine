@@ -359,6 +359,27 @@ jobs:
           echo "$BF"
           grep -m1 -E '\[cim-worldgen\] probe: chunks=.* pending=0 ' "$B1" >/dev/null \
             || fail "chunks still pending after the backfill (the probe stats line: $(grep -m1 -E '\[cim-worldgen\] probe: chunks=' "$B1"))"
+          # 7c. 15-e87 THE DISPLAY-FAMILY WORLDGEN ROUTE (the fifth deletion victim): the populator
+          #     records a display-family set for its chunk's load (a populator cannot spawn
+          #     entities); the lane's chunk-load adopt flushes the queue and spawns the displays.
+          #     The route's health gate: the injection receipt (the ledger's own display rows,
+          #     EQUAL to the pack line's display-family count — the two ledger reads must agree),
+          #     the probe's display scan receipt, and no flush failure on any chunk load. The
+          #     flat world's own honest display count rides as data (the dig measured the layer's
+          #     plan: carrier-family ores only, no_carrier=0 — a zero names the world's truth,
+          #     never a staged content row).
+          DINJ=$(grep -m1 -E '\[c-imagine\] worldgen: display ids injected \([0-9]+ mod block' "$B1") \
+            || fail "no '[c-imagine] worldgen: display ids injected (N mod block(s) ...)' line in boot 1 (the display route never armed)"
+          DINJ_N=$(sed -n 's/.*display ids injected (\([0-9]*\) mod block.*/\1/p' <<<"$DINJ")
+          [ -n "$DINJ_N" ] && [ "$DINJ_N" -ge 1 ] || fail "the display id injection carried no ids: $DINJ"
+          [ "$DINJ_N" = "$DISP" ] || fail "the injected display count ($DINJ_N) != the pack line's display-family count ($DISP) (the two ledger reads must agree)"
+          echo "$DINJ"
+          DPROBE=$(grep -m1 -E '\[cim-worldgen\] probe: display-family blocks from worldgen in [0-9]+ chunk\(s\): [0-9]+' "$B1") \
+            || fail "no display-family probe receipt in boot 1 (the probe's display scan did not run)"
+          echo "$DPROBE"
+          if grep -q "live: display flush failed" "$B1"; then
+            fail "the display flush failed on a chunk load (the bridge surface drifted): $(grep -m1 'live: display flush failed' "$B1")"
+          fi
           # 8. The docs/bugs.md #9/#10/#17 legs (the 14-e348 measured contract): the layer's own
           #    placedbox spans arrive and spawn the shulker proxies (the 14-e348 receipt: the pane's
           #    0.125 post -> 1 box -> 9 proxies), a physics cow settles on the SHAPE's own top, the

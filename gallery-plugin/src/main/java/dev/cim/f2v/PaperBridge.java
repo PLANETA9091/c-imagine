@@ -160,8 +160,9 @@ public final class PaperBridge {
      * boundary (the engine's 300ba75, 15-e86): hands the populator the carrier-state table
      * (modded id -> the note-block/mushroom state text its ledger row names). The rows are
      * the LAB's own (the F2V ledger lives here since the repo split); the display-family
-     * rows stay out (a populator cannot spawn entities — the old recordDisplay surface
-     * stays deleted). Loud when the engine is absent: the worldgen carrier translation is
+     * rows stay out (a populator cannot spawn entities — they ride
+     * {@link #worldgenSetDisplayIds} below, the restored recordDisplay route, 15-e87).
+     * Loud when the engine is absent: the worldgen carrier translation is
      * the engine's own behavior, never a silent fake.
      */
     public static void worldgenSetCarrierStates(java.util.Map<String, String> byModdedId) {
@@ -175,6 +176,50 @@ public final class PaperBridge {
                     .getMethod("setCarrierStates", java.util.Map.class).invoke(null, byModdedId);
         } catch (Exception e) {
             throw new IllegalStateException("engine bridge surface drift: ModWorldgen.setCarrierStates", e);
+        }
+    }
+
+    /**
+     * dev.cim.worldgen.ModWorldgen.setDisplayIds(Collection&lt;String&gt;) across the
+     * boundary (15-e87): hands the populator the display-family id set (modded ids whose
+     * ledger row renders as a barrier + ItemDisplay). The rows are the LAB's own (the F2V
+     * ledger lives here since the repo split); a populator cannot spawn entities, so the
+     * populator records the positions for their chunk's load (the old recordDisplay route,
+     * restored in the engine at 663a1cf). Loud when the engine is absent: the display
+     * route is the engine's own behavior, never a silent fake.
+     */
+    public static void worldgenSetDisplayIds(java.util.Collection<String> ids) {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot inject the display ids");
+        }
+        try {
+            Class.forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("setDisplayIds", java.util.Collection.class).invoke(null, ids);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.setDisplayIds", e);
+        }
+    }
+
+    /**
+     * dev.cim.worldgen.ModWorldgen.flushDisplays(Chunk) across the boundary (15-e87): the
+     * chunk-load route writes the recorded display-family positions into the chunk's PDC
+     * ({@code cim:disp_x_y_z = <mod id>}) before DisplayCarriers adopts them. Returns the
+     * written count. Loud when the engine is absent.
+     */
+    public static int worldgenFlushDisplays(org.bukkit.Chunk chunk) {
+        org.bukkit.plugin.Plugin p = engine();
+        if (p == null) {
+            throw new IllegalStateException(
+                    "the engine plugin (c-imagine) is not installed: the lane cannot flush the display queue");
+        }
+        try {
+            return (Integer) Class
+                    .forName("dev.cim.worldgen.ModWorldgen", true, p.getClass().getClassLoader())
+                    .getMethod("flushDisplays", org.bukkit.Chunk.class).invoke(null, chunk);
+        } catch (Exception e) {
+            throw new IllegalStateException("engine bridge surface drift: ModWorldgen.flushDisplays", e);
         }
     }
 }

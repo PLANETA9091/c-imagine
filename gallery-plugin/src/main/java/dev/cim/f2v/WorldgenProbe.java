@@ -123,6 +123,36 @@ final class WorldgenProbe {
         }
         log.info("[cim-worldgen] probe: " + carrierId + " carriers below y=" + yCut + " in " + loaded
                 + " chunk(s): " + found);
+        // 15-e87 THE DISPLAY SCAN (a new receipt, not the old shape): the same square, the
+        // worldgen display-family route's own counters — the cim:disp_x_y_z PDC keys the
+        // engine's flushDisplays wrote (and the adopt keeps), counted per loaded chunk with
+        // the distinct mod ids. The honest zero names itself: the flat world's layer plan
+        // places carrier-family ores only (the dig measured no_carrier=0), so a zero here is
+        // the world's own truth, never a broken route — the route's health rides the
+        // injection receipt and the census's display-family gap line.
+        long displays = 0;
+        java.util.Set<String> displayIdSet = new java.util.TreeSet<>();
+        for (int dx = 0; dx < size; dx++) {
+            for (int dz = 0; dz < size; dz++) {
+                if (!world.isChunkLoaded(chunkX + dx, chunkZ + dz)) {
+                    continue; // unloaded between the load and the scan: the chunk waits for its next load
+                }
+                org.bukkit.Chunk c = world.getChunkAt(chunkX + dx, chunkZ + dz);
+                org.bukkit.persistence.PersistentDataContainer cpdc = c.getPersistentDataContainer();
+                for (org.bukkit.NamespacedKey k : cpdc.getKeys()) {
+                    if (!"cim".equals(k.getNamespace()) || !k.getKey().startsWith("disp_")) {
+                        continue;
+                    }
+                    displays++;
+                    String v = cpdc.get(k, org.bukkit.persistence.PersistentDataType.STRING);
+                    if (v != null) {
+                        displayIdSet.add(v.indexOf('|') >= 0 ? v.substring(0, v.indexOf('|')) : v);
+                    }
+                }
+            }
+        }
+        log.info("[cim-worldgen] probe: display-family blocks from worldgen in " + loaded
+                + " chunk(s): " + displays + (displayIdSet.isEmpty() ? "" : " ids=" + displayIdSet));
         log.info("[cim-worldgen] probe: " + PaperBridge.worldgenStats());
     }
 }
