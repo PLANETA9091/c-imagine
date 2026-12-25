@@ -5966,6 +5966,29 @@ jobs:
       # material = staged verbatim from the wall-ours lane:
       # /tmp/port_client.yml + /tmp/port_client2.yml (the client runtime
       # + the 236-line pins/join step) + /tmp/port_join.yml (the join tail).
+      # 15-e92 THE RACE GUARD RESTORED (the measured s0/s1 reds, run
+      # 51836555000: the orbit step made the truth shards slower and the
+      # sm download raced a not-yet-registered artifact — "Artifact not
+      # found for name: wall-truth-shots-0" at 19:43:00 vs the truth
+      # upload's 19:44:43 completion): the 14-aa guard the wall-ours lane
+      # carries was never spliced here, the pre-existing latent race
+      # masked by the truth legs always finishing first. The guard rides
+      # verbatim (the e250 pagination law: pages 1..3 merged).
+      - name: wait for this shard's truth artifacts (14-aa race guard, the sm lane's own)
+        run: |
+          set -euo pipefail
+          for ART in "wall-truth-shots-${{ matrix.shard }}" "wall-truth-meta-${{ matrix.shard }}"; do
+            OK=""
+            for i in $(seq 1 90); do
+              N=$( { for P in 1 2 3; do curl -sf -H "Authorization: Bearer ${{ github.token }}" \
+                    "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100&page=$P" || true; echo; done; } \
+                  | python3 scripts/f2v/artifacts-across-pages.py "$ART" || echo 0)
+              if [ "${N:-0}" -ge 1 ]; then OK=1; echo "artifact $ART present"; break; fi
+              sleep 20
+            done
+            [ -n "$OK" ] || { echo "TIMEOUT waiting for artifact $ART"; exit 1; }
+          done
+
       - name: download this shard's truth artifacts (shots + meta)
         uses: actions/download-artifact@v4
         with:
