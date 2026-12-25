@@ -4288,6 +4288,15 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         if (prev != null) {
             prev.stop();
         }
+        // 15-e91 THE FIRST FLIGHT'S OWN RED, NAMED AT ITS SOURCE: the arm
+        // log is not the arm — the falsifier's sampled-dh receipts were
+        // absent from the first flight's boot logs (36 armed lines, zero
+        // 200-tick samples in ~2500 ticks: the task never started). THE
+        // LAW: a power>=1 driver STARTS; the sampled dh range rides the
+        // page swap's stop receipt.
+        if (power >= 1) {
+            driver.start();
+        }
         log().info(LOG_PREFIX + "f2v gallery: page " + page + " cell "
                 + row[1] + "," + row[2] + "," + row[3] + " state=" + bare
                 + " BE-ANIM driver " + (power >= 1 ? "armed" : "at rest (power=0)")
