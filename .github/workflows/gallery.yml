@@ -2258,6 +2258,52 @@ jobs:
           ls truth-shots/ | head -5 || true
           echo "block pages shot: $(ls truth-shots/gal-p-*.png 2>/dev/null | grep -v -- '-again' | wc -l)"
 
+      - name: orbit walk — the bellows walls from the ORBIT SET (the e92 leg, the multi-angle judge)
+        if: steps.tshard.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export LP_NUM_THREADS=4
+          # 15-e92 THE ORBIT WIRING (the e91 dig's own falsifier 4): the same
+          # wall from the 7-angle ORBIT SET on BOTH legs — the owner
+          # directive's multi-angle judge (AGENTS.md 2026-12-14: acceptance
+          # for a rebuilt lane = the same served model judged from multiple
+          # angles, never one fixed camera). The pages are chosen by their
+          # own manifests (the state column's family spelling —
+          # supplementaries:bellows, the adopt surface's first animated
+          # family), never a hardcoded shard list; the walk rides the
+          # standing client session (the HUD stays off, the same F1 state
+          # the wall walk left). The anchor shot reproduces the join's
+          # geometry (orbit-walk's contract, pinned by
+          # test-orbit-instrument.py). The AE data rides the orbit report
+          # as DATA (report-first — the flip law; the bellows is BE-ANIM,
+          # the phase difference is the named instrument-owned difference),
+          # the motion-parity-by-eye review rides the same shots.
+          mkdir -p truth-orbit
+          FOUND=0
+          for M in srv-wall/c-imagine/scenes/gallery-supplementaries-p*.tsv; do
+            [ -e "$M" ] || continue
+            grep -q 'supplementaries:bellows' "$M" || continue
+            FOUND=1
+            STEM=$(basename "$M" .tsv); STEM=${STEM#gallery-}
+            python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
+              "truth-orbit/$STEM" --only-families supplementaries:bellows
+            test -f "truth-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
+            grep -q 'supplementaries' "truth-orbit/$STEM/orbit.tsv" \
+              || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
+          done
+          [ "$FOUND" = "1" ] || echo "no bellows pages on shard $SI (the honest skip — the pages live where the re-deal dealt them)"
+
+      - name: upload truth orbit shots s${{ matrix.shard }} (the e92 leg)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wall-truth-orbit-${{ matrix.shard }}
+          path: truth-orbit/
+          if-no-files-found: warn
+
       - name: entity walk — STRIDE (MOB pages gate + dyn/large diagnostic + every ladder ns to exhaustion)
         if: steps.tshard.outputs.cache-hit != 'true'
         run: |
@@ -2750,7 +2796,7 @@ jobs:
         run: |
           shopt -s nullglob
           mkdir -p truth-shard-cache
-          for P in truth-shots truth-screens srv-wall/c-imagine/scenes srv-wall/boot.log srv-wall/crash-reports \
+          for P in truth-shots truth-orbit truth-screens srv-wall/c-imagine/scenes srv-wall/boot.log srv-wall/crash-reports \
                    srv-wall/hs_err_pid*.log truth-pins.log ground-fill.log truth-client-mods.sha256 \
                    truth-client/client.out truth-client-deaths; do
             [ -e "$P" ] && cp -a --parents "$P" truth-shard-cache/
@@ -3965,6 +4011,44 @@ jobs:
             done
             [ "$EXHAUSTED" = "1" ] || { echo "ours $NS block replay hit the MAXP cap — staged manifest set incomplete"; exit 1; }
           done
+
+      - name: orbit replay — the bellows walls from the ORBIT SET (the e92 leg, the multi-angle judge)
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+          export LP_NUM_THREADS=4
+          # 15-e92 THE ORBIT WIRING, the ours half: the SAME pages, the SAME
+          # 7 angles, the same orbit-walk contract — the dual-leg judge the
+          # honest-models law demands. The ours leg's bellows cells are the
+          # BE-ANIM display composite with the per-tick driver (the e91
+          # adopt surface): the orbit shots catch it mid-motion — the phase
+          # difference vs the truth's own BE clock is the named
+          # instrument-owned difference, the report-first law carries it as
+          # data (never a gate), the by-eye review rides the same shots.
+          mkdir -p ours-orbit
+          FOUND=0
+          for M in srv-wall/c-imagine/scenes/gallery-supplementaries-p*.tsv; do
+            [ -e "$M" ] || continue
+            grep -q 'supplementaries:bellows' "$M" || continue
+            FOUND=1
+            STEM=$(basename "$M" .tsv); STEM=${STEM#gallery-}
+            python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
+              "ours-orbit/$STEM" --only-families supplementaries:bellows
+            test -f "ours-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
+            grep -q 'supplementaries' "ours-orbit/$STEM/orbit.tsv" \
+              || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
+          done
+          [ "$FOUND" = "1" ] || echo "no bellows pages on shard $SI (the honest skip — the pages live where the re-deal dealt them)"
+
+      - name: upload ours orbit shots s${{ matrix.shard }} (the e92 leg)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wall-ours-orbit-${{ matrix.shard }}
+          path: ours-orbit/
+          if-no-files-found: warn
 
       - name: entity replay — STRIDE (MOB gate + dyn/large diagnostic + every ladder ns)
         run: |
@@ -6182,6 +6266,18 @@ jobs:
           pattern: gallery-report-*
           path: reports
 
+      - name: download the orbit shot dirs (the e92 leg, both stacks)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wall-truth-orbit-*
+          path: truth-orbit
+
+      - name: download the ours orbit shot dirs (the e92 leg)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wall-ours-orbit-*
+          path: ours-orbit
+
       - name: THE COVERAGE GATE + the merged shard verdict
         run: |
           set -euo pipefail
@@ -6252,6 +6348,71 @@ jobs:
           python3 scripts/cimscene/capture-fingerprint.py --fixture-only \
             --out gallery-verdict/capture-integrity.json \
             || echo "capture-integrity: the fixture rode non-zero (see the json)"
+          # 15-e92 THE ORBIT LEG (the e91 dig's falsifier 4): the dual-leg
+          # orbit shots land and the orbit.tsv rows carry the bellows walls —
+          # the PRESENCE gate (the falsifier's own demand, exit 1 on a
+          # missing pair). The per-angle AE rides the orbit reports as DATA
+          # (report-first — the flip law: a new instrument measures first,
+          # the flip rides its own stable-x2; the bellows is BE-ANIM, the
+          # phase difference is the named instrument-owned difference, the
+          # motion-parity-by-eye review rides the same shots). A join crash
+          # is an instrument red, never tolerated.
+          mkdir -p truth-orbit-dl ours-orbit-dl
+          # download-artifact nests per artifact name (wall-truth-orbit-<shard>/<STEM>/):
+          # the copy flattens the artifact-name level, the STEM dirs land one-deep
+          find truth-orbit -mindepth 2 -maxdepth 2 -type d -exec cp -r {} truth-orbit-dl/ \; 2>/dev/null || true
+          find ours-orbit -mindepth 2 -maxdepth 2 -type d -exec cp -r {} ours-orbit-dl/ \; 2>/dev/null || true
+          BELLOW_STEMS=$(find scenes -name 'gallery-supplementaries-p*.tsv' \
+            -exec grep -l 'supplementaries:bellows' {} \; | while read -r f; do
+              b=$(basename "$f" .tsv); echo "${b#gallery-}"; done | sort)
+          echo "bellows pages with orbit contracts: $(echo "$BELLOW_STEMS" | wc -l)"
+          [ -n "$BELLOW_STEMS" ] || { echo "ORBIT GATE FAILED: no bellows page manifest in the merged scenes (the adopt surface's family must be walked)"; exit 1; }
+          ORBIT_MISSING=0
+          for STEM in $BELLOW_STEMS; do
+            T="truth-orbit-dl/$STEM/orbit.tsv"
+            O="ours-orbit-dl/$STEM/orbit.tsv"
+            for SIDE in "$T" "$O"; do
+              if [ ! -f "$SIDE" ]; then echo "ORBIT GATE FAILED: $SIDE missing (the 7-angle shots did not land)"; ORBIT_MISSING=1; continue; fi
+              A=$(tail -n +2 "$SIDE" | cut -f2 | sort -u | wc -l)
+              W=$(tail -n +2 "$SIDE" | cut -f1 | sort -u)
+              echo "$STEM $(basename "$(dirname "$SIDE")"): $A angle(s), walls: $W"
+            done
+            if [ -f "$T" ] && [ -f "$O" ]; then
+              python3 scripts/cimscene/orbit-join.py \
+                --truth "truth-orbit-dl/$STEM" --ours "ours-orbit-dl/$STEM" \
+                --manifest "scenes/gallery-$STEM.tsv" \
+                --out "gallery-verdict/orbit-$STEM.json"
+            fi
+          done
+          [ "$ORBIT_MISSING" = "0" ] || exit 1
+          # the merged acceptance read (report-first: the totals ride the
+          # summary; the per-family verdicts name the wins and the gaps)
+          python3 - <<'PYEOF'
+          import json, glob
+          reports = sorted(glob.glob("gallery-verdict/orbit-*.json"))
+          cells = green = 0
+          fams = {}
+          for p in reports:
+              r = json.load(open(p))
+              acc = r.get("orbit_acceptance", {})
+              cells += acc.get("cells", 0)
+              green += acc.get("orbit_green_cells", 0)
+              for f, rec in r.get("per_family", {}).get("families", {}).items():
+                  pf = fams.setdefault(f, {"cells": 0, "orbit_green": 0, "coverage_complete": 0})
+                  for k in pf:
+                      pf[k] += rec.get(k, 0)
+          summary = {"law": "report-first: the orbit AE rides as data (the flip law's stable-x2 clock starts here); the presence gate = the e91 falsifier 4",
+                     "reports": len(reports), "cells": cells, "orbit_green_cells": green,
+                     "families": dict(sorted(fams.items()))}
+          json.dump(summary, open("gallery-verdict/orbit-summary.json", "w"), indent=2, sort_keys=True)
+          print("orbit summary: %d/%d cells orbit-green across %d report(s)" % (green, cells, len(reports)))
+          PYEOF
+          {
+            echo '### The orbit leg (the e92 wiring, report-first)'
+            echo '```text'
+            cat gallery-verdict/orbit-summary.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           # merge the boot logs (each shard's exhaustion markers live in its
           # own log; the terminal-marker check must see the union)
           find truth-meta -name 'boot.log' -type f | sort | xargs cat > merged-boot.log

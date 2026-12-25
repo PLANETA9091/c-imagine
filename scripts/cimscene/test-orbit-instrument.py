@@ -224,6 +224,86 @@ class JoinEndToEndTest(unittest.TestCase):
             self.assertGreater(excluded, 0,
                                "the grazing top rows must be named excluded")
 
+    def test_page_schema_end_to_end(self):
+        """15-e92 THE PAGE-MANIFEST SCHEMA: the shard manifests the wall walk
+        writes today (cell/x/y/z/state/dyn/light, one page = one wall, the
+        wall id derived from the gallery-<ns>-p<page>.tsv stem). The same
+        honest-model green + flat-fake-caught laws, and the family grouping
+        riding the state column — the wiring the orbit leg lands rides THIS
+        schema."""
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            manifest = root / "gallery-supplementaries-p14.tsv"
+            lines = ["cell\tx\ty\tz\tstate\tdyn\tlight"]
+            for c in range(self.COLS):
+                for r in range(self.ROWS):
+                    state = "supplementaries:bellows[facing=north]" \
+                        if (c, r) == (0, 0) else "minecraft:stone"
+                    lines.append(f"cell\t{gd.GALLERY_X0 + c}\t{gd.GALLERY_Y0 + r}"
+                                 f"\t{self.WALL_Z}\t{state}\t0\t0")
+            manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            W_ID = "supplementaries-p14"
+            truth_d = root / "truth"
+            center = (gd.CAM_X, gd.EYE_Y, self.WALL_Z + 0.5)
+
+            def page_frames(ours_d, broken_at_wide_yaw=False):
+                orbit_lines = ["wall\tangle\tyaw\tpitch\tdist\tx\ty\tz\tfile"]
+                for name, yaw, pitch in ow.ORBIT_SET:
+                    cam = ow.camera_position(center, yaw, pitch)
+                    fname = f"wall_{W_ID}.png" if name == "a0" else f"wall_{W_ID}__{name}.png"
+                    for side, droot in {"truth": truth_d, "ours": ours_d}.items():
+                        arr = np.zeros((H, W, 3), dtype=np.int64)
+                        for c in range(self.COLS):
+                            for r in range(self.ROWS):
+                                cell = (gd.GALLERY_X0 + c + 0.5, gd.GALLERY_Y0 + r + 0.5,
+                                        self.WALL_Z + 0.5)
+                                if oj.crop_at(arr, cam, yaw, pitch, cell) is None:
+                                    continue
+                                if side == "ours" and broken_at_wide_yaw and name == "yaw+35":
+                                    continue  # the flat fake: absent at the wide angle
+                                sx, sy, depth = oj.project(cam, yaw, pitch, cell)
+                                half = (gd.F / depth) * oj.SPILL_HALF
+                                paint_cell(arr, (int(sx - half), int(sy - half),
+                                                 int(sx + half), int(sy + half)), value=200)
+                        write_frame(droot / fname, arr)
+                    orbit_lines.append(
+                        f"{W_ID}\t{name}\t{yaw:.1f}\t{pitch:.1f}\t{gd.DIST:.2f}"
+                        f"\t{cam[0]:.3f}\t{cam[1]:.3f}\t{cam[2]:.3f}\t{fname}")
+                for d in (truth_d, ours_d):
+                    (d / "orbit.tsv").write_text("\n".join(orbit_lines) + "\n", encoding="utf-8")
+
+            truth_d.mkdir()
+            ours_d = root / "ours"
+            ours_d.mkdir()
+            # (a) the honest model: identical frames -> orbit-green everywhere
+            page_frames(ours_d)
+            rep = oj.join(str(truth_d), str(ours_d), str(manifest), 60000)
+            acc = rep["orbit_acceptance"]
+            self.assertEqual(acc["cells"], self.COLS * self.ROWS)
+            self.assertEqual(acc["orbit_green_cells"], self.COLS * self.ROWS)
+            # the wall id rides the stem, not an int
+            self.assertEqual(rep["walls"][0]["wall"], W_ID)
+            # the state column's family grouping rides the same join
+            fams = rep["per_family"]["families"]
+            self.assertIn("supplementaries:bellows", fams)
+            self.assertIn("minecraft:stone", fams)
+            # (b) the flat fake: green at the anchor, absent at yaw+35
+            ours2 = root / "ours_fake"
+            ours2.mkdir()
+            page_frames(ours2, broken_at_wide_yaw=True)
+            rep2 = oj.join(str(truth_d), str(ours2), str(manifest), 60000)
+            acc2 = rep2["orbit_acceptance"]
+            self.assertLess(acc2["orbit_green_cells"], acc2["cells"])
+            caught = 0
+            for wall in rep2["walls"]:
+                for rec in wall["cells"].values():
+                    anchor = rec["angles"]["a0"]
+                    if "excluded" not in anchor and anchor["v"] <= 60000 \
+                            and not rec["orbit_green"]:
+                        caught += 1
+            self.assertGreater(caught, 0,
+                               "the fixed-camera-green flat fake must be caught")
+
 
 class JudgePerFamilyTest(unittest.TestCase):
     """15-e63 leg (a) readiness — the judge per family's own contract."""

@@ -88,24 +88,102 @@ def rcon_cmd(host, port, pw, cmd):
     return out.stdout
 
 
+def read_manifest(manifest_path, wall_override=None):
+    """The manifest rows, both schemas, keyed per wall (15-e92).
+
+    The seed-era schema the e58 instrument was written against:
+      wall\tcol\trow\tx\ty\tz\t[state...] — DictReader columns.
+    The standing wall walk's page manifest (the schema the shards write
+    today, settleBlockPage's own TSV):
+      cell\tx\ty\tz\tstate\tdyn\tlight — one page = ONE wall, the wall id
+      named by --wall (or derived from the gallery-<ns>-p<page>.tsv stem),
+      the col/row the join derives from x/y per the standing crop law
+      ((x - GALLERY_X0) // PITCH — gallery-diff.py's own parse).
+    Returns (rows, walls): rows = dicts with x/y/z/state, walls = the ids.
+    """
+    with open(manifest_path, encoding="utf-8") as f:
+        header = f.readline().rstrip("\n").split("\t")
+        rest = f.read()
+    if header[:1] == ["wall"]:
+        rows = [r for r in csv.DictReader(rest.splitlines(), delimiter="\t",
+                                          fieldnames=header) if r.get("wall")]
+        walls = sorted({str(r["wall"]) for r in rows},
+                       key=lambda w: (0, int(w)) if w.lstrip("-").isdigit() else (1, w))
+        if wall_override:
+            rows = [r for r in rows if str(r["wall"]) == wall_override]
+            walls = [wall_override]
+        return rows, walls
+    if header[:1] != ["cell"]:
+        raise SystemExit(f"manifest {manifest_path}: unknown schema {header[:3]}")
+    wall = wall_override
+    if wall is None:
+        stem = os.path.basename(manifest_path)[:-4]
+        # gallery-<ns>-p<page>[.light ...]: the page stem IS the wall id
+        wall = stem[8:] if stem.startswith("gallery-") else stem
+    rows = []
+    for line in rest.splitlines():
+        parts = line.split("\t")
+        if not line or parts[0] != "cell":
+            continue
+        if len(parts) < 5:
+            continue
+        rows.append({"wall": wall, "x": parts[1], "y": parts[2],
+                     "z": parts[3], "state": parts[4]})
+    if not rows:
+        raise SystemExit(f"manifest {manifest_path}: no cell rows")
+    return rows, [wall]
+
+
+def wall_families(rows):
+    """The state rows' ns:block family prefixes (the measured-spelling law —
+    the state column's own spelling, the property list stripped)."""
+    out = set()
+    for r in rows:
+        st = r.get("state") or ""
+        if ":" in st:
+            ns, rest = st.split(":", 1)
+            out.add(ns + ":" + rest.split("[", 1)[0])
+    return out
+
+
 def main():
     if len(sys.argv) < 4:
         raise SystemExit("usage: orbit-walk.py <gallery.tsv> <fifo|rcon:h:p:pw> "
-                         "<shots-dir> [player]")
-    manifest, transport, shots = sys.argv[1], sys.argv[2], sys.argv[3]
-    player = sys.argv[4] if len(sys.argv) > 4 else "cimviewer"
+                         "<shots-dir> [player] [--wall ID] [--only-families ns:block,...]")
+    argv = sys.argv[1:]
+    pos = []
+    wall_arg = None
+    only_families = set()
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--wall":
+            wall_arg = argv[i + 1]
+            i += 2
+        elif argv[i] == "--only-families":
+            only_families = {f.strip() for f in argv[i + 1].split(",") if f.strip()}
+            i += 2
+        else:
+            pos.append(argv[i])
+            i += 1
+    if len(pos) < 3:
+        raise SystemExit("usage: orbit-walk.py <gallery.tsv> <fifo|rcon:h:p:pw> "
+                         "<shots-dir> [player] [--wall ID] [--only-families ns:block,...]")
+    manifest, transport, shots = pos[0], pos[1], pos[2]
+    player = pos[3] if len(pos) > 3 else "cimviewer"
     os.makedirs(shots, exist_ok=True)
 
-    rows = []
-    with open(manifest, encoding="utf-8") as f:
-        for r in csv.DictReader(f, delimiter="\t"):
-            rows.append(r)
-    walls = sorted({int(r["wall"]) for r in rows})
+    rows, walls = read_manifest(manifest, wall_arg)
+    if only_families:
+        fams = wall_families(rows)
+        if not (fams & only_families):
+            print(f"orbit-walk: no {sorted(only_families)} row(s) in {manifest} "
+                  f"(families: {sorted(fams)}) — the honest skip")
+            return
     if not walls:
         raise SystemExit("manifest has no cells")
 
     def wall_center(w):
-        wr = [r for r in rows if int(r["wall"]) == w]
+        wr = [r for r in rows if str(r["wall"]) == str(w)]
         # the orbit pivots on the JOIN's own camera pivot: (CAM_X, EYE_Y,
         # wall plane). The wall plane z rides the cells' face plane
         # (block z + 0.5) — the depth the join models as DIST.

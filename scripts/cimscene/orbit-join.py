@@ -115,6 +115,45 @@ def crop_at(im, cam, yaw, pitch, cell_center):
     return im[y0:y1, x0:x1]
 
 
+def read_manifest(manifest_path, wall_override=None):
+    """The manifest rows, both schemas, keyed per wall (15-e92 — the same
+    dual-schema law orbit-walk.py rides; see its docstring for the two
+    shapes). Returns (rows, walls): rows = dicts with x/y/z/state (the
+    col/row the join derives from x/y per the standing crop law when the
+    schema carries none — gallery-diff.py's own parse), walls = the ids."""
+    with open(manifest_path, encoding="utf-8") as f:
+        header = f.readline().rstrip("\n").split("\t")
+        rest = f.read()
+    if header[:1] == ["wall"]:
+        rows = [r for r in csv.DictReader(rest.splitlines(), delimiter="\t",
+                                          fieldnames=header) if r.get("wall")]
+        walls = sorted({str(r["wall"]) for r in rows},
+                       key=lambda w: (0, int(w)) if w.lstrip("-").isdigit() else (1, w))
+        if wall_override:
+            rows = [r for r in rows if str(r["wall"]) == wall_override]
+            walls = [wall_override]
+        return rows, walls
+    if header[:1] != ["cell"]:
+        raise SystemExit(f"manifest {manifest_path}: unknown schema {header[:3]}")
+    wall = wall_override
+    if wall is None:
+        stem = os.path.basename(manifest_path)[:-4]
+        wall = stem[8:] if stem.startswith("gallery-") else stem
+    rows = []
+    for line in rest.splitlines():
+        parts = line.split("\t")
+        if not line or parts[0] != "cell":
+            continue
+        if len(parts) < 5:
+            continue
+        rows.append({"wall": wall, "col": str((int(parts[1]) - gd.GALLERY_X0) // gd.PITCH),
+                     "row": str((int(parts[2]) - gd.GALLERY_Y0) // gd.PITCH),
+                     "x": parts[1], "y": parts[2], "z": parts[3], "state": parts[4]})
+    if not rows:
+        raise SystemExit(f"manifest {manifest_path}: no cell rows")
+    return rows, [wall]
+
+
 def load_shots(shots_dir):
     """wall -> {angle: path} from the orbit manifest + the anchor names."""
     shots_dir = pathlib.Path(shots_dir)
@@ -123,7 +162,7 @@ def load_shots(shots_dir):
     if manifest.exists():
         with open(manifest, encoding="utf-8") as f:
             for r in csv.DictReader(f, delimiter="\t"):
-                w = int(r["wall"])
+                w = r["wall"]
                 by_wall.setdefault(w, {})[r["angle"]] = {
                     "file": str(shots_dir / r["file"]),
                     "yaw": float(r["yaw"]), "pitch": float(r["pitch"]),
@@ -132,7 +171,7 @@ def load_shots(shots_dir):
     else:
         # legacy anchor-only shots: the standing names, the join camera
         for p in sorted(shots_dir.glob("wall_*.png")):
-            w = int(p.stem.split("_")[1])
+            w = p.stem.split("_")[1]
             by_wall.setdefault(w, {})["a0"] = {
                 "file": str(p), "yaw": 0.0, "pitch": 0.0, "cam": None}
     return by_wall
@@ -165,6 +204,9 @@ def cell_centers(wall_cells):
     out = {}
     for r in wall_cells:
         col, row = int(r["col"]), int(r["row"])
+        # the col/row the standing crop law derives (or the manifest's own
+        # when the seed schema carries them) name the SAME grid cell the
+        # walk placed — the geometry math is unchanged from here on.
         out[(col, row)] = (gd.GALLERY_X0 + col * gd.PITCH + 0.5,
                            gd.GALLERY_Y0 + row * gd.PITCH + 0.5,
                            float(r["z"]) + 0.5)
@@ -178,10 +220,8 @@ def read_frame(path):
     return np.asarray(im).astype(np.int64)
 
 
-def join(truth_dir, ours_dir, manifest_path, gate):
-    with open(manifest_path, encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f, delimiter="\t")]
-    walls = sorted({int(r["wall"]) for r in rows})
+def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None):
+    rows, walls = read_manifest(manifest_path, wall_override)
     truth = load_shots(truth_dir)
     ours = load_shots(ours_dir)
 
@@ -196,9 +236,9 @@ def join(truth_dir, ours_dir, manifest_path, gate):
     for r in rows:
         st = r.get("state") or ""
         if st:
-            families[(int(r["wall"]), int(r["col"]), int(r["row"]))] = st
+            families[(str(r["wall"]), int(r["col"]), int(r["row"]))] = st
     for w in walls:
-        wall_cells = [r for r in rows if int(r["wall"]) == w]
+        wall_cells = [r for r in rows if str(r["wall"]) == str(w)]
         centers = cell_centers(wall_cells)
         angles = sorted(set(truth.get(w, {})) & set(ours.get(w, {})))
         if not angles:
@@ -288,9 +328,12 @@ def main():
     ap.add_argument("--ours", required=True)
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--gate", type=int, default=60000)
+    ap.add_argument("--wall", default=None,
+                    help="the wall id when the manifest is one page's cell schema "
+                         "(default: derived from the gallery-<ns>-p<page>.tsv stem)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
-    report = join(args.truth, args.ours, args.manifest, args.gate)
+    report = join(args.truth, args.ours, args.manifest, args.gate, args.wall)
     text = json.dumps(report, indent=2, sort_keys=True)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
