@@ -5047,6 +5047,31 @@ public final class F2vPack {
         if (args.length >= 3 && args[0].equals("--build")) {
             Path modsDir = Path.of(args[1]);
             Path outDir = Path.of(args[2]);
+            // 15-e91: the BE-ANIM parts table loads in the CLI JVM too (the
+            // seed-pack build = this main, the plugin's boot load never ran
+            // here) — the absent table = the static replay, named
+            List<String> beanimTried = BeAnimParts.load(
+                    Path.of(System.getProperty("user.dir"), "scripts", "cimscene"), outDir);
+            for (String w : BeAnimParts.warnings()) {
+                System.out.println("f2v pack: warn " + w);
+            }
+            System.out.println("f2v beanim: parts table "
+                    + (BeAnimParts.hasTable()
+                            ? "loaded (" + BeAnimParts.families().size() + " family(ies), tried "
+                                    + beanimTried + ")"
+                            : "absent — the static replay rides (tried " + beanimTried + ")"));
+            // 15-e91: the loaded table carries into the pack dir (the boot's
+            // load tries base too — the replay's axis/s_class reads ride the
+            // table at boot, where scripts/cimscene may not sit)
+            if (BeAnimParts.hasTable()) {
+                try {
+                    BeAnimParts.copyTable(outDir.resolve(
+                            "visual-gallery-beanim-parts.tsv"));
+                } catch (Exception copyBad) {
+                    System.out.println("f2v pack: warn beanim: table carry failed: "
+                            + copyBad);
+                }
+            }
             Path manifest = outDir.resolve("visual-items.tsv");
             List<Path> extraAssets = new ArrayList<>();
             for (int i = 3; i < args.length - 1; i++) {

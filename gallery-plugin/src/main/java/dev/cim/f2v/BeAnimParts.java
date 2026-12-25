@@ -187,6 +187,17 @@ public final class BeAnimParts {
         return loadWarnings;
     }
 
+    /** The loaded table's copy into the pack dir (the boot's own load path). */
+    public static void copyTable(Path target) throws IOException {
+        Path src = loadedFrom;
+        if (src == null || !Files.isRegularFile(src)) {
+            return;
+        }
+        Files.copy(src, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static volatile Path loadedFrom;
+
     static void loadTable(Path tsv) throws IOException {
         Map<String, Map<String, List<Part>>> parsed = new LinkedHashMap<>();
         for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
@@ -208,6 +219,7 @@ public final class BeAnimParts {
                     .computeIfAbsent(p.facing(), k -> new ArrayList<>()).add(p);
         }
         tables = parsed;
+        loadedFrom = tsv;
         loadWarnings = List.of();
     }
 
