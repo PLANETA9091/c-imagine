@@ -5544,6 +5544,19 @@ jobs:
           mkdir -p srv-wall/c-imagine/scenes srv-wall/c-imagine/f2v
           cp -r seed-pack/scenes/. srv-wall/c-imagine/scenes/
           cp seed-pack/f2v/pack.zip srv-wall/c-imagine/f2v/pack.zip
+          # 15-e89 THE ANIMATION TABLE RIDES THE SM STAGING (the splice's
+          # missed sidecar, named at its source): the join step's own
+          # existence guard (`[ -f .../visual-gallery-animation.tsv ]`)
+          # failed on EVERY flight because only pack.zip was staged here —
+          # the sm join then rode WITHOUT --gate-dyn / --anim-floor /
+          # --animated-states (ANIM stayed empty), and the animated-strip
+          # phase rows (ae2:fluix_wall etc. — the pack ships the strip
+          # static at frame 0 per the 14-dr rule, the truth client pulses
+          # the real 2-frame strip) rode RED where the tile side rides
+          # ANIMATED under the same 14-dx-f law with the same table's
+          # evidence (the bare-id match, ae2:fluix_wall 2). The same table
+          # the tile joins read, staged like-for-like.
+          cp seed-pack/f2v/visual-gallery-animation.tsv srv-wall/c-imagine/f2v/
           cat > srv-wall/server.properties <<PROPS
           online-mode=false
           white-list=false
