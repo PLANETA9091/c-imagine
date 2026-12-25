@@ -2929,6 +2929,29 @@ public final class F2vPack {
                 // in paper.json — this tsv is the only k source there)
                 GalleryPack.writeScaleManifest(
                         outDir.resolve("visual-gallery-scales.tsv"));
+                // 15-e91 THE ADOPT SURFACE: the BE-ANIM display registry rides
+                // its own manifest (the fast boot restores it — the registry
+                // is a build-JVM static, a fresh boot JVM has none)
+                if (!GalleryPack.beAnimRows().isEmpty()) {
+                    StringBuilder bb = new StringBuilder(
+                            "facing\tdisplay\tcmd\tcx\tcy\tcz\ts_class\n");
+                    for (Map.Entry<String, BeAnimParts.DisplaySet> e
+                            : BeAnimParts.allDisplays().entrySet()) {
+                        BeAnimParts.DisplaySet d = e.getValue();
+                        bb.append(e.getKey()).append("\tcentre\t").append(d.centreCmd())
+                                .append('\t').append(d.leatherCx()).append('\t')
+                                .append(d.leatherCy()).append('\t').append(d.leatherCz())
+                                .append('\t').append(d.sClass()).append('\n');
+                        bb.append(e.getKey()).append("\tboard_low\t").append(d.lowCmd())
+                                .append('\n');
+                        bb.append(e.getKey()).append("\tboard_high\t").append(d.highCmd())
+                                .append('\n');
+                        bb.append(e.getKey()).append("\tleather\t").append(d.leatherCmd())
+                                .append('\n');
+                    }
+                    Files.writeString(outDir.resolve("visual-gallery-beanim.displays.tsv"),
+                            bb.toString());
+                }
                 // 14-dx-f: the animated-sprite states the build baked (the
                 // 14-dr static-frame law's missing demotion half) — the join
                 // reads this file and demotes the matching rows to ANIMATED
@@ -2955,6 +2978,9 @@ public final class F2vPack {
                         if (spaces.equals("all") || spaces.contains("gallery")) {
                             paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
                         }
+                    }
+                    for (GalleryPack.Resolved r : GalleryPack.beAnimRows()) {
+                        paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
                     }
                     paperEntries.sort(Map.Entry.comparingByKey());
                     entries.put("assets/minecraft/items/paper.json",
@@ -2988,6 +3014,9 @@ public final class F2vPack {
                 if (spaces.equals("all") || spaces.contains("gallery")) {
                     paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
                 }
+            }
+            for (GalleryPack.Resolved r : GalleryPack.beAnimRows()) {
+                paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
             }
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));
@@ -3063,6 +3092,9 @@ public final class F2vPack {
                 if (spaces.equals("all") || spaces.contains("gallery")) {
                     paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
                 }
+            }
+            for (GalleryPack.Resolved r : GalleryPack.beAnimRows()) {
+                paperEntries.add(Map.entry(r.cmd(), r.modelRef()));
             }
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));

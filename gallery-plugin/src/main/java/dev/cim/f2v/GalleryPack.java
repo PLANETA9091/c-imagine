@@ -679,7 +679,122 @@ public final class GalleryPack {
                 cmd += 1.0f;
             }
         }
+        // 15-e91 THE ADOPT SURFACE (the dig's route, the e90 receipt's
+        // pre-registered fix leg): per BE-ANIM family present in THIS build,
+        // the four part models per facing — the parts table's quad subsets
+        // through the SAME synthesis (the filter rides before every gate) —
+        // registered for the replay's per-cell animated displays. The part
+        // cmds ride their own floats after the rows (the own-cmd law); the
+        // models carry the capture coords verbatim, so the four displays
+        // compose the exact static image at rest (pixel-neutral at arm time)
+        // and the driver animates from there (the dig's display-space law).
+        // The absent table = the empty registry = a byte-identical build.
+        beAnimPass(jars, seen, entries, warnings, tintTable, emissiveTable,
+                ringTable, cmd);
         return out;
+    }
+
+    /** 15-e91: the BE-ANIM part rows this build registered (cmd -> modelRef). */
+    private static final List<Resolved> BE_ANIM_ROWS = new ArrayList<>();
+
+    /** The BE-ANIM part rows for the paper.json emit (the display cmds). */
+    public static List<Resolved> beAnimRows() {
+        return List.copyOf(BE_ANIM_ROWS);
+    }
+
+    /** Test + build hook: the ledger resets per build (the placeholder-ledger contract). */
+    public static void resetBeAnimRows() {
+        BE_ANIM_ROWS.clear();
+        BeAnimParts.resetDisplays();
+    }
+
+    /**
+     * The pass: group this build's BE-ANIM rows by facing, take the
+     * representative capture per facing (the dig verified every distinct
+     * capture fits the same staged box-face law, 35/35), synthesize the four
+     * part models (centre, board_low, board_high, leather) through the
+     * subset overload, allocate their cmds, register the display sets.
+     */
+    private static void beAnimPass(List<Path> jars, Map<String, Input> seen,
+                                   TreeMap<String, byte[]> entries, List<String> warnings,
+                                   Map<String, double[]> tintTable,
+                                   Map<String, Integer> emissiveTable,
+                                   Map<String, double[]> ringTable, float cmdAfter)
+            throws IOException {
+        if (!BeAnimParts.hasTable()) {
+            return;
+        }
+        // the family's facings present in this build, with the first quad
+        // hash each facing's rows name (the representative capture)
+        Map<String, String[]> facingReps = new LinkedHashMap<>();
+        for (String state : seen.keySet()) {
+            int q = state.indexOf("#q");
+            if (q < 0) {
+                continue;
+            }
+            String bare = state.substring(0, q);
+            String facing = BeAnimParts.facingOf(bare);
+            if (facing == null || facingReps.containsKey(facing)) {
+                continue;
+            }
+            facingReps.put(facing, new String[]{bare, state.substring(q + 2)});
+        }
+        if (facingReps.isEmpty()) {
+            return;
+        }
+        BE_ANIM_ROWS.clear();
+        BeAnimParts.resetDisplays();
+        Map<String, BeAnimParts.DisplaySet> registry = new LinkedHashMap<>();
+        for (Map.Entry<String, String[]> e : facingReps.entrySet()) {
+            String facing = e.getKey();
+            String bare = e.getValue()[0];
+            String hash = e.getValue()[1];
+            List<BeAnimParts.Part> parts = BeAnimParts.parts(facing);
+            if (parts.isEmpty()) {
+                continue;
+            }
+            float[] cmds = new float[parts.size()];
+            String[] refs = new String[parts.size()];
+            for (int i = 0; i < parts.size(); i++) {
+                BeAnimParts.Part p = parts.get(i);
+                java.util.BitSet keep = new java.util.BitSet();
+                for (int idx : p.quads()) {
+                    keep.set(idx);
+                }
+                String safe = bare.replaceAll("[^A-Za-z0-9:_\\.\\[\\]=,]", "_");
+                String modelFile = "assets/" + WRAPPER_NS + "/models/gallery/beanim/"
+                        + facing + "-" + p.display() + ".json";
+                String ref = WRAPPER_NS + ":gallery/beanim/" + facing + "-" + p.display();
+                String built = synthesizeQuadModel(jars, hash, modelFile, ref,
+                        entries, warnings, true, tintTable, safe, 0,
+                        new int[3], ringTable, null, null, keep);
+                if (built == null) {
+                    warnings.add("beanim: part synthesis failed: " + facing + "/"
+                            + p.display() + " from " + hash);
+                    registry.clear();
+                    BE_ANIM_ROWS.clear();
+                    return;
+                }
+                refs[i] = built;
+                cmds[i] = cmdAfter + i;
+                BE_ANIM_ROWS.add(new Resolved(bare + "#beanim:" + p.display(),
+                        cmds[i], built, 0, 0, true));
+            }
+            // the displays: centre, board_low, board_high, leather (the
+            // table's own order); the leather centre = the capture centre
+            // (8,8,8) = 0.5 blocks (the dig's map-free measured fact)
+            BeAnimParts.DisplaySet set = new BeAnimParts.DisplaySet(
+                    cmds[0], cmds[1], cmds[2], cmds[3],
+                    BeAnimParts.LEATHER_CENTRE_BLOCKS, BeAnimParts.LEATHER_CENTRE_BLOCKS,
+                    BeAnimParts.LEATHER_CENTRE_BLOCKS, parts.get(3).sClass());
+            registry.put(facing, set);
+            warnings.add("beanim: registered " + facing + " centre=" + cmds[0]
+                    + " low=" + cmds[1] + " high=" + cmds[2] + " leather=" + cmds[3]
+                    + " s_class=" + parts.get(3).sClass());
+        }
+        if (!registry.isEmpty()) {
+            BeAnimParts.registerDisplays("supplementaries:bellows", registry);
+        }
     }
 
     // ---- 15-e52: the pixel-capture channel ------------------------------------
@@ -5658,12 +5773,41 @@ public final class GalleryPack {
                                       String stateKey, int lightGroup, int[] lightOut,
                                       Map<String, double[]> ringTable, JsonObject itemGuiDisplay,
                                       String itemGuiLight) throws IOException {
+        return synthesizeQuadModel(jars, hash, modelFile, ref, entries, warnings, block,
+                tintTable, stateKey, lightGroup, lightOut, ringTable, itemGuiDisplay,
+                itemGuiLight, null);
+    }
+
+    /**
+     * 15-e91 THE BE-ANIM PART SUBSET: the same synthesis fed a quad subset —
+     * {@code keep} indexes the capture file's own row order (the dig's parts
+     * table: the four displays partition the 36-face capture exactly once).
+     * The filter rides BEFORE every gate (the light census, the rebase, the
+     * tint grouping), so each part model sees exactly the rows its table row
+     * named; null = every row (the standing capture channel, byte-identical).
+     */
+    static String synthesizeQuadModel(List<Path> jars, String hash, String modelFile, String ref,
+                                      TreeMap<String, byte[]> entries,
+                                      List<String> warnings, boolean block,
+                                      Map<String, double[]> tintTable,
+                                      String stateKey, int lightGroup, int[] lightOut,
+                                      Map<String, double[]> ringTable, JsonObject itemGuiDisplay,
+                                      String itemGuiLight, java.util.BitSet keep) throws IOException {
         Path file = quadDir == null ? null : quadDir.resolve(hash + ".tsv");
         if (file == null || !java.nio.file.Files.isRegularFile(file)) {
             warnings.add("gallery: quad mesh missing: " + hash);
             return null;
         }
         List<String> capturedRows = Files.readAllLines(file, StandardCharsets.UTF_8);
+        if (keep != null && !capturedRows.equals(List.of("# cimscene native empty mesh v1"))) {
+            List<String> kept = new ArrayList<>();
+            for (int i = 0; i < capturedRows.size(); i++) {
+                if (keep.get(i)) {
+                    kept.add(capturedRows.get(i));
+                }
+            }
+            capturedRows = kept;
+        }
         if (capturedRows.equals(List.of("# cimscene native empty mesh v1"))) {
             // An observed native no-draw is content, not a missing capture.
             JsonObject empty = new JsonObject();

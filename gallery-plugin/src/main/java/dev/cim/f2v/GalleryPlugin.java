@@ -370,6 +370,21 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             Path modsDir = Path.of(System.getProperty("user.dir"), "mods");
             Path manifest = base.resolve("visual-items.tsv");
             dev.cim.f2v.F2vPack.Result result;
+            // 15-e91 THE ADOPT SURFACE: the BE-ANIM parts table loads BEFORE
+            // any build (the pack build's pass registers the part displays
+            // only when the table rode). The absent table = the empty law =
+            // the standing static replay, byte-identical (the honest
+            // absent-input contract).
+            List<String> beanimTried = BeAnimParts.load(
+                    Path.of(System.getProperty("user.dir"), "scripts", "cimscene"), base);
+            for (String w : BeAnimParts.warnings()) {
+                log().warning(LOG_PREFIX + "f2v pack: warn " + w);
+            }
+            log().info(LOG_PREFIX + "f2v beanim: parts table "
+                    + (BeAnimParts.hasTable()
+                            ? "loaded (" + BeAnimParts.families().size() + " family(ies), tried "
+                                    + beanimTried + ")"
+                            : "absent — the static replay rides (tried " + beanimTried + ")"));
             // THE FAST BOOT PATH (gallery CI shards, 13-b): the pack + sha1 +
             // fully-resolved rows were produced by a pre-boot build THIS RUN
             // (the seeded F2vPack run) — the boot-time rebuild would
@@ -397,6 +412,19 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                                 ? dev.cim.f2v.GalleryPack.readResolvedManifest(
                                         base.resolve("visual-gallery.resolved.tsv"))
                                 : List.of();
+                // 15-e91: the BE-ANIM display registry restores from the
+                // pre-boot build's manifest (absent = the static fallback,
+                // named in the boot log)
+                Path beanimDisplays = base.resolve("visual-gallery-beanim.displays.tsv");
+                List<String> beanimRestore = Files.isRegularFile(beanimDisplays)
+                        ? BeAnimParts.restoreDisplays(beanimDisplays) : List.of();
+                for (String w : beanimRestore) {
+                    log().warning(LOG_PREFIX + "f2v pack: warn " + w);
+                }
+                log().info(LOG_PREFIX + "f2v beanim: displays "
+                        + (BeAnimParts.hasDisplays()
+                                ? "restored (" + BeAnimParts.allDisplays().size() + " facing(s))"
+                                : "absent — the BE-ANIM cells ride the static display"));
                 f2v = new F2vState(fastItems, fastBlocks, fastGallery,
                         readFluidTextureMap(base), readFluidCubeMap(base), cachedSha1);
                 dev.cim.f2v.PackHttp fastHttp = null;
@@ -824,6 +852,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
      *  cells whose client nodes are not page-eligible). */
     private volatile java.util.Map<String, java.util.Set<String>> pagePerCellKeys =
             java.util.Map.of();
+
+    /** 15-e91: the BE-ANIM drivers by cell key (the page swap / the clear stops them). */
+    private final java.util.Map<String, BeAnimDriver> beAnimDrivers =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
 
     /** {@code x y z block sky} per scanned position; block light 1..15 kept. */
     public static java.util.List<int[]> parseLightFile(Path file) throws IOException {
@@ -1421,7 +1453,15 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 String key = c.x() + "," + c.y() + "," + c.z() + "," + c.state();
                 String node = nodeTable.get(c.pick().cmd());
                 boolean single = isPageEligibleNode(node);
-                if (!single) {
+                // 15-e91 THE BE-ANIM OPT-OUT: a composite cannot animate — the
+                // BE-ANIM cells ride the hybrid's per-cell lane even when
+                // their node is page-eligible (the four displays + the driver
+                // spawn there; the standing cells keep the page lane).
+                String bareAnim = c.state().contains("#")
+                        ? c.state().substring(0, c.state().indexOf('#')) : c.state();
+                boolean beAnim = BeAnimParts.isBeAnimState(bareAnim)
+                        && BeAnimParts.displaySet(BeAnimParts.facingOf(bareAnim)) != null;
+                if (!single || beAnim) {
                     perCellKeys.add(key);
                     continue;
                 }
@@ -1976,6 +2016,28 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 final float aoF = aoPct / 100.0f;
                 final int pinBlockAo = Math.round(pinBlock * aoF);
                 final int pinSkyAo = Math.round(pinSky * aoF);
+                // 15-e91 THE ADOPT SURFACE (the replay half): a BE-ANIM cell
+                // spawns the FOUR displays (centre static, board_low,
+                // board_high, leather) and ONE per-tick driver per cell — the
+                // jar's own law, the dig's display-space contract. The absent
+                // display set (the fast boot's honest degradation) = the
+                // static display rides, named in the log.
+                String bareAnim = state.contains("#")
+                        ? state.substring(0, state.indexOf('#')) : state;
+                if (BeAnimParts.isBeAnimState(bareAnim)) {
+                    dev.cim.f2v.BeAnimParts.DisplaySet ds =
+                            BeAnimParts.displaySet(BeAnimParts.facingOf(bareAnim));
+                    if (ds == null) {
+                        log().warning(LOG_PREFIX + "f2v gallery: page " + page + " cell "
+                                + row[1] + "," + row[2] + "," + row[3] + " state=" + state
+                                + " BE-ANIM display set absent — the static display rides");
+                    } else {
+                        spawnBeAnimCell(page, row, bareAnim, at, tr, material,
+                                pinBlockAo, pinSkyAo, aoPct);
+                        n++;
+                        continue;
+                    }
+                }
                 org.bukkit.entity.ItemDisplay display = world(worldName()).spawn(at,
                         org.bukkit.entity.ItemDisplay.class, e -> {
                             e.setItemStack(stack);
@@ -4154,10 +4216,99 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         return counts == null ? new int[]{0, 0, 0, -1} : counts;
     }
 
+    /**
+     * 15-e91 THE BE-ANIM CELL: the four displays (centre static, board_low,
+     * board_high, leather — the pack's part models, the capture coords
+     * verbatim, so the four compose the exact static image at rest) through
+     * the standing per-cell rig law (the same tr + pins the single display
+     * rode), plus ONE per-tick driver per cell — the jar's own law (period
+     * from the state's power; power 0 = the honest rest, the driver never
+     * starts). The clock arms at spawn: the truth's t0 is per-BE and
+     * unknowable, the phase difference is an instrument-owned difference,
+     * the MOTION LAW is the parity contract.
+     */
+    private void spawnBeAnimCell(int page, String[] row, String bare,
+                                 org.bukkit.Location at,
+                                 org.bukkit.util.Transformation tr, Material material,
+                                 int pinBlock, int pinSky, int aoPct) {
+        String facing = BeAnimParts.facingOf(bare);
+        dev.cim.f2v.BeAnimParts.DisplaySet ds = BeAnimParts.displaySet(facing);
+        if (ds == null) {
+            return;
+        }
+        String[][] specs = {
+                {"centre", Float.toString(ds.centreCmd())},
+                {"board_low", Float.toString(ds.lowCmd())},
+                {"board_high", Float.toString(ds.highCmd())},
+                {"leather", Float.toString(ds.leatherCmd())},
+        };
+        java.util.Map<String, org.bukkit.entity.ItemDisplay> disp =
+                new java.util.LinkedHashMap<>();
+        String cellKey = page + ":" + row[1] + "," + row[2] + "," + row[3];
+        for (String[] spec : specs) {
+            final float cmd = Float.parseFloat(spec[1]);
+            ItemStack st = new ItemStack(material);
+            st.editMeta(meta -> {
+                CustomModelDataComponent cmd2 = meta.getCustomModelDataComponent();
+                cmd2.setFloats(List.of(cmd));
+                meta.setCustomModelDataComponent(cmd2);
+            });
+            org.bukkit.entity.ItemDisplay d = world(worldName()).spawn(at,
+                    org.bukkit.entity.ItemDisplay.class, e -> {
+                        e.setItemStack(st);
+                        e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+                        e.addScoreboardTag("cimgal");
+                        e.setTransformation(tr);
+                        e.setBrightness(new org.bukkit.entity.Display.Brightness(pinBlock, pinSky));
+                        if (aoPct < 100) {
+                            e.setCustomName("cimao=" + aoPct);
+                        }
+                    });
+            disp.put(spec[0], d);
+        }
+        int power = 0;
+        java.util.regex.Matcher pm = java.util.regex.Pattern
+                .compile("power=(\\d+)").matcher(bare);
+        if (pm.find()) {
+            power = Integer.parseInt(pm.group(1));
+        }
+        String axis = null;
+        double sClass = 1.0;
+        for (dev.cim.f2v.BeAnimParts.Part p : BeAnimParts.parts(facing)) {
+            if ("leather".equals(p.display())) {
+                axis = p.axis();
+                sClass = p.sClass();
+                break;
+            }
+        }
+        long period = BeAnimParts.periodForPower(Math.max(1, power));
+        BeAnimDriver driver = new BeAnimDriver(this, log(), cellKey, disp, tr, ds,
+                axis == null ? "y" : axis, period, sClass);
+        BeAnimDriver prev = beAnimDrivers.put(cellKey, driver);
+        if (prev != null) {
+            prev.stop();
+        }
+        log().info(LOG_PREFIX + "f2v gallery: page " + page + " cell "
+                + row[1] + "," + row[2] + "," + row[3] + " state=" + bare
+                + " BE-ANIM driver " + (power >= 1 ? "armed" : "at rest (power=0)")
+                + " facing=" + facing + " axis=" + axis + " period=" + period
+                + " law=" + driver.lawLine()
+                + " s_class=" + sClass
+                + " displays=" + disp.keySet()
+                + " (the phase arms at spawn — the instrument-owned difference,"
+                + " the MOTION LAW is the parity contract; interpolationDuration 1)");
+    }
+
     /** Despawn every ItemDisplay AND every tagged gallery entity in every
      *  world (page swaps; the tag is shared with the truth leg). Returns the
      *  removed count. */
     private int galleryClear() {
+        // 15-e91: the BE-ANIM drivers stop first (each receipts its sampled
+        // dh range — the falsifier's own evidence rides the log)
+        for (BeAnimDriver d : beAnimDrivers.values().toArray(new BeAnimDriver[0])) {
+            d.stop();
+        }
+        beAnimDrivers.clear();
         Integer removed = callSync(() -> {
             int n = 0;
             for (World w : Bukkit.getWorlds()) {
