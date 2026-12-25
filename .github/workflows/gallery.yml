@@ -5780,6 +5780,19 @@ jobs:
           mkdir -p ours-shots
           source scripts/cimscene/walk-helpers.sh
           EXHAUSTED=0
+          # 15-e88 THE HUD-HIDE LAW (the splice's missed line, named at its
+          # source): the truth lane presses `Key F1` before its wall walk
+          # (the 1996 line) and the tile lane presses the same line before
+          # its walk (3640) — this walk never carried it, so the client HUD
+          # + the player arm rode EVERY sm shot (the e84 "the shot raced the
+          # HUD-hide" naming corrected at its source: there was no hide to
+          # race) and the HUD-overlapping cells crossed the gate — the
+          # fluix_wall/fluix_stairs 91 mesh_red rows measured on
+          # 51767168953. The same verbatim line both lanes ride: the sm
+          # shots measure the truth's own condition (like-for-like); any
+          # surviving fluix red after the flight = a real shape finding.
+          java -cp vtools Key F1
+          sleep 1
           for NS in $LADDER_NS; do
             for p in $(seq $SI $K $MAXP); do
               base_of "gallery-ours-$NS-p$p"
@@ -5891,7 +5904,24 @@ jobs:
               pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
                 --manifest "$M" $ANIM \
                 --out "gallery-report-sm/join-sm-$NS-p$p.json" \
-                --pitch 2
+                --pitch 2 \
+                --demote-family '^dynamictrees:[a-z_0-9]*(leaves|branch|root|trunk|sapling|pod|cocoa)[a-z_0-9]*(?:\[|$)' \
+                --demote-family '^biomesoplenty:[a-z_0-9]*(leaves|vine)[a-z_0-9]*\[.*mossy=true[,\]]' \
+                --demote-family '^supplementaries:hourglass(?:\[|$)' \
+                --demote-family '^supplementaries:gunpowder\[burning=[1-9]'
+                # 15-e88 THE DEMOTE CONTRACT RIDES THE SM JOIN (the splice's
+                # missed args, named at its source): the tile lane's join
+                # carries the 14-by runtime-geometry demotion law (the four
+                # regexes above, verbatim from the tile lane's own invocation)
+                # and this lane never did — the sm census compared tile RED
+                # counts against mesh RED counts under DIFFERENT laws (the
+                # same dynamictrees rows rode DYNAMIC on the tile side and
+                # RED on the mesh side: the 144-row class measured on
+                # 51767168953 — cocoa 60, dark_oak_root 15, the leaves/
+                # branch families). The demoted rows stay NAMED AS DATA: they
+                # ride the join JSONs as DYNAMIC verdicts and the sm-census
+                # (schema v2) carries the per-family mesh_dyn / tile_dyn
+                # columns — reported, never gated, never staged away.
             else
               echo "sm join $NS p$p shots missing (diagnostic tolerated)"
             fi
@@ -5985,7 +6015,15 @@ jobs:
           # The families where the mesh lane collapses while the tile lane
           # burns = the promotion evidence the flip law needs. Report-only:
           # this job never gates, its rc = 0 always.
+          # 15-e88 SCHEMA v2 — the DYNAMIC columns: the tile lane's join
+          # carries the 14-by runtime-geometry demotion law and (since the
+          # e88 fix) the sm join carries the same contract, so the demoted
+          # rows ride BOTH lanes as DYNAMIC verdicts. They are counted here
+          # per family (tile_dyn / mesh_dyn) and NAMED AS DATA — a demoted
+          # class is a named receipt, never a staged-away one; the sort
+          # keeps the demoted families visible (red + dyn mass).
           fam = collections.defaultdict(lambda: {"tile_red": 0, "mesh_red": 0,
+                                                 "tile_dyn": 0, "mesh_dyn": 0,
                                                  "tile_ae_sum": 0, "mesh_ae_sum": 0})
           tile_pages = mesh_pages = 0
           for f in glob.glob('reports/*/join-*.json'):
@@ -5998,10 +6036,12 @@ jobs:
                   continue
               tile_pages += 1
               for row in r.get('rows', []):
+                  k = str(row.get('state', '?')).split('[')[0]
                   if row.get('verdict') == 'RED':
-                      k = str(row.get('state', '?')).split('[')[0]
                       fam[k]["tile_red"] += 1
                       fam[k]["tile_ae_sum"] += int(row.get('ae') or 0)
+                  elif row.get('verdict') == 'DYNAMIC':
+                      fam[k]["tile_dyn"] += 1
           for f in glob.glob('sm-meta/*/gallery-report-sm/join-sm-*.json'):
               try:
                   r = json.load(open(f))
@@ -6009,14 +6049,20 @@ jobs:
                   continue
               mesh_pages += 1
               for row in r.get('rows', []):
+                  k = str(row.get('state', '?')).split('[')[0]
                   if row.get('verdict') == 'RED':
-                      k = str(row.get('state', '?')).split('[')[0]
                       fam[k]["mesh_red"] += 1
                       fam[k]["mesh_ae_sum"] += int(row.get('ae') or 0)
-          rows = sorted(fam.items(), key=lambda kv: -(kv[1]["tile_red"] + kv[1]["mesh_red"]))
+                  elif row.get('verdict') == 'DYNAMIC':
+                      fam[k]["mesh_dyn"] += 1
+          rows = sorted(fam.items(), key=lambda kv: -(kv[1]["tile_red"] + kv[1]["mesh_red"]
+                                                      + kv[1]["tile_dyn"] + kv[1]["mesh_dyn"]))
           out = {
-              "schema": "sm-census-v1",
-              "status": "REPORT-ONLY — the promotion evidence, never gates",
+              "schema": "sm-census-v2",
+              "status": "REPORT-ONLY — the promotion evidence, never gates; "
+                        "v2 (15-e88): the sm join rides the tile lane's own "
+                        "demote contract, the demoted rows count per family "
+                        "(tile_dyn / mesh_dyn) and stay named as data",
               "tile_pages": tile_pages, "mesh_pages": mesh_pages,
               "families": [
                   {"family": k, **v, "mesh_share": round(
@@ -6025,13 +6071,18 @@ jobs:
               ],
           }
           json.dump(out, open('sm-census/sm-census.json', 'w'), indent=1)
-          print(f"{'family':46s} {'tile_red':>8s} {'mesh_red':>8s} {'mesh_share':>10s}")
+          print(f"{'family':46s} {'tile_red':>8s} {'mesh_red':>8s} "
+                f"{'tile_dyn':>8s} {'mesh_dyn':>8s} {'mesh_share':>10s}")
           for k, v in rows[:30]:
               print(f"{k:46s} {v['tile_red']:8d} {v['mesh_red']:8d} "
+                    f"{v['tile_dyn']:8d} {v['mesh_dyn']:8d} "
                     f"{v['mesh_red']/max(1,v['tile_red']+v['mesh_red']):10.3f}")
           t_tile = sum(v["tile_red"] for v in fam.values())
           t_mesh = sum(v["mesh_red"] for v in fam.values())
-          print(f"TOTAL tile_red={t_tile} mesh_red={t_mesh}")
+          t_tiledyn = sum(v["tile_dyn"] for v in fam.values())
+          t_meshdyn = sum(v["mesh_dyn"] for v in fam.values())
+          print(f"TOTAL tile_red={t_tile} mesh_red={t_mesh} "
+                f"tile_dyn={t_tiledyn} mesh_dyn={t_meshdyn}")
           PY
       - name: upload the sm census
         if: always()
