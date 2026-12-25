@@ -159,8 +159,18 @@ jobs:
             sleep 2
           done
           timeout 90 crussty stop || true
-          for i in $(seq 1 60); do pgrep -f onload.pidFile >/dev/null || break; sleep 2; done
-          pgrep -f onload.pidFile >/dev/null && pkill -9 -f onload.pidFile
+          # 15-e87: wait for BOTH JVMs (the launcher rides onload.pidFile=, the KERNEL
+          # server JVM rides agentpath ...libcrussty_runtime.so=...kernel=paper-26.3.jar
+          # with no pidFile flag of its own — a launcher-only wait misses an orphaned
+          # kernel, which holds 25565 against the next boot)
+          for i in $(seq 1 60); do pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null || break; sleep 2; done
+          if pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null; then
+            KPID=$(pgrep -f "libcrussty_runtime.so.*kernel=" | head -1)
+            [ -n "$KPID" ] && "$JAVA_HOME/bin/jstack" "$KPID" > srv/jstack-boot1-stop.txt 2>&1 || true
+            pkill -9 -f onload.pidFile || true
+            pkill -9 -f "libcrussty_runtime.so.*kernel=" || true
+            sleep 5
+          fi
           cd ..
           wait
           mv srv/boot.log survival-boot-1.log
@@ -188,6 +198,22 @@ jobs:
             ss -ltnp 2>/dev/null | grep ':25565 ' | cut -c1-200 || true
             exit 1
           fi
+          # 15-e87 THE GUARD DIG (the empirical receipt, the sandbox boot + SIGKILL, the
+          # engine's integration boot2 red of 2026-12-24/25): the launcher JVM rides
+          # -agentpath:./libcrussty_runtime.so=onload.pidFile=/tmp/crussty-<dir>.pid and the
+          # runtime cleans that file ONLY on a graceful exit — a SIGKILL (the pkill -9
+          # fallback above) can leave it behind, the preflight's process/port checks pass
+          # (the pid is dead), and the crussty run below refuses with 'server already
+          # running'. The refusal's PRIMARY owner is the ORPHANED KERNEL JVM (the
+          # 2026-12-25 refusal dig: the kernel rides no pidFile flag, a launcher-only
+          # wait misses it, it holds 25565 — the stop sequences above now wait for and
+          # kill BOTH JVMs, and the port check here still gates honestly); the file is
+          # the launcher's own secondary leftover. Clear it here, loudly, never silently.
+          GUARD="/tmp/crussty-$(basename "$(cd srv && pwd)").pid"
+          if [ -f "$GUARD" ]; then
+            echo "stale crussty guard: $GUARD (pid $(cat "$GUARD" 2>/dev/null || echo '?') — dead after boot 1's SIGKILL fallback); clearing before the run"
+            rm -f "$GUARD"
+          fi
           (
             for i in $(seq 1 120); do grep -q "Done (" srv/boot.log 2>/dev/null && break; sleep 2; done
             ./neopaper/target/release/cimbot --host 127.0.0.1 --port 25565 --name cimbot --timeout 60 --no-expect-block \
@@ -209,8 +235,14 @@ jobs:
           grep -q "server already running" boot.log && \
             { echo "::error::crussty REFUSED boot 2 ('server already running') — state survived the preflight + boot 1's stop:"; tail -5 boot.log | cut -c1-200; }
           timeout 90 crussty stop || true
-          for i in $(seq 1 60); do pgrep -f onload.pidFile >/dev/null || break; sleep 2; done
-          pgrep -f onload.pidFile >/dev/null && pkill -9 -f onload.pidFile
+          for i in $(seq 1 60); do pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null || break; sleep 1; done
+          if pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null; then
+            KPID=$(pgrep -f "libcrussty_runtime.so.*kernel=" | head -1)
+            [ -n "$KPID" ] && "$JAVA_HOME/bin/jstack" "$KPID" > srv/jstack-boot2-stop.txt 2>&1 || true
+            pkill -9 -f onload.pidFile || true
+            pkill -9 -f "libcrussty_runtime.so.*kernel=" || true
+            sleep 5
+          fi
           cd ..
           wait
           mv srv/boot.log survival-boot-2.log
@@ -465,6 +497,8 @@ jobs:
             survival-boot-2.log
             survival-1.txt
             survival-2.txt
+            srv/jstack-boot1-stop.txt
+            srv/jstack-boot2-stop.txt
             cimbot-1.log
             cimbot-2.log
             srv/c-imagine/f2v/carriers.tsv
