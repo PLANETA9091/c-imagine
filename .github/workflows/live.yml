@@ -326,8 +326,21 @@ jobs:
             sleep 2
           done
           timeout 90 crussty stop || true
-          for i in $(seq 1 60); do pgrep -f onload.pidFile >/dev/null || break; sleep 2; done
-          pgrep -f onload.pidFile >/dev/null && pkill -9 -f onload.pidFile
+          # 15-e87: wait for BOTH JVMs (the launcher rides onload.pidFile=, the KERNEL
+          # server JVM rides agentpath ...libcrussty_runtime.so=...kernel=paper-26.3.jar
+          # with no pidFile flag of its own — a launcher-only wait misses an orphaned
+          # kernel, which holds 25565 against any later boot; the engine's integration
+          # boot2 refusal of 2026-12-24/25 is the named receipt)
+          for i in $(seq 1 60); do pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null || break; sleep 2; done
+          if pgrep -f "onload.pidFile|libcrussty_runtime.so.*kernel=" >/dev/null; then
+            KPID=$(pgrep -f "libcrussty_runtime.so.*kernel=" | head -1)
+            [ -n "$KPID" ] && "$JAVA_HOME/bin/jstack" "$KPID" > srv/jstack-live-stop.txt 2>&1 || true
+            pkill -9 -f onload.pidFile || true
+            pkill -9 -f "libcrussty_runtime.so.*kernel=" || true
+            sleep 5
+          fi
+          GUARD="/tmp/crussty-srv.pid"
+          [ -f "$GUARD" ] && { echo "stale crussty guard: $GUARD (pid $(cat "$GUARD" 2>/dev/null || echo '?')) — clearing"; rm -f "$GUARD"; }
           cd ..
           grep -E '\[cim-live\]|live menus:|mod execution|layer boot' srv/boot.log | tee live-paper.txt
           true
