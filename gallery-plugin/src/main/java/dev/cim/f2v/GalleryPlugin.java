@@ -241,6 +241,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                             List<dev.cim.f2v.GalleryPack.Resolved> gallery,
                             java.util.Map<String, Float> fluids,
                             java.util.Map<String, Float> fluidCubes,
+                            java.util.Map<String, Float> billboards,
                             String sha1) {
     }
 
@@ -276,6 +277,29 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             return dev.cim.f2v.F2vPack.readFluidManifest(f);
         } catch (IOException ioe) {
             log().warning(LOG_PREFIX + "f2v fluid manifest read failed " + f + ": " + ioe);
+            return java.util.Map.of();
+        }
+    }
+
+    /**
+     * 15-e98 THE PARTICLE ADOPT SURFACE (the replay half): the billboard
+     * manifest (visual-gallery-particles-billboard.tsv, written by the
+     * F2vPack build's verified pass) — modded_id -> pack CMD. Read from the
+     * f2v dir in BOTH resolution paths (fast boot and full rebuild write
+     * the same deterministic scan). Missing file = an empty map (the
+     * billboard route rides absent — the honest backlog, the probe census's
+     * still-poof rows).
+     */
+    private java.util.Map<String, Float> readParticleBillboardMap(Path base) {
+        Path f = base.resolve("visual-gallery-particles-billboard.tsv");
+        if (!Files.isRegularFile(f)) {
+            return java.util.Map.of();
+        }
+        try {
+            return dev.cim.f2v.F2vPack.readParticleBillboardManifest(f);
+        } catch (IOException ioe) {
+            log().warning(LOG_PREFIX + "f2v pbillboard manifest read failed "
+                    + f + ": " + ioe);
             return java.util.Map.of();
         }
     }
@@ -426,7 +450,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                                 ? "restored (" + BeAnimParts.allDisplays().size() + " facing(s))"
                                 : "absent — the BE-ANIM cells ride the static display"));
                 f2v = new F2vState(fastItems, fastBlocks, fastGallery,
-                        readFluidTextureMap(base), readFluidCubeMap(base), cachedSha1);
+                        readFluidTextureMap(base), readFluidCubeMap(base),
+                        readParticleBillboardMap(base), cachedSha1);
                 dev.cim.f2v.PackHttp fastHttp = null;
                 // 14-di THE RUN-CAPTURE OVERLAY: the captures dir carries the truth
                 // client's ScreenArt dump for THIS run's menus; scenes the seed's
@@ -563,7 +588,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         + " (note and mushroom slots full; barrier + ItemDisplay carriers)");
             }
             f2v = new F2vState(result.items(), result.blocks(), result.gallery(),
-                    readFluidTextureMap(base), readFluidCubeMap(base), result.sha1());
+                    readFluidTextureMap(base), readFluidCubeMap(base),
+                    readParticleBillboardMap(base), result.sha1());
             dev.cim.f2v.PackHttp http = startPackServer(packZip, Files.readString(base.resolve("pack.sha1")).trim());
             visualPack = http;
             loadCommandItems(packZip);
@@ -4060,6 +4086,9 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 java.util.List<String> subs = new java.util.ArrayList<>();
                 int fallbacks = 0;
                 int misses = 0;
+                int billboards = 0;
+                final java.util.Map<String, Float> billboardMap =
+                        f2v == null ? java.util.Map.of() : f2v.billboards();
                 for (String[] cell : cells) {
                     String target = mapping.get(cell[3]);
                     if (target == null) {
@@ -4086,14 +4115,82 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                     }
                     sendToConnection(listener, packet);
                     stream.add(resolved.id());
+                    // 15-e98 THE ADOPT SURFACE (the replay half): a cell whose
+                    // id rides an OWN-TEXTURE-BILLBOARD route spawns the
+                    // family's REAL look beside the honest packet stream —
+                    // one ItemDisplay at the cell (billboard CENTER: the
+                    // vanilla particle render law — every particle IS a
+                    // camera-facing quad of its sprite), the pack's frame-0
+                    // model through the paper+CMD rig (the fluid
+                    // texture-model's own grammar). The scale 0.2 is the
+                    // named instrument-owned default (the vanilla scale-1
+                    // particle quad's extent; the family's own size law rides
+                    // the render-class decompile leg), the 15/15 brightness
+                    // pin rides the standing rig contract, and the MOTION gap
+                    // (the modded client-side physics + the frame animation)
+                    // stays the named gap — the orbit set's multi-angle shots
+                    // judge the look, never a pixel gate (the 14-dr law). The
+                    // stream contract is untouched: the packet still rides
+                    // (the poof default for the still-unmapped ids — the
+                    // recorded transport), the display is the adopted LOOK.
+                    Float bcmd = billboardMap.get(cell[3]);
+                    if (bcmd != null) {
+                        try {
+                            ItemStack bstack = new ItemStack(
+                                    Material.matchMaterial("paper"));
+                            final float fbcmd = bcmd;
+                            bstack.editMeta(meta -> {
+                                CustomModelDataComponent c =
+                                        meta.getCustomModelDataComponent();
+                                c.setFloats(List.of(fbcmd));
+                                meta.setCustomModelDataComponent(c);
+                            });
+                            org.bukkit.Location bat = new org.bukkit.Location(w,
+                                    Double.parseDouble(cell[0]) + 0.5,
+                                    Double.parseDouble(cell[1]) + 0.5,
+                                    Double.parseDouble(cell[2]) + 0.5);
+                            w.spawn(bat, org.bukkit.entity.ItemDisplay.class,
+                                    e -> {
+                                        e.setItemStack(bstack);
+                                        e.setBillboard(
+                                                org.bukkit.entity.Display.Billboard.CENTER);
+                                        e.setTransformation(
+                                                new org.bukkit.util.Transformation(
+                                                        new org.joml.Vector3f(0, 0, 0),
+                                                        new org.joml.Quaternionf(),
+                                                        new org.joml.Vector3f(0.2f, 0.2f, 0.2f),
+                                                        new org.joml.Quaternionf()));
+                                        e.setBrightness(
+                                                new org.bukkit.entity.Display.Brightness(15, 15));
+                                    });
+                            billboards++;
+                            log().info(LOG_PREFIX + "f2v gallery-particle: page "
+                                    + pagef + " cell " + cell[0] + "," + cell[1]
+                                    + "," + cell[2] + " id=" + cell[3]
+                                    + " billboard cmd=" + fbcmd
+                                    + " at=" + bat.getX() + "," + bat.getY() + ","
+                                    + bat.getZ()
+                                    + " billboard=CENTER scale=0.2 (the adopt"
+                                    + " surface's own-texture route; the packet"
+                                    + " transport rides unchanged)");
+                        } catch (Throwable spawnBad) {
+                            misses++;
+                            log().warning(LOG_PREFIX + "f2v gallery-particle: billboard spawn failed for "
+                                    + cell[3] + " at cell " + cell[0] + "," + cell[1]
+                                    + "," + cell[2] + ": " + spawnBad);
+                        }
+                    }
                 }
                 writeCapture("gallery-particle-" + nsf + "-p" + pagef + ".log", stream);
                 writeSubstitutions("gallery-particle-" + nsf + "-p" + pagef + ".subs.tsv", subs);
                 log().warning(LOG_PREFIX + "f2v gallery-particle: page " + pagef
                         + " sent=" + stream.size() + " unmapped-fallback=" + fallbacks
                         + " substituted=" + subs.size() + " miss=" + misses
+                        + " billboards=" + billboards
                         + " (the post-rewrite stream the vanilla client received;"
-                        + " the per-source substitutions ride the .subs.tsv ledger)");
+                        + " the per-source substitutions ride the .subs.tsv ledger;"
+                        + " the billboards = the 15-e98 adopt surface's own-texture"
+                        + " displays spawned beside the stream)");
                 return Integer.valueOf(stream.size());
             } catch (Throwable t) {
                 log().warning(LOG_PREFIX + "f2v gallery-particle: replay failed: " + t);

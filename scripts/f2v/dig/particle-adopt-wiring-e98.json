@@ -1,0 +1,947 @@
+{
+ "schema": "particle-adopt-wiring-e98-v1",
+ "supersedes": "particle-adopt-surface-e95.json (the JAR-ABSENT routes fill where the jar arrived; the captures re-verified)",
+ "poof_identity": {
+  "poof_json_textures": [
+   "minecraft:generic_7",
+   "minecraft:generic_6",
+   "minecraft:generic_5",
+   "minecraft:generic_4",
+   "minecraft:generic_3",
+   "minecraft:generic_2",
+   "minecraft:generic_1",
+   "minecraft:generic_0"
+  ],
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "verdicts": {
+   "create:air": "EXACT",
+   "supplementaries:bomb_charge": "CONTAINED (the family's own sprite rides the poof frame set)"
+  }
+ },
+ "vanilla_sprite": {
+  "supplementaries:bottling_xp": {
+   "textures": [
+    "minecraft:glitter_7",
+    "minecraft:glitter_6",
+    "minecraft:glitter_5",
+    "minecraft:glitter_4",
+    "minecraft:glitter_3",
+    "minecraft:glitter_2",
+    "minecraft:glitter_1",
+    "minecraft:glitter_0"
+   ],
+   "matches": [
+    "minecraft:end_rod",
+    "minecraft:totem_of_undying"
+   ],
+   "picked": "minecraft:end_rod",
+   "pick_law": "alphabetically first (mechanical tie-break; the static replay renders exact-list matches identically, speed 0 = one static sprite)"
+  },
+  "supplementaries:falling_liquid": {
+   "textures": [
+    "minecraft:drip_hang"
+   ],
+   "matches": [
+    "minecraft:dripping_dripstone_lava",
+    "minecraft:dripping_dripstone_water",
+    "minecraft:dripping_honey",
+    "minecraft:dripping_lava",
+    "minecraft:dripping_obsidian_tear",
+    "minecraft:dripping_water"
+   ],
+   "picked": "minecraft:dripping_dripstone_lava",
+   "pick_law": "alphabetically first (mechanical tie-break; the static replay renders exact-list matches identically, speed 0 = one static sprite)"
+  },
+  "supplementaries:stasis": {
+   "textures": [
+    "minecraft:glitter_7",
+    "minecraft:glitter_6",
+    "minecraft:glitter_5",
+    "minecraft:glitter_4",
+    "minecraft:glitter_3",
+    "minecraft:glitter_2",
+    "minecraft:glitter_1",
+    "minecraft:glitter_0"
+   ],
+   "matches": [
+    "minecraft:end_rod",
+    "minecraft:totem_of_undying"
+   ],
+   "picked": "minecraft:end_rod",
+   "pick_law": "alphabetically first (mechanical tie-break; the static replay renders exact-list matches identically, speed 0 = one static sprite)"
+  }
+ },
+ "mapping_rows": [
+  [
+   "supplementaries:bottling_xp",
+   "minecraft:end_rod"
+  ],
+  [
+   "supplementaries:falling_liquid",
+   "minecraft:dripping_dripstone_lava"
+  ],
+  [
+   "supplementaries:stasis",
+   "minecraft:end_rod"
+  ],
+  [
+   "splash",
+   "minecraft:splash"
+  ]
+ ],
+ "fill_warnings": [],
+ "billboard_reverified": [
+  "biomesoplenty:binary",
+  "biomesoplenty:null",
+  "farmersdelight:star",
+  "supplementaries:air_burst",
+  "supplementaries:bomb_explosion",
+  "supplementaries:bomb_explosion_emitter",
+  "supplementaries:confetti",
+  "supplementaries:confetti_dyed",
+  "supplementaries:feather",
+  "supplementaries:speaker_sound",
+  "supplementaries:streamer",
+  "supplementaries:streamer_dyed",
+  "supplementaries:suds",
+  "supplementaries:suds_emitter",
+  "supplementaries:wind_stream",
+  "supplementaries:wind_swirl"
+ ],
+ "billboard_dropped": [],
+ "billboards": [
+  {
+   "id": "biomesoplenty:binary",
+   "sprites": [
+    "biomesoplenty:binary_0",
+    "biomesoplenty:binary_1"
+   ],
+   "frame0": "biomesoplenty:binary_0",
+   "shas": {
+    "biomesoplenty:binary_0": "076846d246cbd61301f82f677129ba49bd367248893cae7a7e889f939f4af153",
+    "biomesoplenty:binary_1": "a4164bf5974476dc75edc3c369305c614ce80966a4ab02ab79ee84d566060c2b"
+   },
+   "host_paths": [
+    "assets/biomesoplenty/textures/particle/binary_0.png",
+    "assets/biomesoplenty/textures/particle/binary_1.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "biomesoplenty:null",
+   "sprites": [
+    "biomesoplenty:null_0",
+    "biomesoplenty:null_1",
+    "biomesoplenty:null_2"
+   ],
+   "frame0": "biomesoplenty:null_0",
+   "shas": {
+    "biomesoplenty:null_0": "4d54201fb0fea9d5dd8ea31e166cb63499e72f310051d228a909f707ddea1b0c",
+    "biomesoplenty:null_1": "7c3f740025c07f48686cdda6d43e3f2350762791f80ac078ccf750f2f9501504",
+    "biomesoplenty:null_2": "c64b53d9dd09daf31d59556e4427b1137f13a69c9e677c4e13c055fe87fb7776"
+   },
+   "host_paths": [
+    "assets/biomesoplenty/textures/particle/null_0.png",
+    "assets/biomesoplenty/textures/particle/null_1.png",
+    "assets/biomesoplenty/textures/particle/null_2.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "farmersdelight:star",
+   "sprites": [
+    "farmersdelight:star"
+   ],
+   "frame0": "farmersdelight:star",
+   "shas": {
+    "farmersdelight:star": "f176d09eea98c557795af008c5008940e15157f3faac95badbed5c34f0cb45be"
+   },
+   "host_paths": [
+    "assets/farmersdelight/textures/particle/star.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:air_burst",
+   "sprites": [
+    "supplementaries:air_burst_2"
+   ],
+   "frame0": "supplementaries:air_burst_2",
+   "shas": {
+    "supplementaries:air_burst_2": "2ac75c86c156b3e729541fecad673b9d8b2a4c08fa818cf2c6d28b3e95c058da"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/air_burst_2.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:bomb_explosion",
+   "sprites": [
+    "supplementaries:bomb_explosion_0",
+    "supplementaries:bomb_explosion_1",
+    "supplementaries:bomb_explosion_2",
+    "supplementaries:bomb_explosion_3",
+    "supplementaries:bomb_explosion_4",
+    "supplementaries:bomb_explosion_5",
+    "supplementaries:bomb_explosion_6",
+    "supplementaries:bomb_explosion_7",
+    "supplementaries:bomb_explosion_8",
+    "supplementaries:bomb_explosion_9"
+   ],
+   "frame0": "supplementaries:bomb_explosion_0",
+   "shas": {
+    "supplementaries:bomb_explosion_0": "65bfd38ce3f6e2f5f0710c57e634891a37aa94a11652faa8cd799ca9414d6f55",
+    "supplementaries:bomb_explosion_1": "3dc085e9bbfc6dd93769699499d0c3f59ef6461ffc5370adfb3b9eae455a5e17",
+    "supplementaries:bomb_explosion_2": "681399daf47f281e22d90498e6b458c84338f7578a97c7c3bcbb006e8a98c22c",
+    "supplementaries:bomb_explosion_3": "ff4b6f521f6bd40aa09ffd88ae6aaa65366b99a899f63e8f1aa1612d87441e08",
+    "supplementaries:bomb_explosion_4": "013edd0af1a041be5aa2727504c173d2063e9eb812a6401d58e97f58e084ecbe",
+    "supplementaries:bomb_explosion_5": "a9c55b233e719d1d5ee9fa813afd247a903cb7620bc60afcaec492b78a8e170f",
+    "supplementaries:bomb_explosion_6": "7b52741ea32a825c17e7d8fff7a88c10e0e406beeb90fdc50a9d63b7e32c97e2",
+    "supplementaries:bomb_explosion_7": "f8dd919959fc8aa3039cd1c26ae8b6f26ecd477eb82630699d9c640f6f4ab2de",
+    "supplementaries:bomb_explosion_8": "1e443bcf8e9874d81468c741fd260a037b928c906d72d0a31d0c7f3d33fee6fe",
+    "supplementaries:bomb_explosion_9": "4599f9df812b60112f0ca33744094015a63dc3dfa5d1fa83eb28d174f094bdf8"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/bomb_explosion_0.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_1.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_2.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_3.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_4.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_5.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_6.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_7.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_8.png",
+    "assets/supplementaries/textures/particle/bomb_explosion_9.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:bomb_explosion_emitter",
+   "sprites": [
+    "supplementaries:bomb_explosion_0"
+   ],
+   "frame0": "supplementaries:bomb_explosion_0",
+   "shas": {
+    "supplementaries:bomb_explosion_0": "65bfd38ce3f6e2f5f0710c57e634891a37aa94a11652faa8cd799ca9414d6f55"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/bomb_explosion_0.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:confetti",
+   "sprites": [
+    "supplementaries:confetti_0",
+    "supplementaries:confetti_1",
+    "supplementaries:confetti_2",
+    "supplementaries:confetti_3"
+   ],
+   "frame0": "supplementaries:confetti_0",
+   "shas": {
+    "supplementaries:confetti_0": "6fce80ecd33340f1c7af1376b7b0fb9da16a522142b394ef986bf8c2eac6278a",
+    "supplementaries:confetti_1": "6a43ba5f12ffe484caad7682b94802b0ca0e2b3cbd28e53ef33a5402692d29b7",
+    "supplementaries:confetti_2": "f2eb4d5a263a42571c261aa362f6f7d67f57c8c02cca5f9c47fe6b7ae680ab87",
+    "supplementaries:confetti_3": "d0b563161337396d152e20c2481546573a65df1e447d0fbff45d8c1ede1d3c3d"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/confetti_0.png",
+    "assets/supplementaries/textures/particle/confetti_1.png",
+    "assets/supplementaries/textures/particle/confetti_2.png",
+    "assets/supplementaries/textures/particle/confetti_3.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:confetti_dyed",
+   "sprites": [
+    "supplementaries:confetti_gray"
+   ],
+   "frame0": "supplementaries:confetti_gray",
+   "shas": {
+    "supplementaries:confetti_gray": "9427d16937619b6a0f5494058a73b02eddea1875d5a4ffe6a83c07af7465c4c2"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/confetti_gray.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:feather",
+   "sprites": [
+    "supplementaries:feather_0",
+    "supplementaries:feather_1",
+    "supplementaries:feather_2"
+   ],
+   "frame0": "supplementaries:feather_0",
+   "shas": {
+    "supplementaries:feather_0": "09a9329a01679c01c06856ca17dedcb4fca491251bd91705a7e04959e2be0183",
+    "supplementaries:feather_1": "8b98c78640345277ef61260398f3bfab262b0a6a5e5f9e03a5cd8a267132d320",
+    "supplementaries:feather_2": "d440b332b63b0e0bc5055ef1902f0eaf7f0676225cabb16c948de29414cd755a"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/feather_0.png",
+    "assets/supplementaries/textures/particle/feather_1.png",
+    "assets/supplementaries/textures/particle/feather_2.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:speaker_sound",
+   "sprites": [
+    "supplementaries:speaker_sound"
+   ],
+   "frame0": "supplementaries:speaker_sound",
+   "shas": {
+    "supplementaries:speaker_sound": "4fc180a58337fe35ec0a913ab4c05dec3859536c1c49c3c64fe552de14c136cf"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/speaker_sound.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:streamer",
+   "sprites": [
+    "supplementaries:streamer_0",
+    "supplementaries:streamer_1",
+    "supplementaries:streamer_2",
+    "supplementaries:streamer_3"
+   ],
+   "frame0": "supplementaries:streamer_0",
+   "shas": {
+    "supplementaries:streamer_0": "15dc95b4e7787501f6dec761a78fc8623f6855258fc7e97d5b94ecf1aff0fcff",
+    "supplementaries:streamer_1": "b053a65641573d682b6662f26ee4142c6fedbd39159fa3d280807bcedceb7b55",
+    "supplementaries:streamer_2": "512dfe6e90d0754b92110bbc8a1071d4165fd6c63e712f16e2e384410221b517",
+    "supplementaries:streamer_3": "c42934ff2307971b85644e73a3ed636953f0a0dc6b319719b12005fa8c5e69ac"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/streamer_0.png",
+    "assets/supplementaries/textures/particle/streamer_1.png",
+    "assets/supplementaries/textures/particle/streamer_2.png",
+    "assets/supplementaries/textures/particle/streamer_3.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:streamer_dyed",
+   "sprites": [
+    "supplementaries:streamer_gray"
+   ],
+   "frame0": "supplementaries:streamer_gray",
+   "shas": {
+    "supplementaries:streamer_gray": "1325530a6637d56bd87c3f47bf2ce35ee3040e0805ba5459a4c840be2b2c1c0c"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/streamer_gray.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:suds",
+   "sprites": [
+    "supplementaries:suds_0",
+    "supplementaries:suds_1",
+    "supplementaries:suds_2",
+    "supplementaries:suds_3"
+   ],
+   "frame0": "supplementaries:suds_0",
+   "shas": {
+    "supplementaries:suds_0": "c787737300a873fcc26f96654ec77060c73b3e420cc79380a6849022488b18bc",
+    "supplementaries:suds_1": "f90836f60bbc8f23124148ed5e8a98cc9c94f65874dc1ca2ba8cda7b76d59448",
+    "supplementaries:suds_2": "b58a79a5e2a50d8adac403eb82e22a32d11c87e0114a16d0f0ac757516e2d6e0",
+    "supplementaries:suds_3": "958489e0d3d4f0e353cb572be5b52ab17c037fb38f40a526bd416320357c067d"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/suds_0.png",
+    "assets/supplementaries/textures/particle/suds_1.png",
+    "assets/supplementaries/textures/particle/suds_2.png",
+    "assets/supplementaries/textures/particle/suds_3.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:suds_emitter",
+   "sprites": [
+    "supplementaries:suds_0"
+   ],
+   "frame0": "supplementaries:suds_0",
+   "shas": {
+    "supplementaries:suds_0": "c787737300a873fcc26f96654ec77060c73b3e420cc79380a6849022488b18bc"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/suds_0.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:wind_stream",
+   "sprites": [
+    "supplementaries:wind_stream_0",
+    "supplementaries:wind_stream_1",
+    "supplementaries:wind_stream_2",
+    "supplementaries:wind_stream_3"
+   ],
+   "frame0": "supplementaries:wind_stream_0",
+   "shas": {
+    "supplementaries:wind_stream_0": "c8fd833798c5e4eaaeffd08c07f53b886754e7e0bef7376f7584da091a57f6fe",
+    "supplementaries:wind_stream_1": "ad9fa2b743e9c7f20d6afd6908d279750fa1726a4c3c0c8e7ac7b07bc478638c",
+    "supplementaries:wind_stream_2": "da6f861b2c08049352602b0110955a9ec9ad2672d37cb11cb60b864904d65420",
+    "supplementaries:wind_stream_3": "ae8aec4df048d06c26f86ac21bd3975c0dc902bed09321a0e45b92fb67d57edf"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/wind_stream_0.png",
+    "assets/supplementaries/textures/particle/wind_stream_1.png",
+    "assets/supplementaries/textures/particle/wind_stream_2.png",
+    "assets/supplementaries/textures/particle/wind_stream_3.png"
+   ],
+   "model_cmd": null
+  },
+  {
+   "id": "supplementaries:wind_swirl",
+   "sprites": [
+    "supplementaries:wind_swirl"
+   ],
+   "frame0": "supplementaries:wind_swirl",
+   "shas": {
+    "supplementaries:wind_swirl": "4effba4d96b6fba3aa8cd5ce046b2a52dc8074a27682d0c3deda0019d8817a96"
+   },
+   "host_paths": [
+    "assets/supplementaries/textures/particle/wind_swirl.png"
+   ],
+   "model_cmd": null
+  }
+ ],
+ "jars": {
+  "BiomesOPlenty-neoforge-1.21.1-21.1.0.14.jar": "5f3c8d752c2e0464eca8c9527d8ffe498129fd37a2fe86a266b64c98371763b1",
+  "FarmersDelight-1.21.1-1.3.4.jar": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c",
+  "Jade-1.21.1-NeoForge-15.10.6.jar": "276f1f65a20d04f536989c4f311949d770b52c440c23c2b904a08860f3c93810",
+  "Mekanism-1.21.1-10.7.19.85.jar": "004dbc9f3106f4d192aeaa1ee1190dd16ec9ca8059ed3d093b80034f4c574f43",
+  "appliedenergistics2-19.2.18.jar": "df15a07f86ca1ca93aa66373f9d5d84dd3d4586631fceb38f4fbc85dad591e39",
+  "combat_roll-neoforge-2.0.6+1.21.1.jar": "4904ae4c392d51c431c915822d817de608fd524632021ce417a17ce1a0185f17",
+  "create-1.21.1-6.0.10.jar": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "dynamictrees-neoforge-1.21.1-1.7.2.jar": "ef94737b99e68a0b489b56f901fcc71a3ac8e7a16e3a22ac8413c5f66df566f0",
+  "sophisticatedbackpacks-1.21.1-3.26.20.2244.jar": "4104a0f47ee849a8d610faa76eb652453d7fbf98a38ff2516b972f70fc9d9edf",
+  "supplementaries-1.21.1-4.0.2-neoforge.jar": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0"
+ },
+ "adopt": [
+  {
+   "id": "biomesoplenty:binary",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/biomesoplenty/particles/binary.json",
+   "textures": [
+    "biomesoplenty:binary_0",
+    "biomesoplenty:binary_1"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "fill": "JAR ARRIVED \u2014 the e95 JAR-ABSENT route measured at the jar (the regen law)",
+   "capture": {
+    "biomesoplenty:binary_0": {
+     "png": "assets/biomesoplenty/textures/particle/binary_0.png",
+     "bytes": 159,
+     "sha256": "076846d246cbd61301f82f677129ba49bd367248893cae7a7e889f939f4af153"
+    },
+    "biomesoplenty:binary_1": {
+     "png": "assets/biomesoplenty/textures/particle/binary_1.png",
+     "bytes": 154,
+     "sha256": "a4164bf5974476dc75edc3c369305c614ce80966a4ab02ab79ee84d566060c2b"
+    }
+   }
+  },
+  {
+   "id": "biomesoplenty:null",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/biomesoplenty/particles/null.json",
+   "textures": [
+    "biomesoplenty:null_0",
+    "biomesoplenty:null_1",
+    "biomesoplenty:null_2"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "fill": "JAR ARRIVED \u2014 the e95 JAR-ABSENT route measured at the jar (the regen law)",
+   "capture": {
+    "biomesoplenty:null_0": {
+     "png": "assets/biomesoplenty/textures/particle/null_0.png",
+     "bytes": 141,
+     "sha256": "4d54201fb0fea9d5dd8ea31e166cb63499e72f310051d228a909f707ddea1b0c"
+    },
+    "biomesoplenty:null_1": {
+     "png": "assets/biomesoplenty/textures/particle/null_1.png",
+     "bytes": 144,
+     "sha256": "7c3f740025c07f48686cdda6d43e3f2350762791f80ac078ccf750f2f9501504"
+    },
+    "biomesoplenty:null_2": {
+     "png": "assets/biomesoplenty/textures/particle/null_2.png",
+     "bytes": 146,
+     "sha256": "c64b53d9dd09daf31d59556e4427b1137f13a69c9e677c4e13c055fe87fb7776"
+    }
+   }
+  },
+  {
+   "id": "create:air",
+   "route": "POOF-IDENTITY",
+   "particle_json": "assets/create/particles/air.json",
+   "textures": [
+    "minecraft:generic_7",
+    "minecraft:generic_6",
+    "minecraft:generic_5",
+    "minecraft:generic_4",
+    "minecraft:generic_3",
+    "minecraft:generic_2",
+    "minecraft:generic_1",
+    "minecraft:generic_0"
+   ],
+   "note": "the default poof already plays the family's own sprite set \u2014 no new content; the census class flips to RIDES-IDENTITY once the flight's client-jar read verifies poof.json carries the same generic list",
+   "verification": "the flight reads the client jar's assets/minecraft/particles/poof.json and byte-compares the texture list"
+  },
+  {
+   "id": "create:cube",
+   "route": "RENDER-CLASS",
+   "particle_json": "assets/create/particles/cube.json",
+   "textures": [],
+   "note": "no texture list exists \u2014 the data route: the replay rebuilds the vanilla-side equivalent options it already knows (block_marker carrying the cell's own blockstate where the family names one), else the poof ledger stays and the render-class decompile rides the flight",
+   "verification": "the render-class decompile + the options route receipt on the flight; the poof ledger stays honest until then"
+  },
+  {
+   "id": "farmersdelight:star",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/farmersdelight/particles/star.json",
+   "textures": [
+    "farmersdelight:star"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "farmersdelight:star": {
+     "png": "assets/farmersdelight/textures/particle/star.png",
+     "bytes": 181,
+     "sha256": "f176d09eea98c557795af008c5008940e15157f3faac95badbed5c34f0cb45be"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:air_burst",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/air_burst.json",
+   "textures": [
+    "supplementaries:air_burst_2"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:air_burst_2": {
+     "png": "assets/supplementaries/textures/particle/air_burst_2.png",
+     "bytes": 220,
+     "sha256": "2ac75c86c156b3e729541fecad673b9d8b2a4c08fa818cf2c6d28b3e95c058da"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:bomb_charge",
+   "route": "POOF-IDENTITY",
+   "particle_json": "assets/supplementaries/particles/bomb_charge.json",
+   "textures": [
+    "minecraft:generic_2"
+   ],
+   "note": "the default poof already plays the family's own sprite set \u2014 no new content; the census class flips to RIDES-IDENTITY once the flight's client-jar read verifies poof.json carries the same generic list",
+   "verification": "the flight reads the client jar's assets/minecraft/particles/poof.json and byte-compares the texture list"
+  },
+  {
+   "id": "supplementaries:bomb_explosion",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/bomb_explosion.json",
+   "textures": [
+    "supplementaries:bomb_explosion_0",
+    "supplementaries:bomb_explosion_1",
+    "supplementaries:bomb_explosion_2",
+    "supplementaries:bomb_explosion_3",
+    "supplementaries:bomb_explosion_4",
+    "supplementaries:bomb_explosion_5",
+    "supplementaries:bomb_explosion_6",
+    "supplementaries:bomb_explosion_7",
+    "supplementaries:bomb_explosion_8",
+    "supplementaries:bomb_explosion_9"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:bomb_explosion_0": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_0.png",
+     "bytes": 116,
+     "sha256": "65bfd38ce3f6e2f5f0710c57e634891a37aa94a11652faa8cd799ca9414d6f55"
+    },
+    "supplementaries:bomb_explosion_1": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_1.png",
+     "bytes": 135,
+     "sha256": "3dc085e9bbfc6dd93769699499d0c3f59ef6461ffc5370adfb3b9eae455a5e17"
+    },
+    "supplementaries:bomb_explosion_2": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_2.png",
+     "bytes": 144,
+     "sha256": "681399daf47f281e22d90498e6b458c84338f7578a97c7c3bcbb006e8a98c22c"
+    },
+    "supplementaries:bomb_explosion_3": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_3.png",
+     "bytes": 151,
+     "sha256": "ff4b6f521f6bd40aa09ffd88ae6aaa65366b99a899f63e8f1aa1612d87441e08"
+    },
+    "supplementaries:bomb_explosion_4": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_4.png",
+     "bytes": 175,
+     "sha256": "013edd0af1a041be5aa2727504c173d2063e9eb812a6401d58e97f58e084ecbe"
+    },
+    "supplementaries:bomb_explosion_5": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_5.png",
+     "bytes": 175,
+     "sha256": "a9c55b233e719d1d5ee9fa813afd247a903cb7620bc60afcaec492b78a8e170f"
+    },
+    "supplementaries:bomb_explosion_6": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_6.png",
+     "bytes": 159,
+     "sha256": "7b52741ea32a825c17e7d8fff7a88c10e0e406beeb90fdc50a9d63b7e32c97e2"
+    },
+    "supplementaries:bomb_explosion_7": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_7.png",
+     "bytes": 160,
+     "sha256": "f8dd919959fc8aa3039cd1c26ae8b6f26ecd477eb82630699d9c640f6f4ab2de"
+    },
+    "supplementaries:bomb_explosion_8": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_8.png",
+     "bytes": 118,
+     "sha256": "1e443bcf8e9874d81468c741fd260a037b928c906d72d0a31d0c7f3d33fee6fe"
+    },
+    "supplementaries:bomb_explosion_9": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_9.png",
+     "bytes": 103,
+     "sha256": "4599f9df812b60112f0ca33744094015a63dc3dfa5d1fa83eb28d174f094bdf8"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:bomb_explosion_emitter",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/bomb_explosion_emitter.json",
+   "textures": [
+    "supplementaries:bomb_explosion_0"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:bomb_explosion_0": {
+     "png": "assets/supplementaries/textures/particle/bomb_explosion_0.png",
+     "bytes": 116,
+     "sha256": "65bfd38ce3f6e2f5f0710c57e634891a37aa94a11652faa8cd799ca9414d6f55"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:bottling_xp",
+   "route": "VANILLA-SPRITE",
+   "particle_json": "assets/supplementaries/particles/bottling_xp.json",
+   "textures": [
+    "minecraft:glitter_7",
+    "minecraft:glitter_6",
+    "minecraft:glitter_5",
+    "minecraft:glitter_4",
+    "minecraft:glitter_3",
+    "minecraft:glitter_2",
+    "minecraft:glitter_1",
+    "minecraft:glitter_0"
+   ],
+   "note": "the adopt names the measured vanilla sprite list; the matching vanilla particle (the one whose own JSON carries the same list) lands through the mapping table's regen on the flight that verifies it",
+   "verification": "the flight reads the client jar's assets/minecraft/particles/*.json and finds the exact list match \u2014 nothing ships on a memory claim (the manufactured-lookalike trap)"
+  },
+  {
+   "id": "supplementaries:confetti",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/confetti.json",
+   "textures": [
+    "supplementaries:confetti_0",
+    "supplementaries:confetti_1",
+    "supplementaries:confetti_2",
+    "supplementaries:confetti_3"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:confetti_0": {
+     "png": "assets/supplementaries/textures/particle/confetti_0.png",
+     "bytes": 108,
+     "sha256": "6fce80ecd33340f1c7af1376b7b0fb9da16a522142b394ef986bf8c2eac6278a"
+    },
+    "supplementaries:confetti_1": {
+     "png": "assets/supplementaries/textures/particle/confetti_1.png",
+     "bytes": 109,
+     "sha256": "6a43ba5f12ffe484caad7682b94802b0ca0e2b3cbd28e53ef33a5402692d29b7"
+    },
+    "supplementaries:confetti_2": {
+     "png": "assets/supplementaries/textures/particle/confetti_2.png",
+     "bytes": 109,
+     "sha256": "f2eb4d5a263a42571c261aa362f6f7d67f57c8c02cca5f9c47fe6b7ae680ab87"
+    },
+    "supplementaries:confetti_3": {
+     "png": "assets/supplementaries/textures/particle/confetti_3.png",
+     "bytes": 108,
+     "sha256": "d0b563161337396d152e20c2481546573a65df1e447d0fbff45d8c1ede1d3c3d"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:confetti_dyed",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/confetti_dyed.json",
+   "textures": [
+    "supplementaries:confetti_gray"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:confetti_gray": {
+     "png": "assets/supplementaries/textures/particle/confetti_gray.png",
+     "bytes": 1254,
+     "sha256": "9427d16937619b6a0f5494058a73b02eddea1875d5a4ffe6a83c07af7465c4c2"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:falling_liquid",
+   "route": "VANILLA-SPRITE",
+   "particle_json": "assets/supplementaries/particles/falling_liquid.json",
+   "textures": [
+    "minecraft:drip_hang"
+   ],
+   "note": "the adopt names the measured vanilla sprite list; the matching vanilla particle (the one whose own JSON carries the same list) lands through the mapping table's regen on the flight that verifies it",
+   "verification": "the flight reads the client jar's assets/minecraft/particles/*.json and finds the exact list match \u2014 nothing ships on a memory claim (the manufactured-lookalike trap)"
+  },
+  {
+   "id": "supplementaries:feather",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/feather.json",
+   "textures": [
+    "supplementaries:feather_0",
+    "supplementaries:feather_1",
+    "supplementaries:feather_2"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:feather_0": {
+     "png": "assets/supplementaries/textures/particle/feather_0.png",
+     "bytes": 1261,
+     "sha256": "09a9329a01679c01c06856ca17dedcb4fca491251bd91705a7e04959e2be0183"
+    },
+    "supplementaries:feather_1": {
+     "png": "assets/supplementaries/textures/particle/feather_1.png",
+     "bytes": 1266,
+     "sha256": "8b98c78640345277ef61260398f3bfab262b0a6a5e5f9e03a5cd8a267132d320"
+    },
+    "supplementaries:feather_2": {
+     "png": "assets/supplementaries/textures/particle/feather_2.png",
+     "bytes": 1359,
+     "sha256": "d440b332b63b0e0bc5055ef1902f0eaf7f0676225cabb16c948de29414cd755a"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:speaker_sound",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/speaker_sound.json",
+   "textures": [
+    "supplementaries:speaker_sound"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:speaker_sound": {
+     "png": "assets/supplementaries/textures/particle/speaker_sound.png",
+     "bytes": 1374,
+     "sha256": "4fc180a58337fe35ec0a913ab4c05dec3859536c1c49c3c64fe552de14c136cf"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:stasis",
+   "route": "VANILLA-SPRITE",
+   "particle_json": "assets/supplementaries/particles/stasis.json",
+   "textures": [
+    "minecraft:glitter_7",
+    "minecraft:glitter_6",
+    "minecraft:glitter_5",
+    "minecraft:glitter_4",
+    "minecraft:glitter_3",
+    "minecraft:glitter_2",
+    "minecraft:glitter_1",
+    "minecraft:glitter_0"
+   ],
+   "note": "the adopt names the measured vanilla sprite list; the matching vanilla particle (the one whose own JSON carries the same list) lands through the mapping table's regen on the flight that verifies it",
+   "verification": "the flight reads the client jar's assets/minecraft/particles/*.json and finds the exact list match \u2014 nothing ships on a memory claim (the manufactured-lookalike trap)"
+  },
+  {
+   "id": "supplementaries:streamer",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/streamer.json",
+   "textures": [
+    "supplementaries:streamer_0",
+    "supplementaries:streamer_1",
+    "supplementaries:streamer_2",
+    "supplementaries:streamer_3"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:streamer_0": {
+     "png": "assets/supplementaries/textures/particle/streamer_0.png",
+     "bytes": 1186,
+     "sha256": "15dc95b4e7787501f6dec761a78fc8623f6855258fc7e97d5b94ecf1aff0fcff"
+    },
+    "supplementaries:streamer_1": {
+     "png": "assets/supplementaries/textures/particle/streamer_1.png",
+     "bytes": 1187,
+     "sha256": "b053a65641573d682b6662f26ee4142c6fedbd39159fa3d280807bcedceb7b55"
+    },
+    "supplementaries:streamer_2": {
+     "png": "assets/supplementaries/textures/particle/streamer_2.png",
+     "bytes": 1187,
+     "sha256": "512dfe6e90d0754b92110bbc8a1071d4165fd6c63e712f16e2e384410221b517"
+    },
+    "supplementaries:streamer_3": {
+     "png": "assets/supplementaries/textures/particle/streamer_3.png",
+     "bytes": 1185,
+     "sha256": "c42934ff2307971b85644e73a3ed636953f0a0dc6b319719b12005fa8c5e69ac"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:streamer_dyed",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/streamer_dyed.json",
+   "textures": [
+    "supplementaries:streamer_gray"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:streamer_gray": {
+     "png": "assets/supplementaries/textures/particle/streamer_gray.png",
+     "bytes": 1332,
+     "sha256": "1325530a6637d56bd87c3f47bf2ce35ee3040e0805ba5459a4c840be2b2c1c0c"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:suds",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/suds.json",
+   "textures": [
+    "supplementaries:suds_0",
+    "supplementaries:suds_1",
+    "supplementaries:suds_2",
+    "supplementaries:suds_3"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:suds_0": {
+     "png": "assets/supplementaries/textures/particle/suds_0.png",
+     "bytes": 1376,
+     "sha256": "c787737300a873fcc26f96654ec77060c73b3e420cc79380a6849022488b18bc"
+    },
+    "supplementaries:suds_1": {
+     "png": "assets/supplementaries/textures/particle/suds_1.png",
+     "bytes": 1373,
+     "sha256": "f90836f60bbc8f23124148ed5e8a98cc9c94f65874dc1ca2ba8cda7b76d59448"
+    },
+    "supplementaries:suds_2": {
+     "png": "assets/supplementaries/textures/particle/suds_2.png",
+     "bytes": 1389,
+     "sha256": "b58a79a5e2a50d8adac403eb82e22a32d11c87e0114a16d0f0ac757516e2d6e0"
+    },
+    "supplementaries:suds_3": {
+     "png": "assets/supplementaries/textures/particle/suds_3.png",
+     "bytes": 1356,
+     "sha256": "958489e0d3d4f0e353cb572be5b52ab17c037fb38f40a526bd416320357c067d"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:suds_emitter",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/suds_emitter.json",
+   "textures": [
+    "supplementaries:suds_0"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:suds_0": {
+     "png": "assets/supplementaries/textures/particle/suds_0.png",
+     "bytes": 1376,
+     "sha256": "c787737300a873fcc26f96654ec77060c73b3e420cc79380a6849022488b18bc"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:sugar",
+   "route": "RENDER-CLASS",
+   "particle_json": "assets/supplementaries/particles/sugar.json",
+   "textures": [],
+   "note": "no texture list exists \u2014 the data route: the replay rebuilds the vanilla-side equivalent options it already knows (block_marker carrying the cell's own blockstate where the family names one), else the poof ledger stays and the render-class decompile rides the flight",
+   "verification": "the render-class decompile + the options route receipt on the flight; the poof ledger stays honest until then"
+  },
+  {
+   "id": "supplementaries:wind_stream",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/wind_stream.json",
+   "textures": [
+    "supplementaries:wind_stream_0",
+    "supplementaries:wind_stream_1",
+    "supplementaries:wind_stream_2",
+    "supplementaries:wind_stream_3"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:wind_stream_0": {
+     "png": "assets/supplementaries/textures/particle/wind_stream_0.png",
+     "bytes": 1301,
+     "sha256": "c8fd833798c5e4eaaeffd08c07f53b886754e7e0bef7376f7584da091a57f6fe"
+    },
+    "supplementaries:wind_stream_1": {
+     "png": "assets/supplementaries/textures/particle/wind_stream_1.png",
+     "bytes": 1299,
+     "sha256": "ad9fa2b743e9c7f20d6afd6908d279750fa1726a4c3c0c8e7ac7b07bc478638c"
+    },
+    "supplementaries:wind_stream_2": {
+     "png": "assets/supplementaries/textures/particle/wind_stream_2.png",
+     "bytes": 1331,
+     "sha256": "da6f861b2c08049352602b0110955a9ec9ad2672d37cb11cb60b864904d65420"
+    },
+    "supplementaries:wind_stream_3": {
+     "png": "assets/supplementaries/textures/particle/wind_stream_3.png",
+     "bytes": 1330,
+     "sha256": "ae8aec4df048d06c26f86ac21bd3975c0dc902bed09321a0e45b92fb67d57edf"
+    }
+   }
+  },
+  {
+   "id": "supplementaries:wind_swirl",
+   "route": "OWN-TEXTURE-BILLBOARD",
+   "particle_json": "assets/supplementaries/particles/wind_swirl.json",
+   "textures": [
+    "supplementaries:wind_swirl"
+   ],
+   "note": "the captured sprites ride the pack as byte-exact PNGs (the mesh lane's hostSprite law) and the replay serves the billboard quad at the cell \u2014 the REAL look on the vanilla client",
+   "verification": "the capture receipts below (sha256 per sprite) + the orbit set's multi-angle shots judge the served look; the MOTION gap stays the named gap (the 14-dr law), never a pixel gate",
+   "capture": {
+    "supplementaries:wind_swirl": {
+     "png": "assets/supplementaries/textures/particle/wind_swirl.png",
+     "bytes": 104,
+     "sha256": "4effba4d96b6fba3aa8cd5ce046b2a52dc8074a27682d0c3deda0019d8817a96"
+    }
+   }
+  }
+ ]
+}

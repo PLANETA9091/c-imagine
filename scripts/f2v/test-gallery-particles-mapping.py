@@ -159,6 +159,50 @@ def main() -> int:
               "PASS" if ok else f"FAIL {rows}")
         failures += 0 if ok else 1
 
+    # 5: the 15-e98 verified rows (the client-jar receipts live in
+    # particle-adopt-wiring-e98.json): the vanilla-sprite adopts land on
+    # their exact-list matches, the honest splash row beats the generic ash
+    # bucket on 'splashing_liquid' (the e95 substring-accident fix), and
+    # no other id's routing moved
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        scenes = root / "scenes"
+        scenes.mkdir()
+        rows_in = [
+            "supplementaries:bottling_xp", "supplementaries:stasis",
+            "supplementaries:falling_liquid",
+            "supplementaries:splashing_liquid",
+            # the ash-bucket controls: 'ash' must still ride ash, and a
+            # plain id must still ride the default
+            "mekanism:ash_like", "mod:totally_unrelated",
+        ]
+        lines = ["cell\tx\ty\tz\tparticle\tdyn\tnote\n"]
+        for i, pid in enumerate(rows_in):
+            lines.append(f"cell\t{i % 11}\t{i // 11 - 60}\t9\t{pid}\t1\tok\n")
+        (scenes / "gallery-particle-supplementaries-p0.tsv").write_text(
+            "".join(lines), encoding="utf-8")
+        r = gen(scenes, root / "visual-particles.tsv")
+        rows = parse(root / "visual-particles.tsv")
+        want = {
+            "supplementaries:bottling_xp": ("minecraft:end_rod",),
+            "supplementaries:stasis": ("minecraft:end_rod",),
+            "supplementaries:falling_liquid":
+                ("minecraft:dripping_dripstone_lava",),
+            "supplementaries:splashing_liquid": ("minecraft:splash",),
+            "mekanism:ash_like": ("minecraft:ash",),
+            "mod:totally_unrelated": (gpm.DEFAULT,),
+        }
+        ok = r.returncode == 0
+        bad = {}
+        for pid, (target,) in want.items():
+            got = rows.get(pid, (None, None))[0]
+            if got != target:
+                bad[pid] = (got, target)
+        ok = ok and not bad
+        print("5 the 15-e98 verified rows (vanilla-sprite picks, splash "
+              "beats ash, no drift):", "PASS" if ok else f"FAIL {bad}")
+        failures += 0 if ok else 1
+
     print("SMOKE:", "ALL PASS" if failures == 0 else f"{failures} FAILURES")
     return 1 if failures else 0
 

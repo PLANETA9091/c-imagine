@@ -303,6 +303,249 @@ public final class F2vPack {
         }
     }
 
+    // ---- 15-e98 THE PARTICLE ADOPT SURFACE (the billboards) ----------------
+
+    /**
+     * One PARTICLE-BILLBOARD row (15-e98): an OWN-TEXTURE-BILLBOARD family
+     * of the adopt surface's route ledger, served as a REAL camera-facing
+     * quad of the family's OWN captured sprite. The frame-0 sprite rides
+     * the pack byte-exact (the sha256 receipt re-verified at build time —
+     * unverified bytes never ship) and the replay spawns the display at the
+     * cell (billboard CENTER — the vanilla particle render law: every
+     * particle IS a camera-facing quad of its sprite; the MOTION gap stays
+     * the named gap, the 14-dr law, judged by the orbit shots, never a
+     * pixel gate). The own-cmd law: the 420000+i space, above the fluid
+     * texture (400000+i) and cube (410000+i) spaces.
+     */
+    public record ParticleBillboard(String moddedId, String frame0, float cmd,
+                                    String modelRef) {
+    }
+
+    /** The loaded adopt wiring table (the verified OWN-TEXTURE-BILLBOARD
+     * rows: id, frame0 sprite, frame0 sha256, host sprites csv, host
+     * sha256s csv). */
+    private static volatile List<String[]> particleBillboardTable = List.of();
+    private static volatile List<String> particleBillboardWarnings = List.of();
+
+    /** The adopt table's load paths, in order: the repo checkout's
+     *  scripts/f2v/dig/ (the wiring leg's committed emit) then the pack dir
+     *  (the CLI's carry — the boot's load path, where scripts/ may not
+     *  sit). The beanim two-path law verbatim. */
+    public static List<String> loadParticleBillboardTable(Path repoDigDir,
+                                                          Path outDir) {
+        List<String> tried = new ArrayList<>();
+        for (Path p : new Path[]{repoDigDir, outDir}) {
+            if (p == null) {
+                continue;
+            }
+            Path tsv = p.resolve("particle-adopt-wiring-e98.tsv");
+            tried.add(tsv.toString());
+            if (Files.isRegularFile(tsv)) {
+                try {
+                    loadParticleBillboardTableFile(tsv);
+                    return tried;
+                } catch (IOException e) {
+                    particleBillboardWarnings = List.of(
+                            "pbillboard: adopt table read failed: " + tsv + ": " + e);
+                    return tried;
+                }
+            }
+        }
+        particleBillboardWarnings = List.of();
+        particleBillboardTable = List.of();
+        return tried;
+    }
+
+    /** The loader's own warnings (empty when the load was clean or absent). */
+    public static List<String> particleBillboardWarnings() {
+        return particleBillboardWarnings;
+    }
+
+    /** True when an adopt table loaded (the pack pass's gate). */
+    public static boolean hasParticleBillboardTable() {
+        return !particleBillboardTable.isEmpty();
+    }
+
+    /** The loaded table's copy into the pack dir (the boot's own load path). */
+    public static void copyParticleBillboardTable(Path target) throws IOException {
+        // the table reloads from its source on copy (the loader keeps no
+        // path state; the two-path law's caller knows the loaded file)
+        List<String[]> t = particleBillboardTable;
+        if (t.isEmpty()) {
+            return;
+        }
+        writeParticleBillboardTable(target, t);
+    }
+
+    private static void writeParticleBillboardTable(Path target,
+                                                    List<String[]> t) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        for (String[] row : t) {
+            sb.append(String.join("\t", row)).append('\n');
+        }
+        Files.writeString(target, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    static void loadParticleBillboardTableFile(Path tsv) throws IOException {
+        List<String[]> parsed = new ArrayList<>();
+        for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            String[] c = line.split("\t", -1);
+            if (c.length < 5) {
+                continue;
+            }
+            String[] shas = c[4].split(",");
+            if (c[3].split(",").length != shas.length) {
+                particleBillboardWarnings = List.of(
+                        "pbillboard: row sprite/sha count mismatch: " + c[0]);
+                continue;
+            }
+            parsed.add(new String[]{c[0], c[1], c[2], c[3], c[4]});
+        }
+        particleBillboardTable = parsed;
+    }
+
+    /**
+     * 15-e98 THE PARTICLE-BILLBOARD PASS: for each verified adopt row,
+     * extract every host sprite's PNG from the ladder jars (byte-exact,
+     * sha256 re-verified against the wiring receipt — a mismatch DROPS the
+     * row, the honest degradation, named), host the PNGs at their jar paths
+     * (the mesh lane's hostSprite law — the hosted path mirrors the jar
+     * path verbatim; particle frames are single-frame files, no strips, so
+     * no crop law rides), and synthesize the frame-0 flat item model
+     * (item/generated + layer0 — the fluid texture-model's own shape).
+     * Deterministic (sorted rows, first jar wins per path). The absent
+     * table = an empty list = a byte-identical build.
+     */
+    static List<ParticleBillboard> scanParticleBillboards(List<Path> jars,
+                                                          TreeMap<String, byte[]> entries,
+                                                          List<String> warnings) throws IOException {
+        List<String[]> table = particleBillboardTable;
+        if (table.isEmpty()) {
+            return List.of();
+        }
+        // the jar path index (first jar wins per path — the fluid law)
+        java.util.Map<String, Path> byPath = new java.util.HashMap<>();
+        for (Path jar : jars) {
+            try (ZipFile zf = new ZipFile(jar.toFile())) {
+                java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    ZipEntry e = en.nextElement();
+                    if (!e.isDirectory()) {
+                        byPath.putIfAbsent(e.getName(), jar);
+                    }
+                }
+            } catch (IOException openBad) {
+                warnings.add("pbillboard: jar unreadable " + jar + ": " + openBad);
+            }
+        }
+        List<ParticleBillboard> out = new ArrayList<>();
+        int i = 0;
+        for (String[] row : table) {
+            String id = row[0];
+            String frame0 = row[1];
+            String[] sprites = row[3].split(",");
+            String[] shas = row[4].split(",");
+            String ns = id.split(":", 2)[0];
+            // extract + verify every host sprite; a failure drops the row
+            boolean ok = true;
+            for (int s = 0; s < sprites.length && ok; s++) {
+                String name = sprites[s].split(":", 2)[1];
+                String png = "assets/" + ns + "/textures/particle/" + name + ".png";
+                Path jf = byPath.get(png);
+                if (jf == null) {
+                    warnings.add("pbillboard: " + id + " sprite PNG absent: "
+                            + png + " — row dropped");
+                    ok = false;
+                    break;
+                }
+                byte[] blob;
+                try (ZipFile zf = new ZipFile(jf.toFile())) {
+                    ZipEntry e = zf.getEntry(png);
+                    blob = e == null ? null : zf.getInputStream(e).readAllBytes();
+                }
+                if (blob == null) {
+                    warnings.add("pbillboard: " + id + " sprite PNG absent: "
+                            + png + " — row dropped");
+                    ok = false;
+                    break;
+                }
+                String sha = sha256Hex(blob);
+                if (!sha.equalsIgnoreCase(shas[s])) {
+                    warnings.add("pbillboard: " + id + " sprite sha256 mismatch "
+                            + png + " (want " + shas[s] + ", got " + sha
+                            + ") — row dropped");
+                    ok = false;
+                    break;
+                }
+                // the hostSprite law: the pack hosts the capture at the
+                // jar's own path, byte-exact
+                entries.putIfAbsent(png, blob);
+            }
+            if (!ok) {
+                continue;
+            }
+            String fname = frame0.split(":", 2)[1];
+            String texRef = ns + ":particle/" + fname;
+            String modelPath = "assets/c-imagine/models/pbillboard/p" + i + ".json";
+            if (entries.containsKey(modelPath)) {
+                continue;
+            }
+            String json = "{\"parent\": \"minecraft:item/generated\", "
+                    + "\"textures\": {\"layer0\": \"" + texRef + "\"}}";
+            entries.put(modelPath, json.getBytes(StandardCharsets.UTF_8));
+            out.add(new ParticleBillboard(id, frame0, 420000f + i,
+                    "c-imagine:pbillboard/p" + i));
+            warnings.add("pbillboard: " + id + " frame0=" + frame0
+                    + " cmd=" + (420000f + i) + " sprites=" + sprites.length
+                    + " (the sha256 receipts re-verified at build)");
+            i++;
+        }
+        return out;
+    }
+
+    /** sha256 hex of a byte array (the receipt law). */
+    private static String sha256Hex(byte[] blob) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest
+                    .getInstance("SHA-256");
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest(blob)) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** Read the particle-billboard manifest (15-e98): modded_id -> cmd.
+     *  Absent file = an empty map (the billboard route rides absent — the
+     *  honest backlog). */
+    public static java.util.Map<String, Float> readParticleBillboardManifest(Path tsv)
+            throws IOException {
+        java.util.Map<String, Float> map = new java.util.HashMap<>();
+        if (!Files.isRegularFile(tsv)) {
+            return map;
+        }
+        for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            String[] c = line.split("\t");
+            if (c.length >= 3) {
+                try {
+                    map.putIfAbsent(c[0], Float.parseFloat(c[2]));
+                } catch (NumberFormatException nfe) {
+                    // a malformed row keeps the manifest's other rows
+                }
+            }
+        }
+        return map;
+    }
+
     /** Read the fluid-color manifest (14-cd): fluidId -> {r,g,b} 0..255.
      *  Absent file = an empty table (the chemical cube channel stays off —
      *  the pack stays byte-identical to today's build). */
@@ -3005,9 +3248,17 @@ public final class F2vPack {
         // compares honestly, dyn class).
         List<FluidTexture> fluidTextures =
                 scanFluidTextures(jars, entries, warnings);
+        // 15-e98 THE PARTICLE-BILLBOARD PASS rides the build after the fluid
+        // scan: the adopt table's verified rows extract + verify + host +
+        // model here (the absent table = an empty list = byte-identical).
+        // The rows join EVERY later paper.json re-emit (the dispatch must
+        // carry the cmds wherever the last write happens).
+        List<ParticleBillboard> particleBillboards =
+                scanParticleBillboards(jars, entries, warnings);
         String spaces = System.getProperty("cim.f2v.paperSpaces", "all");
-        if (!fluidTextures.isEmpty()) {
-            // re-emit paper.json with items + gallery + fluid rows merged
+        if (!fluidTextures.isEmpty() || !particleBillboards.isEmpty()) {
+            // re-emit paper.json with items + gallery + fluid + billboard
+            // rows merged
             List<Map.Entry<Float, String>> paperEntries =
                     new ArrayList<>(paperFloatEntries);
             for (GalleryPack.Resolved r : gallery) {
@@ -3021,6 +3272,9 @@ public final class F2vPack {
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));
             }
+            for (ParticleBillboard p : particleBillboards) {
+                paperEntries.add(Map.entry(p.cmd(), p.modelRef()));
+            }
             paperEntries.sort(Map.Entry.comparingByKey());
             entries.put("assets/minecraft/items/paper.json",
                     itemDef("paper", paperEntries,
@@ -3032,6 +3286,20 @@ public final class F2vPack {
             }
             Files.writeString(outDir.resolve("visual-gallery-fluids.tsv"),
                     fl.toString(), StandardCharsets.UTF_8);
+        }
+        if (!particleBillboards.isEmpty()) {
+            // 15-e98: the billboard manifest rides its own tsv (the replay's
+            // readParticleBillboardMap resolves the probe-page cells through
+            // it — the fluid manifest's own shape)
+            StringBuilder pb = new StringBuilder();
+            for (ParticleBillboard p : particleBillboards) {
+                pb.append(p.moddedId()).append('\t').append(p.frame0())
+                        .append('\t').append(p.cmd()).append('\t')
+                        .append(p.modelRef()).append('\n');
+            }
+            Files.writeString(
+                    outDir.resolve("visual-gallery-particles-billboard.tsv"),
+                    pb.toString(), StandardCharsets.UTF_8);
         }
 
         // 14-dx-f + 14-dz2: the animated-sprite states — the gallery build's
@@ -3098,6 +3366,9 @@ public final class F2vPack {
             }
             for (FluidTexture ft : fluidTextures) {
                 paperEntries.add(Map.entry(ft.cmd(), ft.modelRef()));
+            }
+            for (ParticleBillboard p : particleBillboards) {
+                paperEntries.add(Map.entry(p.cmd(), p.modelRef()));
             }
             for (FluidCube fc : fluidCubes) {
                 paperEntries.add(Map.entry(fc.cmd(), fc.modelRef()));
@@ -5072,6 +5343,30 @@ public final class F2vPack {
                             + copyBad);
                 }
             }
+            // 15-e98: the particle adopt table loads in the CLI JVM too (the
+            // same two-path law) and carries into the pack dir — the absent
+            // table = the billboard route rides absent, named
+            List<String> pbTried = loadParticleBillboardTable(
+                    Path.of(System.getProperty("user.dir"), "scripts", "f2v", "dig"),
+                    outDir);
+            for (String w : particleBillboardWarnings()) {
+                System.out.println("f2v pack: warn " + w);
+            }
+            System.out.println("f2v pbillboard: adopt table "
+                    + (hasParticleBillboardTable()
+                            ? "loaded (" + particleBillboardTable.size()
+                                    + " row(s), tried " + pbTried + ")"
+                            : "absent — the billboard route rides absent (tried "
+                                    + pbTried + ")"));
+            if (hasParticleBillboardTable()) {
+                try {
+                    copyParticleBillboardTable(outDir.resolve(
+                            "particle-adopt-wiring-e98.tsv"));
+                } catch (Exception copyBad) {
+                    System.out.println("f2v pack: warn pbillboard: table carry failed: "
+                            + copyBad);
+                }
+            }
             Path manifest = outDir.resolve("visual-items.tsv");
             List<Path> extraAssets = new ArrayList<>();
             for (int i = 3; i < args.length - 1; i++) {
@@ -6987,6 +7282,7 @@ public final class F2vPack {
         captureFirstPickSelftest(failures);
         capturedLightSelftest(failures);
         fluidAnimatedReceiptSelftest(failures);
+        particleBillboardSelftest(failures);
         placeholderLedgerSelftest(failures);
         freshOutputSelftest(failures);
         exactFaceTileSelftest(failures);
@@ -9407,6 +9703,102 @@ public final class F2vPack {
                     "fluid anim: a strip without the mcmeta stays unrecorded");
         } finally {
             GalleryPack.resetAnimatedStates();
+            deleteRecursively(root);
+        }
+    }
+
+    /** 15-e98 THE PARTICLE-BILLBOARD PASS's own battery: the adopt table
+     *  loads (the two-path law), the verified row's sprites extract + host
+     *  byte-exact (the sha256 receipt re-verified), the frame-0 model
+     *  synthesizes on its own cmd, the manifest writes + reads back — and a
+     *  tampered sprite DROPS the row (the honest degradation, named). */
+    private static void particleBillboardSelftest(List<String> failures) throws IOException {
+        Path root = Files.createTempDirectory("f2v-pbillboard");
+        try {
+            var sprite = new java.awt.image.BufferedImage(8, 8,
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 8; y++) {
+                for (int x = 0; x < 8; x++) sprite.setRGB(x, y, 0xFF3060C0);
+            }
+            var spritePng = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(sprite, "png", spritePng);
+            var spritePng2 = new java.io.ByteArrayOutputStream();
+            sprite.setRGB(0, 0, 0xFF000000);
+            javax.imageio.ImageIO.write(sprite, "png", spritePng2);
+            String sha0 = sha256Hex(spritePng.toByteArray());
+            String sha1 = sha256Hex(spritePng2.toByteArray());
+            Path jar = root.resolve("fixture.jar");
+            writeJar(jar, new TreeMap<>(Map.of(
+                    "assets/fixture/textures/particle/sparkle_0.png",
+                    spritePng.toByteArray(),
+                    "assets/fixture/textures/particle/sparkle_1.png",
+                    spritePng2.toByteArray())));
+            // the wiring table (the instrument's own shape): one GOOD row
+            // and one row whose frame-0 sha does NOT match the jar (tampered)
+            Path table = root.resolve("particle-adopt-wiring-e98.tsv");
+            Files.writeString(table,
+                    "fixture:sparkle\tfixture:sparkle_0\t" + sha0
+                            + "\tfixture:sparkle_0,fixture:sparkle_1\t" + sha0 + "," + sha1 + "\n"
+                            + "fixture:tampered\tfixture:sparkle_0\t" + "0".repeat(64)
+                            + "\tfixture:sparkle_0\t" + "0".repeat(64) + "\n",
+                    StandardCharsets.UTF_8);
+            // the two-path law: the repo-dig path misses, the outDir hit loads
+            List<String> tried = loadParticleBillboardTable(
+                    root.resolve("no-dig-dir"), root);
+            expect(failures, hasParticleBillboardTable(),
+                    "pbillboard: the adopt table loads from the pack dir path");
+            expect(failures, tried.toString().contains(
+                    "particle-adopt-wiring-e98.tsv"),
+                    "pbillboard: the load tries the two paths in order");
+            TreeMap<String, byte[]> entries = new TreeMap<>();
+            List<String> warnings = new ArrayList<>();
+            List<ParticleBillboard> rows = scanParticleBillboards(
+                    List.of(jar), entries, warnings);
+            expect(failures, rows.size() == 1,
+                    "pbillboard: the good row serves, the tampered row DROPS (got "
+                            + rows.size() + ")");
+            expect(failures, rows.get(0).moddedId().equals("fixture:sparkle"),
+                    "pbillboard: the surviving row is the verified family");
+            expect(failures, rows.get(0).cmd() == 420000.0f,
+                    "pbillboard: the own-cmd space (420000+i) allocates from zero");
+            expect(failures, rows.get(0).modelRef().equals("c-imagine:pbillboard/p0"),
+                    "pbillboard: the model ref carries the wrapper ns");
+            expect(failures, java.util.Arrays.equals(
+                            entries.get("assets/fixture/textures/particle/sparkle_0.png"),
+                            spritePng.toByteArray()),
+                    "pbillboard: the hosted sprite is the capture, byte-exact");
+            expect(failures, entries.containsKey(
+                            "assets/c-imagine/models/pbillboard/p0.json"),
+                    "pbillboard: the frame-0 model synthesizes into the pack");
+            String model = new String(
+                    entries.get("assets/c-imagine/models/pbillboard/p0.json"),
+                    StandardCharsets.UTF_8);
+            expect(failures, model.contains("minecraft:item/generated")
+                            && model.contains("fixture:particle/sparkle_0"),
+                    "pbillboard: the model rides item/generated + the family's own texture");
+            expect(failures, warnings.stream().anyMatch(
+                            w -> w.contains("fixture:tampered") && w.contains("dropped")),
+                    "pbillboard: the tampered row's drop is named in the warnings");
+            // the manifest round-trip (the replay's read)
+            Path mf = root.resolve("visual-gallery-particles-billboard.tsv");
+            Files.writeString(mf,
+                    "fixture:sparkle\tfixture:sparkle_0\t420000\tc-imagine:pbillboard/p0\n",
+                    StandardCharsets.UTF_8);
+            var map = readParticleBillboardManifest(mf);
+            expect(failures, Float.valueOf(420000.0f).equals(map.get("fixture:sparkle")),
+                    "pbillboard: the manifest reads back id -> cmd");
+            expect(failures, map.get("fixture:absent") == null,
+                    "pbillboard: an unlisted id rides absent (the honest backlog)");
+            // the carry law: the loaded table copies into the pack dir
+            copyParticleBillboardTable(root.resolve("carried.tsv"));
+            expect(failures, Files.isRegularFile(root.resolve("carried.tsv"))
+                            && Files.readString(root.resolve("carried.tsv"),
+                            StandardCharsets.UTF_8).startsWith("fixture:sparkle\t"),
+                    "pbillboard: the carry law writes the loaded table verbatim");
+            particleBillboardTable = List.of();
+        } finally {
+            particleBillboardTable = List.of();
+            particleBillboardWarnings = List.of();
             deleteRecursively(root);
         }
     }

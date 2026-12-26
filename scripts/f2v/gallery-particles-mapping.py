@@ -120,6 +120,22 @@ CATEGORY_TABLE = [
     ("laser", "minecraft:crit"),
     ("projectile", "minecraft:crit"),
     ("cannon", "minecraft:crit"),
+    # 15-e98 THE VANILLA-SPRITE ADOPT ROWS (the client-jar-verified exact
+    # list matches, particle-adopt-wiring-e98.json's own receipts): the
+    # family's measured sprite list IS a vanilla particle's own list — the
+    # match found in the 26.3 client jar's assets/minecraft/particles/*,
+    # the pick = alphabetically first (a mechanical tie-break: several
+    # vanilla particles share the list; the static replay renders them
+    # identically, speed 0 = one static sprite). Nothing ships without its
+    # receipt (the manufactured-lookalike trap).
+    ("bottling_xp", "minecraft:end_rod"),       # glitter_7..0 (also totem_of_undying)
+    ("stasis", "minecraft:end_rod"),            # glitter_7..0 (also totem_of_undying)
+    ("falling_liquid", "minecraft:dripping_dripstone_lava"),  # drip_hang (the six dripping family)
+    # 15-e98 THE HONEST SPLASH ROW (the e95 naming finding's pre-registered
+    # fix): "splashing_liquid" was riding keyword:ash — the substring
+    # accident ('ash' inside 'spl-ASH-ing'); the specific row lands BEFORE
+    # the generic ash bucket so the family rides the splash bucket it names
+    ("splash", "minecraft:splash"),
     # generic elemental buckets (the specific compounds above match first)
     ("spore", "minecraft:warped_spore"),
     ("bubble", "minecraft:bubble"),
