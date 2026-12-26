@@ -6044,8 +6044,26 @@ jobs:
               BEANIM=""
               [ -f "srv-wall/c-imagine/f2v/visual-gallery-beanim.tsv" ] && \
                 BEANIM="--beanim-states srv-wall/c-imagine/f2v/visual-gallery-beanim.tsv"
+              # 15-e93 THE SELF-PAIR WIRE (the splice's remaining missed args,
+              # the 14-aa race guard's and the demote args' third sibling, named
+              # by the adopt-surface families' per-family dig —
+              # scripts/f2v/dig/particle-class-dig-e93.json): the tile lane's
+              # join feeds the t1 second frames to the join (the 14-br
+              # self-consistency pair) and this lane never did — every sm join
+              # row rode self_ae [null,null] on EVERY flight, so the 14-dw
+              # ANIMATED law was dead-wired here: the measured particle classes
+              # (the lit-candle flame+smoke clouds, the blaze ember drift — the
+              # dig's pixel forensics name the deltas to the flame/smoke
+              # regions while the holder/cage/nixie glyphs byte-match) rode RED
+              # where the same rows ride ANIMATED on the tile side. SELF_T/
+              # SELF_O ride the tile lane's own contract verbatim (the missing
+              # t1 = the honest skip); the demoted rows stay NAMED AS DATA
+              # (the census's animated column), never gated, never staged away.
+              SELF_T=""; SELF_O=""
+              [ -f "truth-shots/gal-p-$NS$p-t1.png" ] && SELF_T="--truth-self truth-shots/gal-p-$NS$p-t1.png"
+              [ -f "ours-shots/ours-gal-p-$NS$p-t1.png" ] && SELF_O="--ours-self ours-shots/ours-gal-p-$NS$p-t1.png"
               pjoin 0 python3 scripts/cimscene/gallery-diff.py --truth "$T" --ours "$O" \
-                --manifest "$M" $ANIM $BEANIM \
+                --manifest "$M" $ANIM $BEANIM $SELF_T $SELF_O \
                 --out "gallery-report-sm/join-sm-$NS-p$p.json" \
                 --pitch 2 \
                 --demote-family '^dynamictrees:[a-z_0-9]*(leaves|branch|root|trunk|sapling|pod|cocoa)[a-z_0-9]*(?:\[|$)' \
