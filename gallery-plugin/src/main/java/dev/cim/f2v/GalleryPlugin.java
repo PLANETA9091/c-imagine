@@ -2152,7 +2152,157 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             }
             return n;
         });
+        galleryPageAmbientParticles(ns, page, manifestName, cells);
         return placed == null ? 0 : placed;
+    }
+
+    // =====================================================================
+    // 15-e94 THE PARTICLE ADOPT SURFACE — the candle holder's ambient route
+    // (the particle-spawn-census-e94's own adopt list: the jar's law is a
+    // CLIENT-ONLY animateTick — no server path, no lane replay covers the
+    // ambient, and the engine's state law never translates modded ids — so
+    // the ambient flame/smoke is ABSENT on ours; the lab's plugin spawns the
+    // SAME vanilla particles at the JAR'S OWN offsets per the law:
+    // SMALL_FLAME every tick per wick + SMOKE p=0.30 — the verification
+    // rides the MOTION law (the boot-log spawn receipt + the orbit set's
+    // multi-angle shots), never a pixel gate: the 14-dr law's own reason —
+    // the random phases forbid determinism).
+    private static final java.util.Map<String, org.bukkit.scheduler.BukkitTask>
+            AMBIENT_TASKS = new java.util.HashMap<>();
+
+    private static String cellStateValue(String state, String key) {
+        int k = state.indexOf(key + "=");
+        if (k < 0) return null;
+        int start = k + key.length() + 1;
+        int end = state.indexOf(',', start);
+        if (end < 0) end = state.indexOf(']', start);
+        if (end < 0) return null;
+        return state.substring(start, end);
+    }
+
+    /**
+     * The wick offsets per the JAR'S OWN law — never a reimplementation:
+     * 1st the loaded supplementaries CandleHolderBlock's own public static
+     * getDefaultParticleOffsets(BlockState) on the cell's real state (the
+     * layer hosts the real mod classes); 2nd the vanilla candle's own
+     * public static getParticleOffsets(BlockState) (the same law the
+     * supplementaries tables copy); any reflection miss = the honest null
+     * (the route skips the cell and the boot receipt names it).
+     */
+    private java.util.List<double[]> candleWickOffsets(int x, int y, int z) {
+        org.bukkit.World w = org.bukkit.Bukkit.getWorld(worldName());
+        if (w == null) return null;
+        Object nmsState;
+        try {
+            Object data = w.getBlockAt(x, y, z).getBlockData();
+            nmsState = data.getClass().getMethod("getState").invoke(data);
+        } catch (Throwable t) {
+            return null;
+        }
+        String[] candidates = new String[]{
+                "net.mehvahdjukaar.supplementaries.common.block.blocks.CandleHolderBlock",
+                "cim.shadow.mc1211.net.mehvahdjukaar.supplementaries.common.block.blocks.CandleHolderBlock",
+                "net.minecraft.world.level.block.CandleBlock",
+                "cim.shadow.mc1211.net.minecraft.world.level.block.CandleBlock",
+        };
+        String[] methods = new String[]{"getDefaultParticleOffsets", "getParticleOffsets"};
+        for (String cn : candidates) {
+            Class<?> cls;
+            try {
+                cls = Class.forName(cn);
+            } catch (Throwable notHere) {
+                continue;
+            }
+            for (String mn : methods) {
+                try {
+                    java.lang.reflect.Method m = null;
+                    for (java.lang.reflect.Method mm : cls.getDeclaredMethods()) {
+                        if (mm.getName().equals(mn)
+                                && java.lang.reflect.Modifier.isStatic(mm.getModifiers())
+                                && mm.getParameterCount() == 1) {
+                            m = mm;
+                            break;
+                        }
+                    }
+                    if (m == null) continue;
+                    Object result = m.invoke(null, nmsState);
+                    if (!(result instanceof Iterable)) continue;
+                    java.util.List<double[]> offs = new java.util.ArrayList<>();
+                    for (Object v : (Iterable<?>) result) {
+                        double vx = vecComponent(v, "x"), vy = vecComponent(v, "y"),
+                                vz = vecComponent(v, "z");
+                        offs.add(new double[]{x + vx, y + vy, z + vz});
+                    }
+                    if (!offs.isEmpty()) return offs;
+                } catch (Throwable wrongShape) {
+                    // try the next method/class
+                }
+            }
+        }
+        return null;
+    }
+
+    private static double vecComponent(Object vec, String comp) {
+        for (String mn : new String[]{comp, "get" + Character.toUpperCase(comp.charAt(0))
+                + comp.substring(1)}) {
+            try {
+                return (double) vec.getClass().getMethod(mn).invoke(vec);
+            } catch (Throwable notThatName) {
+                // next name
+            }
+        }
+        return Double.NaN;
+    }
+
+    private void galleryPageAmbientParticles(String ns, int page,
+                                             String manifestName,
+                                             java.util.List<String[]> cells) {
+        org.bukkit.scheduler.BukkitTask prev = AMBIENT_TASKS.remove(manifestName);
+        if (prev != null) prev.cancel();
+        java.util.List<int[]> wickCells = new java.util.ArrayList<>();
+        for (String[] row : cells) {
+            if (row.length < 5) continue;
+            String state = row[4];
+            if (!state.startsWith("supplementaries:candle_holder[")
+                    || !state.contains("lit=true")) continue;
+            try {
+                int cx = Integer.parseInt(row[1]);
+                int cy = Integer.parseInt(row[2]);
+                int cz = Integer.parseInt(row[3]);
+                String cands = cellStateValue(state, "candles");
+                int candles = cands == null ? 1 : Math.max(1, Math.min(4,
+                        Integer.parseInt(cands)));
+                wickCells.add(new int[]{cx, cy, cz, candles});
+            } catch (NumberFormatException badRow) {
+                continue;
+            }
+        }
+        if (wickCells.isEmpty()) return;
+        final java.util.List<int[]> wickList = wickCells;
+        org.bukkit.scheduler.BukkitTask task = org.bukkit.Bukkit.getScheduler()
+                .runTaskTimer(this, () -> {
+                    org.bukkit.World w = org.bukkit.Bukkit.getWorld(worldName());
+                    if (w == null) return;
+                    java.util.Random r = new java.util.Random();
+                    for (int[] wc : wickList) {
+                        java.util.List<double[]> offs = candleWickOffsets(wc[0], wc[1], wc[2]);
+                        if (offs == null) continue;
+                        for (double[] o : offs) {
+                            w.spawnParticle(org.bukkit.Particle.SMALL_FLAME,
+                                    o[0], o[1], o[2], 0, 0, 0, 0);
+                            if (r.nextDouble() < 0.30) {
+                                w.spawnParticle(org.bukkit.Particle.SMOKE,
+                                        o[0], o[1], o[2], 0, 0, 0, 0);
+                            }
+                        }
+                    }
+                }, 2L, 1L);
+        AMBIENT_TASKS.put(manifestName, task);
+        log().warning(LOG_PREFIX + "f2v ambient: page " + page + " (" + ns + "/"
+                + manifestName + ") adopt route ON — " + wickList.size()
+                + " lit candle_holder cell(s), the jar's own law: SMALL_FLAME per "
+                + "tick per wick + SMOKE p=0.30 (the MOTION-law verification, never "
+                + "a pixel gate)");
     }
 
     // 14-e155 THE AO CENSUS (the e154/e154b design) — SUPERSEDED BY THE
