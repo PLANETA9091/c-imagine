@@ -1,0 +1,973 @@
+{
+ "schema": "particle-probe-transport-e95-v1",
+ "laws": {
+  "supplementaries:candle_holder": {
+   "class": "net.mehvahdjukaar.supplementaries.common.block.blocks.CandleHolderBlock",
+   "route": "CLIENT-ONLY (BlockBehaviour.animateTick \u2014 never a server packet)",
+   "guard": "lit=true only",
+   "spawns": [
+    {
+     "particle": "minecraft:small_flame",
+     "rate": "every tick per wick offset",
+     "offsets": "the (facing, face, candles) PARTICLE_OFFSETS tables (the per-candle wick positions)"
+    },
+    {
+     "particle": "minecraft:smoke",
+     "rate": "p=0.30 per tick per wick offset"
+    }
+   ],
+   "sound": "CANDLE_AMBIENT at p<0.17 (the smoke branch)",
+   "server_path": "NONE \u2014 no block entity, no randomTick, no server-side spawn in the decompile (the playLocalSound call at the smoke branch is a client-only surface \u2014 the whole path is the client's)",
+   "particle_default": "ParticleTypes.SMALL_FLAME (the constructor's default supplier)"
+  },
+  "create:blaze_burner": {
+   "class": "com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity",
+   "route": "SPLIT \u2014 the BE's own tick() runs on BOTH sides",
+   "client_side": "spawnParticles(heatLevel, 1.0) \u2014 the ambient flame/ember cloud, client-only (!isVirtual())",
+   "server_side": [
+    {
+     "particle": "minecraft:large_smoke",
+     "rate": "p=1/4 per tick (heat != NONE), at the center + the 0.125 horizontal jitter",
+     "guard": "the above-collision empty, else 1/8 of that branch"
+    },
+    {
+     "particle": "minecraft:flame (FADING+) / minecraft:soul_fire_flame (SEETHING)",
+     "rate": "every tick on the server branch, at the 0.5-jittered point above the center with the yMotion",
+     "guard": "heat >= FADING; the wall's smouldering rows are BELOW FADING \u2014 no server flame"
+    }
+   ],
+   "server_types_native": "ALL VANILLA types \u2014 the packets need no rewrite (the mapping lane untouched)"
+  },
+  "create:blue_nixie_tube": {
+   "particle_system": "NONE (the e93 dig's own receipt: the glyphs byte-match; the family's reds = the neighbour blaze smoke spill)"
+  }
+ },
+ "ambient_transport": {
+  "create:blaze_burner": {
+   "transport": "RIDE-SERVER",
+   "evidence": "the BE's own server-side tick spawns LARGE_SMOKE via level.addParticle on the layer's SERVER level = sendParticles = the native packets (the vanilla types, no rewrite); the e93 flight's own rows measure ours' live variance sa_o 355-412k on the smouldering rows; the real-state build places the real modded blocks at the wall cells (the plugin's real-state build + the engine's registry census particle=181)"
+  },
+  "supplementaries:candle_holder": {
+   "transport": "ABSENT (the lab level)",
+   "evidence": "the jar law = client-only animateTick (no server path); the engine's StateMapper law = 'modded namespaces never enter the tables' \u2014 the vanilla client runs NO candle system; the lab's lane = the probe pages only. The measured flame-ish px at the candle cells (46/82/117 across the walk's own three shots, the e93b receipt) = the OPEN source question \u2014 the engine-side verification leg (the current c-neopaper layer bridge's own particle surface) is PRE-REGISTERED, never guessed"
+  },
+  "create:blue_nixie_tube": {
+   "transport": "NONE-NEEDED",
+   "evidence": "no own particle system; the family's reds were the blaze spill"
+  }
+ },
+ "adopt_ambient": [
+  {
+   "family": "supplementaries:candle_holder[lit=true]",
+   "surface": "the lab plugin's ambient route: the jar's own law \u2014 SMALL_FLAME every tick per wick offset + SMOKE p=0.30, the offsets = the vanilla candle's own public table for candles=1..4 (the same law supplementaries' tables copy), spawned server-side at the wall cells while the page is up (Bukkit world.spawnParticle = the same sendParticles channel); the verification = the MOTION law (the spawn receipt in the boot log + the orbit set's multi-angle shots) \u2014 never a pixel gate (the 14-dr law)",
+   "guard": "the engine-side double-spawn check rides the adopt's own boot-log receipt before any gate read"
+  }
+ ],
+ "lane": {
+  "mapping_rows": 71,
+  "mapping_targets_verified_simple": true,
+  "probe_pages": 6,
+  "probe_pages_note": "the summon-probe pages ONLY (particle-p0 per ns) \u2014 no block-page ambient coverage; the ambient axis rides the jar laws",
+  "rides_standin": 48,
+  "named_absent": 23
+ },
+ "jars": {
+  "farmersdelight": {
+   "file": "FarmersDelight-1.21.1-1.3.4.jar",
+   "sha256": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c"
+  },
+  "ae2": {
+   "file": "appliedenergistics2-19.2.18.jar",
+   "sha256": "df15a07f86ca1ca93aa66373f9d5d84dd3d4586631fceb38f4fbc85dad591e39"
+  },
+  "create": {
+   "file": "create-1.21.1-6.0.10.jar",
+   "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+  },
+  "dynamictrees": {
+   "file": "dynamictrees-neoforge-1.21.1-1.7.2.jar",
+   "sha256": "ef94737b99e68a0b489b56f901fcc71a3ac8e7a16e3a22ac8413c5f66df566f0"
+  },
+  "supplementaries": {
+   "file": "supplementaries-1.21.1-4.0.2-neoforge.jar",
+   "sha256": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0"
+  }
+ },
+ "transport": [
+  {
+   "id": "ae2:crafting_fx",
+   "ns": "ae2",
+   "target": "minecraft:happy_villager",
+   "heuristic": "keyword:crafting",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "ae2:energy_fx",
+   "ns": "ae2",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:energy",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "ae2:lightning_arc_fx",
+   "ns": "ae2",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:lightning",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "ae2:lightning_fx",
+   "ns": "ae2",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:lightning",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "ae2:matter_cannon_fx",
+   "ns": "ae2",
+   "target": "minecraft:crit",
+   "heuristic": "keyword:matter_cannon",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "ae2:vibrant_fx",
+   "ns": "ae2",
+   "target": "minecraft:glow",
+   "heuristic": "keyword:vibrant",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:binary",
+   "ns": "biomesoplenty",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "biomesoplenty:dripping_blood",
+   "ns": "biomesoplenty",
+   "target": "minecraft:dripping_obsidian_tear",
+   "heuristic": "keyword:dripping_blood",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:end_spore",
+   "ns": "biomesoplenty",
+   "target": "minecraft:warped_spore",
+   "heuristic": "keyword:spore",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:falling_blood",
+   "ns": "biomesoplenty",
+   "target": "minecraft:falling_obsidian_tear",
+   "heuristic": "keyword:falling_blood",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:glowworm",
+   "ns": "biomesoplenty",
+   "target": "minecraft:glow",
+   "heuristic": "keyword:glow",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:jacaranda_leaves",
+   "ns": "biomesoplenty",
+   "target": "minecraft:cherry_leaves",
+   "heuristic": "keyword:jacaranda",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:landing_blood",
+   "ns": "biomesoplenty",
+   "target": "minecraft:landing_obsidian_tear",
+   "heuristic": "keyword:landing_blood",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:null",
+   "ns": "biomesoplenty",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "biomesoplenty:orange_maple_leaves",
+   "ns": "biomesoplenty",
+   "target": "minecraft:orange_poplar_leaves",
+   "heuristic": "keyword:orange_maple",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:pus",
+   "ns": "biomesoplenty",
+   "target": "minecraft:dripping_honey",
+   "heuristic": "keyword:pus",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:red_maple_leaves",
+   "ns": "biomesoplenty",
+   "target": "minecraft:red_poplar_leaves",
+   "heuristic": "keyword:red_maple",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:snowblossom_leaves",
+   "ns": "biomesoplenty",
+   "target": "minecraft:pale_oak_leaves",
+   "heuristic": "keyword:snowblossom",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:steam",
+   "ns": "biomesoplenty",
+   "target": "minecraft:white_smoke",
+   "heuristic": "keyword:steam",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:wisp_bubble",
+   "ns": "biomesoplenty",
+   "target": "minecraft:glow",
+   "heuristic": "keyword:wisp",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "biomesoplenty:yellow_maple_leaves",
+   "ns": "biomesoplenty",
+   "target": "minecraft:yellow_poplar_leaves",
+   "heuristic": "keyword:yellow_maple",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:air",
+   "ns": "create",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "create:air_flow",
+   "ns": "create",
+   "target": "minecraft:cloud",
+   "heuristic": "keyword:air_flow",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:basin_fluid",
+   "ns": "create",
+   "target": "minecraft:splash",
+   "heuristic": "keyword:basin",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:cube",
+   "ns": "create",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "create:fluid_drip",
+   "ns": "create",
+   "target": "minecraft:dripping_water",
+   "heuristic": "keyword:drip",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:fluid_particle",
+   "ns": "create",
+   "target": "minecraft:splash",
+   "heuristic": "keyword:fluid",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:rotation_indicator",
+   "ns": "create",
+   "target": "minecraft:happy_villager",
+   "heuristic": "keyword:rotation",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:soul",
+   "ns": "create",
+   "target": "minecraft:soul",
+   "heuristic": "exact-name",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:soul_base",
+   "ns": "create",
+   "target": "minecraft:soul_fire_flame",
+   "heuristic": "keyword:soul",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:soul_expanding_perimeter",
+   "ns": "create",
+   "target": "minecraft:soul_fire_flame",
+   "heuristic": "keyword:soul",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:soul_perimeter",
+   "ns": "create",
+   "target": "minecraft:soul_fire_flame",
+   "heuristic": "keyword:soul",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:steam_jet",
+   "ns": "create",
+   "target": "minecraft:white_smoke",
+   "heuristic": "keyword:steam",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "create:wifi",
+   "ns": "create",
+   "target": "minecraft:end_rod",
+   "heuristic": "keyword:wifi",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "farmersdelight:sparkle",
+   "ns": "farmersdelight",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:spark",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "farmersdelight:star",
+   "ns": "farmersdelight",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "farmersdelight:steam",
+   "ns": "farmersdelight",
+   "target": "minecraft:white_smoke",
+   "heuristic": "keyword:steam",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "mekanism:jetpack_flame",
+   "ns": "mekanism",
+   "target": "minecraft:flame",
+   "heuristic": "keyword:flame",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "mekanism:jetpack_smoke",
+   "ns": "mekanism",
+   "target": "minecraft:smoke",
+   "heuristic": "keyword:smoke",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "mekanism:laser",
+   "ns": "mekanism",
+   "target": "minecraft:crit",
+   "heuristic": "keyword:laser",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "mekanism:radiation",
+   "ns": "mekanism",
+   "target": "minecraft:glow",
+   "heuristic": "keyword:radiation",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "mekanism:scuba_bubble",
+   "ns": "mekanism",
+   "target": "minecraft:bubble",
+   "heuristic": "keyword:bubble",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:air_burst",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:ash",
+   "ns": "supplementaries",
+   "target": "minecraft:ash",
+   "heuristic": "exact-name",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:bomb_charge",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:bomb_explosion",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:bomb_explosion_emitter",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:bomb_smoke",
+   "ns": "supplementaries",
+   "target": "minecraft:smoke",
+   "heuristic": "keyword:smoke",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:bottling_xp",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:bubble_block",
+   "ns": "supplementaries",
+   "target": "minecraft:bubble",
+   "heuristic": "keyword:bubble",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:cannon_fire",
+   "ns": "supplementaries",
+   "target": "minecraft:crit",
+   "heuristic": "keyword:cannon",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:confetti",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:confetti_dyed",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:dripping_liquid",
+   "ns": "supplementaries",
+   "target": "minecraft:dripping_water",
+   "heuristic": "keyword:drip",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:ember_spark",
+   "ns": "supplementaries",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:spark",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:falling_liquid",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:feather",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:green_flame",
+   "ns": "supplementaries",
+   "target": "minecraft:flame",
+   "heuristic": "keyword:flame",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:rotation_trail",
+   "ns": "supplementaries",
+   "target": "minecraft:happy_villager",
+   "heuristic": "keyword:rotation",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:rotation_trail_emitter",
+   "ns": "supplementaries",
+   "target": "minecraft:happy_villager",
+   "heuristic": "keyword:rotation",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:sparkle",
+   "ns": "supplementaries",
+   "target": "minecraft:electric_spark",
+   "heuristic": "keyword:spark",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:speaker_sound",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:splashing_liquid",
+   "ns": "supplementaries",
+   "target": "minecraft:ash",
+   "heuristic": "keyword:ash",
+   "class": "RIDES-STANDIN"
+  },
+  {
+   "id": "supplementaries:stasis",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:streamer",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:streamer_dyed",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:suds",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:suds_emitter",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:sugar",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:wind_stream",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  },
+  {
+   "id": "supplementaries:wind_swirl",
+   "ns": "supplementaries",
+   "target": "minecraft:poof",
+   "heuristic": "default",
+   "class": "NAMED-ABSENT"
+  }
+ ],
+ "naming_findings": [
+  {
+   "id": "supplementaries:splashing_liquid",
+   "served": "minecraft:ash (keyword:ash)",
+   "finding": "the keyword:ash row matches INSIDE 'splashing' (the substring accident) \u2014 the family rides the ash bucket",
+   "honest_target": "minecraft:splash",
+   "honest_row": "(\"splash\", \"minecraft:splash\") \u2014 placed BEFORE the (\"ash\", ...) row; the target IS verified-simple (the table's own hygiene gate passes)",
+   "status": "PRE-REGISTERED \u2014 the row lands through the mapping table's own regen on the flight that re-measures the probe pages (report-first; no gate weakened)"
+  }
+ ],
+ "absent_by_ns": {
+  "biomesoplenty": [
+   "biomesoplenty:binary",
+   "biomesoplenty:null"
+  ],
+  "create": [
+   "create:air",
+   "create:cube"
+  ],
+  "farmersdelight": [
+   "farmersdelight:star"
+  ],
+  "supplementaries": [
+   "supplementaries:air_burst",
+   "supplementaries:bomb_charge",
+   "supplementaries:bomb_explosion",
+   "supplementaries:bomb_explosion_emitter",
+   "supplementaries:bottling_xp",
+   "supplementaries:confetti",
+   "supplementaries:confetti_dyed",
+   "supplementaries:falling_liquid",
+   "supplementaries:feather",
+   "supplementaries:speaker_sound",
+   "supplementaries:stasis",
+   "supplementaries:streamer",
+   "supplementaries:streamer_dyed",
+   "supplementaries:suds",
+   "supplementaries:suds_emitter",
+   "supplementaries:sugar",
+   "supplementaries:wind_stream",
+   "supplementaries:wind_swirl"
+  ]
+ },
+ "adopt_input": {
+  "biomesoplenty": {
+   "jar": "ABSENT-LOCALLY",
+   "ids": [
+    "biomesoplenty:binary",
+    "biomesoplenty:null"
+   ]
+  },
+  "create": {
+   "jar": "create-1.21.1-6.0.10.jar",
+   "ids": {
+    "create:air": {
+     "particle_json": "assets/create/particles/air.json",
+     "textures": [
+      "minecraft:generic_7",
+      "minecraft:generic_6",
+      "minecraft:generic_5",
+      "minecraft:generic_4",
+      "minecraft:generic_3",
+      "minecraft:generic_2",
+      "minecraft:generic_1",
+      "minecraft:generic_0"
+     ]
+    },
+    "create:cube": {
+     "particle_json": "assets/create/particles/cube.json",
+     "textures": []
+    }
+   }
+  },
+  "farmersdelight": {
+   "jar": "FarmersDelight-1.21.1-1.3.4.jar",
+   "ids": {
+    "farmersdelight:star": {
+     "particle_json": "assets/farmersdelight/particles/star.json",
+     "textures": [
+      "farmersdelight:star"
+     ]
+    }
+   }
+  },
+  "supplementaries": {
+   "jar": "supplementaries-1.21.1-4.0.2-neoforge.jar",
+   "ids": {
+    "supplementaries:air_burst": {
+     "particle_json": "assets/supplementaries/particles/air_burst.json",
+     "textures": [
+      "supplementaries:air_burst_2"
+     ]
+    },
+    "supplementaries:bomb_charge": {
+     "particle_json": "assets/supplementaries/particles/bomb_charge.json",
+     "textures": [
+      "minecraft:generic_2"
+     ]
+    },
+    "supplementaries:bomb_explosion": {
+     "particle_json": "assets/supplementaries/particles/bomb_explosion.json",
+     "textures": [
+      "supplementaries:bomb_explosion_0",
+      "supplementaries:bomb_explosion_1",
+      "supplementaries:bomb_explosion_2",
+      "supplementaries:bomb_explosion_3",
+      "supplementaries:bomb_explosion_4",
+      "supplementaries:bomb_explosion_5",
+      "supplementaries:bomb_explosion_6",
+      "supplementaries:bomb_explosion_7",
+      "supplementaries:bomb_explosion_8",
+      "supplementaries:bomb_explosion_9"
+     ]
+    },
+    "supplementaries:bomb_explosion_emitter": {
+     "particle_json": "assets/supplementaries/particles/bomb_explosion_emitter.json",
+     "textures": [
+      "supplementaries:bomb_explosion_0"
+     ]
+    },
+    "supplementaries:bottling_xp": {
+     "particle_json": "assets/supplementaries/particles/bottling_xp.json",
+     "textures": [
+      "minecraft:glitter_7",
+      "minecraft:glitter_6",
+      "minecraft:glitter_5",
+      "minecraft:glitter_4",
+      "minecraft:glitter_3",
+      "minecraft:glitter_2",
+      "minecraft:glitter_1",
+      "minecraft:glitter_0"
+     ]
+    },
+    "supplementaries:confetti": {
+     "particle_json": "assets/supplementaries/particles/confetti.json",
+     "textures": [
+      "supplementaries:confetti_0",
+      "supplementaries:confetti_1",
+      "supplementaries:confetti_2",
+      "supplementaries:confetti_3"
+     ]
+    },
+    "supplementaries:confetti_dyed": {
+     "particle_json": "assets/supplementaries/particles/confetti_dyed.json",
+     "textures": [
+      "supplementaries:confetti_gray"
+     ]
+    },
+    "supplementaries:falling_liquid": {
+     "particle_json": "assets/supplementaries/particles/falling_liquid.json",
+     "textures": [
+      "minecraft:drip_hang"
+     ]
+    },
+    "supplementaries:feather": {
+     "particle_json": "assets/supplementaries/particles/feather.json",
+     "textures": [
+      "supplementaries:feather_0",
+      "supplementaries:feather_1",
+      "supplementaries:feather_2"
+     ]
+    },
+    "supplementaries:speaker_sound": {
+     "particle_json": "assets/supplementaries/particles/speaker_sound.json",
+     "textures": [
+      "supplementaries:speaker_sound"
+     ]
+    },
+    "supplementaries:stasis": {
+     "particle_json": "assets/supplementaries/particles/stasis.json",
+     "textures": [
+      "minecraft:glitter_7",
+      "minecraft:glitter_6",
+      "minecraft:glitter_5",
+      "minecraft:glitter_4",
+      "minecraft:glitter_3",
+      "minecraft:glitter_2",
+      "minecraft:glitter_1",
+      "minecraft:glitter_0"
+     ]
+    },
+    "supplementaries:streamer": {
+     "particle_json": "assets/supplementaries/particles/streamer.json",
+     "textures": [
+      "supplementaries:streamer_0",
+      "supplementaries:streamer_1",
+      "supplementaries:streamer_2",
+      "supplementaries:streamer_3"
+     ]
+    },
+    "supplementaries:streamer_dyed": {
+     "particle_json": "assets/supplementaries/particles/streamer_dyed.json",
+     "textures": [
+      "supplementaries:streamer_gray"
+     ]
+    },
+    "supplementaries:suds": {
+     "particle_json": "assets/supplementaries/particles/suds.json",
+     "textures": [
+      "supplementaries:suds_0",
+      "supplementaries:suds_1",
+      "supplementaries:suds_2",
+      "supplementaries:suds_3"
+     ]
+    },
+    "supplementaries:suds_emitter": {
+     "particle_json": "assets/supplementaries/particles/suds_emitter.json",
+     "textures": [
+      "supplementaries:suds_0"
+     ]
+    },
+    "supplementaries:sugar": {
+     "particle_json": "assets/supplementaries/particles/sugar.json",
+     "textures": []
+    },
+    "supplementaries:wind_stream": {
+     "particle_json": "assets/supplementaries/particles/wind_stream.json",
+     "textures": [
+      "supplementaries:wind_stream_0",
+      "supplementaries:wind_stream_1",
+      "supplementaries:wind_stream_2",
+      "supplementaries:wind_stream_3"
+     ]
+    },
+    "supplementaries:wind_swirl": {
+     "particle_json": "assets/supplementaries/particles/wind_swirl.json",
+     "textures": [
+      "supplementaries:wind_swirl"
+     ]
+    }
+   }
+  }
+ },
+ "live_rows": {
+  "ae2": {
+   "probe_pages": 1,
+   "page_names": [
+    "ae2-p0"
+   ],
+   "cell_rows": 6,
+   "skip_rows": 0,
+   "ordered_stream_lines": 6,
+   "spawned_ids": [
+    "ae2:crafting_fx",
+    "ae2:energy_fx",
+    "ae2:lightning_arc_fx",
+    "ae2:lightning_fx",
+    "ae2:matter_cannon_fx",
+    "ae2:vibrant_fx"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  },
+  "biomesoplenty": {
+   "probe_pages": 1,
+   "page_names": [
+    "biomesoplenty-p0"
+   ],
+   "cell_rows": 15,
+   "skip_rows": 0,
+   "ordered_stream_lines": 15,
+   "spawned_ids": [
+    "biomesoplenty:binary",
+    "biomesoplenty:dripping_blood",
+    "biomesoplenty:end_spore",
+    "biomesoplenty:falling_blood",
+    "biomesoplenty:glowworm",
+    "biomesoplenty:jacaranda_leaves",
+    "biomesoplenty:landing_blood",
+    "biomesoplenty:null",
+    "biomesoplenty:orange_maple_leaves",
+    "biomesoplenty:pus",
+    "biomesoplenty:red_maple_leaves",
+    "biomesoplenty:snowblossom_leaves",
+    "biomesoplenty:steam",
+    "biomesoplenty:wisp_bubble",
+    "biomesoplenty:yellow_maple_leaves"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  },
+  "create": {
+   "probe_pages": 1,
+   "page_names": [
+    "create-p0"
+   ],
+   "cell_rows": 13,
+   "skip_rows": 0,
+   "ordered_stream_lines": 13,
+   "spawned_ids": [
+    "create:air",
+    "create:air_flow",
+    "create:basin_fluid",
+    "create:cube",
+    "create:fluid_drip",
+    "create:fluid_particle",
+    "create:rotation_indicator",
+    "create:soul",
+    "create:soul_base",
+    "create:soul_expanding_perimeter",
+    "create:soul_perimeter",
+    "create:steam_jet",
+    "create:wifi"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  },
+  "farmersdelight": {
+   "probe_pages": 1,
+   "page_names": [
+    "farmersdelight-p0"
+   ],
+   "cell_rows": 3,
+   "skip_rows": 0,
+   "ordered_stream_lines": 3,
+   "spawned_ids": [
+    "farmersdelight:sparkle",
+    "farmersdelight:star",
+    "farmersdelight:steam"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  },
+  "mekanism": {
+   "probe_pages": 1,
+   "page_names": [
+    "mekanism-p0"
+   ],
+   "cell_rows": 5,
+   "skip_rows": 0,
+   "ordered_stream_lines": 5,
+   "spawned_ids": [
+    "mekanism:jetpack_flame",
+    "mekanism:jetpack_smoke",
+    "mekanism:laser",
+    "mekanism:radiation",
+    "mekanism:scuba_bubble"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  },
+  "supplementaries": {
+   "probe_pages": 1,
+   "page_names": [
+    "supplementaries-p0"
+   ],
+   "cell_rows": 29,
+   "skip_rows": 0,
+   "ordered_stream_lines": 29,
+   "spawned_ids": [
+    "supplementaries:air_burst",
+    "supplementaries:ash",
+    "supplementaries:bomb_charge",
+    "supplementaries:bomb_explosion",
+    "supplementaries:bomb_explosion_emitter",
+    "supplementaries:bomb_smoke",
+    "supplementaries:bottling_xp",
+    "supplementaries:bubble_block",
+    "supplementaries:cannon_fire",
+    "supplementaries:confetti",
+    "supplementaries:confetti_dyed",
+    "supplementaries:dripping_liquid",
+    "supplementaries:ember_spark",
+    "supplementaries:falling_liquid",
+    "supplementaries:feather",
+    "supplementaries:green_flame",
+    "supplementaries:rotation_trail",
+    "supplementaries:rotation_trail_emitter",
+    "supplementaries:sparkle",
+    "supplementaries:speaker_sound",
+    "supplementaries:splashing_liquid",
+    "supplementaries:stasis",
+    "supplementaries:streamer",
+    "supplementaries:streamer_dyed",
+    "supplementaries:suds",
+    "supplementaries:suds_emitter",
+    "supplementaries:sugar",
+    "supplementaries:wind_stream",
+    "supplementaries:wind_swirl"
+   ],
+   "layer_side_receipt": "PRE-REGISTERED (the boot-log spawn markers + the orbit multi-angle shots ride the flight; the census never claims a live read it did not make)"
+  }
+ }
+}
