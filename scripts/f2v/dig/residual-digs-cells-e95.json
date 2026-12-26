@@ -1,0 +1,2125 @@
+{
+ "schema": "residual-digs-cells-e95-v1",
+ "engine": "gallery-diff.py imported (the landed residual-digs-e94.py receipt runs the same join engine: the ae replication byte-exact 26/26 on its dug cells)",
+ "families": [
+  {
+   "family": "create:chute",
+   "join": "join-sm-create-p22.s6.json",
+   "reds": 9,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "create:chute[facing=north,shape=window,waterlogged=false]",
+     "col": 0,
+     "row": 2,
+     "join_ae": 128833,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 128833,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.938,
+       0.023,
+       0.04
+      ],
+      "bands_h": [
+       0.976,
+       0.021,
+       0.004
+      ],
+      "byte_match": 0.926,
+      "hot_px": 378
+     },
+     "meshes": [
+      {
+       "quads": 13,
+       "textures": {
+        "create:block/chute_large": 11,
+        "create:block/chute": 2
+       },
+       "bbox": [
+        -8.5,
+        -16.0,
+        -16.0,
+        25.2,
+        17.7,
+        25.2
+       ]
+      },
+      {
+       "quads": 21,
+       "textures": {
+        "create:block/chute": 19,
+        "create:block/chute_hole": 2
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "create:chute[facing=north,shape=normal,waterlogged=false]",
+     "col": 1,
+     "row": 2,
+     "join_ae": 114208,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 114208,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.309,
+       0.635,
+       0.057
+      ],
+      "bands_h": [
+       0.031,
+       0.336,
+       0.633
+      ],
+      "byte_match": 0.853,
+      "hot_px": 652
+     },
+     "meshes": [
+      {
+       "quads": 13,
+       "textures": {
+        "create:block/chute_large": 11,
+        "create:block/chute": 2
+       },
+       "bbox": [
+        -8.5,
+        -16.0,
+        -16.0,
+        25.2,
+        17.7,
+        25.2
+       ]
+      },
+      {
+       "quads": 23,
+       "textures": {
+        "create:block/chute_large": 13,
+        "create:block/chute": 5,
+        "create:block/industrial_iron_block": 4
+       },
+       "bbox": [
+        -8.3,
+        -16.0,
+        -16.0,
+        25.2,
+        25.2,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "create:chute[facing=down,shape=normal,waterlogged=false]",
+     "col": 2,
+     "row": 2,
+     "join_ae": 524246,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 524246,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.165,
+       0.339,
+       0.496
+      ],
+      "bands_h": [
+       0.498,
+       0.292,
+       0.209
+      ],
+      "byte_match": 0.487,
+      "hot_px": 3116
+     },
+     "meshes": [
+      {
+       "quads": 21,
+       "textures": {
+        "create:block/chute": 19,
+        "create:block/chute_hole": 2
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 23,
+       "textures": {
+        "create:block/chute_large": 13,
+        "create:block/chute": 5,
+        "create:block/industrial_iron_block": 4
+       },
+       "bbox": [
+        -8.3,
+        -16.0,
+        -16.0,
+        25.2,
+        25.2,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "create:chute[facing=down,shape=normal,waterlogged=false]",
+     "col": 4,
+     "row": 2,
+     "join_ae": 511289,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 511289,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.175,
+       0.352,
+       0.473
+      ],
+      "bands_h": [
+       0.396,
+       0.377,
+       0.226
+      ],
+      "byte_match": 0.329,
+      "hot_px": 3727
+     },
+     "meshes": [
+      {
+       "quads": 21,
+       "textures": {
+        "create:block/chute": 19,
+        "create:block/chute_hole": 2
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 23,
+       "textures": {
+        "create:block/chute_large": 13,
+        "create:block/chute": 5,
+        "create:block/industrial_iron_block": 4
+       },
+       "bbox": [
+        -8.3,
+        -16.0,
+        -16.0,
+        25.2,
+        25.2,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "create:chute[facing=down,shape=normal,waterlogged=false]",
+     "col": 0,
+     "row": 2,
+     "join_ae": 128833,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "create:chute[facing=west,shape=intersection,waterlogged=false]",
+     "col": 1,
+     "row": 2,
+     "join_ae": 114208,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "create:chute[facing=west,shape=intersection,waterlogged=false]",
+     "col": 2,
+     "row": 2,
+     "join_ae": 524246,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "create:chute[facing=west,shape=intersection,waterlogged=false]",
+     "col": 4,
+     "row": 2,
+     "join_ae": 511289,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "create:chute[facing=east,shape=window,waterlogged=false]",
+     "col": 1,
+     "row": 3,
+     "join_ae": 92464,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 92464,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.0,
+       0.115,
+       0.885
+      ],
+      "bands_h": [
+       0.015,
+       0.424,
+       0.561
+      ],
+      "byte_match": 0.76,
+      "hot_px": 1224
+     },
+     "meshes": [
+      {
+       "quads": 13,
+       "textures": {
+        "create:block/chute_large": 11,
+        "create:block/chute": 2
+       },
+       "bbox": [
+        -9.2,
+        -16.0,
+        -16.0,
+        16.0,
+        16.0,
+        15.0
+       ]
+      }
+     ]
+    }
+   ],
+   "ae_byte_exact": 5
+  },
+  {
+   "family": "ae2:light_detector",
+   "join": "join-sm-ae2-p22.s6.json",
+   "reds": 9,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "ae2:light_detector[facing=east,odd=false,waterlogged=false]",
+     "col": 0,
+     "row": 0,
+     "join_ae": 127235,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      744,
+      0
+     ],
+     "replicated_ae": 127235,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.032,
+       0.352,
+       0.616
+      ],
+      "bands_h": [
+       0.314,
+       0.47,
+       0.216
+      ],
+      "byte_match": 0.431,
+      "hot_px": 1531
+     },
+     "meshes": [
+      {
+       "quads": 60,
+       "textures": {
+        "ae2:block/quartz_fixture": 59,
+        "minecraft:missingno": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        13.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 26,
+       "textures": {
+        "ae2:block/quartz_fixture": 26
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        11.0,
+        14.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=south,odd=true,waterlogged=false]",
+     "col": 1,
+     "row": 0,
+     "join_ae": 144741,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      509,
+      0
+     ],
+     "replicated_ae": 144741,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.068,
+       0.365,
+       0.567
+      ],
+      "bands_h": [
+       0.275,
+       0.42,
+       0.305
+      ],
+      "byte_match": 0.336,
+      "hot_px": 2787
+     },
+     "meshes": [
+      {
+       "quads": 60,
+       "textures": {
+        "ae2:block/quartz_fixture": 59,
+        "minecraft:missingno": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        13.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 30,
+       "textures": {
+        "ae2:block/quartz_fixture": 26,
+        "minecraft:missingno": 4
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=south,odd=false,waterlogged=false]",
+     "col": 2,
+     "row": 0,
+     "join_ae": 95132,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      359,
+      0
+     ],
+     "replicated_ae": 95132,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.028,
+       0.37,
+       0.602
+      ],
+      "bands_h": [
+       0.318,
+       0.352,
+       0.33
+      ],
+      "byte_match": 0.312,
+      "hot_px": 1297
+     },
+     "meshes": [
+      {
+       "quads": 60,
+       "textures": {
+        "ae2:block/quartz_fixture": 59,
+        "minecraft:missingno": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        13.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 25,
+       "textures": {
+        "ae2:block/quartz_fixture": 25
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        15.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=west,odd=true,waterlogged=false]",
+     "col": 3,
+     "row": 0,
+     "join_ae": 94840,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      312,
+      0
+     ],
+     "replicated_ae": 94840,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.032,
+       0.367,
+       0.601
+      ],
+      "bands_h": [
+       0.326,
+       0.351,
+       0.323
+      ],
+      "byte_match": 0.308,
+      "hot_px": 1285
+     },
+     "meshes": [
+      {
+       "quads": 60,
+       "textures": {
+        "ae2:block/quartz_fixture": 59,
+        "minecraft:missingno": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=west,odd=false,waterlogged=false]",
+     "col": 4,
+     "row": 0,
+     "join_ae": 136636,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      492,
+      0
+     ],
+     "replicated_ae": 136636,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.04,
+       0.384,
+       0.576
+      ],
+      "bands_h": [
+       0.275,
+       0.431,
+       0.293
+      ],
+      "byte_match": 0.33,
+      "hot_px": 2703
+     },
+     "meshes": [
+      {
+       "quads": 60,
+       "textures": {
+        "ae2:block/quartz_fixture": 59,
+        "minecraft:missingno": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 4,
+       "textures": {
+        "ae2:block/medium_quartz_bud": 4
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        15.2,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=up,odd=true,waterlogged=false]",
+     "col": 5,
+     "row": 0,
+     "join_ae": 112609,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      287,
+      0
+     ],
+     "replicated_ae": 112609,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.053,
+       0.275,
+       0.672
+      ],
+      "bands_h": [
+       0.265,
+       0.321,
+       0.413
+      ],
+      "byte_match": 0.426,
+      "hot_px": 1244
+     },
+     "meshes": [
+      {
+       "quads": 30,
+       "textures": {
+        "ae2:block/quartz_fixture": 26,
+        "minecraft:missingno": 4
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        11.0,
+        16.0,
+        14.0
+       ]
+      },
+      {
+       "quads": 4,
+       "textures": {
+        "ae2:block/medium_quartz_bud": 4
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        15.2,
+        15.2,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=up,odd=false,waterlogged=false]",
+     "col": 0,
+     "row": 0,
+     "join_ae": 127235,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      744,
+      0
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=down,odd=true,waterlogged=false]",
+     "col": 1,
+     "row": 0,
+     "join_ae": 144741,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      509,
+      0
+     ]
+    },
+    {
+     "state": "ae2:light_detector[facing=down,odd=false,waterlogged=false]",
+     "col": 2,
+     "row": 0,
+     "join_ae": 95132,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      359,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 6
+  },
+  {
+   "family": "ae2:pattern_provider",
+   "join": "join-sm-ae2-p22.s6.json",
+   "reds": 7,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "ae2:pattern_provider[push_direction=down]",
+     "col": 4,
+     "row": 2,
+     "join_ae": 110445,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 110445,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.161,
+       0.347,
+       0.492
+      ],
+      "bands_h": [
+       0.348,
+       0.33,
+       0.322
+      ],
+      "byte_match": 0.2,
+      "hot_px": 1047
+     },
+     "meshes": [
+      {
+       "quads": 5,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 3,
+        "ae2:block/pattern_provider_alternate_front": 1,
+        "ae2:block/pattern_provider_alternate": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 4,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 2,
+        "ae2:block/pattern_provider_alternate": 1,
+        "ae2:block/pattern_provider_alternate_front": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 6,
+       "textures": {
+        "ae2:block/quantum_ring": 6
+       },
+       "bbox": [
+        2.0,
+        2.0,
+        2.0,
+        14.0,
+        14.0,
+        14.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=up]",
+     "col": 4,
+     "row": 2,
+     "join_ae": 110445,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=north]",
+     "col": 5,
+     "row": 2,
+     "join_ae": 122182,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 122182,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.158,
+       0.395,
+       0.447
+      ],
+      "bands_h": [
+       0.143,
+       0.392,
+       0.465
+      ],
+      "byte_match": 0.378,
+      "hot_px": 331
+     },
+     "meshes": [
+      {
+       "quads": 5,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 3,
+        "ae2:block/pattern_provider_alternate_front": 1,
+        "ae2:block/pattern_provider_alternate": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=south]",
+     "col": 0,
+     "row": 2,
+     "join_ae": 118179,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 118179,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.434,
+       0.079,
+       0.487
+      ],
+      "bands_h": [
+       0.358,
+       0.528,
+       0.114
+      ],
+      "byte_match": 0.661,
+      "hot_px": 662
+     },
+     "meshes": [
+      {
+       "quads": 5,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 3,
+        "ae2:block/pattern_provider_alternate": 1,
+        "ae2:block/pattern_provider_alternate_front": 1
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 3,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=west]",
+     "col": 0,
+     "row": 2,
+     "join_ae": 118179,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=east]",
+     "col": 1,
+     "row": 2,
+     "join_ae": 92330,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 92330,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.765,
+       0.235,
+       0.0
+      ],
+      "bands_h": [
+       0.347,
+       0.321,
+       0.332
+      ],
+      "byte_match": 0.589,
+      "hot_px": 831
+     },
+     "meshes": [
+      {
+       "quads": 4,
+       "textures": {
+        "ae2:block/pattern_provider_alternate_arrow": 4
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 5,
+       "textures": {
+        "ae2:block/pattern_provider": 5
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:pattern_provider[push_direction=all]",
+     "col": 1,
+     "row": 2,
+     "join_ae": 92330,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 4
+  },
+  {
+   "family": "ae2:molecular_assembler",
+   "join": "join-sm-ae2-p22.s6.json",
+   "reds": 2,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "ae2:molecular_assembler[powered=true]",
+     "col": 4,
+     "row": 1,
+     "join_ae": 104789,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      51,
+      0
+     ],
+     "replicated_ae": 104789,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.252,
+       0.429,
+       0.319
+      ],
+      "bands_h": [
+       0.315,
+       0.298,
+       0.387
+      ],
+      "byte_match": 0.515,
+      "hot_px": 586
+     },
+     "meshes": [
+      {
+       "quads": 62,
+       "textures": {
+        "ae2:block/molecular_assembler": 62
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 58,
+       "textures": {
+        "ae2:block/molecular_assembler": 58
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:molecular_assembler[powered=false]",
+     "col": 4,
+     "row": 1,
+     "join_ae": 104789,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      51,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 1
+  },
+  {
+   "family": "ae2:chiseled_quartz_stairs",
+   "join": "join-sm-ae2-p2.s2.json",
+   "reds": 6,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=west,half=top,shape=outer_left,waterlogged=false]",
+     "col": 2,
+     "row": 2,
+     "join_ae": 287933,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 287933,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.001,
+       0.182,
+       0.817
+      ],
+      "bands_h": [
+       0.001,
+       0.208,
+       0.79
+      ],
+      "byte_match": 0.849,
+      "hot_px": 1337
+     },
+     "meshes": [
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=west,half=top,shape=outer_right,waterlogged=false]",
+     "col": 3,
+     "row": 2,
+     "join_ae": 98439,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 98439,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.003,
+       0.016,
+       0.982
+      ],
+      "bands_h": [
+       0.993,
+       0.001,
+       0.006
+      ],
+      "byte_match": 0.964,
+      "hot_px": 302
+     },
+     "meshes": [
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=west,half=bottom,shape=outer_left,waterlogged=false]",
+     "col": 2,
+     "row": 2,
+     "join_ae": 287933,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=west,half=bottom,shape=outer_right,waterlogged=false]",
+     "col": 3,
+     "row": 2,
+     "join_ae": 98439,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=east,half=top,shape=outer_left,waterlogged=false]",
+     "col": 1,
+     "row": 3,
+     "join_ae": 118724,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 118724,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.0,
+       0.002,
+       0.998
+      ],
+      "bands_h": [
+       0.562,
+       0.428,
+       0.011
+      ],
+      "byte_match": 0.935,
+      "hot_px": 588
+     },
+     "meshes": [
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "ae2:chiseled_quartz_stairs[facing=east,half=top,shape=outer_right,waterlogged=false]",
+     "col": 2,
+     "row": 3,
+     "join_ae": 100414,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 100414,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.001,
+       0.009,
+       0.989
+      ],
+      "bands_h": [
+       0.003,
+       0.604,
+       0.393
+      ],
+      "byte_match": 0.935,
+      "hot_px": 547
+     },
+     "meshes": [
+      {
+       "quads": 11,
+       "textures": {
+        "ae2:block/chiseled_quartz_block_side": 8,
+        "ae2:block/chiseled_quartz_block_top": 3
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    }
+   ],
+   "ae_byte_exact": 4
+  },
+  {
+   "family": "dynamictrees:warped_wart",
+   "join": "join-sm-dynamictrees-p34.s2.json",
+   "reds": 3,
+   "deal_truth_only": [
+    "dynamictrees:warped_wart[distance=1,persistent=true,waterlogged=false]",
+    "dynamictrees:warped_wart[distance=1,persistent=false,waterlogged=false]",
+    "dynamictrees:warped_wart[distance=2,persistent=true,waterlogged=false]"
+   ],
+   "deal_identical": false,
+   "cells": [
+    {
+     "state": "dynamictrees:warped_wart[distance=1,persistent=true,waterlogged=false]",
+     "col": 2,
+     "row": 3,
+     "join_ae": 269318,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 269318,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.341,
+       0.571,
+       0.088
+      ],
+      "bands_h": [
+       0.905,
+       0.038,
+       0.057
+      ],
+      "byte_match": 0.803,
+      "hot_px": 1116
+     }
+    },
+    {
+     "state": "dynamictrees:warped_wart[distance=1,persistent=false,waterlogged=false]",
+     "col": 3,
+     "row": 3,
+     "join_ae": 538173,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 538173,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.347,
+       0.616,
+       0.038
+      ],
+      "bands_h": [
+       0.555,
+       0.018,
+       0.427
+      ],
+      "byte_match": 0.751,
+      "hot_px": 1722
+     }
+    },
+    {
+     "state": "dynamictrees:warped_wart[distance=2,persistent=true,waterlogged=false]",
+     "col": 4,
+     "row": 3,
+     "join_ae": 584548,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 584548,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.347,
+       0.616,
+       0.036
+      ],
+      "bands_h": [
+       0.584,
+       0.039,
+       0.377
+      ],
+      "byte_match": 0.743,
+      "hot_px": 1824
+     }
+    }
+   ],
+   "ae_byte_exact": 3
+  },
+  {
+   "family": "dynamictrees:warped_wart",
+   "join": "join-sm-dynamictrees-p35.s3.json",
+   "reds": 2,
+   "deal_truth_only": [
+    "dynamictrees:warped_wart[distance=2,persistent=false,waterlogged=false]"
+   ],
+   "deal_identical": false,
+   "cells": [
+    {
+     "state": "dynamictrees:warped_wart[distance=2,persistent=false,waterlogged=false]",
+     "col": 0,
+     "row": 0,
+     "join_ae": 863425,
+     "join_shift": [
+      0,
+      6
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 863425,
+     "shift": [
+      0,
+      6
+     ],
+     "profile": {
+      "bands_v": [
+       0.195,
+       0.499,
+       0.305
+      ],
+      "bands_h": [
+       0.424,
+       0.383,
+       0.193
+      ],
+      "byte_match": 0.279,
+      "hot_px": 5912
+     },
+     "meshes": [
+      {
+       "quads": 6,
+       "textures": {
+        "minecraft:block/warped_wart_block": 6
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "dynamictrees:warped_wart[distance=5,persistent=false,waterlogged=false]",
+     "col": 0,
+     "row": 0,
+     "join_ae": 863425,
+     "join_shift": [
+      0,
+      6
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 1
+  },
+  {
+   "family": "supplementaries:rope",
+   "join": "join-sm-supplementaries-p157.s13.json",
+   "reds": 7,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=true,up=true,waterlogged=false,west=false]",
+     "col": 1,
+     "row": 1,
+     "join_ae": 150461,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 150461,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.0,
+       0.706,
+       0.294
+      ],
+      "bands_h": [
+       0.0,
+       0.323,
+       0.677
+      ],
+      "byte_match": 0.964,
+      "hot_px": 324
+     },
+     "meshes": [
+      {
+       "quads": 33,
+       "textures": {
+        "supplementaries:block/rope": 33
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 24,
+       "textures": {
+        "supplementaries:block/rope": 24
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 21,
+       "textures": {
+        "supplementaries:block/rope": 21
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=true,up=false,waterlogged=false,west=false]",
+     "col": 3,
+     "row": 1,
+     "join_ae": 73390,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 73390,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.0,
+       0.979,
+       0.021
+      ],
+      "bands_h": [
+       0.015,
+       0.199,
+       0.787
+      ],
+      "byte_match": 0.979,
+      "hot_px": 175
+     },
+     "meshes": [
+      {
+       "quads": 29,
+       "textures": {
+        "supplementaries:block/rope": 29
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 29,
+       "textures": {
+        "supplementaries:block/rope": 29
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 25,
+       "textures": {
+        "supplementaries:block/rope": 25
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=false,up=true,waterlogged=false,west=true]",
+     "col": 4,
+     "row": 1,
+     "join_ae": 101289,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 101289,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       0.0,
+       0.492,
+       0.508
+      ],
+      "bands_h": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "byte_match": 0.977,
+      "hot_px": 213
+     },
+     "meshes": [
+      {
+       "quads": 25,
+       "textures": {
+        "supplementaries:block/rope": 25
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=false,up=false,waterlogged=false,west=true]",
+     "col": 1,
+     "row": 1,
+     "join_ae": 150461,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=true,south=false,up=false,waterlogged=false,west=false]",
+     "col": 1,
+     "row": 1,
+     "join_ae": 150461,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=false,south=true,up=true,waterlogged=false,west=true]",
+     "col": 3,
+     "row": 1,
+     "join_ae": 73390,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "supplementaries:rope[down=true,east=true,knot=true,north=false,south=true,up=true,waterlogged=false,west=false]",
+     "col": 3,
+     "row": 1,
+     "join_ae": 73390,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 3
+  },
+  {
+   "family": "farmersdelight:white_hanging_canvas_sign",
+   "join": "join-sm-farmersdelight-p30.s14.json",
+   "reds": 4,
+   "deal_truth_only": [],
+   "deal_identical": true,
+   "cells": [
+    {
+     "state": "farmersdelight:white_hanging_canvas_sign[attached=true,rotation=3,waterlogged=false]",
+     "col": 2,
+     "row": 1,
+     "join_ae": 106640,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 106640,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "bands_h": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "byte_match": 0.974,
+      "hot_px": 234
+     },
+     "meshes": [
+      {
+       "quads": 12,
+       "textures": {
+        "~1d7c099249fa952a": 12
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 12,
+       "textures": {
+        "~1d7c099249fa952a": 12
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 10,
+       "textures": {
+        "farmersdelight:block/rope": 10
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "farmersdelight:white_hanging_canvas_sign[attached=true,rotation=4,waterlogged=false]",
+     "col": 3,
+     "row": 1,
+     "join_ae": 239021,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ],
+     "replicated_ae": 239021,
+     "shift": [
+      0,
+      0
+     ],
+     "profile": {
+      "bands_v": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "bands_h": [
+       0.577,
+       0.0,
+       0.423
+      ],
+      "byte_match": 0.943,
+      "hot_px": 518
+     },
+     "meshes": [
+      {
+       "quads": 12,
+       "textures": {
+        "~1d7c099249fa952a": 12
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 12,
+       "textures": {
+        "~1d7c099249fa952a": 12
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      },
+      {
+       "quads": 8,
+       "textures": {
+        "farmersdelight:block/rope": 8
+       },
+       "bbox": [
+        0.0,
+        0.0,
+        0.0,
+        16.0,
+        16.0,
+        16.0
+       ]
+      }
+     ]
+    },
+    {
+     "state": "farmersdelight:white_hanging_canvas_sign[attached=true,rotation=8,waterlogged=false]",
+     "col": 2,
+     "row": 1,
+     "join_ae": 106640,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    },
+    {
+     "state": "farmersdelight:white_hanging_canvas_sign[attached=true,rotation=9,waterlogged=false]",
+     "col": 3,
+     "row": 1,
+     "join_ae": 239021,
+     "join_shift": [
+      0,
+      0
+     ],
+     "self_ae": [
+      0,
+      0
+     ]
+    }
+   ],
+   "ae_byte_exact": 2
+  }
+ ],
+ "provenance": "the landed 15-e94 receipt's three classes' own cell-level completion: the 49 red cells' join_ae/self_ae/replicated_ae chains, the band profiles (bands_v/bands_h/byte_match/hot_px) and the mesh anatomy (quads, per-sprite textures, bbox) per dissected cell \u2014 the classes A (AO/shade-backdrop 33/49), B (pure-silhouette omissions 11/49) and C (deal-divergence 5/49) named there ride these rows; the joins' residual_rows carry exactly 49 RED rows and these families cover all 49 (measured, not sampled)"
+}
