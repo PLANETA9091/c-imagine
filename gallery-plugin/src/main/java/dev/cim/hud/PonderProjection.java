@@ -19,6 +19,8 @@ public final class PonderProjection {
         if(Math.abs(matrix[3])>1e-6||Math.abs(matrix[7])>1e-6||Math.abs(matrix[11])>1e-6||Math.abs(matrix[15]-1)>1e-6)
             throw new IllegalArgumentException("not native affine GUI transform");
     }
+    public int width(){return width;}
+    public int height(){return height;}
     public Point project(double x,double y,double z){
         double[] a=columnMajor;
         return new Point(a[0]*x+a[4]*y+a[8]*z+a[12],

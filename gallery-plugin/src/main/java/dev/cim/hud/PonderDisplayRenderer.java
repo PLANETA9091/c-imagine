@@ -1,0 +1,146 @@
+package dev.cim.hud;
+
+import dev.cim.f2v.BlockLooks;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * Experimental real-model player-private Ponder renderer. Uses actual
+ * vanilla BlockDisplay and exact source ItemDisplay definitions, not GUI
+ * screenshots. The affine camera-plane transform preserves source X/Y and
+ * orders the geometry with compressed depth. Perspective, diffuse shading,
+ * fades, BE visuals and target GUI comparison are still distinct gates.
+ * No global shader changes; ordinary players never see the scene entities.
+ */
+final class PonderDisplayRenderer implements AutoCloseable {
+    private static final double DISTANCE=4.0,DEPTH_COMPRESSION=0.00006;
+    private static final int MAX_DISPLAY_PIECES=2048;
+    private final Player player;
+    private final JavaPlugin plugin;
+    private final Location anchor;
+    private final Vector forward,right,up;
+    private final double halfY;
+    private record Key(int section,PonderTimeline.Position pos,int part){}
+    private record Rendered(Display display,String model,String state,float[] transform){}
+    private final Map<Key,Rendered> live=new HashMap<>();
+    private boolean closed;
+    PonderDisplayRenderer(Player player,JavaPlugin plugin,double fixtureFov){
+        this.player=player;this.plugin=plugin;
+        if(fixtureFov<30||fixtureFov>110)throw new IllegalArgumentException("fixture camera FOV");
+        Location eye=player.getEyeLocation();forward=eye.getDirection().normalize();
+        right=forward.clone().crossProduct(new Vector(0,1,0)).normalize();
+        up=right.clone().crossProduct(forward).normalize();
+        anchor=eye.clone();anchor.setYaw(0);anchor.setPitch(0);
+        halfY=DISTANCE*Math.tan(Math.toRadians(fixtureFov/2));
+    }
+    private Vector point(PonderProjection source,PonderRenderPlan.Piece piece,double x,double y,double z){
+        var section=piece.transform().nativeMatrix();
+        var q=source.projectSection(section,x,y,z);
+        double nx=2*q.x()/source.width()-1,ny=1-2*q.y()/source.height();
+        double halfX=halfY*source.width()/source.height();
+        // Keep native depth ordering; exact orthographic target remains a separate gate.
+        double depth=DISTANCE-(q.nativeZ()-200)*DEPTH_COMPRESSION;
+        return right.clone().multiply(nx*halfX).add(up.clone().multiply(ny*halfY)).add(forward.clone().multiply(depth));
+    }
+    private float[] matrix(PonderProjection source,PonderRenderPlan.Piece p){
+        double x=p.pos().x(),y=p.pos().y(),z=p.pos().z();
+        Vector origin;
+        Vector[] axes=new Vector[3];
+        if(p.vanilla()){
+            origin=point(source,p,x,y,z);
+            axes[0]=point(source,p,x+1,y,z).subtract(origin);
+            axes[1]=point(source,p,x,y+1,z).subtract(origin);
+            axes[2]=point(source,p,x,y,z+1).subtract(origin);
+        }else{
+            // Item models have their local origin at the block center and the
+            // vanilla item_display yaw correction. Use real authored look rotations.
+            x+=.5;y+=.5;z+=.5;
+            origin=point(source,p,x,y,z);
+            Quaternionf rotation=BlockLooks.rotation(p.rotX(),p.rotY()).rotateY((float)Math.PI);
+            for(int i=0;i<3;i++){
+                Vector3f axis=new Vector3f(i==0?1:0,i==1?1:0,i==2?1:0);
+                rotation.transform(axis);
+                axes[i]=point(source,p,x+axis.x,y+axis.y,z+axis.z).subtract(origin);
+            }
+        }
+        float[] result=new float[16];
+        for(int i=0;i<3;i++){result[i*4]=(float)axes[i].getX();result[i*4+1]=(float)axes[i].getY();result[i*4+2]=(float)axes[i].getZ();}
+        result[12]=(float)origin.getX();result[13]=(float)origin.getY();result[14]=(float)origin.getZ();result[15]=1;
+        for(float v:result)if(!Float.isFinite(v))throw new IllegalStateException("nonfinite target display matrix");
+        return result;
+    }
+    private void configure(Display d){
+        d.setVisibleByDefault(false);d.setPersistent(false);
+        d.setBillboard(Display.Billboard.FIXED);d.setViewRange(2);
+        d.setDisplayWidth(10);d.setDisplayHeight(10);
+        d.setBrightness(new Display.Brightness(15,15));
+        d.setInterpolationDuration(0);d.setInterpolationDelay(0);
+        d.setShadowRadius(0);d.setShadowStrength(0);
+    }
+    private Display spawn(PonderRenderPlan.Piece piece,float[] transform){
+        Matrix4f m=new Matrix4f().set(transform);
+        Display display;
+        if(piece.vanilla()){
+            var data=Bukkit.createBlockData(piece.state().canonical());
+            display=anchor.getWorld().spawn(anchor,BlockDisplay.class,d->{
+                configure(d);d.setBlock(data);d.setTransformationMatrix(m);
+            });
+        }else{
+            ItemStack item=new ItemStack(Material.PAPER);
+            var meta=item.getItemMeta();
+            NamespacedKey key=NamespacedKey.fromString(piece.model());
+            if(key==null)throw new IllegalArgumentException("invalid original-model key "+piece.model());
+            meta.setItemModel(key);item.setItemMeta(meta);
+            display=anchor.getWorld().spawn(anchor,ItemDisplay.class,d->{
+                configure(d);d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                d.setItemStack(item);d.setTransformationMatrix(m);
+            });
+        }
+        player.showEntity(plugin,display);
+        return display;
+    }
+    int apply(PonderRenderPlan.Plan plan){
+        if(closed)throw new IllegalStateException("closed source scene");
+        if(plan.projection()==null)throw new IllegalArgumentException("missing proven native projection");
+        if(plan.pieces().size()>MAX_DISPLAY_PIECES)throw new IllegalArgumentException("fixture display bound");
+        Set<Key> active=new HashSet<>();Map<String,Integer> ordinals=new HashMap<>();
+        for(var piece:plan.pieces()){
+            String identity=piece.section()+":"+piece.pos();
+            int part=ordinals.merge(identity,1,Integer::sum)-1;
+            Key key=new Key(piece.section(),piece.pos(),part);active.add(key);
+            float[] transform=matrix(plan.projection(),piece);
+            Rendered old=live.get(key);
+            String model=piece.model(),state=piece.state().canonical();
+            if(old==null||!java.util.Objects.equals(old.model,model)||!old.display.isValid()){
+                if(old!=null)old.display.remove();
+                live.put(key,new Rendered(spawn(piece,transform),model,state,transform));
+            }else{
+                if(piece.vanilla()&&!old.state.equals(state))((BlockDisplay)old.display).setBlock(Bukkit.createBlockData(state));
+                if(!java.util.Arrays.equals(transform,old.transform))old.display.setTransformationMatrix(new Matrix4f().set(transform));
+                live.put(key,new Rendered(old.display,model,state,transform));
+            }
+        }
+        for(var key:new ArrayList<>(live.keySet()))if(!active.contains(key))live.remove(key).display.remove();
+        return live.size();
+    }
+    @Override public void close(){
+        closed=true;for(Rendered value:live.values())value.display.remove();live.clear();
+    }
+}

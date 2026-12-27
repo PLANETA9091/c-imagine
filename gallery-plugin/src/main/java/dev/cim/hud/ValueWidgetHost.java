@@ -33,6 +33,8 @@ public final class ValueWidgetHost implements Listener {
     private final NativeContainerRenderer containerRenderer;
     private final ChatInputCapture chatInput;
     private final ModMenuHub modHub;
+    private final PonderDemoData ponderDemo;
+    private final Map<UUID,PonderDemoSession> ponderSessions=new HashMap<>();
     private final Map<UUID,HubSession> hubs=new HashMap<>();
     private record HubSession(ModMenuHub.State state,ScreenPointer pointer,ModalPresentation presentation,long earliestClick) {}
     private record ContainerSession(NativeContainerOpenEvent open,ScreenPointer pointer,ModalPresentation presentation,long earliestClick,Map<String,Integer> numbers,FieldFocus focus) {}
@@ -70,6 +72,17 @@ public final class ValueWidgetHost implements Listener {
         containerRenderer=renderer;
         chatInput=new ChatInputCapture(plugin);
         modHub=Boolean.getBoolean("cim.f2v.modHub")?new ModMenuHub(Path.of(System.getProperty("user.dir"),"mods")):null;
+        PonderDemoData proof=null;
+        String receipt=System.getProperty("cim.ponder.targetProof"),models=System.getProperty("cim.ponder.models");
+        if(receipt!=null&&models!=null&&modHub!=null){
+            try{
+                proof=PonderDemoData.load(Path.of(receipt),Path.of(models),actualPack);
+                var subject=proof.catalog().active();String namespace=subject.id().split(":",2)[0];
+                modHub.register(new ModMenuHub.Route(namespace,"ponder-proof","Ponder proof",this::openPonderDemo));
+                plugin.getLogger().info("[cim-ponder] gated source geometry proof ready: "+subject.id()+"; source catalog="+proof.catalog().count());
+            }catch(Exception failure){plugin.getLogger().warning("[cim-ponder] target proof unavailable: "+failure);proof=null;}
+        }
+        ponderDemo=proof;
         if(skins.isEmpty()&&containerRenderer==null&&modHub==null)throw new IOException("no complete widget skins in served pack");
         camera=new CameraLock(plugin);
         hud=new HudService();
@@ -79,7 +92,16 @@ public final class ValueWidgetHost implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin,()->clock++,1L,1L);
         plugin.getLogger().info("[cim-widget] shared host ready from served pack, families="+skins.keySet());
     }
-    public boolean open(Player p){return sessions.containsKey(p.getUniqueId())||containers.containsKey(p.getUniqueId())||hubs.containsKey(p.getUniqueId());}
+    public boolean open(Player p){return sessions.containsKey(p.getUniqueId())||containers.containsKey(p.getUniqueId())||hubs.containsKey(p.getUniqueId())||ponderSessions.containsKey(p.getUniqueId());}
+    private void openPonderDemo(Player p){
+        if(ponderDemo==null||open(p))return;
+        PonderDemoSession s=new PonderDemoSession(p,plugin,ponderDemo,
+            Double.parseDouble(System.getProperty("cim.ponder.fixtureFov","70")),
+            Integer.getInteger("cim.ponder.startSample",0),Boolean.getBoolean("cim.ponder.pause"));
+        camera.engage(p,"screen",()->close(p));
+        if(!camera.locked(p)){s.close();return;}
+        ponderSessions.put(p.getUniqueId(),s);hud.show(p);
+    }
     /** Gateway is an actual vanilla registry custom-click, not a key guess. */
     @EventHandler
     public void onModsLaunch(io.papermc.paper.event.player.PlayerCustomClickEvent event){
@@ -212,6 +234,11 @@ public final class ValueWidgetHost implements Listener {
         }
     }
     private void draw(Player p,HudFrame frame){
+        PonderDemoSession ponder=ponderSessions.get(p.getUniqueId());
+        if(ponder!=null){
+            try{ponder.draw(p,frame,clock);}catch(RuntimeException failure){plugin.getLogger().warning("[cim-ponder] proof draw failed: "+failure);close(p);}
+            return;
+        }
         HubSession hub=hubs.get(p.getUniqueId());
         if(hub!=null){
             hub.pointer.look(p.getYaw(),p.getPitch());hub.presentation.refresh(clock);
@@ -238,6 +265,8 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onSwing(PlayerAnimationEvent event){
         Player p=event.getPlayer();
+        PonderDemoSession ponder=ponderSessions.get(p.getUniqueId());
+        if(ponder!=null){event.setCancelled(true);if(ponder.click(p))close(p);return;}
         HubSession hub=hubs.get(p.getUniqueId());
         if(hub!=null){
             event.setCancelled(true);if(clock<hub.earliestClick)return;
@@ -276,6 +305,8 @@ public final class ValueWidgetHost implements Listener {
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
         chatInput.cancel(p);
+        PonderDemoSession ponder=ponderSessions.remove(p.getUniqueId());
+        if(ponder!=null){ponder.close();hud.hide(p);camera.release(p,"screen");return;}
         HubSession hub=hubs.remove(p.getUniqueId());
         if(hub!=null){hub.presentation.close();hud.hide(p);camera.release(p,"screen");return;}
         ContainerSession c=containers.remove(p.getUniqueId());

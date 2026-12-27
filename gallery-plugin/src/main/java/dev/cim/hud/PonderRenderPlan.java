@@ -148,9 +148,10 @@ public final class PonderRenderPlan {
         int nativePieces=0,modPieces=0,sourceProjectionFrames=0;
         long sourceProjectedCorners=0;
         Set<String> definitions=new LinkedHashSet<>();
+        Map<String,JsonObject> wrappers=new LinkedHashMap<>();
         for(int i=0;i<timeline.size();i++){
             Plan p=renderer.plan(timeline.seek(i));gaps.addAll(p.gaps);
-            definitions.addAll(renderer.requiredDefinitions(p).keySet());
+            var required=renderer.requiredDefinitions(p);definitions.addAll(required.keySet());wrappers.putAll(required);
             if(p.projection!=null)sourceProjectionFrames++;
             for(Piece piece:p.pieces){
                 if(p.projection!=null&&piece.transform.nativeMatrix.size()==16){
@@ -164,6 +165,12 @@ public final class PonderRenderPlan {
                 if(piece.vanilla()){nativePieces++;nativeStates.add(piece.state.canonical);}
                 else{modPieces++;modModels.add(piece.model);}
             }
+        }
+        if(args.length>2){
+            JsonObject manifest=new JsonObject();com.google.gson.JsonArray models=new com.google.gson.JsonArray();
+            for(String model:modModels)models.add(model);manifest.add("models",models);
+            JsonObject defs=new JsonObject();wrappers.forEach(defs::add);manifest.add("wrappers",defs);
+            Files.writeString(Path.of(args[2]),manifest.toString());
         }
         System.out.printf("frames=%d actual vanilla-state carriers=%d (%d unique states), source-model carriers=%d (%d unique models), required original-model wrappers=%d, native projection frames=%d, source projected corners=%d, gaps=%s%n",
                 timeline.size(),nativePieces,nativeStates.size(),modPieces,modModels.size(),definitions.size(),sourceProjectionFrames,sourceProjectedCorners,gaps);
