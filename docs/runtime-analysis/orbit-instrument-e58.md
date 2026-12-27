@@ -342,3 +342,105 @@ bounds. A 512px tile cap throws visibly rather than silently lowering
 resolution in the pilot. Production shader variant also remains
 experimental; next compare it against the new atlas, verify native
 transparency and color pipeline, expand full Create matrix and animate.
+
+### Physically distinct packed-light groups — static native capture pilot
+
+Re-running the classic shader on the better model-space atlas without
+changing geometry produces 52/61 tolerance-green but increases raw
+MAE to 4.9148 (vs 3.6569). The truth CI's world light field is a
+different input from the per-quad captured light pair: every verified
+page cell's front-air sample is (0,15), whereas most captured faces
+are (0,14). We verified the 61 coordinate/state identities against the
+source manifest before using that actual field. With the source field,
+the stock shader's raw error is 7.5757 and the classic shader's 3.7908.
+Do not equate front-air light with face/vertex light or choose a
+setting based on tolerance alone.
+
+A new camera-independent partition recognizes the native packed light
+tail shape (41/42/47/48 columns), preserves every source row once, and
+refuses unknown light, within-polygon gradient, non-final shade,
+biome tint and translucent layer cases for this pilot. On the exact
+61-state raw fixture there are 1,277 rows, all with constant
+per-polygon light, 57 cells with multiple pairs, 326 rows whose pair
+differs from the dominant per-mesh pin, and 948 whose pair differs
+from the actual front-air field. The model builder emits one genuine
+3D subset per pair and a whole-mesh fallback. The per-cell replay
+selects explicit captured-context companion CMDs and pins each to its
+own native packed light (no duplicate AO or front-air adjustment).
+The flag `-Dcim.f2v.nativeLightParts=true` is required at both pack
+build and runtime; default paths remain unchanged. No screenshot
+resources were used. This static pilot does not yet update dynamic
+world illumination, handle light gradients or animate the model.
+
+The reusable `native-light-partition.py` and
+`verify-native-light-render.py` instruments confirmed all 118
+expected companion groups / native display spawns at precisely 61
+cells, and compared the complete physical element multiset (1,277
+polygons, unchanged bounds/orientations) against each original
+wrapper. No duplicate CMDs, state selection errors or missing
+placement receipts. Real dual-stack seven-angle comparison, 427
+complete crops each, same centered cameras and original truth:
+
+| Model-space atlas candidate | Tolerance-green | Raw RGB MAE |
+|---|---:|---:|
+| Stock shader, per-mesh capture pin | 53/61 | 3.6569 |
+| Classic shader, per-mesh capture pin | 52/61 | 4.9148 |
+| Stock shader, actual front-air field pin | 52/61 | 7.5757 |
+| Classic shader, actual front-air field pin | 53/61 | 3.7908 |
+| Native face-light groups, stock shader, field | 56/61 | 6.5465 |
+| Native face-light groups, classic shader, field | 56/61 | 2.6832 |
+
+The last candidate improves raw error by 29.22% against the same
+field/classic flat pin and 26.63% against the previous atlas best.
+Window 1/1, panes 14/16, gearshift 41/44; not exact RGB (0/61).
+The pilot increases display count 61→118; no performance claim.
+All camera rulers passed; observed a remaining background mismatch
+in the real captures: ground horizon differs by 15px, and the truth
+server had view-distance 4 while target had 6 despite both client
+options set to 6. The earlier metrics remain paired A/B results
+against the same truth, not a fully synchronized environmental test.
+A new truth reference with server view-distance 6 is being captured
+without changing geometry, client resolution or camera. Keep the
+original evidence intact; do not silently substitute the reference.
+
+### Matched environment acceptance (server view-distance 6 on both legs)
+
+The fresh true NeoForge run (same modded assets, seven camera poses,
+native receipt with 61 cells) eliminated the horizon discrepancy:
+both clients' ground transition now sits at y=390 in the same
+far-left image strip (truth used to be y=405). Independent projection
+ruler still passes. Sky RGB at (50,50) is now [156,191,255] vs
+[153,190,255], a real remaining cross-version color difference.
+Re-join the untouched six target capture sets against the fresh
+matched-distance truth, preserving original results:
+
+| Matched-distance model-space candidate | Tolerance-green | Raw RGB MAE |
+|---|---:|---:|
+| Stock shader, per-mesh capture pin | 56/61 | 3.4079 |
+| Classic shader, per-mesh capture pin | 55/61 | 4.6444 |
+| Stock shader, actual front-air field pin | 54/61 | 7.3266 |
+| Classic shader, actual front-air field pin | 56/61 | 3.5204 |
+| Native face-light groups, stock shader, field | 59/61 | 6.2975 |
+| Native face-light groups, classic shader, field | **59/61** | **2.4128** |
+
+Both group variants pass all 44 gearshift states and 14/16 panes;
+the complete acacia window also passes. The classic group candidate
+improves raw error 29.20% from the previous atlas best under this
+matched reference, or 31.46% vs the same-field/classic flat pin.
+All 61 cells are represented and 427 exact corresponding crops
+exist, but raw pixel-identical remains 0/61. Two genuine red pane
+cells are c10,r2 (unconnected) and c9,r1 (north/south connected).
+The prior three gearshift reds were sensitive to the mismatched
+background; there is no evidence of exact dynamic motion yet.
+Keep both experiment flags off by default. Next: isolate the two
+pane cases under matched lighting and close-up orbit; then real
+powered kinetic motion capture and registry expansion, not artificial
+thresholds or fixed camera tiles.
+
+Verification: Java package/selftests ALL OK including exact row
+partition, gradient/tail refusals and companion ID tests; Python
+native-light plan 4/4, native render receipt negative tests 3/3,
+orbit instrument 16/16, legacy shader pack 2/2; shell audit 166/166,
+diff check clean. Full remote CI matrix and live state/motion are
+not yet measured. Captures/receipts under ignored local evidence;
+the seven-angle contact sheet is a review image, not served content.

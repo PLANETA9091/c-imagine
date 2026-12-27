@@ -237,7 +237,9 @@ public final class GalleryPack {
         Map<String, Resolved> byMesh = new LinkedHashMap<>();
         for (Resolved row : gallery) {
             int marker = row.stateId().indexOf("#q");
-            if (marker >= 0) byMesh.putIfAbsent(row.stateId().substring(marker + 1), row);
+            if (marker >= 0 && !NativeLightParts.part(row.stateId())) {
+                byMesh.putIfAbsent(row.stateId().substring(marker + 1), row);
+            }
         }
         Map<String, Resolved> cells = new LinkedHashMap<>();
         for (String line : Files.readAllLines(ctx, StandardCharsets.UTF_8)) {
@@ -537,6 +539,41 @@ public final class GalleryPack {
                             ? new Resolved(state, cmd, quadRef, 0, 0, true, light[0], light[1], 0f)
                             : new Resolved(state, cmd, quadRef, 0, 0, true));
                     cmd += 1.0f;
+                    // STATIC CAPTURE PILOT: retain the ordinary source CMD
+                    // for fallback; separate light groups have explicit
+                    // companion IDs and cannot be picked as a whole mesh.
+                    if (Boolean.getBoolean(NativeLightParts.FLAG) && modelScale(quadRef) == 1.0
+                            && !BeAnimParts.isBeAnimState(bareState)
+                            && (ringTable == null || ringTable.isEmpty())
+                            && (tintTable == null || tintTable.isEmpty())) {
+                        List<String> capture = Files.readAllLines(quadDir.resolve(ctCtx.substring(1) + ".tsv"),
+                                StandardCharsets.UTF_8);
+                        Map<Integer, java.util.BitSet> partition = NativeLightParts.partition(capture);
+                        List<Resolved> partsForCell = new ArrayList<>();
+                        boolean complete = !partition.isEmpty();
+                        for (var group : partition.entrySet()) {
+                            int blockLight = group.getKey() / 16;
+                            int skyLight = group.getKey() % 16;
+                            int idx = compositeIdx++;
+                            String groupRef = synthesizeQuadModel(jars, ctCtx.substring(1),
+                                    WRAPPER_PREFIX + idx + ".json", WRAPPER_REF_PREFIX + idx,
+                                    entries, warnings, true, tintTable, bareState, LIGHT_ALL, null,
+                                    ringTable, null, null, group.getValue());
+                            if (groupRef == null || modelScale(groupRef) != 1.0) {
+                                complete = false;
+                                break;
+                            }
+                            partsForCell.add(new Resolved(state + NativeLightParts.SUFFIX
+                                    + blockLight + ":" + skyLight, cmd++, groupRef,
+                                    0, 0, true, blockLight, skyLight, 0f));
+                        }
+                        if (complete) {
+                            out.addAll(partsForCell);
+                        } else if (!partition.isEmpty()) {
+                            warnings.add("gallery: incomplete native-light partition for " + state
+                                    + " — whole mesh retained");
+                        }
+                    }
                     continue;
                 }
                 // 14-ck THE SLIDING-DOOR BER TRUTH (decompiled

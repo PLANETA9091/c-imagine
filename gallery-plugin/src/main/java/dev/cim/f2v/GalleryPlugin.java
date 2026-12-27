@@ -1254,7 +1254,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             byCmd.putIfAbsent(r.cmd(), r.modelRef());
             String id = r.stateId();
             int q = id.indexOf("#q");
-            if (q >= 0) {
+            if (q >= 0 && !NativeLightParts.part(id)) {
                 byQuadHash.putIfAbsent(GalleryPack.quadContextKey(id), r);
                 byQuadState.putIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)), r);
                 byQuadStateAll.computeIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)),
@@ -1605,11 +1605,17 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         // per extra mesh, same cell, same transform, each with its own
         // captured light fields.
         java.util.Map<String, java.util.List<dev.cim.f2v.GalleryPack.Resolved>> byQuadStateAll = new java.util.HashMap<>();
+        java.util.Map<String, java.util.List<GalleryPack.Resolved>> nativeLightParts =
+                new java.util.HashMap<>();
         for (dev.cim.f2v.GalleryPack.Resolved r : f2v.gallery()) {
+            if (NativeLightParts.part(r.stateId())) {
+                nativeLightParts.computeIfAbsent(GalleryPack.galleryLookupKey(
+                        NativeLightParts.parent(r.stateId())), ignored -> new java.util.ArrayList<>()).add(r);
+            }
             byState.putIfAbsent(GalleryPack.galleryLookupKey(r.stateId()), r);
             String id = r.stateId();
             int q = id.indexOf("#q");
-            if (q >= 0) {
+            if (q >= 0 && !NativeLightParts.part(id)) {
                 byQuadHash.putIfAbsent(GalleryPack.quadContextKey(id), r);
                 byQuadState.putIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)), r);
                 byQuadStateAll.computeIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)),
@@ -2023,6 +2029,38 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 final float aoF = aoPct / 100.0f;
                 final int pinBlockAo = Math.round(pinBlock * aoF);
                 final int pinSkyAo = Math.round(pinSky * aoF);
+                // Native source capture already contains final vertex shade.
+                // Replay one real model per uniform packed-light pair, never
+                // apply the camera-front or estimated AO factor a second time.
+                // Both pack and runtime explicitly opt in; exact ctx only.
+                java.util.List<GalleryPack.Resolved> lightParts = nativeLightParts.get(
+                        GalleryPack.galleryLookupKey(r.stateId()));
+                if (Boolean.getBoolean(NativeLightParts.FLAG) && ctKey != null
+                        && ctKey.equals(GalleryPack.quadContextKey(r.stateId()))
+                        && lightParts != null && !lightParts.isEmpty()) {
+                    for (GalleryPack.Resolved part : lightParts) {
+                        ItemStack partStack = new ItemStack(material);
+                        partStack.editMeta(meta -> {
+                            CustomModelDataComponent cmd = meta.getCustomModelDataComponent();
+                            cmd.setFloats(List.of(part.cmd()));
+                            meta.setCustomModelDataComponent(cmd);
+                        });
+                        world(worldName()).spawn(at, org.bukkit.entity.ItemDisplay.class, e -> {
+                            e.setItemStack(partStack);
+                            e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+                            e.addScoreboardTag("cimgal");
+                            e.setTransformation(tr);
+                            e.setBrightness(new org.bukkit.entity.Display.Brightness(
+                                    part.lightBlock(), part.lightSky()));
+                        });
+                        log().info(LOG_PREFIX + "f2v gallery: page " + page + " cell " + cellKey
+                                + " native-light-part state=" + part.stateId()
+                                + " cmd=" + part.cmd() + " pin=" + part.lightBlock() + "/" + part.lightSky());
+                    }
+                    n++;
+                    represented.add(cellKey);
+                    continue;
+                }
                 // 15-e91 THE ADOPT SURFACE (the replay half): a BE-ANIM cell
                 // spawns the FOUR displays (centre static, board_low,
                 // board_high, leather) and ONE per-tick driver per cell — the

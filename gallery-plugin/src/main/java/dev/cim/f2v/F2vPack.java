@@ -3846,6 +3846,7 @@ public final class F2vPack {
         }
         StringBuilder report = new StringBuilder("f2v pack build report\n")
                 .append("model-space atlas pilot: ").append(Boolean.getBoolean("cim.f2v.modelSpaceAtlas")).append('\n')
+                .append("native light group pilot: ").append(Boolean.getBoolean(NativeLightParts.FLAG)).append('\n')
                 .append("items requested: ").append(rows.size()).append('\n')
                 .append("zip entries:     ").append(entries.size()).append('\n')
                 .append("zip bytes:       ").append(zip.length).append('\n')
@@ -7448,6 +7449,29 @@ public final class F2vPack {
         expect(failures, java.util.Arrays.equals(
                 ObjMesh.modelSpaceTileSize(square,rotated,32,16,false),new int[]{16,32}),
                 "model-space atlas: UV rotation swaps native axis density");
+
+        // Native-light grouping preserves the source row partition and
+        // refuses cases where one display light per polygon cannot be exact.
+        String[] flatLight = new String[41];
+        java.util.Arrays.fill(flatLight, "0");
+        flatLight[2] = "-1";
+        flatLight[40] = "14";
+        String aLight = String.join("\t", flatLight);
+        flatLight[40] = "15";
+        String bLight = String.join("\t", flatLight);
+        var lightGroups = NativeLightParts.partition(List.of(aLight, bLight, aLight));
+        expect(failures, lightGroups.size() == 2 && lightGroups.get(14).cardinality() == 2
+                && lightGroups.get(14).get(0) && lightGroups.get(14).get(2)
+                && lightGroups.get(15).cardinality() == 1 && lightGroups.get(15).get(1),
+                "native light group rows are an exact disjoint partition");
+        expect(failures, NativeLightParts.partition(List.of(aLight,
+                bLight + "\t0\t14\t0\t15\t0\t15")).isEmpty(),
+                "native light groups refuse within-polygon light gradients");
+        expect(failures, NativeLightParts.partition(List.of(aLight, "missing")).isEmpty(),
+                "native light group requires every source row's light");
+        expect(failures, NativeLightParts.part("test:block#qabc#lightpart:0:15")
+                && NativeLightParts.parent("test:block#qabc#lightpart:0:15").equals("test:block#qabc"),
+                "native light companion cannot resolve as a whole mesh");
 
         pixelRouteSelftest(failures);
         compoundCanonicalSelftest(failures);
