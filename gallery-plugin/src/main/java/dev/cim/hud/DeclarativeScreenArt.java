@@ -113,10 +113,42 @@ final class DeclarativeScreenArt {
                 JsonObject reg=new JsonObject();reg.addProperty("menuField",field.owner+"."+field.name);
                 reg.addProperty("menuClass",ct[0].getInternalName());
                 reg.addProperty("screenClass",ctor.getOwner());reg.addProperty("registrar",n.name+"."+m.name);
+                if (upgradePanelRegistration(ctor.getOwner(),classes))
+                    reg.addProperty("upgradePanel","source:appeng/client/gui/widgets/UpgradesPanel");
+
                 out.computeIfAbsent(root+path,k->new JsonArray()).add(reg);
             }
         }
         return out;
+    }
+    /** Source-family adapter opt-in: the screen's actual constructor chain
+     * registers the native UPGRADE semantic list with the real composite
+     * widget. The declarative style's optional upgrades entry alone is NOT
+     * evidence of a panel (the Drive includes it but never creates one). */
+    private static boolean upgradePanelRegistration(String screen,Map<String,byte[]> classes) {
+        Set<String> seen=new HashSet<>();
+        for(String owner=screen;owner!=null&&seen.add(owner);){
+            byte[] cls=classes.get(owner);if(cls==null)return false;
+            ClassNode n=new ClassNode();
+            try{new ClassReader(cls).accept(n,ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);}
+            catch(RuntimeException invalid){return false;}
+            for(MethodNode m:n.methods)if(m.name.equals("<init>")){
+                boolean key=false,semantic=false,group=false,panel=false,add=false;
+                for(AbstractInsnNode ins:m.instructions){
+                    if(ins instanceof LdcInsnNode l&&"upgrades".equals(l.cst))key=true;
+                    if(ins instanceof FieldInsnNode f&&f.getOpcode()==Opcodes.GETSTATIC&&
+                            f.owner.equals("appeng/menu/SlotSemantics")&&f.name.equals("UPGRADE"))semantic=true;
+                    if(ins instanceof MethodInsnNode c){
+                        if(c.name.equals("getSlots")&&c.desc.equals("(Lappeng/menu/SlotSemantic;)Ljava/util/List;"))group=true;
+                        if(c.owner.equals("appeng/client/gui/widgets/UpgradesPanel")&&c.name.equals("<init>")&&c.desc.startsWith("(Ljava/util/List;"))panel=true;
+                        if(c.owner.equals("appeng/client/gui/WidgetContainer")&&c.name.equals("add")&&c.desc.equals("(Ljava/lang/String;Lappeng/client/gui/ICompositeWidget;)V"))add=true;
+                    }
+                }
+                if(key&&semantic&&group&&panel&&add)return true;
+            }
+            owner=n.superName;
+        }
+        return false;
     }
     private static boolean nativeRegistrar(ClassNode n,MethodInsnNode registrar){
         for(MethodNode m:n.methods)if(m.name.equals(registrar.name)&&m.desc.equals(registrar.desc))

@@ -838,6 +838,20 @@ final class LiveBridge {
     }
 
 
+    /** Native layout belongs to exactly the open actor menu. Reject stale or
+     * unrelated slot identities before a translated screen can send clicks. */
+    dev.cim.hud.DeclarativeMenuLayout.Native nativeMenuLayout(Player player, State state) {
+        if (!state.open() || state.error() != null) throw new IllegalStateException("no native menu");
+        var schema=dev.cim.hud.DeclarativeMenuLayout.Native.parse(call("menu-layout\t"+player.getUniqueId()));
+        if (!schema.type().equals(state.menuType()) || !schema.menuClass().equals(state.menuClass().replace('.', '/')))
+            throw new IllegalStateException("native menu identity changed");
+        var stateIndices=state.slots().stream().map(Slot::menuIndex).collect(java.util.stream.Collectors.toSet());
+        var schemaIndices=schema.slots().stream().map(dev.cim.hud.DeclarativeMenuLayout.NativeSlot::index)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!schemaIndices.equals(stateIndices)) throw new IllegalStateException("native menu slot schema incomplete");
+        return schema;
+    }
+
     State click(Player player, int menuIndex, int button, String type) {
         return parse(call("click\t" + player.getUniqueId() + "\t" + menuIndex + "\t" + button + "\t" + type));
     }

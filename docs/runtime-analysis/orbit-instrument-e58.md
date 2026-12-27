@@ -1223,3 +1223,36 @@ engine and vanilla; compare against actual source AE2 client.
 Create ScreenPack full actual fixture selftest ALL PASS. Source asset
 scan outputs widget-atlas-provenance-multimod-v4.zip and
 widget-atlas-provenance-ae2-v5.zip; no production pack change.
+
+### Real AE2 native declarative menus and source slot parity (16:44 CET)
+Engine  adds read-only menu-layout query against an already-open
+actor session; exact public native MenuType field identity, real native
+semantic group membership and order. The gallery resolves the actual
+client registration from the exact field and class, not block ID, and
+rejects stale/ambiguous/missing layout, duplicate or overlapping slots.
+Native server reported 0,0 for slot positions, so derived positions from
+the source JSON and actual semantic groups using the source Position and
+SlotGridLayout bytecode rules. Source client composite upgrade panel
+registration is structurally found in actual constructor ancestry (20
+registrations); provider positions actual active members x+1,y+6,18px
+increments. The optional JSON upgrades position alone is NOT sufficient
+(Drive has the JSON but does not instantiate the panel).
+Actual isolated Create+AE2+GuideME embedded server loaded all three mods.
+Native Drive, Condenser, Vibration Chamber real open and callbacks:
+19->0 ae2:item_storage_cell_1k, 12->2 ae2:cell_component_256k,
+12->39 minecraft:coal; close saved native data, reopen retained each
+item; all cells released, wrong source registration rejected per menu.
+Actual independent CI-seed native source client slot metadata comparison
+exact 46/46,39/39,40/40 (125/125), zero gaps. The source client capture
+is diagnostic only, never supplied to resolver. Paper bridge exposes
+nativeMenuLayout with type/class/slot index validation. Receipt
+native-menu-layout-v3/native-receipt.txt SHA256
+b82eb572a0fc68035f288824b920b79855af06ffa41d6d634fde90cc0dc29637.
+Two engine Gradle tests/jar builds succeeded; gallery actual source
+pack and partial javac build success. Server exited0, ports closed,
+original isolated plugin and both engine jars restored, AE2/GuideME
+test mods removed, ops empty. No rendered AE2 HUD or fresh source
+client visual proof yet; dynamic button state/art, native item
+rendering, palette/source text and blur remain. Next wire
+the shared camera/ScreenPointer/HudService modal to the actual LiveLane
+native menu and compare actual vanilla canvas with real native source.

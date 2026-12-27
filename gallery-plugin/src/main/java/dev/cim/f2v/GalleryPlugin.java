@@ -4722,6 +4722,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         case "fixture-status" -> kineticLayerProbe.fixtureStatus();
                         case "motor-value" -> kineticLayerProbe.motorValue();
                         case "widget-family-test" -> NativeWidgetFamilyProbe.run();
+                        case "native-menu-layout-test" -> NativeMenuLayoutProbe.run();
                         case "widget-second-on" -> {kineticLayerProbe.second(true);yield kineticLayerProbe.status();}
                         case "widget-second-off" -> {kineticLayerProbe.second(false);yield kineticLayerProbe.status();}
                         case "widget-second-value" -> kineticLayerProbe.secondValue();
