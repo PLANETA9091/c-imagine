@@ -708,6 +708,48 @@ final class ObjMesh {
     static final double WALL_CONTENT_Z = 8.993;
     static final double WALL_CAM_Z = 0.5;
 
+    /** Experimental camera-independent atlas: chart native sprite texels
+     * per model-plane unit, not pixel footprint at one camera distance.
+     * Each triangle contributes its actual UV Jacobian so skewed faces and
+     * non-square source sprites retain appropriate density in both axes.
+     * The caller uses the unexpanded, original polygon bounds. */
+    static int[] modelSpaceTileSize(double[][] plane, double[][] uv,
+                                    int spriteW, int spriteH, boolean varyingTint) {
+        double minA = Double.POSITIVE_INFINITY, maxA = Double.NEGATIVE_INFINITY;
+        double minB = Double.POSITIVE_INFINITY, maxB = Double.NEGATIVE_INFINITY;
+        for (double[] p : plane) {
+            minA = Math.min(minA, p[0]); maxA = Math.max(maxA, p[0]);
+            minB = Math.min(minB, p[1]); maxB = Math.max(maxB, p[1]);
+        }
+        double densityA = 0, densityB = 0;
+        for (int i = 1; i + 1 < plane.length; i++) {
+            double da = plane[i][0] - plane[0][0], db = plane[i][1] - plane[0][1];
+            double ea = plane[i+1][0] - plane[0][0], eb = plane[i+1][1] - plane[0][1];
+            double det = da * eb - db * ea;
+            if (Math.abs(det) < 1e-10) continue;
+            double du = (uv[i][0] - uv[0][0]) * spriteW / 16.0;
+            double dv = (uv[i][1] - uv[0][1]) * spriteH / 16.0;
+            double eu = (uv[i+1][0] - uv[0][0]) * spriteW / 16.0;
+            double ev = (uv[i+1][1] - uv[0][1]) * spriteH / 16.0;
+            double ua = (du * eb - eu * db) / det;
+            double va = (dv * eb - ev * db) / det;
+            double ub = (eu * da - du * ea) / det;
+            double vb = (ev * da - dv * ea) / det;
+            densityA = Math.max(densityA, Math.hypot(ua, va));
+            densityB = Math.max(densityB, Math.hypot(ub, vb));
+        }
+        // A constant UV still needs a nondegenerate alpha/chart rectangle.
+        // For varying vertex tint, an integer 2x source lattice represents
+        // the continuous ramp better while retaining source texel boundaries.
+        int oversample = varyingTint ? 2 : 1;
+        int w = Math.max(2, (int) Math.ceil((maxA-minA) * densityA - 1e-6)) * oversample;
+        int h = Math.max(2, (int) Math.ceil((maxB-minB) * densityB - 1e-6)) * oversample;
+        if (w > 512 || h > 512) {
+            throw new IllegalArgumentException("model-space atlas tile exceeds 512px: " + w + "x" + h);
+        }
+        return new int[]{w,h};
+    }
+
     /** One polygon's rectangle in its own plane, and its place in the atlas. */
     private static final class Cell {
         final JsonObject el;
@@ -764,6 +806,27 @@ final class ObjMesh {
                 aMax = Math.max(aMax, dot(q, ex));
                 bMin = Math.min(bMin, dot(q, ey));
                 bMax = Math.max(bMax, dot(q, ey));
+            }
+            if (wallChannel && Boolean.getBoolean("cim.f2v.modelSpaceAtlas")) {
+                a0 = aMin; a1 = aMax; b0 = bMin; b1 = bMax;
+                double[][] flat = new double[pts.length][2];
+                for (int j = 0; j < pts.length; j++) {
+                    flat[j][0] = dot(pts[j], ex);
+                    flat[j][1] = dot(pts[j], ey);
+                }
+                boolean varying = false;
+                if (colors != null) {
+                    for (int j = 1; j < colors.length; j++) {
+                        if (!java.util.Arrays.equals(colors[0], colors[j])) varying = true;
+                    }
+                }
+                int sw = src == null ? 16 : src.getWidth();
+                int sh = src == null ? 16 : src.getHeight();
+                // Same actual frame-zero convention as render().
+                if (sh > sw && sh % sw == 0) sh = sw;
+                int[] size = modelSpaceTileSize(flat, uvs, sw, sh, varying);
+                pw = size[0]; ph = size[1];
+                return;
             }
             // 14-e281 THE TILE-FIDELITY LAW (the screen-grid snap;
             // proposals/tile-fidelity-law.md, the A1/A2b forensics):

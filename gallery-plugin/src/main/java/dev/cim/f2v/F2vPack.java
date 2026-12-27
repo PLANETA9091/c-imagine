@@ -3845,6 +3845,7 @@ public final class F2vPack {
             }
         }
         StringBuilder report = new StringBuilder("f2v pack build report\n")
+                .append("model-space atlas pilot: ").append(Boolean.getBoolean("cim.f2v.modelSpaceAtlas")).append('\n')
                 .append("items requested: ").append(rows.size()).append('\n')
                 .append("zip entries:     ").append(entries.size()).append('\n')
                 .append("zip bytes:       ").append(zip.length).append('\n')
@@ -7430,6 +7431,24 @@ public final class F2vPack {
         cavityShadeSelftest(failures);
         regionalShadeSelftest(failures);
         texelRectSelftest(failures);
+        // Camera-independent sizing derives from the native UV chart and
+        // actual sprite dimensions; no render resolution or camera input.
+        double[][] square = {{0,0},{16,0},{16,16},{0,16}};
+        double[][] uv = {{0,0},{16,0},{16,16},{0,16}};
+        expect(failures, java.util.Arrays.equals(
+                ObjMesh.modelSpaceTileSize(square,uv,16,16,false),new int[]{16,16}),
+                "model-space atlas: native source texel lattice");
+        expect(failures, java.util.Arrays.equals(
+                ObjMesh.modelSpaceTileSize(square,uv,32,64,false),new int[]{32,64}),
+                "model-space atlas: actual non-square source density");
+        expect(failures, java.util.Arrays.equals(
+                ObjMesh.modelSpaceTileSize(square,uv,16,16,true),new int[]{32,32}),
+                "model-space atlas: integer oversampling of varying shade");
+        double[][] rotated = {{0,0},{0,16},{16,16},{16,0}};
+        expect(failures, java.util.Arrays.equals(
+                ObjMesh.modelSpaceTileSize(square,rotated,32,16,false),new int[]{16,32}),
+                "model-space atlas: UV rotation swaps native axis density");
+
         pixelRouteSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);

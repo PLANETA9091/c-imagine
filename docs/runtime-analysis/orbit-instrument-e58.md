@@ -305,3 +305,40 @@ next step is to rebuild its actual model-space texel/color/alpha treatment,
 not to optimize the tolerance score or silently double-apply lighting.
 The opt-in `legacy-lighting-experiment.py` reproduces the tested shader
 pack exactly, verifying unchanged source model/texture resources.
+
+### Native model-space atlas pilot (same raw quads, same centered orbit)
+Actual raw mesh artifact `seed-captured-meshes` from CI run 52083653426
+contains the source position/UV/color/light vertices, sprites and aliases.
+We selected 61 state rows / 60 distinct actual meshes and rebuilt both
+packs from the identical raw source input and client/mod assets; no
+screen captures in either. The source baseline reproduced the CI fixture
+(49/61 green, raw MAE 4.8692 vs 4.8806 for the exact CI pack slice).
+
+The old ObjMesh tile sizing/optional bounds expansion relied on a fixed
+wall camera projection (60.5 output px per block). The candidate pilot
+`-Dcim.f2v.modelSpaceAtlas=true` chooses physical rectangle bounds and
+native UV Jacobian density in source texels per model-unit. Source
+non-square textures and rotated UVs are respected. Varying vertex tint
+gets integer 2x source-chart oversampling, not a screen-fitted density.
+No screen-space adjustment or resampling of captured screenshots.
+For this selected family the 61 wrappers changed texture coordinates/
+atlas resources, while the actual physical element bounds/rotations were
+already identical (0 geometry extents changed); the atlas fidelity gain
+does not rely on moving geometry.
+
+Actual A/B on both calibrated real clients, same truth frames, same
+centered seven-angle orbit, same stock lighting shader:
+- 427/427 valid crop pairs, 61/61 represented; zero capture gaps/exclusions.
+- Tolerance-green 49/61 -> 53/61 (full acacia window 0/1 -> 1/1,
+  panes 8/16 -> 11/16, gearshift 41/44 unchanged).
+- Raw mean absolute RGB error 4.8692 -> 3.6569 (24.90% lower), raw
+  equality still 0/61. All three family mean raw errors improved:
+  window 5.757->4.577, pane 8.710->7.848, gearshift 3.464->2.125.
+This is a real improvement in model-space texture fidelity; no claim of
+motion, arbitrary distance or full registry parity. Experimental flag
+remains explicit/default-off pending wider family and close-range
+validation, especially block captures that were scaled to legal model
+bounds. A 512px tile cap throws visibly rather than silently lowering
+resolution in the pilot. Production shader variant also remains
+experimental; next compare it against the new atlas, verify native
+transparency and color pipeline, expand full Create matrix and animate.
