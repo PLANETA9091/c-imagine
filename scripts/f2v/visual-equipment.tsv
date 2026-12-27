@@ -1,4 +1,4 @@
-# c-imagine F2V 2.0 equipment manifest (M6 pull-forward, measured surface)
+# CIM Render equipment manifest (M6 pull-forward, measured surface)
 #
 # Format (TSV): asset_id <TAB> legacy_layer1_path [<TAB> legacy_layer2_path]
 #   - asset_id is the 26.3 equipment asset key ("cimtest:test_armor") the

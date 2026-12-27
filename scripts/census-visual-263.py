@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F2V 2.0 visual capability census: vanilla client 26.3 vs 1.21.1.
+"""CIM Render visual capability census: vanilla client 26.3 vs 1.21.1.
 
 Rebuilds the registry-side ground truth behind
 docs/runtime-analysis/f2v2-client-capabilities.md from the two client jars.

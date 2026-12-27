@@ -1,4 +1,4 @@
-# c-imagine F2V 2.0 visual block manifest (the parity matrix "blocks" channel)
+# CIM Render visual block manifest (the parity matrix "blocks" channel)
 #
 # Format (TSV): modded_block_id <TAB> instrument [<TAB> note]
 #   - the stand-in slot is minecraft:note_block[instrument=<instr>,

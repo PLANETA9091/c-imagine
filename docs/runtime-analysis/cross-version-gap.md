@@ -10,7 +10,7 @@ Everything the bridge and F2F v2 do is governed by this delta. All numbers below
 
 | Dimension | 1.21.1 | 26.3 | Δ / impact |
 |---|---|---|---|
-| Protocol | 767 | 777 | 10 protocol bumps; F2V v2 only speaks 777 outward; 767 is the layer's internal world |
+| Protocol | 767 | 777 | 10 protocol bumps; CIM Render only speaks 777 outward; 767 is the layer's internal world |
 | DataVersion (world format) | 3955 | 5023 | 1,068 world-format revisions; irrelevant inside the module (Paper owns persistence), decisive for any 1.21.1-era world import story |
 | Data pack format | 48 | 121.0 | mod `data/` resources are v48-era; kernel-facing datapack synthesis must target 121 |
 | Resource pack format | 34 | 97.1 | F2V pack synthesis (M6) targets 97.x |
@@ -97,7 +97,7 @@ layer this cuts two ways:
    pass CI.
 3. **Unknown-on-either-side policy**: kernel-only content (the +234 blocks, +335
    items) is invisible to the layer by default (layer clients see what 1.21.1 can
-   see); layer-only content (modded ids) is projected by F2V v2 for vanilla clients.
+   see); layer-only content (modded ids) is projected by CIM Render for vanilla clients.
 4. **Formats never cross raw**: datapack/resource-pack JSON is re-emitted in the
    target format (48↔121, 34↔97.1) by the synthesis pipeline; NBT/components are
    marshalled as typed frames (design §4.4), not shipped as opaque blobs.

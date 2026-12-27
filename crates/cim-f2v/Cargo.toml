@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "F2V v2: modded->vanilla visual translation for vanilla clients (Rust rewrite, packet-level)"
+description = "CIM Render: modded->vanilla visual translation for vanilla clients (Rust rewrite, packet-level)"
 
 [dependencies]
 cim-core = { workspace = true }

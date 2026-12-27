@@ -7,13 +7,16 @@
 - Do not publish tokens, do not commit server logs or world data.
 
 ## Scope (2026-12-17 repo split)
-- This repo is the **F2V visual-parity lab**: the F2V v2 translation layer
+- This repo is the **CIM Render visual-parity lab**: our translation layer
   (`crates/cim-f2v`), the real-mod parity program (MODPACK ladder, gallery,
   orbit instruments) and the upstream analysis corpus.
 - The **mod-launching engine** — mini NeoForge 1.21.1 runtime inside Paper 26.3
   (CRUSSTY module, Java bootstrap, Paper bridge plugin, cimtest/cimlive mods,
   packaging) — lives in `PLANETA9091/c-neopaper` (extracted at `f4271e7f`).
   Engine work goes there; this lab consumes the engine.
+
+- Public branding is **CIM Render** (c-imagine). Original F2V attribution
+  stays intact; legacy internal identifiers remain for compatibility.
 
 ## The working loop (mandatory)
 1. **Analyze first** — before writing: read the relevant docs + code, re-check

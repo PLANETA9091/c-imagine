@@ -1,4 +1,4 @@
-# F2V 2.0 pack synthesis (26.3) — measured surface + M5.2 v1 implementation
+# CIM Render pack synthesis (26.3) — measured surface + M5.2 v1 implementation
 
 Ground truth for the visual pipeline that makes a STOCK 26.3 client render
 modded item content identically to a modded client. Every shape below is

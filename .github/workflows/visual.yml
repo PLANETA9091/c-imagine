@@ -1,7 +1,7 @@
 name: visual
 
 # Visual parity pipeline. M0: protocol-level smoke of the visual data path
-# (registry snapshots + mapping tables the F2V v2 packet hooks will consume).
+# (registry snapshots + mapping tables the CIM Render packet hooks will consume).
 # M5 (roadmap): real vanilla client under xvfb with screenshot diffing
 # against NeoForge-rendered ground truth.
 # Actions policy (owner directive, updated 2026-10-26): minutes nearly

@@ -1,7 +1,8 @@
-//! F2V v2 — modded→vanilla visual translation, rewritten in Rust.
+//! CIM Render — modded→vanilla visual translation, rewritten in Rust.
 //!
 //! The original F2V (Java, `jefthebuilder/F2V`) proves vanilla clients can
-//! render modded servers; v2 moves the pipeline inside Paper via c-imagine.
+//! render modded servers; CIM Render is c-imagine’s separate Paper-side visual bridge.
+//! Original project attribution: see third_party/f2v/NOTICE.md.
 //! M0 scope: the mapping tables and the translation *plan* model that the
 //! CRUSSTY net-pipeline hooks (M4) will execute. Subsystems land per
 //! `docs/F2V_ANALYSIS.md` §5.

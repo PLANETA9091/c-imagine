@@ -6,16 +6,28 @@
 ![parity-diff](https://github.com/PLANETA9091/c-imagine/actions/workflows/parity-diff.yml/badge.svg)
 ![mod-matrix](https://github.com/PLANETA9091/c-imagine/actions/workflows/mod-matrix.yml/badge.svg)
 
-**The F2V visual-parity lab: vanilla 26.3 clients see NeoForge 1.21.1 mod content —
+**CIM Render: the c-imagine visual-parity lab: vanilla 26.3 clients see NeoForge 1.21.1 mod content —
 and the picture is proven honest, mod by mod.**
 
 `c-imagine` is the visual-translation and real-mod-parity program built on top of
 [`PLANETA9091/c-neopaper`](https://github.com/PLANETA9091/c-neopaper) — the CRUSSTY
 native engine that runs NeoForge 1.21.1 mods inside a **Paper 26.3** server (extracted
 from this repo, snapshot `f4271e7f`). The engine loads the mods; this repo makes
-vanilla clients *see* them: **F2V v2**, the packet-level modded→vanilla visual
+vanilla clients *see* them: **CIM Render**, the packet-level modded→vanilla visual
 translation layer, plus the dual-stack measurement rig that judges the result against
 a real NeoForge 1.21.1 client.
+
+## Project name and attribution
+
+**CIM Render** is c-imagine's own visual translation layer and verification
+project. It is not an official release or successor of F2V. The original
+F2V project belongs to its creator, jefthebuilder. See the upstream
+[analysis](docs/F2V_ANALYSIS.md) and [provenance notice](third_party/f2v/NOTICE.md)
+for reference/derived code attribution.
+
+Legacy internal paths and protocol/configuration identifiers such as
+`cim-f2v`, `dev.cim.f2v` and `cim.f2v` remain compatible; they are not the
+public name. Historical work logs and original source credits remain intact.
 
 ## The split, one screen
 
@@ -23,8 +35,8 @@ a real NeoForge 1.21.1 client.
 |---|---|---|
 | Runs NeoForge 1.21.1 mods on Paper 26.3 | ✅ | consumes it |
 | Mod loader / mini-NeoForge layer / registries / bridge | ✅ | — |
-| F2V v2 translation tables & plans (Rust `cim-f2v`) | — | ✅ |
-| F2V pack serving (inside the Paper plugin) | ✅ ships it | drives its parity |
+| CIM Render translation tables & plans (Rust `cim-f2v`) | — | ✅ |
+| CIM Render pack serving (inside the Paper plugin) | ✅ ships it | drives its parity |
 | Real-mod parity ladder, gallery, orbit instruments | — | ✅ |
 | Install | `crussty install PLANETA9091/c-neopaper` | research repo |
 
@@ -37,7 +49,7 @@ engine runs with.
 ## Repository layout
 
 ```
-crates/cim-f2v/      F2V v2: modded→vanilla visual translation tables and plans (Rust)
+crates/cim-f2v/      CIM Render: modded→vanilla visual translation tables and plans (Rust)
 parity/              parity proofs and keyboard/capability checks
 scene-mod/           the ordinary-mod harness (NeoForge 1.21.1, drives real scenes)
 truth-ctl/           truth-side control tooling
@@ -49,11 +61,11 @@ scripts/
   truth/             truth-client fetch + gallery runs
   hud/               menu shards
 docs/
-  F2V_ANALYSIS.md    the F2V v2 subsystem map
+  F2V_ANALYSIS.md    comparison with the original F2V project
   MODPACK.md         the real-mod parity ladder (Tier 0 → full Aged pack)
   runtime-analysis/  measured upstream analysis: vanilla MC 26.3, Paper 26.3,
                      NeoForge 1.21.1, CRUSSTY, cross-version gap;
-                     f2f2-parity-matrix = the F2V v1→2.0 visual parity contract
+                     f2f2-parity-matrix = comparison and visual-parity contract
 ```
 
 The engine's own docs (`ARCHITECTURE.md`, `ROADMAP.md`) live in c-neopaper.

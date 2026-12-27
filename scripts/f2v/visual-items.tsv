@@ -1,4 +1,4 @@
-# c-imagine F2V 2.0 visual item manifest (v2, measured surface)
+# CIM Render visual item manifest (v2, measured surface)
 #
 # Format (TSV): modded_item_id <TAB> host_vanilla_item <TAB> [custom_model_data float] [<TAB> select:<string>]
 #   - host must be a SIMPLE vanilla item (its 26.3 items/ def is a plain

@@ -7,7 +7,7 @@ api-version: '1.21'
 # the engine is installed — the order matters, the dependence is soft (the lab
 # jar loads and the offline batteries run with the engine absent).
 softdepend: [c-imagine]
-description: The F2V gallery instrument carrier (the lab's own pack build/serve + the ours-lane page replay + the live lane, 15-e81; the engine ships no visual translator, 43ca41b)
+description: The CIM Render gallery instrument carrier (the lab's own pack build/serve + the ours-lane page replay + the live lane, 15-e81; the engine ships no visual translator, 43ca41b)
 author: PLANETA9091
 website: https://github.com/PLANETA9091/c-imagine
 commands:

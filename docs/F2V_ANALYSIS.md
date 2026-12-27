@@ -1,4 +1,4 @@
-# F2V analysis → c-imagine port plan
+# Original F2V analysis → CIM Render comparison and port plan
 
 Source: private repo `jefthebuilder/F2V` (cloned read-only for analysis; **no code or
 test changes are ever pushed there** — all work lands in `c-imagine`).
@@ -60,9 +60,9 @@ bookmarks), AE2 (terminals, crafting sync), Mekanism (machine actions, chemical
 presentation), Jade (runtime overlays), JourneyMap (map/network), SophisticatedBackpacks
 (menus/upgrades). These define M7 nightly matrix targets.
 
-## 4. Why a Rust rewrite (v2), and what changes
+## 4. CIM Render architecture and how it differs
 
-| Aspect | F2V (v1) | c-imagine F2V v2 |
+| Aspect | Original F2V | CIM Render |
 |---|---|---|
 | Host | inside NeoForge/Forge server | inside Paper 26.3, CRUSSTY module |
 | Packet access | mod/mixin interception | CRUSSTY net pipeline hooks (Rust, Pass/Drop verdicts) |
@@ -71,12 +71,12 @@ presentation), Jade (runtime overlays), JourneyMap (map/network), SophisticatedB
 | Ground truth | manual in-game checks | CI visual diff harness (M5) vs NeoForge renders |
 | Duplicated loaders | forge 1.20.1 + neoforge 1.21.1 twin implementations | single implementation targeting 26.3 kernel |
 
-v1 stays the **behavioral reference**: forge-1.20.1 target is not deleted; its outputs
+Original F2V stays the **behavioral reference**: forge-1.20.1 target is not deleted; its outputs
 are used as expected-values in M5+ visual contracts where assets match.
 
-## 5. Port matrix (v1 subsystem → v2 crate/component)
+## 5. Port matrix (original F2V subsystem → CIM Render crate/component)
 
-| v1 | v2 home | Milestone |
+| Original F2V | CIM Render home | Milestone |
 |---|---|---|
 | mods.toml/jar scanning, nested jars | `cim-modscan` (already: parser, @Mod scan, jar-in-jar, load order) | M0 ✔ / M2 hardening |
 | registry-safe packet sanitation | `cim-f2v::translate` + CRUSSTY net hooks | M4 |

@@ -67,7 +67,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
 
     private volatile boolean worldReady;
-    /** F2V 2.0 visual pipeline state (M5.2). */
+    /** CIM Render visual pipeline state (M5.2). */
     private F2vState f2v;
     private dev.cim.f2v.PackHttp visualPack;
     /** cim.f2v.autoOffer resolved AND server.properties does not pin a resource-pack. */
@@ -180,7 +180,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         phaseStart = System.nanoTime();
         phaseStamp = phaseStart;
-        log().info(LOG_PREFIX + "gallery plugin enabled (the lab's F2V instrument;"
+        log().info(LOG_PREFIX + "gallery plugin enabled (the lab's CIM Render instrument;"
                 + " the engine ships no visual translator or pack generator, 43ca41b;"
                 + " the pack build + serve + the page replay ride HERE verbatim)");
         getServer().getPluginManager().registerEvents(this, this);
@@ -233,7 +233,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         log().info(LOG_PREFIX + "live lane armed (CIM_LIVETEST*/CIM_SURVIVAL_*); the driver waits for the protocol bot");
     }
 
-    // ---- F2V 2.0 visual pipeline (M5.2) ---------------------------------------
+    // ---- CIM Render visual pipeline (M5.2) ---------------------------------------
 
     /** Immutable F2V state resolved at enable time. */
     private record F2vState(List<dev.cim.f2v.F2vPack.VisualItem> items,
