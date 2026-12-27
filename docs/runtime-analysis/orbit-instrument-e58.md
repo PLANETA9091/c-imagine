@@ -764,3 +764,55 @@ isolated server and pack were not changed. Actual embedded and
 client JVMs exited and private Xvfb :77 closed. Java ALL OK, 3 new
 instrument Python tests, 5 prior native-shade tests, 166 workflow
 shell blocks and diff check passed. No main push.
+
+### Native particle event receipt (engine exception repaired)
+
+The separate c-neopaper worktree `fix/native-particle-receipts` at
+6585dad (based on bf51deb; owner's main unchanged) overrides both
+facade ServerLevel sendParticles overloads. Its request-scoped,
+reused receipt buffer serializes real ParticleTypes.CODEC JSON with
+the world registry, broadcast/recipient and force bits, the native
+packet's origin/count and float delta/speed fields. It reports no
+facade network deliveries; no dust substitution. Actual codec errors
+remain failures; calls outside the synchronous bridge are explicitly
+unsupported. Native Paper-side instrument records these rows, not
+fabricated effects. Normal production multi-world routing and render
+consumers remain to be implemented.
+
+Real embedded Create6.0.10 motor toggle on isolated Paper26.3, the
+same real vanilla client and camera: actual 0→16→0 RPM; 337 native
+samples; 2/3/2 successful tickers, **0 incomplete** versus previous
+one. Actual console-only repeat 83 samples also 0 incomplete. Both
+native motor starts produce a real `create:rotation_indicator` row:
+origin (31.5,-56.5,9.5), 20 requested particles, broadcast, force
+false, zero delta, packet speed1; codec options color2293538,
+speed10, radius1 .75, radius2 .65, life_span10, axis x. 2 actual
+requests (40 requested particles), no ticker exception. These events
+reached the Paper plugin as data only. **Zero custom-particle visual
+credit**: vanilla neither registers this Create particle nor runs its
+factory/animation. Source's actual custom sprite and native client
+motion/timing must be translated, not mapped to generic dust.
+
+Native target video 60/60/60 frames, powered adjacent RGB MAE3.025039
+vs source3.045596, both unpowered/stopped 0. Central static model
+2732 pixels MAE.141532 (865 nonexact), full5890 ROI1.919298. Same
+native projection ruler passed. Shaft-only target vs whole source
+fixture, no phase equality or full visual coverage claim. Static
+page unchanged: 59/61 tolerance-green, 427 native crops, 0 exact RGB.
+16 engine JUnit checks (including new scope/packet rows), Java pack
+selftest ALL OK,3 receipt Python +3 prior native-layer parser tests.
+No full CI matrix or hot-path profiling claimed.
+
+Evidence under .local-evidence/local-orbit-smoke:
+native-particle-engine-build-v3.log, native-particle-exact-jars.txt,
+embedded-kinetic-particle-v3.log, native-particle-v3-console-repeat.log,
+native-particle-v3-receipt-report.json, vanilla-shaft-motion-embedded-particle-v3/,
+shaft-motion-embedded-particle-v3-report.json,
+shaft-rest-mask-embedded-particle-v3-report.json, embedded-kinetic-particle-v3-ruler-report.json.
+Isolated engine module candidate kept for next tests; original jar
+backed up, independent static pack unchanged. Server stopped normally,
+private Xvfb :77 closed. Next: capture actual short-lived rotation
+indicator source frames and factory behavior (start within first
+0.5s, not the existing delayed motion clips), preserve native sprite,
+lifetime, billboard and path in a real vanilla-compatible representation,
+prove actual visual response with native event origin and real timing.

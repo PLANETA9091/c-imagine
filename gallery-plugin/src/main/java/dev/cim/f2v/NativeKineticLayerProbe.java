@@ -72,6 +72,18 @@ final class NativeKineticLayerProbe {
         if(f==null)throw new IllegalStateException("actual embedded cim.live unavailable");
         String answer=f.apply(request);
         if(answer==null||answer.startsWith("error\t"))throw new IllegalStateException("native layer refused "+request.split("\t")[0]+": "+answer);
+        // Preserve actual native options and packet fields in the proof log.
+        // This is observation only: the custom particle is NOT yet rendered by
+        // vanilla, and no successful network delivery is claimed.
+        for(String line:answer.split("\n")) {
+            if(line.startsWith("particle\t")) {
+                String[] fields=line.split("\t",12);
+                if(fields.length!=12)throw new IllegalStateException("malformed native particle receipt");
+                var options=com.google.gson.JsonParser.parseString(fields[11]).getAsJsonObject();
+                if(!options.has("type"))throw new IllegalStateException("native particle type absent");
+                plugin.getLogger().info("native-kinetic-layer particle-receipt "+line);
+            }
+        }
         return answer;
     }
 
