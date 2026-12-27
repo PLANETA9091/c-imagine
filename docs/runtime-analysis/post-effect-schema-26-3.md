@@ -1,8 +1,8 @@
-# Post-effect chain schema (26.3) — the F2V 2.0 composition vocabulary
+# Post-effect chain schema (26.3) — the CIM Render composition vocabulary
 
 Measured from `client-26.3.jar` (`e877b6a0...`), `assets/minecraft/post_effect/*.json`
 (5 chains) and `assets/minecraft/shaders/**` (93 files). This is the grammar
-the M5/M6 F2V 2.0 pack builder emits and the server pushes by id over
+the M5/M6 CIM Render pack builder emits and the server pushes by id over
 `ClientboundPostEffectsPacket` (wire format in
 [`common-packet-drift-767-777.md`](common-packet-drift-767-777.md)).
 
@@ -64,7 +64,7 @@ writing a single shader line**:
   own shader files (legal: the loader reads `shaders/**` from any resource
   pack; `ShaderManager` resolves via FileToIdConverter).
 
-## 4. What this means for F2V 2.0 (deferred to M5/M6 per roadmap)
+## 4. What this means for CIM Render (deferred to M5/M6 per roadmap)
 
 1. **Server-driven visuals without client mods**: the server picks any
    registered chain id and pushes it (`post_effects` packet). The 26.3
@@ -91,4 +91,4 @@ writing a single shader line**:
 * legacy `shaders/post/*.json` + `shaders/program/*` are GONE in 26.3
   (1.21.1 had 6 chain jsons + 9 program jsons); pipelines are declared in
   code (`RenderPipelines`, blaze3d rework) — chain JSON is the only
-  data-driven surface left, which is why F2V 2.0 targets it.
+  data-driven surface left, which is why CIM Render targets it.

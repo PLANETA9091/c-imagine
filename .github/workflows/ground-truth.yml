@@ -6,7 +6,7 @@ name: ground-truth
 # 2. decompile — vanilla 26.3 client decompiled through the official Mojang
 #    mappings (expensive; workflow_dispatch only, ~15-25 min).
 #
-# Artifacts are per-version and feed F2V v2 + remap tables with facts instead
+# Artifacts are per-version and feed CIM Render + remap tables with facts instead
 # of folklore. Nothing here is committed to the repo (artifact-only, per
 # AGENTS.md).
 

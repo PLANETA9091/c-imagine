@@ -30,11 +30,11 @@ Local clones used for this analysis live in the agent workspace (`workspace/`):
 3. [`neoforge-1-21-1.md`](neoforge-1-21-1.md) — NeoForge 21.1.x internals from source:
    runtime stack versions, mappings policy, event/network/registry surface the
    mini-NeoForge layer must reproduce.
-4. [`vanilla-client-26-3.md`](vanilla-client-26-3.md) — vanilla client 26.3: what F2V v2
+4. [`vanilla-client-26-3.md`](vanilla-client-26-3.md) — vanilla client 26.3: what CIM Render
    can rely on (display entities, item components, maps, packs), decompile plan.
 5. [`cross-version-gap.md`](cross-version-gap.md) — the 1.21.1 ↔ 26.3 delta, measured:
    protocol/DataVersion/pack formats, registry-by-registry diff, implications.
-6. [`f2v2-client-capabilities.md`](f2v2-client-capabilities.md) — the F2V 2.0 visual
+6. [`f2v2-client-capabilities.md`](f2v2-client-capabilities.md) — the CIM Render visual
    surface measured in the 26.3 client (post-effect channel, item model
    definitions, equipment/atlas/font registries) and what the pack builder emits.
 7. [`common-packet-drift-767-777.md`](common-packet-drift-767-777.md) — the common
@@ -63,6 +63,6 @@ Local clones used for this analysis live in the agent workspace (`workspace/`):
 - NeoForge 1.21.1 ships mods in **official Mojang mappings** (no reobf pipeline exists
   anywhere in the NeoForge build) — the relocation story in `ARCHITECTURE.md §4.2`
   is a pure mechanical rename, which is what makes the shadow-namespace approach viable.
-- F2V v2 prerequisites are all present in 26.3: `block_display`/`item_display`/
+- CIM Render prerequisites are all present in 26.3: `block_display`/`item_display`/
   `text_display` entity types, `custom_model_data` + new `item_model` components,
   `filled_map`, server-push resource packs.

@@ -11,7 +11,7 @@ rust-version = "1.85"
 
 # The mod-launching engine (mini NeoForge 1.21.1 runtime inside Paper 26.3)
 # lives in PLANETA9091/c-neopaper. Its foundation crates are consumed here as
-# git dependencies so the F2V v2 translation tables/plans speak the exact
+# git dependencies so the CIM Render translation tables/plans speak the exact
 # registry/protocol/bus types the engine runs with.
 [workspace.dependencies]
 cim-core = { git = "https://github.com/PLANETA9091/c-neopaper", branch = "main" }

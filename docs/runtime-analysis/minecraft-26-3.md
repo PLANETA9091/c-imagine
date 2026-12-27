@@ -113,7 +113,7 @@ Notes worth recording:
   No change needed; recorded so nobody "fixes" it back to 21.
 - **Protocol 777** is spoken by Paper 26.3 to vanilla clients. The 1.21.1 layer never
   speaks 777: modded 1.21.1 clients that join through the layer's own protocol surface
-  are a post-M4 topic (roadmap note), while vanilla 26.3 clients are the F2V v2
+  are a post-M4 topic (roadmap note), while vanilla 26.3 clients are the CIM Render
   audience from M4 on.
 - **DataVersion 5023**: Paper owns the world file and the DFU upgrades. The layer
   never persists world data, so 3955→5023 never crosses our boundary — but any chunk
@@ -128,7 +128,7 @@ Notes worth recording:
    decompiles the render/connection packages with Vineflower; result cached as an
    Actions artifact. Targets: `EntityRenderDispatcher`/`EntityRenderers`,
    display-entity renderers, `ItemRenderer`, `LevelRenderer` chunk pipeline,
-   `Connection` + packet codec classes. This feeds F2V v2 (M4) with ground truth
+   `Connection` + packet codec classes. This feeds CIM Render (M4) with ground truth
    instead of folklore.
 2. **Server class census.** Same pipeline against the server jar to enumerate the
    exact 26.3 API surface Paper builds on (registry classes, DFU, packet classes).

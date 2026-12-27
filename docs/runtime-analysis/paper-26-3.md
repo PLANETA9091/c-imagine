@@ -35,12 +35,12 @@ What the module consumes from the kernel, stage by stage:
 | Kernel ready | plugin lifecycle | `paper-plugin/` enables on Paper's own lifecycle; bridge ring comes up |
 | Layer boot | thread scheduling | relocated 1.21.1 logical server constructs on the CRUSSTY scheduler, riding Paper's main thread for state calls |
 | State bridge | world/entity/blockstate APIs | Paper API via the Java bootstrap (`java/cim-bootstrap`) |
-| F2V v2 (M4+) | outbound packet stream + display entities + resource pack push | CRUSSTY net hooks for rewriting; Paper APIs for displays/packs |
+| CIM Render (M4+) | outbound packet stream + display entities + resource pack push | CRUSSTY net hooks for rewriting; Paper APIs for displays/packs |
 | Watchdog (M2+) | none | JVMTI heap sampling of the shadow classloader domain |
 
-## 3. What Paper gives F2V v2 (verified present in 26.3)
+## 3. What Paper gives CIM Render (verified present in 26.3)
 
-F2V v2 renders modded content for **vanilla 26.3 clients**. The client-side
+CIM Render renders modded content for **vanilla 26.3 clients**. The client-side
 primitives are confirmed present in the 26.3 registries (measured, see
 `vanilla-client-26-3.md`); the server-side Paper APIs to drive them are the classic
 Bukkit/Paper surface this repo's plugin already targets:

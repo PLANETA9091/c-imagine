@@ -1,4 +1,4 @@
-# Vanilla client 26.3 — measured visual capabilities for F2V 2.0
+# Vanilla client 26.3 — measured visual capabilities for CIM Render
 
 Method: ground-truth measurement of the actual jars (never guesses).
 - `client-26.3.jar` (40 MB, piston `e877b6a07acd633fb3bb475002175cec036e7b87`)
@@ -8,7 +8,7 @@ Method: ground-truth measurement of the actual jars (never guesses).
 - Registry side: mcmeta `registries` branch @ 26.3 snapshot `2240df23` (136 registries).
 - Original F2V reference clone: `artifacts/f2v-original` (jefthebuilder/F2V, read-only).
 
-This doc feeds ROADMAP M4/M5/M6 supplements. Per owner directive the F2V 2.0 vision
+This doc feeds ROADMAP M4/M5/M6 supplements. Per owner directive the CIM Render vision
 (post effects + ItemsAdder/Oraxen-style items) is IMPLEMENTED ONLY WHEN THE ROADMAP
 REACHES IT; this is the measured groundwork captured now so M5/M6 start hot.
 
@@ -62,7 +62,7 @@ and declares pipelines in code: `net/minecraft/client/renderer/RenderPipelines`
 (blaze3d pipeline rework; refs: `pipeline/entity_outline_blit`, `core/screenquad`,
 `core/blit_screen`, explicit `BlendFactor`s).
 
-F2V 2.0 consequences:
+CIM Render consequences:
 1. Post-effect chains are a **registry** — modded content can contribute new chains
    (registry entry + GLSL-free json composition of existing passes/programs), and
 2. the **server requests them by id over the wire** and the client applies/clears them.
@@ -165,7 +165,7 @@ F2F emits one `equipment/<asset_id>.json` per modded armor set; the item's
 
 Original-F2V delta: the 1.21.1 pack engine (`pack/CustomModelDataRanges`,
 `models/item` + `overrides`, 50 classes; `vm/discovery/*` 39 bytecode scanners)
-mapped to legacy overrides; F2V 2.0 targets the registry-based surface above —
+mapped to legacy overrides; CIM Render targets the registry-based surface above —
 fewer hacks, cleaner overrides, and a native server→client post-effect channel
 that simply did not exist in 1.21.1.
 
@@ -196,7 +196,7 @@ scans every class constant pool for resource-path literals:
   resolve via `FileToIdConverter` at runtime.
 
 That is the strongest possible proof of the migration claim in section 1:
-in 26.3 the chain surface is purely data-driven, so a resource pack (F2V 2.0)
+in 26.3 the chain surface is purely data-driven, so a resource pack (CIM Render)
 can add chains WITHOUT touching code, and the server can address any of them
 by id on the wire.
 

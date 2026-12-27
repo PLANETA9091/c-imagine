@@ -11,7 +11,7 @@ Nothing here is guessed; fixtures and scripts live in `artifacts/`.
 `ClientCommonPacketListener` is the shared parent of the configuration and
 play listeners, so every common packet travels in BOTH phases — the
 translation layer must map the family once and reuse it for both directions
-of both phases. It also contains the two systems F2V 2.0 leans on
+of both phases. It also contains the two systems CIM Render leans on
 (resource packs, post effects), which makes it the highest-value slice of
 the 767→777 diff.
 
@@ -78,12 +78,12 @@ datafix rename `minecraft:post_effect` → `minecraft:post_effects`.
 1. Identity-map the 11 shared clientbound + 5 shared serverbound packets.
 2. Drop-with-log `post_effects`, `show_dialog`, `clear_dialog` toward a 767
    client. The log line is the audit trail; a counter per packet id feeds the
-   F2V 2.0 emulation work (M5/M6), where `post_effects` becomes the channel
+   CIM Render emulation work (M5/M6), where `post_effects` becomes the channel
    the pack builder subscribes to.
 3. Serverbound needs no new handling for v1.
 
 The registry-driven `update_tags` and the resource-pack family carry the
 actual F2V content pipeline (atlases/equipment/item definitions ride the
-resource pack), so their pass-through status is what keeps F2V 2.0 viable on
+resource pack), so their pass-through status is what keeps CIM Render viable on
 the 1.21.1 runtime: the pack format bridge (48↔121 repack) stays the only
 content-side transform, exactly as measured in `cross-version-gap.md`.

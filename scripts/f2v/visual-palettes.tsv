@@ -1,4 +1,4 @@
-# c-imagine F2V 2.0 palette manifest (M6 palette channel, measured surface)
+# CIM Render palette manifest (M6 palette channel, measured surface)
 #
 # Format (TSV): modded_item <TAB> base_sprite <TAB> palette_key_png <TAB> separator <TAB> variants
 #   - the 26.3-native recolor surface: paletted_permutations is an ATLAS

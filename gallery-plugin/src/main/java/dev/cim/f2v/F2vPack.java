@@ -32,7 +32,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * F2V 2.0 visual pack builder (26.3 surface).
+ * CIM Render visual pack builder (26.3 surface).
  *
  * <p>Turns modded item content (models + textures riding the mod jars in
  * {@code mods/}) into a vanilla 26.3 resource pack so a STOCK client renders
@@ -1303,7 +1303,7 @@ public final class F2vPack {
     private static final long FIXED_EPOCH = 315532800000L;
 
     /**
-     * The modded post-effect chain the pack contributes (F2V 2.0 "render
+     * The modded post-effect chain the pack contributes (CIM Render "render
      * through post effects"): a sepia tint composed PURELY from vanilla
      * programs (color_convolve + blit) — zero shader files shipped, exactly
      * the measured vanilla composition vocabulary (post-effect-schema-26-3.md
@@ -1584,7 +1584,7 @@ public final class F2vPack {
     public static final String ALLOCATED_NS = "c-imagine";
     /** The allocated items the last build emitted (moddedId TAB item_model); the HUD reads them. */
     public static final String ALLOCATED_ITEMS = "visual-items.allocated.tsv";
-    private static final String ALLOCATED_HEADER = "# c-imagine F2V allocated mod items (no manifest row)\n"
+    private static final String ALLOCATED_HEADER = "# CIM Render allocated mod items (no manifest row)\n"
             + "# moddedId <TAB> item_model (c-imagine:<ns>/<path>) — written by the pack build, do not edit\n";
     /** A plain mod id: lowercase segments, no empty or dot-only segment, so the item def path stays inside its folder. */
     private static final java.util.regex.Pattern ALLOCATABLE = java.util.regex.Pattern.compile(
@@ -1850,9 +1850,9 @@ public final class F2vPack {
     static final String RESOLVED_BLOCKS = "visual-blocks.resolved.tsv";
     static final int CARRIER_CAPACITY = CARRIER_INSTRUMENTS.size()
             * (CARRIER_NOTE_MAX - CARRIER_NOTE_MIN + 1);
-    private static final String LEDGER_HEADER = "# c-imagine F2V carrier ledger (auto-allocated; never reassigned)\n"
+    private static final String LEDGER_HEADER = "# CIM Render carrier ledger (auto-allocated; never reassigned)\n"
             + "# modded_block_id <TAB> instrument <TAB> note — written by the pack build, do not edit\n";
-    private static final String RESOLVED_HEADER = "# c-imagine F2V resolved block carriers (manifest + allocation)\n"
+    private static final String RESOLVED_HEADER = "# CIM Render resolved block carriers (manifest + allocation)\n"
             + "# written by the pack build; the HUD and the pack read the same rows\n";
 
     /** The planner's output: the rows the pack emits, the ledger to keep, notes for the build log. */
@@ -3043,7 +3043,7 @@ public final class F2vPack {
         TreeMap<String, byte[]> entries = new TreeMap<>();
         entries.put("pack.mcmeta", packMcmeta().getBytes(StandardCharsets.UTF_8));
         if (!rows.isEmpty()) {
-            // the F2V 2.0 modded post-effect chain rides every non-empty pack
+            // the CIM Render modded post-effect chain rides every non-empty pack
             // Restore the historical shared HUD and scanner pack in an
             // explicit experimental lane. No changes to ordinary pack bytes
             // until the restored renderer and input path pass real clients.
@@ -4968,7 +4968,7 @@ public final class F2vPack {
     static String packMcmeta() {
         return "{\n"
                 + "  \"pack\": {\n"
-                + "    \"description\": \"c-imagine F2V 2.0 visual pack (generated)\",\n"
+                + "    \"description\": \"CIM Render visual pack (generated)\",\n"
                 + "    \"pack_format\": " + PACK_FORMAT_MAJOR + ",\n"
                 + "    \"min_format\": [" + PACK_FORMAT_MAJOR + ", " + PACK_FORMAT_MINOR + "],\n"
                 + "    \"max_format\": [" + PACK_FORMAT_MAJOR + ", " + PACK_FORMAT_MINOR + "]\n"

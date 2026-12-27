@@ -1,8 +1,8 @@
-# Vanilla client 26.3 — analysis for F2V v2
+# Vanilla client 26.3 — analysis for CIM Render
 
 Analyzed from `client.jar` (41,483,720 B, Mojang piston-data) and the 26.3 registry
-dumps. Measured 2026-10-26. The client is the render target of F2V v2: everything
-below is either "confirmed usable by F2V v2" or "planned ground-truth extraction".
+dumps. Measured 2026-10-26. The client is the render target of CIM Render: everything
+below is either "confirmed usable by CIM Render" or "planned ground-truth extraction".
 
 ## 1. Identity card
 
@@ -17,9 +17,9 @@ below is either "confirmed usable by F2V v2" or "planned ground-truth extraction
 | Item components of interest | `custom_model_data`, `custom_data`, `custom_name`, **`item_model` (new component on the 1.21.4+ line)** |
 | Map items | `map`, `filled_map` — present (GUI scene tiles keep working) |
 
-## 2. What F2V v2 can rely on (confirmed in 26.3 registries)
+## 2. What CIM Render can rely on (confirmed in 26.3 registries)
 
-These are the client-side primitives the entire F2V v2 pipeline builds on. All are
+These are the client-side primitives the entire CIM Render pipeline builds on. All are
 verified present in the 26.3 `entity_type` / `data_component_type` / item registries:
 
 1. **Display entity rig** — `item_display`, `block_display`, `text_display` with
@@ -73,7 +73,7 @@ against screenshots.
 
 ## 5. Versioning pressure
 
-`26.4-snapshot-1..5` are already published (latest 2026-10-20). F2V v2 targets the
+`26.4-snapshot-1..5` are already published (latest 2026-10-20). CIM Render targets the
 **26.3 client exactly** — the protocol smoke in `visual.yml` uses a 26.3-protocol
 bot, and the M5 harness boots a real 26.3 client. Client-version bumping is a
 deliberate, analyzed change (new pack schema, possibly new display semantics), never
