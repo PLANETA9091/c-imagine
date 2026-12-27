@@ -20,7 +20,7 @@ public final class HudPack {
     public static final int SPACE_BITS = 11;
 
     public static final char CURSOR = '\uE020';
-    public static final int CURSOR_HEIGHT = 11, CURSOR_ADVANCE = 9;
+    public static final int CURSOR_HEIGHT = 10, CURSOR_ADVANCE = 8;
     public static final char BACKDROP = '\uE021';
     public static final char SOFT_BACKDROP = '\uE02C';
     public static final char HUB_PANEL = '\uE02D', HUB_ROW = '\uE02E', HUB_ROW_HOVER = '\uE02F';
@@ -293,32 +293,28 @@ public final class HudPack {
         return image;
     }
 
-    /** Small, high-density pointer with its hit point at the visible tip.
-     * Rendered in GUI space, not a cursor baked into any mod's screen. */
+    /** Compact pixel-art pointer in the same palette as the mod GUI.
+     * Each texel maps to exactly one GUI pixel; the top-left tip is the hit point. */
     private static BufferedImage cursor() {
-        int density=6;
-        BufferedImage image=new BufferedImage(8*density,CURSOR_HEIGHT*density,BufferedImage.TYPE_INT_ARGB);
-        java.awt.Graphics2D g=image.createGraphics();
-        try {
-            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-            g.scale(density,density);
-            var arrow=new java.awt.geom.Path2D.Double();
-            arrow.moveTo(.45,.45);
-            arrow.lineTo(.45,9.0);
-            arrow.lineTo(2.62,6.85);
-            arrow.lineTo(4.24,10.22);
-            arrow.lineTo(5.71,9.47);
-            arrow.lineTo(4.05,6.25);
-            arrow.lineTo(7.10,6.25);
-            arrow.closePath();
-            g.setColor(new java.awt.Color(248,249,250));
-            g.fill(arrow);
-            g.setColor(new java.awt.Color(22,25,30));
-            g.setStroke(new java.awt.BasicStroke(.85f,java.awt.BasicStroke.CAP_ROUND,java.awt.BasicStroke.JOIN_ROUND));
-            g.draw(arrow);
-        } finally { g.dispose(); }
-        // Keep the glyph advance invariant under alpha-trim in Minecraft's bitmap font.
-        image.setRGB(image.getWidth()-1,image.getHeight()-1,0x01000000);
+        String[] pixels={
+            "X......",
+            "XX.....",
+            "XOX....",
+            "XOOX...",
+            "XOOOX..",
+            "XOOOOX.",
+            "XOOXXXX",
+            "XOXOX..",
+            "XX.XOX.",
+            "....XX."
+        };
+        var image=new BufferedImage(7,CURSOR_HEIGHT,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<pixels.length;y++)for(int x=0;x<pixels[y].length();x++){
+            char pixel=pixels[y].charAt(x);
+            if(pixel!='.')image.setRGB(x,y,pixel=='X'?0xFF3A3F4C:0xFFF4F4F7);
+        }
+        // Keep width/advance stable after the vanilla bitmap font's alpha trim.
+        image.setRGB(6,9,0x01000000);
         return image;
     }
 

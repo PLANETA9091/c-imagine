@@ -7518,6 +7518,7 @@ public final class CimSceneMod {
                 LOGGER.info("[cimscene] 14-dk client keeps ticking (the freeze stays server-authoritative)");
             }
         }
+        PonderRuntimeProbe.tick(mc);
         pinMcmetaFrameZero(mc);
         dumpAtlasContents(mc);
     }
