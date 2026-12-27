@@ -113,6 +113,8 @@ final class DeclarativeScreenArt {
                 JsonObject reg=new JsonObject();reg.addProperty("menuField",field.owner+"."+field.name);
                 reg.addProperty("menuClass",ct[0].getInternalName());
                 reg.addProperty("screenClass",ctor.getOwner());reg.addProperty("registrar",n.name+"."+m.name);
+                JsonArray nav=SourceNavigationWidgets.scan(ctor.getOwner(),classes);
+                if(!nav.isEmpty())reg.add("navigationWidgets",nav);
                 if (upgradePanelRegistration(ctor.getOwner(),classes))
                     reg.addProperty("upgradePanel","source:appeng/client/gui/widgets/UpgradesPanel");
 

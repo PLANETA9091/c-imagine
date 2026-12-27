@@ -116,7 +116,15 @@ public final class ValueWidgetHost implements Listener {
         if(clock<s.earliestClick)return;
         s.pointer.look(p.getYaw(),p.getPitch());
         try{
-            var at=containerRenderer.resolve(s.open.view()).at(s.pointer.rawX(),s.pointer.rawY());
+            var layout=containerRenderer.resolve(s.open.view());
+            var widget=layout.widgetAt(s.pointer.rawX(),s.pointer.rawY());
+            if(widget!=null&&button==0){
+                if(!s.open.navigate(widget)){close(p);return;}
+                var next=containerRenderer.resolve(s.open.view());
+                plugin.getLogger().info("[cim-container] real native navigation "+widget.key()+" -> "+next.source()+" epoch="+s.open.view().schema().epoch());
+                return;
+            }
+            var at=layout.at(s.pointer.rawX(),s.pointer.rawY());
             if(at!=null){
                 if(!s.open.click(at.menuIndex(),button)){close(p);return;}
                 plugin.getLogger().info("[cim-container] real native click slot="+at.menuIndex()+" button="+button+" pointer="+s.pointer.x()+","+s.pointer.y());

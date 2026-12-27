@@ -22,12 +22,12 @@ import java.util.zip.ZipFile;
 public final class DeclarativeMenuLayout {
     public record NativeSlot(int index, String semantic, int order, boolean fixed) {}
     public record NativeIcon(String sprite,float opacity,boolean withItem,boolean enabled) {}
-    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps,Map<Integer,NativeIcon> icons) {
+    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps,Map<Integer,NativeIcon> icons,long epoch) {
         public Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps){
-            this(type,menuClass,fields,slots,gaps,Map.of());
+            this(type,menuClass,fields,slots,gaps,Map.of(),-1);
         }
         public static Native parse(String receipt) {
-            String type=null,menuClass=null;
+            String type=null,menuClass=null;long epoch=-1;
             Set<String> fields=new HashSet<>();
             List<NativeSlot> slots=new ArrayList<>();
             List<String> gaps=new ArrayList<>();
@@ -37,6 +37,7 @@ public final class DeclarativeMenuLayout {
                 String[] f=line.split("\t",-1);
                 switch(f[0]){
                     case "menu-layout" -> {if(f.length!=3||type!=null)throw new IllegalArgumentException("bad menu header");type=f[1];menuClass=f[2].replace('.','/');}
+                    case "menu-epoch" -> {if(f.length!=2||epoch!=-1)throw new IllegalArgumentException("bad menu epoch");epoch=Long.parseLong(f[1]);}
                     case "menu-field" -> {if(f.length!=2)throw new IllegalArgumentException("bad field");fields.add(f[1]);}
                     case "slot-semantic" -> {
                         if(f.length!=5||(!f[4].equals("fixed")&&!f[4].equals("resizable")))throw new IllegalArgumentException("bad semantic");
@@ -56,16 +57,23 @@ public final class DeclarativeMenuLayout {
             }
             if(type==null||fields.isEmpty())throw new IllegalArgumentException("no proven native menu field");
             if(!indexes.containsAll(icons.keySet()))throw new IllegalArgumentException("icon for unknown native slot");
-            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps),Map.copyOf(icons));
+            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps),Map.copyOf(icons),epoch);
         }
     }
     public record Slot(int menuIndex,int x,int y,String semantic) {}
+    public record Navigation(String key,int x,int y,int width,int height,String icon,String payloadClass,String factory,List<String> args){}
     public record Resolved(String source,String screenClass,String backgroundSprite,int width,int height,
-                           List<Slot> slots,List<String> gaps,JsonObject style,int labelWash) {
+                           List<Slot> slots,List<String> gaps,JsonObject style,int labelWash,List<Navigation> navigation) {
         public boolean completeSlots(){return gaps.isEmpty();}
         /** Draw/click coordinate is relative to the centre-aligned source background. */
+        public int originX(){return -width/2-1;}
+        public int originY(){return -height/2-1;}
+        public Navigation widgetAt(double x,double y){
+            double sx=x-originX(),sy=y-originY();
+            return navigation.stream().filter(w->sx>=w.x&&sx<w.x+w.width&&sy>=w.y&&sy<w.y+w.height).findFirst().orElse(null);
+        }
         public Slot at(double x,double y){
-            double sx=x+width/2,sy=y+height/2;
+            double sx=x-originX(),sy=y-originY();
             return slots.stream().filter(s->sx>=s.x&&sx<s.x+16&&sy>=s.y&&sy<s.y+16).findFirst().orElse(null);
         }
     }
@@ -147,8 +155,21 @@ public final class DeclarativeMenuLayout {
             }
             slots.add(new Slot(slot.index,x,y,slot.semantic));
         }
+        List<Navigation> nav=new ArrayList<>();
+        if(registration.has("navigationWidgets")&&widgets!=null)for(var element:registration.getAsJsonArray("navigationWidgets")){
+            JsonObject w=element.getAsJsonObject();String key=w.get("key").getAsString();
+            if(!widgets.has(key)||!w.get("widgetClass").getAsString().equals("appeng/client/gui/widgets/TabButton"))continue;
+            JsonObject pos=widgets.getAsJsonObject(key);
+            if(!pos.has("width")||!pos.has("height"))continue;
+            int x=axis(pos,"left","right",width),y=axis(pos,"top","bottom",height);
+            int ww=pos.get("width").getAsInt(),hh=pos.get("height").getAsInt();
+            String icon=w.get("icon").getAsString();
+            if(ww!=20||hh!=20||!atlas.has(icon)||!atlas.has("appeng/client/gui/Icon.TAB_BUTTON_BACKGROUND"))continue;
+            List<String> args=new ArrayList<>();for(var a:w.getAsJsonArray("args"))args.add(a.getAsString());
+            nav.add(new Navigation(key,x,y,ww,hh,icon,w.get("payloadClass").getAsString(),w.get("factory").getAsString(),List.copyOf(args)));
+        }
         return new Resolved(chosen.get("source").getAsString(),registration.get("screenClass").getAsString(),sprite,
-                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy(),chosen.has("labelWash")?chosen.get("labelWash").getAsInt():-1);
+                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy(),chosen.has("labelWash")?chosen.get("labelWash").getAsInt():-1,List.copyOf(nav));
     }
     /** Diagnostic only: compare a native server schema receipt to an independently
      * captured native client slot list. Capture coordinates never feed resolve(). */
@@ -167,7 +188,7 @@ public final class DeclarativeMenuLayout {
             if(f[0].equals("menu-layout")){
                 if(taking)break;
                 taking=f.length==3&&f[1].equals(header[1])&&f[2].equals(header[2]);
-            }else if(taking&&!Set.of("menu-field","slot-semantic","slot-gap","semantic-gap","slot-icon","slot-icon-gap").contains(f[0]))break;
+            }else if(taking&&!Set.of("menu-field","menu-epoch","slot-semantic","slot-gap","semantic-gap","slot-icon","slot-icon-gap").contains(f[0]))break;
             if(taking)selected.append(row).append('\n');
         }
         var result=load(Path.of(args[0])).resolve(Native.parse(selected.toString()));

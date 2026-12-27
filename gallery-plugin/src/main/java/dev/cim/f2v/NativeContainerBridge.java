@@ -14,12 +14,26 @@ final class NativeContainerBridge {
         final NativeContainerOpenEvent.View initial;
         try{initial=view(bridge,p,state);}
         catch(RuntimeException unsupported){return false;}
+        if(initial.schema().epoch()<=0)return false;
+        final LiveBridge.State[] current={state};
+        final NativeContainerOpenEvent.View[] visible={initial};
         var event=new NativeContainerOpenEvent(p,initial,(slot,button)->{
-            // Reread native identity and exact slot index set immediately before mutation.
-            var liveSchema=bridge.nativeMenuLayout(p,state);
-            if(!liveSchema.fields().equals(initial.schema().fields())||
-                    !liveSchema.slots().equals(initial.schema().slots()))return null;
-            return view(bridge,p,bridge.click(p,slot,button,"PICKUP"));
+            var liveSchema=bridge.nativeMenuLayout(p,current[0]);
+            if(liveSchema.epoch()!=visible[0].schema().epoch()||
+                    !liveSchema.fields().equals(visible[0].schema().fields())||
+                    !liveSchema.slots().equals(visible[0].schema().slots()))return null;
+            var next=bridge.guardedClick(p,liveSchema.epoch(),slot,button);
+            var view=view(bridge,p,next);
+            if(view.schema().epoch()!=liveSchema.epoch())return null;
+            current[0]=next;visible[0]=view;return view;
+        },widget->{
+            var liveSchema=bridge.nativeMenuLayout(p,current[0]);
+            if(liveSchema.epoch()!=visible[0].schema().epoch())return null;
+            var next=bridge.navigation(p,liveSchema.epoch(),widget);
+            if(next.pressed()==null||!next.pressed().startsWith("handled "))return null;
+            var view=view(bridge,p,next);
+            if(view.schema().epoch()==liveSchema.epoch())return null;
+            current[0]=next;visible[0]=view;return view;
         },()->{
             var closed=bridge.close(p);
             if(closed.error()!=null)throw new IllegalStateException("native close failed "+closed.error());

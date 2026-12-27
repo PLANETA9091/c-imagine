@@ -4726,6 +4726,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         case "motor-value" -> kineticLayerProbe.motorValue();
                         case "widget-family-test" -> NativeWidgetFamilyProbe.run();
                         case "native-menu-layout-test" -> NativeMenuLayoutProbe.run();
+                        case "native-navigation-test" -> NativeNavigationProbe.run();
                         case "container-on" -> {
                             if(!Boolean.getBoolean(NativeContainerHudProbe.FLAG))throw new IllegalStateException("test-only container fixture");
                             if(containerHudProbe==null)containerHudProbe=new NativeContainerHudProbe(this);

@@ -1298,3 +1298,46 @@ and Xvfb closed, server exit0, original both jars/plugin/pack SHA/options
 restored, test mods/temporary fixtures removed, ops empty. User saw screenshot.
 
 Native icon schema engine commit: 07a2f3f.
+
+### Real native submenu navigation (17:34 CET)
+SourceNavigationWidgets scans actual registered screen constructor
+ancestry for source-family TabButton helper calls, real literal key,
+Icon field, onPress lambda handle, actual serverbound payload factory
+and PacketDistributor.sendToServer. Discovered 10 actual source
+controls: six openPriority and four back, no block-ID switch.
+Native menu actor now has monotonically unique generation; read-only
+schema returns generation; new guarded menu-click/menu-factory reject
+stale generations, invalid slot and non-public/non-payload factories.
+Only public zero-arg or public MenuType static field argument factory
+shape. Actual NativePayload handler dispatch (not simulated action).
+Actual isolated native source Drive AND Interface used original
+SwitchGuisPacket.openSubMenu, actual registered priority GuiActionPacket
+callback with value37, original returnToParentMenu; generation triplets
+1->2->3 and 4->5->6, both stale generations rejected, saved priority:37,
+all released. Receipt SHA256
+1a5c3fe6c0f4c36722b101bf16cc4b811b455a1964c0d522cd7e4d8c4b1790f1.
+Same shared modal native actor state transitions instead of closing
+the outer UI, source original TabButton background and icon, source
+declared bounds. Actual unmodified vanilla client pack SHA1
+6f3d73b8942f58df60f0c89863a9c600e4af44a2 loaded; user mouse actual
+openPriority and back, epochs8 and9, then real slot19->0, native saved
+actual cell count1, Paper slot9 empty, modal=false. Source actual
+prior native client comparison ZERO alignment offset after one-GUI-px
+origin fix: 33750 panel + 3600 priority tab + 65565 empty player grid
++ 29160 storage grid =132075 byte-exact selected pixels; title and
+inventory text max1 channel delta. Screens drive-back.png,
+priority-open.png, placed.png; user screenshot sent. Close receipt SHA
+375a6c3a581b548c0490089adca9b640d7bd4db06ee90dae1d9c08248a667ba0,
+ROI SHA 2f3cfbc0ccb7d7fb73a8b9a7b1d8fb149272a49d1309e88738ef9f9bb71e3df9.
+Numeric priority editor is still missing on target (native callback
+console proof, not actual UI click); next actual source NumberEntryWidget
+registration/palette/text/delta buttons and source GuiActionPacket from
+live generation-bound native actor, not fake values. Help opens source
+client GuideME and is not translated yet; original dynamic item tint,
+blur, native settings controls, complete production interaction coverage
+still remain. ContainerHost experimental default off. Actual server
+exit0, isolated pack/plugin/engine jars and options exact restored,
+test mods removed, ops empty, :77 closed. Engine Gradle build/test and
+gallery javac passed. No source screenshots are served as art.
+
+Native menu navigation engine commit: 5d5918f.

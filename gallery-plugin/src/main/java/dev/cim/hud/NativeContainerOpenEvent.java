@@ -19,10 +19,11 @@ public final class NativeContainerOpenEvent extends Event {
     private View view;
     private final BiFunction<Integer,Integer,View> click;
     private final Runnable finish;
+    private final java.util.function.Function<DeclarativeMenuLayout.Navigation,View> navigation;
     private boolean handled,finished;
-    public NativeContainerOpenEvent(Player player,View initial,BiFunction<Integer,Integer,View> click,Runnable finish){
+    public NativeContainerOpenEvent(Player player,View initial,BiFunction<Integer,Integer,View> click,java.util.function.Function<DeclarativeMenuLayout.Navigation,View> navigation,Runnable finish){
         this.player=Objects.requireNonNull(player);this.view=Objects.requireNonNull(initial);
-        this.click=Objects.requireNonNull(click);this.finish=Objects.requireNonNull(finish);
+        this.click=Objects.requireNonNull(click);this.navigation=Objects.requireNonNull(navigation);this.finish=Objects.requireNonNull(finish);
     }
     public Player player(){return player;}
     public View view(){return view;}
@@ -33,6 +34,12 @@ public final class NativeContainerOpenEvent extends Event {
         View next=click.apply(index,button);
         if(next==null||!next.schema.type().equals(view.schema.type())||
             !next.schema.menuClass().equals(view.schema.menuClass()))return false;
+        view=next;return true;
+    }
+    public boolean navigate(DeclarativeMenuLayout.Navigation widget){
+        if(!handled||finished||widget==null)return false;
+        View next=navigation.apply(widget);
+        if(next==null||next.schema.epoch()<=0)return false;
         view=next;return true;
     }
     public void finish(){if(!finished){finished=true;finish.run();}}

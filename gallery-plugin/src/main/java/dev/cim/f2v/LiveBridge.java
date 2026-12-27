@@ -852,6 +852,16 @@ final class LiveBridge {
         return schema;
     }
 
+    State guardedClick(Player p,long epoch,int slot,int button){
+        return parse(call("menu-click\t"+p.getUniqueId()+"\t"+epoch+"\t"+slot+"\t"+button));
+    }
+    State navigation(Player p,long epoch,dev.cim.hud.DeclarativeMenuLayout.Navigation widget){
+        StringBuilder cmd=new StringBuilder("menu-factory\t").append(p.getUniqueId()).append('\t')
+                .append(epoch).append('\t').append(widget.payloadClass()).append('\t').append(widget.factory());
+        for(String arg:widget.args())cmd.append('\t').append(arg);
+        return parse(call(cmd.toString()));
+    }
+
     State click(Player player, int menuIndex, int button, String type) {
         return parse(call("click\t" + player.getUniqueId() + "\t" + menuIndex + "\t" + button + "\t" + type));
     }

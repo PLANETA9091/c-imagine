@@ -44,7 +44,7 @@ final class NativeContainerRenderer {
         return layout;
     }
     void draw(HudFrame f,DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer pointer){
-        int originX=-layout.width()/2,originY=-layout.height()/2;
+        int originX=layout.originX(),originY=layout.originY();
         atlas.draw(f,layout.backgroundSprite(),originX,originY);
         JsonObject text=layout.style().getAsJsonObject("text");
         if(text!=null)for(var e:text.entrySet()){
@@ -68,6 +68,11 @@ final class NativeContainerRenderer {
                 if(icon.opacity()!=1f||!atlas.draw(f,icon.sprite(),x,y))warn("unsupported native icon opacity/art "+icon.sprite());
             }
             if(!stack.empty())item(f,stack,x,y);
+        }
+        for(var w:layout.navigation()){
+            int x=originX+w.x(),y=originY+w.y();
+            atlas.draw(f,"appeng/client/gui/Icon.TAB_BUTTON_BACKGROUND",x,y);
+            atlas.draw(f,w.icon(),x+2,y+1);
         }
         var over=layout.at(pointer.rawX(),pointer.rawY());
         if(over!=null)f.free(originX+over.x()-1,originY+over.y()-1,String.valueOf(HudPack.SLOT_HOVER),19);
