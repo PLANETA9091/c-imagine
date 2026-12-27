@@ -1180,3 +1180,46 @@ No claim universal every mod; additional mod families and source-art
 discovery missing. Test server exit0, op removed, private :77 closed,
 baseline pack/jars and private options restored; evidence files in
 generic-native-widget-hud-v1 including receipt.sha256.
+
+### Multi-mod source GUI discovery (16:25 CET)
+Improved source resolution: exact explicit resource path; for bare paths,
+single physical-archive mod namespace + actual top-level declaring
+class/asset, no nested dependency suffix guessing. Source GUI roots
+textures/gui, textures/guis, gui. Create 284→332 actual static fields
+(+48), 53→5 unresolved candidate rectangles (the remaining 5 are
+non-rendering configuration enums, not missing actual verified widgets).
+Original source BUTTON crop 324 tested pixels, exact.
+New generic structural SharedSheetSprites scanner requires actual
+shared static ResourceLocation texture factory and four native instance
+fields feeding rectangle op; reads actual constructor field stores and
+default delegation, no mod/class/atlas whitelist. Real AE2 Icon enum:
+all 151 fields recovered from actual /textures/guis/states.png, checked
+3 actual 16x16 source icons, 768 pixels exact. Mekanism 3 real source
+fields recovered via direct gui root. Multimod actual pack v4:
+551 source fields (332 Create, 151 AE2, 3 Mekanism, 65 declared style
+art), 1114 dynamic variants, 1700 glyphs, 165 unresolved heuristic
+candidates (many non-GUI enums; not a mod coverage fraction). Seven
+inferred AE2 ActionButton background fragments were identified as
+Button subclasses and deliberately NOT counted as screens. 38 old
+Create static scenes still, actual new art not a runtime screen claim.
+
+Added generic DeclarativeScreenArt source schema extraction preserving
+actual JSON include ordering and shallow map merge (verified native
+StyleManager/BlitterDeserializer). Real AE2 53 style documents,
+34 exact authored background crops, 31 image sprites, zero parse gaps.
+ME Drive native JSON background 176x201 at 0,0 and storage-cell slot
+layout retained; actual 35376 authored source pixels match exact
+(alpha-one glyph advance pin excluded). v5 AE2 standalone also
+discovers actual lifecycle registration pattern with source MenuType
+field, real constructor factory handle and literal source style
+ending in native RegisterMenuScreensEvent.register. 37 registered
+style docs, 40 actual registration records, 33 distinct native menu
+classes. ME Drive: DriveMenu.TYPE, DriveMenu, DriveScreen, source
+/screens/drive.json from actual InitScreens.init. Not yet a runtime
+AE2 menu or visual parity proof. Next connect actual native live menu
+state to these exact source registrations, generic custom menu host
+with real slots/callback and source background, on isolated AE2 native
+engine and vanilla; compare against actual source AE2 client.
+Create ScreenPack full actual fixture selftest ALL PASS. Source asset
+scan outputs widget-atlas-provenance-multimod-v4.zip and
+widget-atlas-provenance-ae2-v5.zip; no production pack change.

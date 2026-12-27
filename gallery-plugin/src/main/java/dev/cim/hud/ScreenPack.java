@@ -127,7 +127,7 @@ public final class ScreenPack {
     }
 
     /** Scenes plus the art of each glyph, in a stable order. */
-    record Baked(List<Scene> scenes, Map<Character, BufferedImage> art, Map<Character, Integer> heights, byte[] widgetManifest, byte[] widgetGaps) {
+    record Baked(List<Scene> scenes, Map<Character, BufferedImage> art, Map<Character, Integer> heights, byte[] widgetManifest, byte[] widgetGaps,byte[] declarativeStyles) {
     }
 
     private ScreenPack() {
@@ -478,6 +478,7 @@ public final class ScreenPack {
         Baked baked = bake(modsDir);
         entries.put(WidgetAtlas.MANIFEST,baked.widgetManifest());
         entries.put(WidgetAtlas.UNRESOLVED,baked.widgetGaps());
+        entries.put(DeclarativeScreenArt.MANIFEST,baked.declarativeStyles());
         JsonArray providers = new JsonArray();
         int ascent = HudLayout.ascent(HudLayout.freeId());
         for (Map.Entry<Character, BufferedImage> e : baked.art().entrySet()) {
@@ -694,8 +695,9 @@ public final class ScreenPack {
         Map<Character, BufferedImage> art = new java.util.LinkedHashMap<>();
         Map<Character, Integer> heights = new HashMap<>();
         WidgetAtlas.Baker widgetAtlas = new WidgetAtlas.Baker();
+        JsonArray declaredStyles=new JsonArray();
         if (!Files.isDirectory(modsDir)) {
-            return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps());
+            return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps(),declaredStyles.toString().getBytes(StandardCharsets.UTF_8));
         }
         List<Path> jars;
         try (Stream<Path> s = Files.list(modsDir)) {
@@ -710,20 +712,28 @@ public final class ScreenPack {
             Path jar = jars.get(ji);
             Map<String, byte[]> textures = new HashMap<>();
             Map<String, byte[]> classes = new HashMap<>();
-            readTextures(Files.readAllBytes(jar), textures, classes, 0);
+            Map<String, byte[]> styleDocs = new HashMap<>();
+            java.util.Set<String> directClasses=new java.util.HashSet<>(),directAssets=new java.util.HashSet<>();
+            readTextures(Files.readAllBytes(jar), textures, classes,styleDocs, directClasses, directAssets, 0);
             ModScanner.Profile profile = scanned.get(ji);
             Map<String, GuiSpriteBytecodeScanner.Sprite> sprites = new HashMap<>();
             for (GuiSpriteBytecodeScanner.Sprite s : profile.guiSprites) {
                 sprites.put(s.owner + "." + s.field, s);
             }
+            // The shared-sheet enum pattern proves its own actual atlas and
+            // constructor fields; replace heuristic enum guesses with evidence.
+            sprites.putAll(SharedSheetSprites.scan(classes,directClasses,profile.modIds));
             // Static source sprite declarations are usable by the dynamic
             // widget host even when no fixed scene background can be inferred.
             // Separate PUA range leaves historical screen/capture glyph IDs intact.
             for (GuiSpriteBytecodeScanner.Sprite sprite : sprites.values().stream()
                     .sorted(java.util.Comparator.comparing(sp -> sp.owner+"."+sp.field)).toList()) {
                 if(sprite.runtimeKey == null)
-                    widgetAtlas.add(sprite, findUnambiguous(textures,sprite.texture));
+                    widgetAtlas.add(sprite, findUnambiguous(textures,sprite.texture,
+                            directClasses.contains(sprite.owner)&&profile.modIds.size()==1?profile.modIds.getFirst():null,
+                            directAssets));
             }
+            declaredStyles.addAll(DeclarativeScreenArt.bake(styleDocs,textures,classes,directClasses,profile.modIds,widgetAtlas));
             Map<String, ModScanner.ScreenInfo> info = new HashMap<>();
             for (ModScanner.ScreenInfo i : profile.screens) {
                 info.put(slashed(i.screenClass), i);
@@ -731,6 +741,9 @@ public final class ScreenPack {
             List<GuiSpriteBytecodeScanner.ScreenBackground> backgrounds = new ArrayList<>(profile.guiBackgrounds);
             backgrounds.sort(java.util.Comparator.comparing(b -> b.screenClass));
             for (GuiSpriteBytecodeScanner.ScreenBackground b : backgrounds) {
+                // A genuine widget fragment is not a full native screen.
+                // Keep its source art in WidgetAtlas, never count it as a menu.
+                if (widgetOnly(b.screenClass,classes)) continue;
                 GuiSpriteBytecodeScanner.Sprite bg = sprites.get(b.spriteOwner + "." + b.spriteField);
                 if (bg == null) {
                     continue;
@@ -803,9 +816,10 @@ public final class ScreenPack {
         }
         writeCache(modsDir, scenes);
         art.putAll(widgetAtlas.art);
-        System.out.println("dynamic widget art: "+widgetAtlas.sprites.size()+" source sprites, "+
-                widgetAtlas.art.size()+" glyphs, "+widgetAtlas.unresolved.size()+" unresolved source rectangles");
-        return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps());
+        long sourceCount=widgetAtlas.sprites.keySet().stream().filter(key->!key.contains("@")).count();
+        System.out.println("dynamic widget art: "+sourceCount+" source fields, "+(widgetAtlas.sprites.size()-sourceCount)+
+                " dynamic variants, "+widgetAtlas.art.size()+" glyphs, "+widgetAtlas.unresolved.size()+" unresolved candidates");
+        return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps(),declaredStyles.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1663,6 +1677,19 @@ public final class ScreenPack {
      * True when the screen or a superclass measures text with {@code Font.width}
      * while drawing, which is how a screen centres its title.
      */
+    private static boolean widgetOnly(String owner,Map<String,byte[]> classes){
+        for(int i=0;i<32&&owner!=null;i++){
+            if(owner.equals("net/minecraft/client/gui/components/AbstractWidget")||
+               owner.equals("net/minecraft/client/gui/components/AbstractButton")||
+               owner.equals("net/minecraft/client/gui/components/Button"))return true;
+            if(owner.equals("net/minecraft/client/gui/screens/Screen"))return false;
+            byte[] cls=classes.get(slashed(owner));
+            if(cls==null)return false;
+            owner=new org.objectweb.asm.ClassReader(cls).getSuperName();
+        }
+        return false;
+    }
+
     private static boolean measuresTitle(String screen, Map<String, byte[]> classes) {
         for (String at = screen; at != null && classes.containsKey(at); ) {
             org.objectweb.asm.ClassReader reader = new org.objectweb.asm.ClassReader(classes.get(at));
@@ -1684,17 +1711,26 @@ public final class ScreenPack {
         return false;
     }
 
-    private static void readTextures(byte[] jar, Map<String, byte[]> out, Map<String, byte[]> classes, int depth)
+    private static void readTextures(byte[] jar, Map<String, byte[]> out, Map<String, byte[]> classes,Map<String,byte[]> styleDocs,
+                                     java.util.Set<String> directClasses,java.util.Set<String> directAssets,int depth)
             throws IOException {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                 String name = e.getName();
-                if (name.startsWith("assets/") && name.contains("/textures/gui/") && name.endsWith(".png")) {
-                    out.put(name, zip.readAllBytes());
+                if (name.startsWith("assets/") && name.endsWith(".png") &&
+                        (name.contains("/textures/gui/")||name.contains("/textures/guis/")||name.matches("assets/[^/]+/gui/.*"))) {
+                    if(depth==0)directAssets.add(name);
+                    byte[] content=zip.readAllBytes();
+                    if(depth==0||!directAssets.contains(name))out.put(name,content);
+                } else if(name.matches("assets/[^/]+/screens/.*\\.json")){
+                    styleDocs.put(name,zip.readAllBytes());
                 } else if (name.endsWith(".class")) {
-                    classes.put(name.substring(0, name.length() - 6), zip.readAllBytes());
+                    String owner=name.substring(0,name.length()-6);
+                    if(depth==0)directClasses.add(owner);
+                    byte[] content=zip.readAllBytes();
+                    if(depth==0||!directClasses.contains(owner))classes.put(owner,content);
                 } else if (depth < 2 && name.startsWith("META-INF/jarjar/") && name.endsWith(".jar")) {
-                    readTextures(zip.readAllBytes(), out, classes, depth + 1);
+                    readTextures(zip.readAllBytes(), out, classes,styleDocs,directClasses,directAssets,depth + 1);
                 }
             }
         }
@@ -1710,14 +1746,35 @@ public final class ScreenPack {
     }
 
     /** Dynamic widgets must never silently pick another mod's same-named atlas. */
-    private static byte[] findUnambiguous(Map<String,byte[]> textures,String name){
+    private static byte[] findUnambiguous(Map<String,byte[]> textures,String name,String ownerNamespace,
+                                          java.util.Set<String> directAssets){
         if(name==null)return null;
         int split=name.indexOf(':');
-        String tail=name.substring(split+1);
-        String suffix=(tail.startsWith("textures/")?"/"+tail:"/textures/gui/"+tail)
-                .replaceAll("\\.png$","")+".png";
-        if(split>=0)return textures.get("assets/"+name.substring(0,split)+suffix);
-        var candidates=textures.entrySet().stream().filter(e->e.getKey().endsWith(suffix)).toList();
+        String tail=name.substring(split+1).replaceAll("\\.png$","")+".png";
+        java.util.List<String> suffixes;
+        if(tail.startsWith("textures/"))suffixes=java.util.List.of("/"+tail);
+        else if(tail.startsWith("gui/"))suffixes=java.util.List.of("/"+tail,"/textures/"+tail);
+        else suffixes=java.util.List.of("/textures/gui/"+tail,"/gui/"+tail);
+        if(split>=0){
+            String ns=name.substring(0,split);
+            // Explicit root resource paths are authoritative when present.
+            if(tail.startsWith("gui/")||tail.startsWith("textures/")){
+                byte[] exact=textures.get("assets/"+ns+"/"+tail);
+                if(exact!=null)return exact;
+            }
+            var candidates=suffixes.stream().map(suffix->textures.get("assets/"+ns+suffix))
+                    .filter(java.util.Objects::nonNull).toList();
+            return candidates.size()==1?candidates.getFirst():null;
+        }
+        // Unqualified sprite of a top-level class of a single-mod archive:
+        // only its real, uniquely owned sheet. Nested names cannot override.
+        if(ownerNamespace!=null){
+            var own=suffixes.stream().map(suffix->"assets/"+ownerNamespace+suffix)
+                    .filter(directAssets::contains).toList();
+            if(own.size()==1)return textures.get(own.getFirst());
+            if(own.size()>1)return null;
+        }
+        var candidates=textures.entrySet().stream().filter(e->suffixes.stream().anyMatch(e.getKey()::endsWith)).toList();
         return candidates.size()==1?candidates.getFirst().getValue():null;
     }
 
