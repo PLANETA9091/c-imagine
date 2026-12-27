@@ -679,3 +679,88 @@ Phase still needs a source client/server clock and interpolation
 contract; expand to native multi-axis shaft/cog/gearbox states only
 after actual bridge and arbitrary-angle tests. No changes to the
 separate engine checkout in this milestone.
+
+## 2026-12-27 — actual embedded runtime kinetic state, no RPM replay
+
+The previous motion test consumed a source speed receipt manually.
+This pass instead booted the owner's already-installed Crussty /
+c-neopaper runtime in a fresh isolated fixture (copied runtime
+infrastructure, **no existing Paper/layer world**, no edits to the
+separate engine checkout). Actual 26.3 Paper + embedded NeoForge
+1.21.1 Create 6.0.10 loaded together. Verified source engine
+`cim.live` Function ready, not a harness replacement. The gallery
+plugin is served on its namespaced command (the real engine also
+registers /cim).
+
+The default-off console-only `cim.f2v.kineticLayerProbe=true` pilot uses
+the existing `adopt/tick/save/release` native layer protocol:
+two real shafts adopted at (32,-57,9) and (33,-57,9), then actual
+creative motor (31,-57,9) facing east adopted and removed. The isolated
+tick owner polls actual source BE save SNBT, strictly parses **top-level
+Speed** (rejects absent/invalid/duplicate/nested-only values), and
+updates the true-normal native display *only on actual state changes*.
+No command supplies a speed value. No source receipt supplies the
+RPM; it is used only as an independent truth camera / expected state
+comparison. No normal gameplay carrier-placement claim; this is the
+actual embedded source + native display pilot. Source known model
+key `qf3e51eb8e85d2c31` and native CMD100001 confirmed from actual
+spawn commands.
+
+Native saved shaft data really changes:
+- rest: `{NeedsSpeedUpdate:1b,Speed:0.0f}`
+- connected: `{Network:{Capacity:262144.0f,Id:8521215156167L,Size:3,Stress:0.0f},Source:[I;31,-57,9],Speed:16.0f}`
+- disconnected: `{Speed:0.0f}`
+
+Three live server trials (first console, two actual vanilla visuals).
+Second visual run uses explicit successful ticker count and cumulative
+incomplete-tick telemetry. Rest: 44→137 samples, 2 ticked BEs,
+0 incomplete; powered: 189→258, 3 ticked BEs, **1 incomplete**;
+stopped: 310→380, 2 ticked BEs, same 1 incomplete. The three
+sampled speeds are 0→16→0; no scripted appearance/animation speed.
+Real source position and network size=3 are proven, source state
+removal and display despawn run through the existing layer contract.
+Independent red/lime optical ruler passes both embedded client trials.
+
+**Engine blocker found, not hidden:** actual motor's first powered
+tick raises NPE in inherited ServerLevel.sendParticles
+(`this.players` is null, Create KineticEffectHandler.spawnRotationIndicators).
+The existing facade overrides players() but the inherited particle
+method reads the uninitialized field directly. The protocol logs only
+the first tick exception; our explicit successful-ticker receipt
+records the one incomplete tick. Later motor ticks succeed, and real
+propagated native speed is present and returns to zero. Do not equate
+this isolated liveness pass with full motor/particle parity. A no-op
+particle override would conceal the unsupported visual lane rather
+than fix it. Next use an isolated engine worktree at the known
+c-neopaper commit bf51deb if appropriate to implement actual particle
+event capture/forwarding, not empty swallow; leave owner's main
+checkout intact. Investigate actual RotationIndicatorParticleData
+codec/renderer, preserve source parameters, and prove no ticker
+failure on real motor start plus actual event delivery. Then integrate
+the verified source sample path with normal tracked carrier lifecycle
+and registry-wide multiple models/axes (motor and adjoining shaft
+display coverage absent from this shaft-only pilot). Absolute phase
+and arbitrary-angle full source/target motion parity remain unverified.
+
+Real dual-stack video: first embedded target 46/60/60 frames
+(rest/powered/stopped; first rest capture dropped frames); repeat all
+60/60/60 at 20fps. Source powered adjacent raw RGB MAE3.045596,
+actual target powered 2.994749 then 3.017015, **zero** changes both
+rests, target start/end still hashes identical. Source strongest
+recurrence 18, target 19 video frames on repeat (.99443), no phase
+matching. Both actual embedded target runs reproduce the same
+central-side 2,732-pixel model diagnostic MAE0.141532 (full 5,890 ROI
+1.919298). This remains separate from the unchanged, honest static
+full-page gate 59/61 tolerance-green, 427 crops, zero raw exact.
+Actual source contains motor+neighbor; target displays only tested
+shaft. Contact sheet and 9s silent cropped native review footage
+label the source fixture and target shaft-only pilot, no frame warp.
+All isolated inputs/evidence in .local-evidence/local-orbit-smoke
+(embedded-kinetic-server, run-embedded-kinetic-server.sh, client
+launchers, truth-flywheel-material-motion, vanilla-shaft-motion-embedded-layer
+and -verified, both ruler reports, native motion and rest-mask reports,
+server logs including motor failure). The earlier normal static
+isolated server and pack were not changed. Actual embedded and
+client JVMs exited and private Xvfb :77 closed. Java ALL OK, 3 new
+instrument Python tests, 5 prior native-shade tests, 166 workflow
+shell blocks and diff check passed. No main push.

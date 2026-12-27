@@ -7478,6 +7478,16 @@ public final class F2vPack {
                 && NativeKineticProbe.deltaDegrees(125, 16) == 240.0
                 && NativeKineticProbe.deltaDegrees(900, 0) == 0.0,
                 "native kinetic source law: positive, negative, wrap and rest");
+        expect(failures, NativeKineticLayerProbe.parseSpeed("be\t{Network:{Speed:99.0f},Source:[I;31,-57,9],Speed:16.0f}\n")==16f
+                && NativeKineticLayerProbe.parseSpeed("be\t{Speed:0.0f}\n")==0f
+                && NativeKineticLayerProbe.parseSpeed("be\t{\"Speed\":-32.0f,Name:\"a,b\"}\n")==-32f,
+                "native layer: top-level observed shaft Speed only");
+        for(String bad:List.of("", "error\tmissing", "be\t{Network:{Speed:16.0f}}",
+                "be\t{Speed:16.0f,Speed:0.0f}", "be\t{Speed:NaNf}", "be\t{Speed:999f}")) {
+            boolean rejected=false;
+            try { NativeKineticLayerProbe.parseSpeed(bad); } catch(IllegalArgumentException ex) { rejected=true; }
+            expect(failures,rejected,"native layer: reject missing/invalid/ambiguous native Speed");
+        }
         pixelRouteSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);

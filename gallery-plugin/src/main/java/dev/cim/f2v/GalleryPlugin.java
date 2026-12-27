@@ -736,9 +736,11 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
 
     private NativeKineticProbe kineticProbe;
+    private NativeKineticLayerProbe kineticLayerProbe;
     @Override
     public void onDisable() {
         if (kineticProbe != null) kineticProbe.stop();
+        if (kineticLayerProbe != null) kineticLayerProbe.stop();
         log().info(LOG_PREFIX + "paper plugin disabled");
     }
 
@@ -4607,6 +4609,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
      *  removed count. */
     private int galleryClear() {
         if (kineticProbe != null) kineticProbe.stop();
+        if (kineticLayerProbe != null) kineticLayerProbe.stop();
         // 15-e91: the BE-ANIM drivers stop first (each receipts its sampled
         // dh range — the falsifier's own evidence rides the log)
         for (BeAnimDriver d : beAnimDrivers.values().toArray(new BeAnimDriver[0])) {
@@ -4683,6 +4686,34 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("gallerykinetic-layer")) {
+            if (!Boolean.getBoolean(NativeKineticLayerProbe.FLAG) || !sender.isOp()
+                    || sender instanceof org.bukkit.entity.Player) {
+                sender.sendMessage(LOG_PREFIX + "kinetic layer probe is isolated console-only");
+                return true;
+            }
+            try {
+                String result = callSync(() -> {
+                    if (kineticLayerProbe == null) kineticLayerProbe = new NativeKineticLayerProbe(this);
+                    return switch(args[1]) {
+                        case "spawn" -> {
+                            GalleryPack.Resolved row = f2v.gallery().stream()
+                                    .filter(r -> NativeKineticProbe.capture().equals(GalleryPack.galleryLookupKey(r.stateId())))
+                                    .findFirst().orElseThrow(() -> new IllegalStateException("native shaft capture not present"));
+                            kineticLayerProbe.spawn(row);
+                            yield "spawned native shaft cmd="+row.cmd()+" model="+GalleryPack.galleryLookupKey(row.stateId());
+                        }
+                        case "motor-on" -> {kineticLayerProbe.motor(true);yield kineticLayerProbe.status();}
+                        case "motor-off" -> {kineticLayerProbe.motor(false);yield kineticLayerProbe.status();}
+                        case "status" -> kineticLayerProbe.status();
+                        case "stop" -> {kineticLayerProbe.stop();yield kineticLayerProbe.status();}
+                        default -> "unknown native layer probe command";
+                    };
+                });
+                sender.sendMessage(LOG_PREFIX+"kinetic layer "+result);
+            } catch(Exception e) {sender.sendMessage(LOG_PREFIX+"kinetic layer rejected: "+e.getMessage());}
+            return true;
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("gallerykinetic-probe")) {
             if (!Boolean.getBoolean(NativeKineticProbe.FLAG) || !sender.isOp()
                     || sender instanceof org.bukkit.entity.Player) {
