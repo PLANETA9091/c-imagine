@@ -264,3 +264,20 @@ the seven angles (427 valid crops, no missing captures, no exclusions).
 Raw MAE 4.8806 over the new camera framing; raw identical cells 0. This
 separate framing is evidence of full capture coverage and remaining
 model/shading gaps, not a directly comparable paired MAE improvement.
+
+### Independent physical illumination baseline
+Ordinary red/lime concrete is identical in decoded source assets, as are
+decoded grass/foliage colormaps. The actual native clients still differ.
+`light-ruler-capture.py` and `light-ruler-report.py` verify seven real
+fixed-camera states: day, sunset, night, and four increasing block-light
+levels at night. Invisible native light blocks are staged and verified
+via server state predicates. Camera calibration and all raw source frame
+hashes must match the receipts; report raw patch medians and RGB deltas.
+Baseline 1.21.1 truth vs 26.3 vanilla: noon median RGB delta red
+(+8,+3,+3), lime (+6,+10,+3); sunset red (-3,+1,+4), lime (-1,-3,+3);
+night deltas much smaller, highest block light near-identical. This is a
+real cross-version lighting/sampling difference, not a missing mod texture.
+No per-block screenshot color matching is used. Next compatibility
+experiment derives lightmap sampling from the actual source client's
+shader UV law (1.21.1 lacks 26.3's extra half-texel shift); test on native
+light ladder first and do not ship if it regresses or is ignored.
