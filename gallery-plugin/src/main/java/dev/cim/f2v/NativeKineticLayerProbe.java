@@ -18,6 +18,7 @@ final class NativeKineticLayerProbe {
     private final GalleryPlugin plugin;
     private final NativeKineticProbe display;
     private final NativeRotationParticleProbe particles;
+    private final NativeKineticFixture fixture;
     private final List<String> adopted = new ArrayList<>();
     private BukkitTask task;
     private float rpm = Float.NaN;
@@ -27,7 +28,7 @@ final class NativeKineticLayerProbe {
     private static final Pattern NUMBER = Pattern.compile("[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?[fF]?");
 
     NativeKineticLayerProbe(GalleryPlugin plugin) {
-        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);this.particles=new NativeRotationParticleProbe(plugin);
+        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);this.particles=new NativeRotationParticleProbe(plugin);this.fixture=new NativeKineticFixture(plugin);
     }
 
     /** Parse only the top-level Speed member from an actual saved BE SNBT. */
@@ -106,7 +107,8 @@ final class NativeKineticLayerProbe {
         plugin.getLogger().info("native-kinetic-layer released "+at.replace('\t',','));
     }
 
-    void spawn(GalleryPack.Resolved row) {
+    void spawn(GalleryPack.Resolved row) {spawn(row,null,null);}
+    void spawn(GalleryPack.Resolved row,GalleryPack.Resolved housing,GalleryPack.Resolved motor) {
         if(task!=null||!adopted.isEmpty())throw new IllegalStateException("stop old layer probe first");
         for(String env:List.of("CIM_LIVETEST","CIM_LIVETEST_BUTTON","CIM_LIVETEST_BLOCK","CIM_LIVETEST_PLACE","CIM_SURVIVAL_ITEM","CIM_WORLDGEN_PROBE"))
             if(System.getenv(env)!=null)throw new IllegalStateException("another layer driver enabled: "+env);
@@ -115,7 +117,7 @@ final class NativeKineticLayerProbe {
         try{
             adopt(SHAFT,"create:shaft",SHAFT_STATE);
             adopt(NEIGHBOR,"create:shaft",SHAFT_STATE);
-            display.spawn(row);
+            if(NativeKineticFixture.enabled())fixture.start(row,housing,motor);else display.spawn(row);
             sample();
             task=plugin.getServer().getScheduler().runTaskTimer(plugin,()->{
                 try{
@@ -128,7 +130,7 @@ final class NativeKineticLayerProbe {
                 }catch(RuntimeException e){
                     failure=e.toString();plugin.getLogger().warning("native-kinetic-layer failed "+failure);
                     if(task!=null){task.cancel();task=null;}
-                    display.stop();particles.stop();
+                    display.stop();particles.stop();fixture.stop();
                 }
             },1,1);
         }catch(RuntimeException e){stop();throw e;}
@@ -138,21 +140,32 @@ final class NativeKineticLayerProbe {
         String be=request("save\t"+SHAFT);
         float next=parseSpeed(be);
         samples++;
+        if(NativeKineticFixture.enabled()){
+            float neighbor=parseSpeed(request("save\t"+NEIGHBOR));
+            Float motor=adopted.contains(MOTOR)?parseSpeed(request("save\t"+MOTOR)):null;
+            fixture.sample(next,neighbor,motor);
+        }
         if(Float.compare(next,rpm)!=0){
-            rpm=next;changes++;display.speed(next);
+            rpm=next;changes++;if(!NativeKineticFixture.enabled())display.speed(next);
             plugin.getLogger().info("native-kinetic-layer sample="+samples+" actual-speed="+next+" native-save="+be.strip());
         }
     }
 
     void motor(boolean enabled) {
         if(task==null)throw new IllegalStateException("probe not running: "+failure);
-        if(enabled)adopt(MOTOR,"create:creative_motor","create:creative_motor[facing=east]");
-        else remove(MOTOR);
+        if(enabled){
+            adopt(MOTOR,"create:creative_motor","create:creative_motor[facing=east]");
+            if(NativeKineticFixture.enabled())fixture.adoptMotor();
+        }else{
+            remove(MOTOR);
+            if(NativeKineticFixture.enabled())fixture.removeMotor();
+        }
     }
+    String fixtureStatus(){return fixture.status();}
     String status() {return "layer-running="+(task!=null)+" rpm="+rpm+" samples="+samples+" changes="+changes+" motor="+adopted.contains(MOTOR)+" ticked="+ticked+" incomplete="+incompleteTicks+" failure="+failure;}
     void stop() {
         if(task!=null){task.cancel();task=null;}
-        display.stop();particles.stop();
+        display.stop();particles.stop();fixture.stop();
         for(String at:List.of(MOTOR,NEIGHBOR,SHAFT)){
             try{remove(at);}catch(RuntimeException e){plugin.getLogger().warning("native-kinetic-layer cleanup "+e);}
         }

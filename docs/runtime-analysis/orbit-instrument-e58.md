@@ -886,3 +886,68 @@ without global item shader regressions; normal carrier registry and
 world/recipient/goggles routing; full motor/neighbor geometry and
 phase sync. No increase to static 59/61 tolerance-green or exact
 pixel count from this pilot.
+
+### Complete real embedded kinetic fixture (motor + neighbors)
+
+The full CI seed already had 12 creative_motor rows (six orientations
+and captured variants), but the earlier isolated pack intentionally
+selected only the shaft. Captured east motor q74e5e2ebbd9916c1
+has 76 faces: actual baked housing asset 70 faces, and final six
+actual captured half-shaft faces (X 8..16 in block units). Reuse
+exact 70 existing housing rows; derive moving part from the actual
+default Flywheel `OrientedRotatingVisual` instance, not the
+CI pose. Real native source captures at X31, X32 and X33:
+each 24 vertices/36 indices, ENTITY diffuse, smooth embedded light;
+shaft mesh X32 and X33 byte-identical. Motor base quaternion
+Y+90°, shaft -Z90°, all real offset22.5 and axis X+. Shared source
+atlas mapping residual 6.93e-14, existing shaft geometry match
+1.69234e-6 world units. Separate q34e07f07773b4e2a housing 70
+and q3821ffd578be8183 physical moving six faces with native UV
+and pre-diffuse normals, existing qf3e51eb8e85d2c31 on both
+connected shafts. Actual isolated combined pack also includes
+source sprite particle overlay; no screenshot tiles.
+
+Opt-in `cim.f2v.kineticFullFixture=true` bridges actual source
+adopt/tick/save/release to four real vanilla display parts (two
+shafts and motor housing/rotor). Lifecycle visible parts 2→4→2,
+independent real top-level native Speed sampled for each BE,
+shared local motion clock, source phase not synchronized.
+Real render at close yaw35 and powered orbit35/125/215/305:
+all five actual views represent motor housing. Source and target
+have 60/60/60 motion frames, source/target powered middle-shaft
+adjacent RGB delta 3.049982/3.038498, unpowered/stopped 0. Actual
+2/3/2 successful tickers; 548 native source sample steps, zero
+incomplete; all three real saved BE speeds16 when powered, 0
+for shafts on disconnect and motor absent. Source optical ruler
+vs vanilla PASS. Two rest model masks: center6306 pixels raw MAE
+.155778 (2267 nonidentical), neighboring11990 pixels .159105
+(4471 nonidentical); stopped same. Motor housing mask raw MAE
+8.706220 close, 7.279755/6.408255/7.062062/6.394373 for four
+orbit views. Motor purple pixels 7097 vs7149 close, all views
+nonvacuously present. Notice residual darker housing: captured
+housing uses CI context sky14 and per-face mixed lights; live
+source fixture not same light context. Need native current source
+housing face-light/color capture; do not fit image values.
+Independent motion phase and background scenery differ, 0 exact
+whole-scene claim. Static 59/61 tolerance gate unchanged.
+
+Evidence: truth-kinetic-fixture-v2-default-x31/32/33.txt,
+truth-kinetic-fixture-v2-motion/, raw-native-kinetic-fixture-v1/
+fixture-model-receipt.json, classic and particle overlays,
+vanilla-full-fixture-v1/, native-full-fixture-v1-report.json,
+shaft-motion-full-fixture-v1-report.json, full-fixture-v1-ruler-report.json,
+native-full-fixture-v1-comparison.jpg. Real screenshots delivered.
+Maven offline build, Java pack selftest ALL OK, four native-layer
+parser and three particle receipt tests pass. No full matrix or
+profiling claimed. Both isolated pack baselines restored, servers
+exited normally, private Xvfb closed.
+
+User next asked about actual motor face-specific mini menu.
+Actual Create `CreativeMotorBlockEntity.addBehaviours` creates
+`KineticScrollValueBehaviour` and `MotorValueBox` with actual
+rotation speed range -256..256, default16 and callback into real
+kinetic update. This interaction not represented by current fixture.
+Next capture native hover/hold interaction with matching player
+camera and face, derive native positioning and value board, connect
+actual embedded ScrollValueBehaviour and real speed propagation.
+Do not claim equivalent stock client UI without real validation.

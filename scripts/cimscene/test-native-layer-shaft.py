@@ -22,4 +22,14 @@ class Tests(unittest.TestCase):
         r=c.status("layer-running=true rpm=0.0 samples=42 changes=1 motor=false failure=")
         self.assertIsNone(r["ticked"]);self.assertIsNone(r["incomplete_ticks"])
 
+    def test_full_fixture_requires_all_real_speeds_and_display_parts(self):
+        actual=c.fixture_status("full-fixture=true clock=45 center=16.0 neighbor=16.0 motor-speed=16.0 visible-parts=4",True)
+        self.assertEqual(actual["motor"],16.)
+        self.assertEqual(actual["visible_parts"],4)
+        self.assertEqual(c.fixture_status("full-fixture=true clock=46 center=0.0 neighbor=0.0 motor-speed=absent visible-parts=2",False)["motor"],None)
+        for bad in ("full-fixture=true clock=45 center=16.0 neighbor=0.0 motor-speed=16.0 visible-parts=4",
+                    "full-fixture=true clock=45 center=16.0 neighbor=16.0 motor-speed=16.0 visible-parts=3",
+                    "full-fixture=true clock=45 center=16.0 neighbor=16.0 motor-speed=absent visible-parts=4"):
+            with self.assertRaises(RuntimeError):c.fixture_status(bad,True)
+
 if __name__=="__main__":unittest.main()

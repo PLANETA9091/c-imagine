@@ -34,8 +34,10 @@ final class NativeKineticProbe {
 
     static boolean usesNativeNormals(String state,String hash) {
         String expected=System.getProperty(NORMAL_HASH);
-        return expected!=null && expected.matches("[0-9a-f]{16}") && expected.equals(hash)
-                && GalleryPack.galleryLookupKey(state).split("#",2)[0].equals(STATE);
+        String bare=GalleryPack.galleryLookupKey(state).split("#",2)[0];
+        String motor=System.getProperty(NativeKineticFixture.MOTOR_HASH);
+        return (expected!=null && expected.matches("[0-9a-f]{16}") && expected.equals(hash) && bare.equals(STATE))
+                || (motor!=null && motor.matches("[0-9a-f]{16}") && motor.equals(hash) && bare.equals(NativeKineticFixture.MOTOR_STATE));
     }
 
     private final GalleryPlugin plugin;

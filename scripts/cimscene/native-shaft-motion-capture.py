@@ -26,7 +26,7 @@ YAW,PITCH,RADIUS=35,10,3.2
 def pos(x):return " ".join(map(str,x))
 
 
-def capture(transport,out):
+def capture(transport,out,fixture_orbit=False):
     display=os.environ.get("DISPLAY","")
     if display!=":77":raise ValueError("use the dedicated private native test display :77")
     _,host,port,pw=transport.split(":",3)
@@ -34,6 +34,7 @@ def capture(transport,out):
     send=lambda cmd:ow.rcon_cmd(host,int(port),pw,cmd)
     out.mkdir(parents=True,exist_ok=True)
     records=[]
+    orbit=[]
     def speed():
         response=send(f"data get block {pos(SHAFT)} Speed")
         nums=re.findall(r"(-?\d+(?:\.\d+)?)f\b",response)
@@ -83,6 +84,22 @@ def capture(transport,out):
         place(MOTOR,"create:creative_motor[facing=east]")
         time.sleep(4)
         clip("powered",True)
+        if fixture_orbit:
+            # Independent views of the complete real motor+shaft fixture,
+            # same physical pivot and poses on the vanilla comparison.
+            for yaw in (35,125,215,305):
+                pose=ow.camera_position(CENTER,yaw,18,4.5)
+                cmd,pose=ow.teleport_pose(pose,yaw,18)
+                if "Teleported" not in send("tp cimviewer %.2f %.2f %.2f %.1f %.1f"%cmd):
+                    raise RuntimeError("native orbit failed")
+                time.sleep(2)
+                if wait_speed(True)!=16:raise RuntimeError("native source orbit motor changed")
+                root=Path(__file__).resolve().parents[2]
+                path=out/f"orbit-{yaw}.png"
+                subprocess.run(["bash",str(root/"scripts/visual/world-shot.sh"),str(path)],cwd=root,check=True)
+                orbit.append(dict(yaw=yaw,pitch=18,camera=pose,file=path.name,sha256=ow.sha(path)))
+            if "Teleported" not in send("tp cimviewer %.2f %.2f %.2f %.1f %.1f"%tp):
+                raise RuntimeError("native source camera reset failed")
         send(f"setblock {pos(MOTOR)} minecraft:air")
         time.sleep(4)
         clip("stopped",False)
@@ -90,7 +107,7 @@ def capture(transport,out):
                  "shaft":SHAFT,"motor":MOTOR,"axis":"x","camera":eye,
                  "yaw":YAW,"pitch":PITCH,"radius":RADIUS,
                  "source":"actual Create motor, connected shafts, actual persisted Speed NBT",
-                 "clips":records}
+                 "clips":records,"powered_orbit":orbit}
         (out/"motion-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("NATIVE_SHAFT_MOTION_COMPLETE",[(r["condition"],r["speed_before"]) for r in records])
     finally:
@@ -100,6 +117,6 @@ def capture(transport,out):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--transport",required=True);p.add_argument("--out",type=Path,required=True)
-    a=p.parse_args();capture(a.transport,a.out)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--transport",required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--fixture-orbit",action="store_true")
+    a=p.parse_args();capture(a.transport,a.out,a.fixture_orbit)
 if __name__=="__main__":main()

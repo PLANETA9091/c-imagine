@@ -12,6 +12,7 @@ public final class NativeShadeAgent implements Opcodes {
     private static final String SINK="dev/cim/instrument/NativeShadeCapture";
     private static final String KINETIC="com/simibubi/create/content/kinetics/base/KineticBlockEntityRenderer";
     private static final String VISUAL="com/simibubi/create/content/kinetics/base/SingleAxisRotatingVisual";
+    private static final String ORIENTED="com/simibubi/create/content/kinetics/base/OrientedRotatingVisual";
     private static final String BE="com/simibubi/create/content/kinetics/base/KineticBlockEntity";
     private static final String BUFFER="net/createmod/catnip/render/ShadeSeparatingSuperByteBuffer";
     private static final String POS="net/minecraft/core/BlockPos";
@@ -23,11 +24,11 @@ public final class NativeShadeAgent implements Opcodes {
         Module sink=Class.forName(SINK.replace('/','.'),true,null).getModule();
         inst.addTransformer(new ClassFileTransformer(){
             @Override public byte[] transform(Module module,ClassLoader loader,String name,Class<?> redef,ProtectionDomain domain,byte[] bytes) {
-                if(!KINETIC.equals(name)&&!BUFFER.equals(name)&&!VISUAL.equals(name))return null;
+                if(!KINETIC.equals(name)&&!BUFFER.equals(name)&&!VISUAL.equals(name)&&!ORIENTED.equals(name))return null;
                 try {
                     if(module!=null&&module.isNamed())inst.redefineModule(module,Set.of(sink),Map.of(),Map.of(),Set.of(),Map.of());
                     ClassNode c=new ClassNode();new ClassReader(bytes).accept(c,0);
-                    if(KINETIC.equals(name))kinetic(c);else if(VISUAL.equals(name))visual(c);else buffer(c);
+                    if(KINETIC.equals(name))kinetic(c);else if(VISUAL.equals(name)||ORIENTED.equals(name))visual(c);else buffer(c);
                     ClassWriter w=new ClassWriter(ClassWriter.COMPUTE_MAXS);c.accept(w);
                     System.err.println("[native-shade-agent] instrumented "+name);
                     return w.toByteArray();
@@ -61,7 +62,8 @@ public final class NativeShadeAgent implements Opcodes {
         if(hits!=1)throw new IllegalStateException("unexpected angle return");
     }
     private static void visual(ClassNode c) {
-        MethodNode m=method(c,"<init>","(Ldev/engine_room/flywheel/api/visualization/VisualizationContext;L"+BE+";FLnet/minecraft/core/Direction;Ldev/engine_room/flywheel/api/model/Model;)V");
+        boolean oriented=c.name.equals(ORIENTED);
+        MethodNode m=method(c,"<init>","(Ldev/engine_room/flywheel/api/visualization/VisualizationContext;L"+BE+";FLnet/minecraft/core/Direction;"+(oriented?"Lnet/minecraft/core/Direction;":"")+"Ldev/engine_room/flywheel/api/model/Model;)V");
         int hits=0;
         for(AbstractInsnNode i:m.instructions.toArray())if(i.getOpcode()==RETURN) {
             InsnList a=new InsnList();
@@ -69,8 +71,8 @@ public final class NativeShadeAgent implements Opcodes {
                 load(a,ALOAD,2);invoke(a,BE,"getBlockPos","()L"+POS+";");invoke(a,POS,coordinate,"()I");
             }
             load(a,ALOAD,2);invoke(a,BE,"getSpeed","()F");
-            load(a,ALOAD,5);load(a,ALOAD,0);
-            a.add(new FieldInsnNode(GETFIELD,VISUAL,"rotatingModel","Lcom/simibubi/create/content/kinetics/base/RotatingInstance;"));
+            load(a,ALOAD,oriented?6:5);load(a,ALOAD,0);
+            a.add(new FieldInsnNode(GETFIELD,c.name,"rotatingModel","Lcom/simibubi/create/content/kinetics/base/RotatingInstance;"));
             a.add(call(SINK,"flywheel","(IIIFLjava/lang/Object;Ljava/lang/Object;)V"));
             m.instructions.insertBefore(i,a);hits++;
         }

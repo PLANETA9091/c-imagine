@@ -25,7 +25,16 @@ def status(response):
     return {"rpm":float(match[2]),"samples":int(match[3]),"changes":int(match[4]),"motor":match[5]=="true","ticked":int(match[6]) if match[6] is not None else None,"incomplete_ticks":int(match[7]) if match[7] is not None else None}
 
 
-def capture(transport,source,out,expected):
+def fixture_status(response,powered):
+    match=re.search(r"full-fixture=true clock=(\d+) center=([-+0-9.eE]+) neighbor=([-+0-9.eE]+) motor-speed=(absent|[-+0-9.eE]+) visible-parts=(\d+)",response)
+    if not match:raise RuntimeError("actual complete fixture status absent: "+response)
+    actual={"clock":int(match[1]),"center":float(match[2]),"neighbor":float(match[3]),"motor":None if match[4]=="absent" else float(match[4]),"visible_parts":int(match[5])}
+    expected=(16.,16.,16.,4) if powered else (0.,0.,None,2)
+    if tuple(actual[k] for k in ("center","neighbor","motor","visible_parts"))!=expected:
+        raise RuntimeError("native full fixture state mismatch: "+str(actual))
+    return actual
+
+def capture(transport,source,out,expected,full_fixture=False):
     display=os.environ.get("DISPLAY","")
     if display!=":77":raise ValueError("use isolated private virtual X display")
     _,host,port,pw=transport.split(":",3)
@@ -41,6 +50,7 @@ def capture(transport,source,out,expected):
     if out.exists():raise ValueError("refuse overwrite previous evidence")
     out.mkdir(parents=True)
     records=[]
+    orbit=[]
     root=Path(__file__).resolve().parents[2]
     send("gamemode spectator cimviewer")
     tp,_=ow.teleport_pose(s["camera"],s["yaw"],s["pitch"])
@@ -65,14 +75,26 @@ def capture(transport,source,out,expected):
             subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-f","x11grab","-video_size","1280x720","-framerate","20",
                             "-i",display,"-t","3","-an","-threads","2","-c:v","ffv1",str(path)],check=True)
             after=status(send(CMD+" status"))
+            fixture=fixture_status(send(CMD+" fixture-status"),motor) if full_fixture else None
             if before["rpm"]!=after["rpm"] or before["motor"]!=after["motor"] or after["samples"]<=before["samples"]:
                 raise RuntimeError("actual layer samples stopped or changed")
             records.append({"condition":label,"source_speed":before["rpm"],"before_native":before,"after_native":after,
-                            "file":path.name,"sha256":ow.sha(path),"preview_sha256":ow.sha(out/(label+".png"))})
+                            "file":path.name,"sha256":ow.sha(path),"preview_sha256":ow.sha(out/(label+".png")),"full_fixture":fixture})
+            if full_fixture and motor:
+                for view in s["powered_orbit"]:
+                    if ow.sha(source.parent/view["file"])!=view["sha256"]:raise RuntimeError("native source orbit hash mismatch")
+                    cmd_pose,_=ow.teleport_pose(view["camera"],view["yaw"],view["pitch"])
+                    if "Teleported" not in send("tp cimviewer %.2f %.2f %.2f %.1f %.1f"%cmd_pose):raise RuntimeError("vanilla orbit camera refused")
+                    time.sleep(2)
+                    st=fixture_status(send(CMD+" fixture-status"),True)
+                    shot=out/view["file"]
+                    subprocess.run(["bash",str(root/"scripts/visual/world-shot.sh"),str(shot)],cwd=root,check=True)
+                    orbit.append(dict(yaw=view["yaw"],pitch=view["pitch"],camera=view["camera"],file=shot.name,sha256=ow.sha(shot),full_fixture=st))
+                if "Teleported" not in send("tp cimviewer %.2f %.2f %.2f %.1f %.1f"%tp):raise RuntimeError("camera reset failed")
         receipt={"schema":"vanilla-create-shaft-live-layer-v1","stack":"ours","source_receipt_sha256":ow.sha(source),
                  "model":model,"cmd":cmd,"shaft":s["shaft"],"axis":s["axis"],"camera":s["camera"],"yaw":s["yaw"],"pitch":s["pitch"],
                  "scope":"embedded Create adopt/tick/save/release motor state; no injected RPM; pilot not production phase, full-world or complete ticker parity",
-                 "clips":records}
+                 "clips":records,"powered_orbit":orbit,"full_fixture":full_fixture}
         (out/"motion-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("NATIVE_EMBEDDED_LAYER_SHAFT_COMPLETE",[(c["condition"],c["source_speed"],c["after_native"]["samples"]) for c in records])
     finally:send(CMD+" stop")
@@ -80,6 +102,6 @@ def capture(transport,source,out,expected):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--transport",required=True)
-    p.add_argument("--source",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--expected-model",required=True)
-    a=p.parse_args();capture(a.transport,a.source,a.out,a.expected_model)
+    p.add_argument("--source",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--expected-model",required=True);p.add_argument("--full-fixture",action="store_true")
+    a=p.parse_args();capture(a.transport,a.source,a.out,a.expected_model,a.full_fixture)
 if __name__=="__main__":main()

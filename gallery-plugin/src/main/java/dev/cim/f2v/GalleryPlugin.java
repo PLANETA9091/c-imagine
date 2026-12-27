@@ -4700,12 +4700,17 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                             GalleryPack.Resolved row = f2v.gallery().stream()
                                     .filter(r -> NativeKineticProbe.capture().equals(GalleryPack.galleryLookupKey(r.stateId())))
                                     .findFirst().orElseThrow(() -> new IllegalStateException("native shaft capture not present"));
-                            kineticLayerProbe.spawn(row);
+                            if(NativeKineticFixture.enabled()){
+                                GalleryPack.Resolved housing=f2v.gallery().stream().filter(r->NativeKineticFixture.key(NativeKineticFixture.HOUSING_HASH).equals(GalleryPack.galleryLookupKey(r.stateId()))).findFirst().orElseThrow(()->new IllegalStateException("native motor housing capture not present"));
+                                GalleryPack.Resolved motor=f2v.gallery().stream().filter(r->NativeKineticFixture.key(NativeKineticFixture.MOTOR_HASH).equals(GalleryPack.galleryLookupKey(r.stateId()))).findFirst().orElseThrow(()->new IllegalStateException("native motor moving capture not present"));
+                                kineticLayerProbe.spawn(row,housing,motor);
+                            }else kineticLayerProbe.spawn(row);
                             yield "spawned native shaft cmd="+row.cmd()+" model="+GalleryPack.galleryLookupKey(row.stateId());
                         }
                         case "motor-on" -> {kineticLayerProbe.motor(true);yield kineticLayerProbe.status();}
                         case "motor-off" -> {kineticLayerProbe.motor(false);yield kineticLayerProbe.status();}
                         case "status" -> kineticLayerProbe.status();
+                        case "fixture-status" -> kineticLayerProbe.fixtureStatus();
                         case "stop" -> {kineticLayerProbe.stop();yield kineticLayerProbe.status();}
                         default -> "unknown native layer probe command";
                     };

@@ -23,8 +23,15 @@ public final class NativeShadeCapture {
     }
     /** Capture the actual Flywheel model passed to the live instancer. */
     public static void flywheel(int x,int y,int z,float rpm,Object model,Object instance) {
-        if(x!=32||y!=-57||z!=9)return;
-        String path=System.getProperty("cim.nativeFlywheelCapture");
+        String fixture=System.getProperty("cim.nativeFlywheelFixturePrefix");
+        String path;
+        if(fixture!=null){
+            if(x<31||x>33||y!=-57||z!=9)return;
+            path=fixture+"-x"+x+".txt";
+        }else{
+            if(x!=32||y!=-57||z!=9)return;
+            path=System.getProperty("cim.nativeFlywheelCapture");
+        }
         if(path==null)return;
         try (PrintWriter w=new PrintWriter(new BufferedWriter(new FileWriter(path,true)))) {
             ClassLoader loader=model.getClass().getClassLoader();
