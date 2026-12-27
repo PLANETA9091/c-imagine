@@ -1125,3 +1125,31 @@ coverage (actual non-ASCII row labels render '?') and optional mod-fidelity
 background effects. Server exited0, private :77 closed, test op revoked,
 baseline pack/jars and private options restored. Evidence directory
 restored-widget-host-v2 incl screenshots/states/receipt.sha256.
+
+### Real native widget family discovery (16:07 CET)
+Added engine NativeValueWidgets provider (actual reflected loaded
+ValueSettingsBehaviour API), native input handler canInteract, native
+bypassesInput/mayInteract/isActive/wrench/side/testHit and unique netId.
+Actual SessionServerPlayer context mirrored, not null Player; real
+createBoard/getValueSettings and setValueSettings, generic row/max
+validation. One-use actor-scoped original ray/token and original native
+BE/control/board validation; expired/cancelled/stale/replayed selection
+rejected. Paper still owns authoritative world occlusion/actor state;
+this proof is isolated native fixture, NOT production interaction lane.
+Read-only native anchor census uses actual slot transforms. Console
+test fixture derived candidate rays from those anchors (not hardcoded
+face) on 3 real Create blocks, native confirm and save:
+creative_motor initial row1/16→17 (ScrollValue17,Speed17);
+rotation_speed_controller row1/16→17 (ScrollValue17, Speed0);
+pulse_repeater DIFFERENT BrassDiodeScrollValueBehaviour, 3 rows
+Ticks/Seconds/Minutes, max60/milestone10, row0/2→3 (ScrollValue3).
+Each native open rejected out-of-range value, replayed token, cancel
+and separate valid apply. Full multi-packet RCON receipt actual
+4623 bytes at generic-native-widget-family-v1/native-receipt-full.txt,
+SHA256 5ccb797b953229855dfef2ff1e39e2b46e0e8b714266c75e23dcb988e00dae1e.
+All three fixtures released; server exit0, original isolated jars and
+pack baseline restored. Two engine Gradle tests/jar builds passed.
+This proves engine native provider FAMILY generality, not yet actual
+HUD route or other mod families. Next replace motor-specific fixture
+frontend with generic provider bridge, actual visual second widget,
+multi-mod sprite provenance and coverage.
