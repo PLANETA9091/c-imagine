@@ -13,7 +13,9 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
     static PonderDemoData load(Path source,Path models,Path servedPack)throws Exception{
         PonderNativeCatalog catalog=PonderNativeCatalog.load(source);
         PonderTimeline timeline=PonderTimeline.load(source);
-        PonderRenderPlan planner=new PonderRenderPlan(models);
+        String entityPose=System.getProperty("cim.ponder.entityPose");
+        PonderRenderPlan planner=new PonderRenderPlan(models,
+                entityPose==null?null:PonderEntityPoses.load(Path.of(entityPose)));
         if(catalog.active()==null)throw new IOException("active source subject is not in actual index");
         Set<String> definitions=new HashSet<>();
         for(int i=0;i<timeline.size();i++){

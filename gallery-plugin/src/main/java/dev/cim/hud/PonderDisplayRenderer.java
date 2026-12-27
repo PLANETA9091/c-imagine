@@ -59,6 +59,18 @@ final class PonderDisplayRenderer implements AutoCloseable {
         double depth=DISTANCE-(q.nativeZ()-200)*DEPTH_COMPRESSION;
         return right.clone().multiply(nx*halfX).add(up.clone().multiply(ny*halfY)).add(forward.clone().multiply(depth));
     }
+    private static double[] localPoint(PonderRenderPlan.Piece piece,double x,double y,double z){
+        var m=piece.localMatrix();
+        if(m.isEmpty())return new double[]{x,y,z};
+        return new double[]{
+                m.get(0)*x+m.get(4)*y+m.get(8)*z+m.get(12),
+                m.get(1)*x+m.get(5)*y+m.get(9)*z+m.get(13),
+                m.get(2)*x+m.get(6)*y+m.get(10)*z+m.get(14)};
+    }
+    private Vector entityPoint(PonderProjection source,PonderRenderPlan.Piece p,double x,double y,double z){
+        double[] a=localPoint(p,x,y,z);
+        return point(source,p,p.pos().x()+a[0],p.pos().y()+a[1],p.pos().z()+a[2]);
+    }
     private float[] matrix(PonderProjection source,PonderRenderPlan.Piece p){
         double x=p.pos().x(),y=p.pos().y(),z=p.pos().z();
         Vector origin;
@@ -68,6 +80,15 @@ final class PonderDisplayRenderer implements AutoCloseable {
             axes[0]=point(source,p,x+1,y,z).subtract(origin);
             axes[1]=point(source,p,x,y+1,z).subtract(origin);
             axes[2]=point(source,p,x,y,z+1).subtract(origin);
+        }else if(!p.localMatrix().isEmpty()){
+            // Native entity mesh vertices are in block coordinates. Apply
+            // the observed model-space rigid pose before the original
+            // virtual section and camera transforms. Item carriers reverse
+            // X/Z on their fixed display context, as the ordinary lane does.
+            origin=entityPoint(source,p,.5,.5,.5);
+            axes[0]=entityPoint(source,p,-.5,.5,.5).subtract(origin);
+            axes[1]=entityPoint(source,p,.5,1.5,.5).subtract(origin);
+            axes[2]=entityPoint(source,p,.5,.5,-.5).subtract(origin);
         }else{
             // Item models have their local origin at the block center and the
             // vanilla item_display yaw correction. Use real authored look rotations.
@@ -128,10 +149,17 @@ final class PonderDisplayRenderer implements AutoCloseable {
             float[] transform=matrix(plan.projection(),piece);
             Rendered old=live.get(key);
             String model=piece.model(),state=piece.state().canonical();
-            if(old==null||!java.util.Objects.equals(old.model,model)||!old.display.isValid()){
+            if(old==null||((old.model==null)!=(model==null))||!old.display.isValid()){
                 if(old!=null)old.display.remove();
                 live.put(key,new Rendered(spawn(piece,transform),model,state,transform));
             }else{
+                if(model!=null&&!java.util.Objects.equals(old.model,model)){
+                    ItemDisplay display=(ItemDisplay)old.display;
+                    ItemStack item=display.getItemStack();
+                    var meta=item.getItemMeta();
+                    meta.setItemModel(NamespacedKey.fromString(model));item.setItemMeta(meta);
+                    display.setItemStack(item);
+                }
                 if(piece.vanilla()&&!old.state.equals(state))((BlockDisplay)old.display).setBlock(Bukkit.createBlockData(state));
                 if(!java.util.Arrays.equals(transform,old.transform))old.display.setTransformationMatrix(new Matrix4f().set(transform));
                 live.put(key,new Rendered(old.display,model,state,transform));

@@ -49,7 +49,13 @@ public final class PonderRenderPlan {
         public SectionTransform{nativeMatrix=List.copyOf(nativeMatrix);}
     }
     public record Piece(int section,PonderTimeline.Position pos,State state,
-                         String model,int rotX,int rotY,SectionTransform transform,String nativeBlockEntity){
+                         String model,int rotX,int rotY,SectionTransform transform,String nativeBlockEntity,
+                         List<Double> localMatrix){
+        public Piece{localMatrix=List.copyOf(localMatrix);}
+        public Piece(int section,PonderTimeline.Position pos,State state,String model,int rotX,int rotY,
+                     SectionTransform transform,String nativeBlockEntity){
+            this(section,pos,state,model,rotX,rotY,transform,nativeBlockEntity,List.of());
+        }
         /** null model uses actual vanilla block state, not an item placeholder. */
         public boolean vanilla(){return model==null;}
     }
@@ -58,7 +64,10 @@ public final class PonderRenderPlan {
     private final Map<String,List<BlockParts.Row>> parts;
     private final Map<String,BlockLooks.Look> provenSingle=new LinkedHashMap<>();
     private final Map<String,JsonObject> sourceWrappers=new LinkedHashMap<>();
-    public PonderRenderPlan(Path f2v)throws Exception{
+    private final PonderEntityPoses entityPoses;
+    public PonderRenderPlan(Path f2v)throws Exception{this(f2v,null);}
+    PonderRenderPlan(Path f2v,PonderEntityPoses poses)throws Exception{
+        entityPoses=poses;
         looks=BlockLooks.load(f2v);parts=BlockParts.load(f2v);
         // A regular note/mushroom block may have no display look row. Recover
         // only an exact single authored variant, verified against the actual
@@ -121,7 +130,17 @@ public final class PonderRenderPlan {
                 State state=State.parse(b.get("state").getAsString());
                 if(Set.of("minecraft:air","minecraft:cave_air","minecraft:void_air").contains(state.id))continue;
                 String be=b.has("nativeBlockEntity")?b.get("nativeBlockEntity").getAsString():null;
-                if(be!=null)gaps.add("dynamic block entity renderer required: "+state.id);
+                if(be!=null){
+                    var observed=b.has("nativeEntityMesh")?b.getAsJsonObject("nativeEntityMesh"):null;
+                    if(entityPoses!=null&&observed!=null&&observed.get("status").getAsString().equals("captured")){
+                        var parts=entityPoses.forMesh(observed.get("mesh").getAsString());
+                        if(parts.isEmpty())gaps.add("missing factored native pose: "+state.id);
+                        for(var part:parts)pieces.add(new Piece(section,pos,state,part.itemModel(),0,0,
+                                transform,be,part.localMatrix()));
+                    }else if(observed==null||!observed.get("status").getAsString().equals("no_renderer")){
+                        gaps.add("dynamic block entity renderer required: "+state.id);
+                    }
+                }
                 if(state.id.startsWith("minecraft:")){
                     pieces.add(new Piece(section,pos,state,null,0,0,transform,be));continue;
                 }

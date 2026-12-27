@@ -94,10 +94,46 @@ def factor(meshes):
     return out
 
 
+def materialize_groups(root, factorization, out):
+    """Emit reference-coordinate face streams with each observed appearance.
+
+    All geometry rows use the original reference pose's exact coordinates.
+    All appearances use their own observed source tail — never a guessed tint.
+    Pose matrices and appearance identities remain separate.
+    """
+    import shutil
+    out.mkdir(parents=True, exist_ok=True)
+    reference = (root / (factorization["reference"] + ".tsv")).read_text().splitlines()
+    for identity, pose in factorization["poses"].items():
+        rows = (root / (identity + ".tsv")).read_text().splitlines()
+        for ordinal, group in enumerate(factorization["groups"]):
+            part = pose[ordinal]
+            assembled = []
+            for face in group["faces"]:
+                original = reference[face].split("\t")
+                observed = rows[face].split("\t")
+                # UV and connectivity already checked in the correspondence gate.
+                assembled.append("\t".join(original[:23] + observed[23:]))
+            text = "\n".join(assembled) + "\n"
+            content_hash = hashlib.sha256(text.encode()).hexdigest()
+            part["model_mesh"] = content_hash
+            dest = out / (content_hash + ".tsv")
+            if dest.exists() and dest.read_text() != text:
+                raise ValueError("appearance geometry identity collision")
+            if not dest.exists():
+                dest.write_text(text)
+    if (root / "textures").is_dir():
+        shutil.copytree(root / "textures", out / "textures", dirs_exist_ok=True)
+    if (root / "sprite-aliases.tsv").is_file():
+        shutil.copyfile(root / "sprite-aliases.tsv", out / "sprite-aliases.tsv")
+    factorization["unique_appearance_meshes"] = len(list(out.glob("*.tsv")))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("receipt", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--appearance-dir", type=Path)
     args = p.parse_args()
     ids = list(dict.fromkeys(
         b["nativeEntityMesh"]["mesh"]
@@ -110,6 +146,8 @@ def main():
         raise ValueError("non-vacuous changing-geometry study needs multiple poses")
     root = args.receipt.parent / "native-entity-meshes"
     result = factor([(identity, read_mesh(root / f"{identity}.tsv")) for identity in ids])
+    if args.appearance_dir is not None:
+        materialize_groups(root, result, args.appearance_dir)
     args.output.write_text(json.dumps(result, indent=2))
     print(json.dumps({k: v for k, v in result.items() if k != "poses"}, indent=2))
 

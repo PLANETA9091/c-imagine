@@ -202,6 +202,17 @@ final class QuadDump {
         buffer.flush();
         String content = buffer.out.toString();
         int count = (int) content.lines().count();
+        // A named atlas entry may be replaced by a mod at runtime. Preserve
+        // its observed native sprite identity; never overwrite vanilla assets.
+        if (!spriteAliases.isEmpty()) {
+            Files.createDirectories(directory);
+            StringBuilder aliases = new StringBuilder();
+            spriteAliases.forEach((name, value) -> aliases.append(name).append('\t')
+                    .append(value).append('\n'));
+            Path index = directory.resolve("sprite-aliases.tsv");
+            if (!Files.exists(index) || !Files.readString(index).contentEquals(aliases))
+                Files.writeString(index, aliases, StandardCharsets.UTF_8);
+        }
         String identity = "";
         if (!content.isEmpty()) {
             identity = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
