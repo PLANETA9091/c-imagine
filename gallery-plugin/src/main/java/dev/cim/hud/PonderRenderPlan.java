@@ -45,13 +45,15 @@ public final class PonderRenderPlan {
             return new State(id,id+(properties==null?"":properties));
         }
     }
-    public record SectionTransform(V3 offset,V3 rotation,V3 pivot,double fade){}
+    public record SectionTransform(V3 offset,V3 rotation,V3 pivot,double fade,List<Double> nativeMatrix){
+        public SectionTransform{nativeMatrix=List.copyOf(nativeMatrix);}
+    }
     public record Piece(int section,PonderTimeline.Position pos,State state,
                          String model,int rotX,int rotY,SectionTransform transform,String nativeBlockEntity){
         /** null model uses actual vanilla block state, not an item placeholder. */
         public boolean vanilla(){return model==null;}
     }
-    public record Plan(int tick,List<Piece> pieces,Set<String> gaps){}
+    public record Plan(int tick,List<Piece> pieces,Set<String> gaps,PonderProjection projection){}
     private final Map<String,List<BlockLooks.Look>> looks;
     private final Map<String,List<BlockParts.Row>> parts;
     private final Map<String,BlockLooks.Look> provenSingle=new LinkedHashMap<>();
@@ -95,7 +97,9 @@ public final class PonderRenderPlan {
         List<Piece> pieces=new ArrayList<>();Set<String> gaps=new LinkedHashSet<>();
         JsonObject metadata=frame.metadata();
         if(!frame.complete())for(var value:metadata.getAsJsonArray("gaps"))gaps.add("source: "+value.getAsString());
-        if(!metadata.has("nativeProjectionBasis"))gaps.add("missing actual native projection basis");
+        PonderProjection projection=null;
+        if(!metadata.has("nativeProjectionBasis")||!metadata.has("nativeGuiTransform"))gaps.add("missing actual native projection");
+        else try{projection=PonderProjection.from(metadata);}catch(IllegalArgumentException bad){gaps.add("native projection invalid: "+bad.getMessage());}
         for(var entry:frame.elements().entrySet()){
             int section=entry.getKey();PonderTimeline.Element element=entry.getValue();
             JsonObject data=element.data();
@@ -106,7 +110,12 @@ public final class PonderRenderPlan {
             if(!data.has("centerOfRotation")&&!rotation.equals(V3.ZERO))gaps.add("missing rotation pivot for section "+section);
             if(!data.has("fade"))gaps.add("missing native section fade");
             double fade=data.has("fade")?data.get("fade").getAsDouble():1;
-            var transform=new SectionTransform(offset,rotation,pivot,fade);
+            List<Double> matrix=new ArrayList<>();
+            if(data.has("nativeSectionMatrix")){
+                for(var component:data.getAsJsonArray("nativeSectionMatrix"))matrix.add(component.getAsDouble());
+                if(matrix.size()!=16)gaps.add("invalid original section transform");
+            }else gaps.add("missing original section transform");
+            var transform=new SectionTransform(offset,rotation,pivot,fade,matrix);
             for(var cell:element.blocks().entrySet()){
                 PonderTimeline.Position pos=cell.getKey();JsonObject b=cell.getValue();
                 State state=State.parse(b.get("state").getAsString());
@@ -130,23 +139,33 @@ public final class PonderRenderPlan {
         // A complete scene additionally needs overlays and camera on the actual
         // target, even after every source geometry carrier resolves.
         gaps.add("native target projection/render comparison not measured");
-        return new Plan(frame.tick(),List.copyOf(pieces),Set.copyOf(gaps));
+        return new Plan(frame.tick(),List.copyOf(pieces),Set.copyOf(gaps),projection);
     }
     public static void main(String[] args)throws Exception{
         PonderTimeline timeline=PonderTimeline.load(Path.of(args[0]));
         PonderRenderPlan renderer=new PonderRenderPlan(Path.of(args[1]));
         Set<String> nativeStates=new LinkedHashSet<>(),modModels=new LinkedHashSet<>(),gaps=new LinkedHashSet<>();
-        int nativePieces=0,modPieces=0;
+        int nativePieces=0,modPieces=0,sourceProjectionFrames=0;
+        long sourceProjectedCorners=0;
         Set<String> definitions=new LinkedHashSet<>();
         for(int i=0;i<timeline.size();i++){
             Plan p=renderer.plan(timeline.seek(i));gaps.addAll(p.gaps);
             definitions.addAll(renderer.requiredDefinitions(p).keySet());
+            if(p.projection!=null)sourceProjectionFrames++;
             for(Piece piece:p.pieces){
+                if(p.projection!=null&&piece.transform.nativeMatrix.size()==16){
+                    for(int x=0;x<=1;x++)for(int y=0;y<=1;y++)for(int z=0;z<=1;z++){
+                        var q=p.projection.projectSection(piece.transform.nativeMatrix,piece.pos.x()+x,piece.pos.y()+y,piece.pos.z()+z);
+                        if(!Double.isFinite(q.x())||!Double.isFinite(q.y())||!Double.isFinite(q.nativeZ()))
+                            throw new AssertionError("nonfinite original projection");
+                        sourceProjectedCorners++;
+                    }
+                }
                 if(piece.vanilla()){nativePieces++;nativeStates.add(piece.state.canonical);}
                 else{modPieces++;modModels.add(piece.model);}
             }
         }
-        System.out.printf("frames=%d actual vanilla-state carriers=%d (%d unique states), source-model carriers=%d (%d unique models), required original-model wrappers=%d, gaps=%s%n",
-                timeline.size(),nativePieces,nativeStates.size(),modPieces,modModels.size(),definitions.size(),gaps);
+        System.out.printf("frames=%d actual vanilla-state carriers=%d (%d unique states), source-model carriers=%d (%d unique models), required original-model wrappers=%d, native projection frames=%d, source projected corners=%d, gaps=%s%n",
+                timeline.size(),nativePieces,nativeStates.size(),modPieces,modModels.size(),definitions.size(),sourceProjectionFrames,sourceProjectedCorners,gaps);
     }
 }

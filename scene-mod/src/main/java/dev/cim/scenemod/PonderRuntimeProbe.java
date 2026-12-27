@@ -29,8 +29,8 @@ import java.util.Map;
 final class PonderRuntimeProbe {
     private static final Gson JSON=new Gson();
     private static boolean initialized,done;
-    private static Object ui;
-    private static int ticks;
+    private static Object ui,indexUi;
+    private static int ticks,indexTicks;
     private static final IdentityHashMap<Object,Integer> identities=new IdentityHashMap<>();
     private static final String PONDER="net.createmod.ponder.";
     private static final int MAX_TICKS=2400,MAX_BLOCKS=8192;
@@ -59,14 +59,46 @@ final class PonderRuntimeProbe {
                 }
                 line(file,Map.of("type","registry","entries",registered));
                 initialized=true;
-                String subject=System.getProperty("cim.ponder.subject");
-                if(subject==null||subject.isBlank()){done=true;return;}
-                // Source library creates its real UI and executes registered stories.
-                Class<?> ponderUI=Class.forName(PONDER+"foundation.ui.PonderUI");
-                ui=ponderUI.getMethod("of",ResourceLocation.class).invoke(null,ResourceLocation.parse(subject));
-                if(!(ui instanceof Screen screen))throw new IllegalStateException("source did not create a screen");
-                mc.setScreen(screen);
-                line(file,Map.of("type","open","subject",subject));
+                if(Boolean.getBoolean("cim.ponder.index")){
+                    indexUi=Class.forName(PONDER+"foundation.ui.PonderIndexScreen").getConstructor().newInstance();
+                    mc.setScreen((Screen)indexUi);
+                    return;
+                }
+                openNativeTutorial(mc,file);
+                return;
+            }
+            if(indexUi!=null){
+                if(mc.screen!=indexUi){done=true;line(file,Map.of("type","end","reason","index_closed"));return;}
+                indexTicks++;
+                if(indexTicks==110){
+                    List<Map<String,Object>> subjects=new ArrayList<>();
+                    for(Object item:(Collection<?>)field(indexUi,"items")){
+                        var row=new LinkedHashMap<String,Object>();
+                        row.put("subject",String.valueOf(invoke(item,"key")));
+                        Object itemLike=invoke(item,"item");
+                        if(itemLike instanceof net.minecraft.world.level.ItemLike actual){
+                            var stack=new ItemStack(actual);
+                            row.put("nativeItem",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                            row.put("localizedTitle",stack.getHoverName().getString());
+                        }
+                        subjects.add(row);
+                    }
+                    List<Map<String,Object>> widgets=new ArrayList<>();
+                    for(Object widget:(Collection<?>)field(indexUi,"paginatedWidgets")){
+                        var row=new LinkedHashMap<String,Object>();
+                        for(String key:List.of("getX","getY","getWidth","getHeight"))row.put(key,invoke(widget,key));
+                        Object stack=invoke(widget,"getItem");
+                        if(stack instanceof ItemStack actual)row.put("nativeItem",BuiltInRegistries.ITEM.getKey(actual.getItem()).toString());
+                        widgets.add(row);
+                    }
+                    var result=new LinkedHashMap<String,Object>();
+                    result.put("type","index");result.put("orderedNativeSubjects",subjects);result.put("visibleWidgets",widgets);
+                    result.put("guiWidth",mc.getWindow().getGuiScaledWidth());result.put("guiHeight",mc.getWindow().getGuiScaledHeight());
+                    for(String key:List.of("maxItemRows","maxItemsPerRow","maxItemsPerPage"))result.put(key,field(indexUi,key));
+                    line(file,result);
+                }
+                // Long enough to inspect the actual source index independently.
+                if(indexTicks>=145){indexUi=null;openNativeTutorial(mc,file);}
                 return;
             }
             if(ui==null||mc.screen!=ui||ticks>=MAX_TICKS){
@@ -94,6 +126,13 @@ final class PonderRuntimeProbe {
                 basis.add(List.of(q.x,q.y));
             }
             frame.put("nativeProjectionBasis",basis);
+            // The real source transform contains depth as well as the four
+            // projected basis points. Store the exact column-major float
+            // matrix rather than reconstructing orientation from screenshots.
+            if(field(transform,"cachedMat") instanceof org.joml.Matrix4f matrix)
+                frame.put("nativeGuiTransform",matrix.get(new float[16]));
+            frame.put("basePlateOffsetX",invoke(scene,"getBasePlateOffsetX"));
+            frame.put("basePlateOffsetZ",invoke(scene,"getBasePlateOffsetZ"));
             Object world=invoke(scene,"getWorld");Method getBlockState=world.getClass().getMethod("getBlockState",BlockPos.class);
             Class<?> sectionType=Class.forName(PONDER+"api.element.WorldSectionElement");
             Class<?> sectionImpl=Class.forName(PONDER+"foundation.element.WorldSectionElementImpl");
@@ -111,6 +150,14 @@ final class PonderRuntimeProbe {
                     e.put("offset",vec(sectionType.getMethod("getAnimatedOffset").invoke(element)));
                     e.put("rotation",vec(sectionType.getMethod("getAnimatedRotation").invoke(element)));
                     e.put("centerOfRotation",vec(field(element,"centerOfRotation")));
+                    e.put("stabilizationAnchor",vec(field(element,"stabilizationAnchor")));
+                    // Capture the original source section's actual affine
+                    // transform incl. pivot/stabilization, evaluated on a fresh
+                    // stack with no modification to the live render stack.
+                    var pose=new com.mojang.blaze3d.vertex.PoseStack();
+                    sectionImpl.getMethod("transformMS",com.mojang.blaze3d.vertex.PoseStack.class,float.class)
+                        .invoke(element,pose,1f);
+                    e.put("nativeSectionMatrix",pose.last().pose().get(new float[16]));
                     e.put("previousOffset",vec(field(element,"prevAnimatedOffset")));
                     e.put("previousRotation",vec(field(element,"prevAnimatedRotation")));
                     e.put("fadeVec",vec(field(element,"fadeVec")));
@@ -171,6 +218,15 @@ final class PonderRuntimeProbe {
             done=true;
             try{line(file,Map.of("type","failure","error",failure.toString()));}catch(Exception ignored){}
         }
+    }
+    private static void openNativeTutorial(Minecraft mc,Path file)throws Exception{
+        String subject=System.getProperty("cim.ponder.subject");
+        if(subject==null||subject.isBlank()){done=true;return;}
+        Class<?> ponderUI=Class.forName(PONDER+"foundation.ui.PonderUI");
+        ui=ponderUI.getMethod("of",ResourceLocation.class).invoke(null,ResourceLocation.parse(subject));
+        if(!(ui instanceof Screen screen))throw new IllegalStateException("source did not create a screen");
+        mc.setScreen(screen);
+        line(file,Map.of("type","open","subject",subject));
     }
     private static Object invoke(Object o,String name)throws ReflectiveOperationException{return o.getClass().getMethod(name).invoke(o);}
     private static Object field(Object o,String name)throws ReflectiveOperationException{
