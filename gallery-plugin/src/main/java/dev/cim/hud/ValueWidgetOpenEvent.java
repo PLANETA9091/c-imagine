@@ -1,7 +1,7 @@
 package dev.cim.hud;
 
 import java.util.Objects;
-import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
@@ -14,26 +14,25 @@ import org.bukkit.event.HandlerList;
  */
 public final class ValueWidgetOpenEvent extends Event {
     private static final HandlerList HANDLERS=new HandlerList();
-    public record Control(String provider,String title,int value,int minMagnitude,int maxMagnitude,boolean signed) {
+    public record Control(String provider,ValueBoardLayout.Board board) {
         public Control {
-            Objects.requireNonNull(provider);Objects.requireNonNull(title);
-            if(minMagnitude<0||maxMagnitude<minMagnitude)throw new IllegalArgumentException("invalid control bounds");
+            Objects.requireNonNull(provider);Objects.requireNonNull(board);
         }
     }
     private final Player player;
     private final Control control;
-    private final IntPredicate apply;
+    private final Predicate<ValueBoardLayout.Selection> apply;
     private boolean handled;
-    public ValueWidgetOpenEvent(Player player,Control control,IntPredicate apply){
+    public ValueWidgetOpenEvent(Player player,Control control,Predicate<ValueBoardLayout.Selection> apply){
         this.player=Objects.requireNonNull(player);this.control=Objects.requireNonNull(control);this.apply=Objects.requireNonNull(apply);
     }
     public Player player(){return player;}
     public Control control(){return control;}
     public boolean handled(){return handled;}
     public void markHandled(){handled=true;}
-    public boolean apply(int value){
-        long magnitude=Math.abs((long)value);
-        if(!handled||(!control.signed()&&value<0)||magnitude<control.minMagnitude()||magnitude>control.maxMagnitude())return false;
+    public boolean apply(ValueBoardLayout.Selection value){
+        if(!handled||value==null||value.row()<0||value.row()>=control.board().rows().size()||
+                value.value()<0||value.value()>control.board().maximum())return false;
         return apply.test(value);
     }
     @Override public HandlerList getHandlers(){return HANDLERS;}

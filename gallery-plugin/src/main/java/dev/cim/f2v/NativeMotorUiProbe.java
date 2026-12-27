@@ -12,6 +12,10 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import java.util.List;
 import dev.cim.hud.ValueWidgetOpenEvent;
+import dev.cim.hud.ValueBoardLayout;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -80,6 +84,20 @@ final class NativeMotorUiProbe implements Listener {
            !List.of("north","south","up","down","east","west").contains(h.face))throw new IllegalArgumentException("native anchor/value out of scope");
         return h;
     }
+    static ValueBoardLayout.Board parseBoard(String answer) {
+        String[] f=answer.stripTrailing().split("\\t",-1);
+        if(f.length<9||!f[0].equals("value-board"))throw new IllegalArgumentException("Invalid board receipt");
+        int n=Integer.parseInt(f[7]);
+        if(n<1||f.length!=8+n||(!f[3].equals("true")&&!f[3].equals("false")))
+            throw new IllegalArgumentException("Invalid native board fields");
+        List<String> rows=new ArrayList<>(n);
+        for(int i=0;i<n;i++)rows.add(decode(f[8+i]));
+        return new ValueBoardLayout.Board(decode(f[6]),rows,Integer.parseInt(f[1]),Integer.parseInt(f[2]),
+                Boolean.parseBoolean(f[3]),new ValueBoardLayout.Selection(Integer.parseInt(f[4]),Integer.parseInt(f[5])));
+    }
+    private static String decode(String encoded){
+        return new String(Base64.getDecoder().decode(encoded),StandardCharsets.UTF_8);
+    }
     void tick(){
         if(!enabled()||clickTarget==null)return;
         clock++;
@@ -146,13 +164,20 @@ final class NativeMotorUiProbe implements Listener {
         dialogUntil=clock+15;long generation=lifecycle;UUID player=p.getUniqueId();
         // A provider describes a value control; the shared renderer owns its
         // appearance, pointer and confirmation gestures. No stock UI fallback.
+        ValueBoardLayout.Board board=parseBoard(request.apply(ray(p,"describe")));
+        Location originalEye=p.getEyeLocation();
+        String originalSetRay=ray(p,"set");
         ValueWidgetOpenEvent open=new ValueWidgetOpenEvent(p,
-                new ValueWidgetOpenEvent.Control("create:value_settings",LABEL,h.rpm,1,256,true),
-                signed -> {
+                new ValueWidgetOpenEvent.Control("create:value_settings",board),
+                selection -> {
                     Player actual=viewer();
-                    if(generation!=lifecycle||actual==null||!actual.getUniqueId().equals(player))return false;
-                    if(signed==0||signed< -256||signed>256)return false;
-                    Hit accepted=parse(request.apply(ray(actual,"set")+"\t"+(signed<0?0:1)+"\t"+Math.abs(signed)));
+                    if(generation!=lifecycle||actual==null||!actual.getUniqueId().equals(player)
+                            ||!actual.getWorld().equals(originalEye.getWorld())
+                            ||actual.getEyeLocation().distanceSquared(originalEye)>2.25)return false;
+                    // CameraLock moves the virtual pointer using player look.
+                    // Validate the originally selected native cell/face again,
+                    // not the unrelated post-open pointer look ray.
+                    Hit accepted=parse(request.apply(originalSetRay+"\t"+selection.row()+"\t"+Math.max(1,selection.value())));
                     if(accepted==null)return false;
                     plugin.getLogger().info("native-motor-ui shared widget applied rpm="+accepted.rpm+" face="+accepted.face);
                     return true;

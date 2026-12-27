@@ -1022,3 +1022,19 @@ These are offline artifacts, not proof of actual vanilla screen output.
 Next: shared runtime layer and generic provider descriptors from actual
 native widgets, real client rendering and input, original source art.
 No user desktop testing; isolated private display only.
+
+### Native value board schema
+Inspected real Create 6.0.10 ValueSettingsScreen/ValueSettingsBoard and
+AllGuiTextures bytecode (native-value-settings-screen.javap etc). The
+board carries title, arbitrary row labels, max, milestone interval,
+formatter icon mode, and actual selected row/value. Added native motor
+describe operation that calls the real createBoard and getValueSettings
+after the same native ray predicate; no inferred signed-slider layout.
+This narrow provider is still specific to the proven motor behavior
+whose createBoard does not read Player. Broader provider discovery and
+true actor context remain pending. New shared Control passes the native
+row/value model and validated original face ray through pointer motion;
+ValueBoardLayout reproduces native coordinate math; 553 exhaustive
+row/value round trips plus dimensions and clamp checks passed. Gallery
+changed classes compile and engine Gradle tests/jar build pass. No
+actual native describe receipt or rendered new UI claimed yet.
