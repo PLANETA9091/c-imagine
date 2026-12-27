@@ -101,6 +101,59 @@ class GeometryTest(unittest.TestCase):
         self.assertAlmostEqual(u[1], 1.0, places=9)   # up
 
 
+class StageTest(unittest.TestCase):
+    def manifest(self, root):
+        p = root / "gallery-create-p14.tsv"
+        p.write_text("cell\tx\ty\tz\tstate\tdyn\tlight\ncell\t-5\t-60\t9\tcreate:cogwheel\t0\t0\n")
+        return p
+
+    def test_feet_not_eye_and_rounding(self):
+        feet, eye = ow.teleport_pose((0.5, -58.38, 1.0), 0., 0.)
+        self.assertAlmostEqual(feet[1], -60.)
+        self.assertAlmostEqual(eye[1], -58.38)
+        for _, yaw, pitch in ow.ORBIT_SET:
+            expected = ow.camera_position((0.5, -58.38, 9.5), yaw, pitch)
+            _, actual = ow.teleport_pose(expected, yaw, pitch)
+            self.assertLess(math.dist(actual, expected), oj.POSE_TOLERANCE)
+
+    def test_truth_stages_page_and_gets_fresh_marker(self):
+        with tempfile.TemporaryDirectory() as td:
+            m = self.manifest(pathlib.Path(td))
+            done = m.with_suffix(".done")
+            done.write_text("old")
+            calls = []
+            def send(command):
+                calls.append(command)
+                if command == "cimscene gallery page create 14":
+                    done.write_text("new")
+                return "cimviewer" if command == "list" else "OK"
+            r = ow.stage_page(m, "truth", send, timeout=0)
+            self.assertEqual(r["proof"], {"fresh_done": "new", "previous_done": "old"})
+            self.assertEqual(r["manifest_sha256"], ow.sha(m))
+            self.assertEqual(calls, ["cimscene cleanup-assemblies", "kill @e[type=!player]",
+                                     "cimscene gallery page create 14", "list",
+                                     "cimscene lightpoke 0 0"])
+            with self.assertRaisesRegex(RuntimeError, "no fresh truth"):
+                ow.stage_page(m, "truth", lambda _: "cimviewer", timeout=0)
+
+    def test_ours_stages_correct_page_not_previous_page(self):
+        with tempfile.TemporaryDirectory() as td:
+            m = self.manifest(pathlib.Path(td))
+            calls = []
+            def send(command):
+                calls.append(command)
+                if command.startswith("cim gallerypage"):
+                    return "gallerypage create p14 -> placed=1"
+                return "cimviewer" if command == "list" else "OK"
+            r = ow.stage_page(m, "ours", send)
+            self.assertEqual(r["proof"]["placed"], 1)
+            self.assertEqual(calls, ["kill @e[type=!player]", "cim galleryclear",
+                                     "cim gallerypage create 14", "list", "cim lightpoke 0 0"])
+            with self.assertRaisesRegex(RuntimeError, "no matching ours"):
+                ow.stage_page(m, "ours", lambda _: "gallerypage create p15 -> placed=1")
+            with self.assertRaisesRegex(RuntimeError, "placed no visible subjects"):
+                ow.stage_page(m, "ours", lambda _: "gallerypage create p14 -> placed=0")
+
 class JoinEndToEndTest(unittest.TestCase):
     COLS, ROWS = 4, 2
     WALL_Z = 5
@@ -163,6 +216,7 @@ class JoinEndToEndTest(unittest.TestCase):
             acc = rep["orbit_acceptance"]
             self.assertEqual(acc["cells"], self.COLS * self.ROWS)
             self.assertEqual(acc["orbit_green_cells"], self.COLS * self.ROWS)
+            self.assertEqual(acc["raw_rgb_identical_cells"], self.COLS * self.ROWS)
             for wall in rep["walls"]:
                 for rec in wall["cells"].values():
                     self.assertTrue(rec["orbit_green"])
@@ -176,6 +230,7 @@ class JoinEndToEndTest(unittest.TestCase):
             rep2 = oj.join(str(truth_d), str(ours2), str(manifest), 60000)
             acc2 = rep2["orbit_acceptance"]
             self.assertLess(acc2["orbit_green_cells"], acc2["cells"])
+            self.assertLess(acc2["raw_rgb_identical_cells"], acc2["cells"])
             caught = 0
             for wall in rep2["walls"]:
                 for rec in wall["cells"].values():
@@ -185,6 +240,80 @@ class JoinEndToEndTest(unittest.TestCase):
                         caught += 1
             self.assertGreater(caught, 0,
                                "the fixed-camera-green flat fake must be caught")
+
+    def test_missing_angles_never_credit_partial_or_empty_wall(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            manifest = self._manifest(root)
+            truth, ours = root / "truth", root / "ours"
+            truth.mkdir(); ours.mkdir()
+            self._frames(root, {"truth": truth, "ours": ours})
+            orbit = (root / "orbit.tsv").read_text().splitlines()
+            # Both stacks omit a wide angle. Intersection-only accounting
+            # used to certify every remaining crop as green.
+            missing_wide = "\n".join(line for line in orbit if "\tyaw+35\t" not in line) + "\n"
+            for d in (truth, ours):
+                (d / "orbit.tsv").write_text(missing_wide)
+            rep = oj.join(truth, ours, manifest, 60000)
+            self.assertEqual(rep["orbit_acceptance"]["cells"], self.COLS * self.ROWS)
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
+            self.assertEqual(rep["orbit_acceptance"]["coverage_complete_cells"], 0)
+            self.assertGreater(rep["orbit_acceptance"]["measured_green_cells"], 0)
+            self.assertEqual(len(rep["capture_gaps"]), 2)
+            # One side omits every shot: retain the entire denominator.
+            (ours / "orbit.tsv").write_text(orbit[0] + "\n")
+            rep = oj.join(truth, ours, manifest, 60000)
+            self.assertEqual(rep["orbit_acceptance"]["cells"], self.COLS * self.ROWS)
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
+            self.assertGreaterEqual(len(rep["capture_gaps"]), len(ow.ORBIT_SET))
+
+    def test_mislabeled_angle_and_camera_are_not_green(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            manifest = self._manifest(root)
+            truth, ours = root / "truth", root / "ours"
+            truth.mkdir(); ours.mkdir()
+            self._frames(root, {"truth": truth, "ours": ours})
+            rows = (root / "orbit.tsv").read_text().splitlines()
+            (truth / "orbit.tsv").write_text("\n".join(rows) + "\n")
+            for i, line in enumerate(rows):
+                cols = line.split("\t")
+                if len(cols) > 2 and cols[1] == "yaw+35":
+                    cols[2] = "0.0"  # anchor relabeled a wide-angle shot
+                if len(cols) > 5 and cols[1] == "pitch+20":
+                    cols[5] = str(float(cols[5]) + 0.5)
+                rows[i] = "\t".join(cols)
+            (ours / "orbit.tsv").write_text("\n".join(rows) + "\n")
+            rep = oj.join(truth, ours, manifest, 60000)
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
+            self.assertEqual({g["reason"] for g in rep["capture_gaps"]},
+                             {"wrong-angle-pose", "wrong-camera-position"})
+
+    def test_structural_receipts_required_for_live_join(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            manifest = self._manifest(root)
+            truth, ours = root / "truth", root / "ours"
+            truth.mkdir(); ours.mkdir()
+            self._frames(root, {"truth": truth, "ours": ours})
+            for side, d in (("truth", truth), ("ours", ours)):
+                (d / "orbit.tsv").write_bytes((root / "orbit.tsv").read_bytes())
+                receipt = {"schema": "orbit-scene-receipt-v2", "stack": side,
+                           "wall": "1", "manifest_sha256": ow.sha(manifest),
+                           "proof": {"fresh_done": "2", "previous_done": "1"} if side == "truth" else {"placed": 8},
+                           "frames": {}}
+                for name, _, _ in ow.ORBIT_SET:
+                    filename = "wall_1" + ("" if name == "a0" else "__" + name) + ".png"
+                    receipt["frames"][name] = {"filename": filename, "sha256": ow.sha(d / filename)}
+                (d / "scene-receipt.json").write_text(json.dumps(receipt))
+            rep = oj.join(truth, ours, manifest, 60000, require_receipts=True)
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], self.COLS * self.ROWS)
+            (ours / "scene-receipt.json").unlink()
+            rep = oj.join(truth, ours, manifest, 60000, require_receipts=True)
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
+            self.assertEqual(len(rep["capture_gaps"]), 7)
+            self.assertEqual(rep["orbit_acceptance"]["cells"], self.COLS * self.ROWS)
 
     def test_grazing_cell_excluded_honestly(self):
         # a tall wall (2 cols x 10 rows): the top rows graze at pitch+20
@@ -221,6 +350,8 @@ class JoinEndToEndTest(unittest.TestCase):
                     if has_exc:
                         excluded += 1
                         self.assertFalse(rec["coverage_complete"])
+                        self.assertFalse(rec["orbit_green"])
+            self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
             self.assertGreater(excluded, 0,
                                "the grazing top rows must be named excluded")
 

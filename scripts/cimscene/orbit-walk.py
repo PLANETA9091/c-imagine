@@ -39,6 +39,10 @@ orbit-join.py reads.
 """
 
 import csv
+import hashlib
+import json
+import pathlib
+import re
 import math
 import os
 import subprocess
@@ -53,6 +57,7 @@ CAM_X = 0.5
 EYE_Y = -58.38
 DIST = 8.5
 SETTLE = 10.0
+EYE_HEIGHT = 1.62  # standing/spectator contract: tp Y is FEET, not eye Y
 
 ORBIT_SET = [
     ("a0", 0.0, 0.0),
@@ -77,6 +82,72 @@ def forward(yaw_deg, pitch_deg):
 def camera_position(center, yaw, pitch, dist=DIST):
     fx, fy, fz = forward(yaw, pitch)
     return (center[0] - dist * fx, center[1] - dist * fy, center[2] - dist * fz)
+
+
+def teleport_pose(eye, yaw, pitch):
+    """The actual command-rounded feet position and corresponding eye."""
+    x, y, z = (float(f"{v:.2f}") for v in (eye[0], eye[1] - EYE_HEIGHT, eye[2]))
+    return (x, y, z, float(f"{yaw:.1f}"), float(f"{pitch:.1f}")), (x, y + EYE_HEIGHT, z)
+
+
+def sha(path):
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def stage_page(manifest, stack, send, *, timeout=60, wait=time.sleep):
+    """Materialize the specified page in the actual stack, never just aim at
+    the shared wall left behind by a previous gallery command."""
+    manifest = pathlib.Path(manifest)
+    match = re.fullmatch(r"gallery-([a-z0-9_]+)-p([0-9]+)\.tsv", manifest.name)
+    if not match:
+        raise ValueError(f"stage requires a named gallery page: {manifest.name}")
+    ns, p = match.group(1), int(match.group(2))
+    before = sha(manifest)
+    rows, _ = read_manifest(str(manifest))
+    if stack == "truth":
+        done = manifest.with_suffix(".done")
+        exhausted = manifest.with_suffix(".exhausted")
+        def marker(path):
+            return path.read_text().strip() if path.exists() else None
+        old_done, old_exhausted = marker(done), marker(exhausted)
+        send("cimscene cleanup-assemblies")
+        send("kill @e[type=!player]")
+        command = f"cimscene gallery page {ns} {p}"
+        response = send(command)
+        deadline = time.monotonic() + timeout
+        new_done = marker(done)
+        while new_done is None or new_done == old_done:
+            if marker(exhausted) != old_exhausted:
+                raise RuntimeError(f"{manifest.name}: page unexpectedly exhausted")
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{manifest.name}: no fresh truth done marker")
+            wait(.05)
+            new_done = marker(done)
+        proof = {"fresh_done": new_done, "previous_done": old_done}
+    elif stack == "ours":
+        send("kill @e[type=!player]")
+        send("cim galleryclear")
+        command = f"cim gallerypage {ns} {p}"
+        response = send(command)
+        marker = re.search(rf"gallerypage {re.escape(ns)} p{p} -> placed=(\d+)\b", response)
+        if not marker:
+            raise RuntimeError(f"{manifest.name}: no matching ours placed marker")
+        placed = int(marker.group(1))
+        if placed <= 0:
+            raise RuntimeError(f"{manifest.name}: ours placed no visible subjects")
+        proof = {"placed": placed}
+    else:
+        raise ValueError(f"unknown stack: {stack}")
+    after = sha(manifest)
+    if before != after:
+        raise RuntimeError(f"{manifest.name}: regenerated page differs from the selected manifest")
+    online = send("list")
+    if "cimviewer" not in online:
+        raise RuntimeError(f"{manifest.name}: viewer is not online")
+    send(f"{'cimscene' if stack == 'truth' else 'cim'} lightpoke 0 0")
+    return {"schema": "orbit-scene-receipt-v2", "stack": stack,
+            "wall": f"{ns}-p{p}", "manifest_sha256": after,
+            "manifest_cells": len(rows), "command": command, "proof": proof}
 
 
 def rcon_cmd(host, port, pw, cmd):
@@ -154,6 +225,7 @@ def main():
     pos = []
     wall_arg = None
     only_families = set()
+    stack = None
     i = 0
     while i < len(argv):
         if argv[i] == "--wall":
@@ -161,6 +233,9 @@ def main():
             i += 2
         elif argv[i] == "--only-families":
             only_families = {f.strip() for f in argv[i + 1].split(",") if f.strip()}
+            i += 2
+        elif argv[i] == "--stack":
+            stack = argv[i + 1]
             i += 2
         else:
             pos.append(argv[i])
@@ -195,11 +270,17 @@ def main():
         return [(name, yaw, pitch, camera_position(c, yaw, pitch))
                 for name, yaw, pitch in ORBIT_SET]
 
+    def send(cmd):
+        if not transport.startswith("rcon:"):
+            raise RuntimeError("verified page staging requires RCON")
+        _, host, port, pw = transport.split(":", 3)
+        return rcon_cmd(host, int(port), pw, cmd)
+
     def move(x, y, z, yaw, pitch):
-        cmd = f"tp {player} {x:.2f} {y:.2f} {z:.2f} {yaw:.1f} {pitch:.1f}"
+        feet, eye = teleport_pose((x, y, z), yaw, pitch)
+        cmd = f"tp {player} {feet[0]:.2f} {feet[1]:.2f} {feet[2]:.2f} {feet[3]:.1f} {feet[4]:.1f}"
         if transport.startswith("rcon:"):
-            _, host, port, pw = transport.split(":")
-            resp = rcon_cmd(host, int(port), pw, cmd)
+            resp = send(cmd)
             line = resp.strip().splitlines()[-1] if resp.strip() else "?"
             print(f"{player}: {cmd} -> {line}")
             if "Teleported" not in line:
@@ -207,6 +288,7 @@ def main():
         else:
             with open(transport[5:], "w") as f:
                 f.write(cmd + "\n")
+        return eye
 
     # SPECTATOR + WARM-UP: the standing gallery-walk laws verbatim — a
     # survival viewer falls below the contract eye band; the FIRST teleport
@@ -215,6 +297,17 @@ def main():
     if transport.startswith("rcon:"):
         _, host, port, pw = transport.split(":")
         rcon_cmd(host, int(port), pw, f"gamemode spectator {player}")
+    receipt_path = pathlib.Path(shots) / "scene-receipt.json"
+    receipt_path.unlink(missing_ok=True)
+    receipt = None
+    if stack:
+        if len(walls) != 1:
+            raise RuntimeError("one materialized page per verified orbit capture")
+        receipt = stage_page(manifest, stack, send)
+        if receipt["wall"] != walls[0]:
+            raise RuntimeError("materialized page and orbit wall differ")
+        receipt["frames"] = {}
+        time.sleep(2.)
     vtools = os.environ.get("CIM_VTOOLS", "vtools")
     plan = [(w,) + ang for w in walls for ang in orbit_positions(w)]
     for w, name, yaw, pitch, (x, y, z) in plan:
@@ -222,17 +315,26 @@ def main():
         time.sleep(0.2)
     orbit_rows = ["wall\tangle\tyaw\tpitch\tdist\tx\ty\tz\tfile"]
     for w, name, yaw, pitch, (x, y, z) in plan:
-        move(x, y, z, yaw, pitch)
+        eye = move(x, y, z, yaw, pitch)
         time.sleep(SETTLE)
         fname = f"wall_{w}.png" if name == "a0" else f"wall_{w}__{name}.png"
         out = os.path.join(shots, fname)
-        subprocess.run(["java", "-cp", vtools, "Shot", out], check=True)
-        # the orbit manifest rides the teleported positions too: the join
-        # projects from THESE, never from its own re-derivation
+        if stack:
+            # The normal gallery overlay guard must also protect orbit frames.
+            root = pathlib.Path(HERE).parents[1]
+            subprocess.run(["bash", str(root / "scripts/visual/world-shot.sh"),
+                            os.path.abspath(out)], cwd=root, check=True)
+            receipt["frames"][name] = {"filename": fname, "sha256": sha(out)}
+        else:
+            subprocess.run(["java", "-cp", vtools, "Shot", out], check=True)
         orbit_rows.append(f"{w}\t{name}\t{yaw:.1f}\t{pitch:.1f}\t{DIST:.2f}"
-                          f"\t{x:.3f}\t{y:.3f}\t{z:.3f}\t{fname}")
+                          f"\t{eye[0]:.3f}\t{eye[1]:.3f}\t{eye[2]:.3f}\t{fname}")
     with open(os.path.join(shots, "orbit.tsv"), "w", encoding="utf-8") as f:
         f.write("\n".join(orbit_rows) + "\n")
+    if receipt is not None:
+        if sha(manifest) != receipt["manifest_sha256"]:
+            raise RuntimeError("scene manifest drifted during orbit")
+        receipt_path.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
     print(f"orbit-walk: {len(walls)} walls x {len(ORBIT_SET)} angles into {shots}")
 
 

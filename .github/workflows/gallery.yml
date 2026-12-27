@@ -1558,7 +1558,7 @@ jobs:
         id: tshard-key
         run: |
           R=$(awk '/^  wall-truth:$/{f=1} /^  wall-ours:$/{f=0} f' .github/workflows/gallery.yml | sha256sum | cut -c1-16)
-          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
+          echo "key=gallery-truth-shard-v1-${{ hashFiles('scripts/cimscene/*.sh', 'scripts/cimscene/rcon.py', 'scripts/cimscene/cim-gallery-walk.py', 'scripts/cimscene/gallery-walk.py', 'scripts/cimscene/orbit-walk.py', 'scripts/cimscene/second-frames.py', 'scripts/cimscene/mods.lock', 'scripts/truth/**', 'scripts/visual/**', 'scene-mod/src/**', 'neopaper/test-mods/src/**', 'neopaper/test-mods/*.gradle*', 'scene-mod/*.gradle*', 'gradle/**') }}-$R-k$K-s$SI" >> "$GITHUB_OUTPUT"
       - name: restore this truth shard (cache)
         id: tshard
         uses: actions/cache/restore@v4
@@ -2286,10 +2286,12 @@ jobs:
           for M in srv-wall/c-imagine/scenes/gallery-supplementaries-p*.tsv; do
             [ -e "$M" ] || continue
             grep -q 'supplementaries:bellows' "$M" || continue
-            FOUND=1
             STEM=$(basename "$M" .tsv); STEM=${STEM#gallery-}
+            PAGE=${STEM##*-p}
+            [ "$((PAGE % K))" = "$SI" ] || continue
+            FOUND=1
             python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
-              "truth-orbit/$STEM" --only-families supplementaries:bellows
+              "truth-orbit/$STEM" --only-families supplementaries:bellows --stack truth
             test -f "truth-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
             grep -q 'supplementaries' "truth-orbit/$STEM/orbit.tsv" \
               || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
@@ -4032,10 +4034,12 @@ jobs:
           for M in srv-wall/c-imagine/scenes/gallery-supplementaries-p*.tsv; do
             [ -e "$M" ] || continue
             grep -q 'supplementaries:bellows' "$M" || continue
-            FOUND=1
             STEM=$(basename "$M" .tsv); STEM=${STEM#gallery-}
+            PAGE=${STEM##*-p}
+            [ "$((PAGE % K))" = "$SI" ] || continue
+            FOUND=1
             python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
-              "ours-orbit/$STEM" --only-families supplementaries:bellows
+              "ours-orbit/$STEM" --only-families supplementaries:bellows --stack ours
             test -f "ours-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
             grep -q 'supplementaries' "ours-orbit/$STEM/orbit.tsv" \
               || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
@@ -6398,31 +6402,25 @@ jobs:
           # phase difference is the named instrument-owned difference, the
           # motion-parity-by-eye review rides the same shots). A join crash
           # is an instrument red, never tolerated.
-          mkdir -p truth-orbit-dl ours-orbit-dl
-          # download-artifact nests per artifact name (wall-truth-orbit-<shard>/<STEM>/):
-          # the copy flattens the artifact-name level, the STEM dirs land one-deep
-          find truth-orbit -mindepth 2 -maxdepth 2 -type d -exec cp -r {} truth-orbit-dl/ \; 2>/dev/null || true
-          find ours-orbit -mindepth 2 -maxdepth 2 -type d -exec cp -r {} ours-orbit-dl/ \; 2>/dev/null || true
+          # Preserve the shard that owns this page. Never flatten duplicate
+          # same-named folders from independent servers.
           BELLOW_STEMS=$(find scenes -name 'gallery-supplementaries-p*.tsv' \
             -exec grep -l 'supplementaries:bellows' {} \; | while read -r f; do
-              b=$(basename "$f" .tsv); echo "${b#gallery-}"; done | sort)
+              b=$(basename "$f" .tsv); echo "${b#gallery-}"; done | sort -u)
           echo "bellows pages with orbit contracts: $(echo "$BELLOW_STEMS" | wc -l)"
-          [ -n "$BELLOW_STEMS" ] || { echo "ORBIT GATE FAILED: no bellows page manifest in the merged scenes (the adopt surface's family must be walked)"; exit 1; }
+          [ -n "$BELLOW_STEMS" ] || { echo "ORBIT GATE FAILED: no bellows page manifest"; exit 1; }
           ORBIT_MISSING=0
           for STEM in $BELLOW_STEMS; do
-            T="truth-orbit-dl/$STEM/orbit.tsv"
-            O="ours-orbit-dl/$STEM/orbit.tsv"
-            for SIDE in "$T" "$O"; do
-              if [ ! -f "$SIDE" ]; then echo "ORBIT GATE FAILED: $SIDE missing (the 7-angle shots did not land)"; ORBIT_MISSING=1; continue; fi
-              A=$(tail -n +2 "$SIDE" | cut -f2 | sort -u | wc -l)
-              W=$(tail -n +2 "$SIDE" | cut -f1 | sort -u)
-              echo "$STEM $(basename "$(dirname "$SIDE")"): $A angle(s), walls: $W"
-            done
-            if [ -f "$T" ] && [ -f "$O" ]; then
-              python3 scripts/cimscene/orbit-join.py \
-                --truth "truth-orbit-dl/$STEM" --ours "ours-orbit-dl/$STEM" \
+            PAGE=${STEM##*-p}
+            SHARD=$((PAGE % K))
+            T="truth-orbit/wall-truth-orbit-$SHARD/$STEM"
+            O="ours-orbit/wall-ours-orbit-$SHARD/$STEM"
+            if ! python3 scripts/cimscene/orbit-join.py \
+                --truth "$T" --ours "$O" \
                 --manifest "scenes/gallery-$STEM.tsv" \
-                --out "gallery-verdict/orbit-$STEM.json"
+                --out "gallery-verdict/orbit-$STEM.json" --require-angles; then
+              echo "ORBIT GATE FAILED: $STEM on owning shard $SHARD"
+              ORBIT_MISSING=1
             fi
           done
           [ "$ORBIT_MISSING" = "0" ] || exit 1
@@ -6431,22 +6429,27 @@ jobs:
           python3 - <<'PYEOF'
           import json, glob
           reports = sorted(glob.glob("gallery-verdict/orbit-*.json"))
-          cells = green = 0
+          cells = green = complete = measured_green = raw_rgb_identical = 0
           fams = {}
           for p in reports:
               r = json.load(open(p))
               acc = r.get("orbit_acceptance", {})
               cells += acc.get("cells", 0)
               green += acc.get("orbit_green_cells", 0)
+              complete += acc.get("coverage_complete_cells", 0)
+              measured_green += acc.get("measured_green_cells", 0)
+              raw_rgb_identical += acc.get("raw_rgb_identical_cells", 0)
               for f, rec in r.get("per_family", {}).get("families", {}).items():
-                  pf = fams.setdefault(f, {"cells": 0, "orbit_green": 0, "coverage_complete": 0})
+                  pf = fams.setdefault(f, {"cells": 0, "orbit_green": 0, "coverage_complete": 0, "raw_rgb_identical": 0})
                   for k in pf:
                       pf[k] += rec.get(k, 0)
           summary = {"law": "report-first: the orbit AE rides as data (the flip law's stable-x2 clock starts here); the presence gate = the e91 falsifier 4",
                      "reports": len(reports), "cells": cells, "orbit_green_cells": green,
+                     "coverage_complete_cells": complete, "measured_green_cells": measured_green,
+                     "raw_rgb_identical_cells": raw_rgb_identical,
                      "families": dict(sorted(fams.items()))}
           json.dump(summary, open("gallery-verdict/orbit-summary.json", "w"), indent=2, sort_keys=True)
-          print("orbit summary: %d/%d cells orbit-green across %d report(s)" % (green, cells, len(reports)))
+          print("orbit summary: %d/%d cells tolerance-green, %d/%d unshifted RGB identical crops across %d report(s)" % (green, cells, raw_rgb_identical, cells, len(reports)))
           PYEOF
           {
             echo '### The orbit leg (the e92 wiring, report-first)'

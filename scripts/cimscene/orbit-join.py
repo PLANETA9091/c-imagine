@@ -67,6 +67,18 @@ F = gd.F
 PITCH = gd.PITCH
 SPILL_HALF = 0.92 * PITCH / 2.0
 
+# Import the capture plan rather than deriving the denominator from whichever
+# screenshots happen to arrive. An anchor-only or truncated flight is not
+# model parity.
+_orbit_spec = importlib.util.spec_from_file_location(
+    "orbit_walk", pathlib.Path(__file__).with_name("orbit-walk.py"))
+ow = importlib.util.module_from_spec(_orbit_spec)
+_orbit_spec.loader.exec_module(ow)
+EXPECTED_ANGLES = {name: (yaw, pitch) for name, yaw, pitch in ow.ORBIT_SET}
+# The manifest stores xyz to three decimal places; the command uses two.
+POSE_TOLERANCE = 0.012
+ANGLE_TOLERANCE = 0.051
+
 
 def forward(yaw_deg, pitch_deg):
     yaw = math.radians(yaw_deg)
@@ -106,6 +118,9 @@ def crop_at(im, cam, yaw, pitch, cell_center):
     reproduces the standing crop byte-exactly (the equivalence test pins
     it in test-orbit-instrument.py).
     """
+    f = forward(yaw, pitch)
+    if sum((cell_center[i] - cam[i]) * f[i] for i in range(3)) <= 0.0:
+        return None
     sx, sy, depth = project(cam, yaw, pitch, cell_center)
     half = (F / depth) * SPILL_HALF
     x0, y0 = int(sx - half), int(sy - half)
@@ -220,80 +235,164 @@ def read_frame(path):
     return np.asarray(im).astype(np.int64)
 
 
-def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None):
+def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_receipts=False):
     rows, walls = read_manifest(manifest_path, wall_override)
     truth = load_shots(truth_dir)
     ours = load_shots(ours_dir)
 
-    report = {"gate": gate, "walls": [], "totals": {}}
+    report = {"gate": gate, "walls": [], "totals": {},
+              "expected_angles": list(EXPECTED_ANGLES), "capture_gaps": [],
+              "receipt_mode": "required" if require_receipts else "diagnostic-unverified"}
     per_angle = {}
-    per_cell = {}
+    per_cell = {"orbit_green": 0, "cells": 0, "coverage_complete": 0,
+                "measured_green": 0, "raw_rgb_identical": 0}
     per_family = {}
-    # the manifest's state spelling per cell (the judge-per-family key); a
-    # manifest without the state column rides no family grouping — the
-    # unified acceptance law is unchanged (the backward-compat law)
     families = {}
     for r in rows:
         st = r.get("state") or ""
         if st:
             families[(str(r["wall"]), int(r["col"]), int(r["row"]))] = st
+
+    def missing(side, w, angle, reason):
+        report["capture_gaps"].append({"wall": w, "angle": angle,
+                                       "side": side, "reason": reason})
+
+    def receipt_error(directory, side, w, angle, shot):
+        try:
+            r = json.loads((pathlib.Path(directory) / "scene-receipt.json").read_text())
+            if (r["schema"] != "orbit-scene-receipt-v2" or r["stack"] != side
+                    or r["wall"] != w or r["manifest_sha256"] != ow.sha(manifest_path)):
+                return "wrong-scene-receipt"
+            proof = r["proof"]
+            if side == "truth" and (not proof["fresh_done"] or proof["fresh_done"] == proof["previous_done"]):
+                return "stale-truth-page"
+            if side == "ours" and (not isinstance(proof["placed"], int) or proof["placed"] <= 0):
+                return "invalid-ours-placement"
+            frame = r["frames"][angle]
+            if frame["filename"] != pathlib.Path(shot["file"]).name or frame["sha256"] != ow.sha(shot["file"]):
+                return "frame-receipt-mismatch"
+        except (OSError, KeyError, TypeError, ValueError):
+            return "missing-or-invalid-scene-receipt"
+        return None
+
+    def pose_error(shot, angle, wall_cells):
+        yaw, pitch = EXPECTED_ANGLES[angle]
+        if not (math.isfinite(shot["yaw"]) and math.isfinite(shot["pitch"])):
+            return "nonfinite-camera"
+        if abs(shot["yaw"] - yaw) > ANGLE_TOLERANCE or abs(shot["pitch"] - pitch) > ANGLE_TOLERANCE:
+            return "wrong-angle-pose"
+        # Anchor-only legacy data may still be read diagnostically, but it
+        # can never substitute for the remaining six named angles.
+        anchor = anchor_camera_for(wall_cells)
+        expected = ow.camera_position((anchor[0], anchor[1], anchor[2] + DIST), yaw, pitch)
+        cam = shot["cam"] or (anchor if angle == "a0" else None)
+        if cam is None or any(not math.isfinite(x) for x in cam):
+            return "missing-or-nonfinite-camera"
+        if math.dist(cam, expected) > POSE_TOLERANCE:
+            return "wrong-camera-position"
+        return None
+
     for w in walls:
         wall_cells = [r for r in rows if str(r["wall"]) == str(w)]
         centers = cell_centers(wall_cells)
-        angles = sorted(set(truth.get(w, {})) & set(ours.get(w, {})))
-        if not angles:
-            report["walls"].append({"wall": w, "error": "no common angles"})
-            continue
-        wall_entry = {"wall": w, "angles": {}, "cells": {}}
-        for key, center in centers.items():
-            col, row = key
-            cell_rec = {"col": col, "row": row, "angles": {}}
+        angles = list(EXPECTED_ANGLES)
+        wall_entry = {"wall": w, "angles": {}, "cells": {},
+                      "angle_list": angles}
+        records = {}
+        for (col, row), center in centers.items():
             fam = family_of(families.get((w, col, row)))
-            cell_rec["family"] = fam
-            for a in angles:
-                ta = truth[w][a]
-                oa = ours[w][a]
-                cam = ta["cam"] or anchor_camera_for(wall_cells)
-                t_im = read_frame(ta["file"])
-                o_im = read_frame(oa["file"])
-                t_crop = crop_at(t_im, cam, ta["yaw"], ta["pitch"], center)
-                o_crop = crop_at(o_im, cam, oa["yaw"], oa["pitch"], center)
-                if t_crop is None or o_crop is None:
-                    cell_rec["angles"][a] = {"excluded": "off-frame-or-degenerate"}
-                    per_angle.setdefault(a, {"green": 0, "red": 0, "excluded": 0})["excluded"] += 1
-                    if fam:
-                        pf = per_family.setdefault(fam, {
-                            "cells": 0, "orbit_green": 0,
-                            "coverage_complete": 0, "excluded_angles": 0,
-                        })
-                        pf["excluded_angles"] += 1
-                    continue
-                ae = gd.best_ae(t_crop, o_crop)
-                cell_rec["angles"][a] = ae
-                per_angle.setdefault(a, {"green": 0, "red": 0, "excluded": 0})
-                per_angle[a]["green" if ae["v"] <= gate else "red"] += 1
-            # THE ORBIT ACCEPTANCE LAW: green at the anchor AND at every
-            # angle; excluded angles count against the coverage, named.
-            measured = {a: v["v"] <= gate for a, v in cell_rec["angles"].items()
-                        if "excluded" not in v}
-            cell_rec["orbit_green"] = bool(measured) and all(measured.values())
-            cell_rec["coverage_complete"] = (
-                len(cell_rec["angles"]) == len(angles)
-                and all("excluded" not in v for v in cell_rec["angles"].values()))
-            per_cell.setdefault("orbit_green", 0)
-            per_cell["orbit_green"] += int(cell_rec["orbit_green"])
-            per_cell.setdefault("cells", 0)
+            records[(col, row)] = {"col": col, "row": row, "angles": {},
+                                   "family": fam}
+        # Decode each image only once per wall/angle (rather than once per
+        # cell), preserving identical crops and the standing AE metric.
+        for angle in angles:
+            shots = {}
+            reason = None
+            for side, stack in (("truth", truth), ("ours", ours)):
+                shot = stack.get(w, {}).get(angle)
+                error = ("missing-angle" if shot is None
+                         else pose_error(shot, angle, wall_cells))
+                if not error and not pathlib.Path(shot["file"]).is_file():
+                    error = "missing-frame"
+                if not error and require_receipts:
+                    error = receipt_error(truth_dir if side == "truth" else ours_dir,
+                                          side, w, angle, shot)
+                if error:
+                    missing(side, w, angle, error)
+                    reason = reason or error
+                else:
+                    shots[side] = shot
+            if reason is None:
+                ta, oa = shots["truth"], shots["ours"]
+                tc = ta["cam"] or anchor_camera_for(wall_cells)
+                oc = oa["cam"] or anchor_camera_for(wall_cells)
+                if math.dist(tc, oc) > POSE_TOLERANCE:
+                    reason = "mismatched-camera-position"
+                    missing("pair", w, angle, reason)
+                else:
+                    try:
+                        ti, oi = read_frame(ta["file"]), read_frame(oa["file"])
+                    except (OSError, SystemExit) as exc:
+                        reason = "unreadable-or-invalid-frame"
+                        missing("pair", w, angle, reason)
+            counters = per_angle.setdefault(angle, {"green": 0, "red": 0, "excluded": 0, "raw_rgb_identical": 0})
+            for key, center in centers.items():
+                rec = records[key]
+                excluded = reason
+                if excluded is None:
+                    t_crop = crop_at(ti, tc, ta["yaw"], ta["pitch"], center)
+                    o_crop = crop_at(oi, oc, oa["yaw"], oa["pitch"], center)
+                    if t_crop is None or o_crop is None:
+                        excluded = "off-frame-or-degenerate"
+                    elif t_crop.shape != o_crop.shape:
+                        excluded = "mismatched-crop-shape"
+                if excluded:
+                    rec["angles"][angle] = {"excluded": excluded}
+                    counters["excluded"] += 1
+                else:
+                    ae = gd.best_ae(t_crop, o_crop)
+                    # Raw comparison is intentionally separate from the
+                    # historical shifted/luma-adjusted tolerance metric.
+                    # Identical visible pixels alone do not prove a model
+                    # is present; report this as image equality, not geometry.
+                    raw = np.abs(t_crop - o_crop)
+                    different = int(np.count_nonzero(np.any(raw != 0, axis=2)))
+                    ae["raw_rgb"] = {
+                        "pixels": int(raw.shape[0] * raw.shape[1]),
+                        "different_pixels": different,
+                        "max_channel_delta": int(raw.max()),
+                        "mean_channel_delta": float(raw.mean()),
+                        "identical": different == 0,
+                    }
+                    counters["raw_rgb_identical"] += int(different == 0)
+                    rec["angles"][angle] = ae
+                    counters["green" if ae["v"] <= gate else "red"] += 1
+        for key, rec in records.items():
+            # The full set is the denominator, even if BOTH stacks omit an
+            # angle. Partial greens remain useful diagnostic evidence only.
+            measured = [v["v"] <= gate for v in rec["angles"].values()
+                        if "excluded" not in v]
+            complete = len(measured) == len(EXPECTED_ANGLES)
+            rec["measured_green"] = bool(measured) and all(measured)
+            rec["coverage_complete"] = complete
+            rec["orbit_green"] = complete and rec["measured_green"]
+            rec["raw_rgb_identical"] = complete and all(
+                v["raw_rgb"]["identical"] for v in rec["angles"].values())
+            per_cell["orbit_green"] += int(rec["orbit_green"])
+            per_cell["raw_rgb_identical"] += int(rec["raw_rgb_identical"])
+            per_cell["coverage_complete"] += int(complete)
+            per_cell["measured_green"] += int(rec["measured_green"])
             per_cell["cells"] += 1
+            fam = rec["family"]
             if fam:
-                pf = per_family.setdefault(fam, {
-                    "cells": 0, "orbit_green": 0,
-                    "coverage_complete": 0, "excluded_angles": 0,
-                })
+                pf = per_family.setdefault(fam, {"cells": 0, "orbit_green": 0,
+                    "coverage_complete": 0, "excluded_angles": 0, "raw_rgb_identical": 0})
                 pf["cells"] += 1
-                pf["orbit_green"] += int(cell_rec["orbit_green"])
-                pf["coverage_complete"] += int(cell_rec["coverage_complete"])
-            wall_entry["cells"]["c%d,r%d" % key] = cell_rec
-        wall_entry["angle_list"] = angles
+                pf["orbit_green"] += int(rec["orbit_green"])
+                pf["raw_rgb_identical"] += int(rec["raw_rgb_identical"])
+                pf["coverage_complete"] += int(complete)
+                pf["excluded_angles"] += len(EXPECTED_ANGLES) - len(measured)
+            wall_entry["cells"]["c%d,r%d" % key] = rec
         report["walls"].append(wall_entry)
     report["per_angle"] = per_angle
     # THE JUDGE PER FAMILY (the e63 leg (a) readiness): the scope extends on
@@ -315,9 +414,14 @@ def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None):
         "families": dict(sorted(per_family.items())),
     }
     report["orbit_acceptance"] = {
-        "law": "green at the anchor AND at every orbit angle; exclusions named, never dropped",
-        "cells": per_cell.get("cells", 0),
-        "orbit_green_cells": per_cell.get("orbit_green", 0),
+        "law": "green at the anchor AND all six named orbit angles with complete coverage; exclusions never credited",
+        "cells": per_cell["cells"],
+        "orbit_green_cells": per_cell["orbit_green"],
+        "coverage_complete_cells": per_cell["coverage_complete"],
+        "measured_green_cells": per_cell["measured_green"],
+        "raw_rgb_identical_cells": per_cell["raw_rgb_identical"],
+        "raw_rgb_law": "unshifted RGB crop equality at all seven angles; not geometry or full-scene proof",
+        "capture_gaps": len(report["capture_gaps"]),
     }
     return report
 
@@ -332,17 +436,23 @@ def main():
                     help="the wall id when the manifest is one page's cell schema "
                          "(default: derived from the gallery-<ns>-p<page>.tsv stem)")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--require-angles", action="store_true",
+                    help="fail structural missing/mismatched captures after writing the report")
     args = ap.parse_args()
-    report = join(args.truth, args.ours, args.manifest, args.gate, args.wall)
+    report = join(args.truth, args.ours, args.manifest, args.gate, args.wall,
+                  require_receipts=args.require_angles)
     text = json.dumps(report, indent=2, sort_keys=True)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
         acc = report["orbit_acceptance"]
-        print("orbit-join: %d/%d cells orbit-green (gate %d)" % (
-            acc["orbit_green_cells"], acc["cells"], args.gate))
+        print("orbit-join: %d/%d tolerance-green (gate %d); %d/%d raw RGB identical crops" % (
+            acc["orbit_green_cells"], acc["cells"], args.gate,
+            acc["raw_rgb_identical_cells"], acc["cells"]))
     else:
         print(text)
+    if args.require_angles and report["capture_gaps"]:
+        raise SystemExit(f"orbit-join: {len(report['capture_gaps'])} missing or invalid required captures")
 
 
 if __name__ == "__main__":

@@ -49,6 +49,7 @@ jobs:
           python3 scripts/cimscene/test-registry-census.py
           python3 scripts/cimscene/test-quad-fidelity-inventory.py
           python3 scripts/cimscene/test-orbit-instrument.py
+          python3 scripts/cimscene/test-orbit-camera-ruler.py
           python3 scripts/cimscene/test-inv-diff.py
       - name: client download recovery
         run: |

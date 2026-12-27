@@ -39,7 +39,7 @@ def check(name, ok, detail=""):
 # 1. the pinned selftest
 r = subprocess.run([sys.executable, str(CS / "test-orbit-instrument.py")],
                    capture_output=True, text=True, timeout=300)
-check("selftest (9 tests)", r.returncode == 0, r.stdout.strip().splitlines()[-2] if r.stdout else r.stderr[-200:])
+check("orbit instrument selftest", r.returncode == 0, r.stdout.strip().splitlines()[-2] if r.stdout else r.stderr[-200:])
 
 # 2. the page-manifest read + the honest skip
 sys.path.insert(0, str(CS))
@@ -95,17 +95,20 @@ with tempfile.TemporaryDirectory() as td:
             rows.append(f"supplementaries-p14\t{name}\t0\t0\t8.50\t0\t0\t9.5\t{fname}")
             (d / fname).write_bytes(b"\x89PNG fake")
         (d / "orbit.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
-    subprocess.run(["mkdir", "-p", "truth-orbit-dl", "ours-orbit-dl"], check=True)
+    # A same-named page from a different server/shard must not overwrite
+    # the owner. Its intentionally invalid sentinel cannot enter the join.
     for side in ("truth", "ours"):
-        subprocess.run(f"find {side}-orbit -mindepth 2 -maxdepth 2 -type d "
-                       f"-exec cp -r {{}} {side}-orbit-dl/ \\;", shell=True, check=True)
+        dup = root / f"{side}-orbit" / f"wall-{side}-orbit-15" / "supplementaries-p14"
+        dup.mkdir(parents=True)
+        (dup / "orbit.tsv").write_text("WRONG SHARD\n")
+    stems = "supplementaries-p14"
+    shard = int(stems.rsplit("-p", 1)[1]) % 16
     ok = True
     for side in ("truth", "ours"):
-        p = root / f"{side}-orbit-dl" / "supplementaries-p14" / "orbit.tsv"
+        p = root / f"{side}-orbit" / f"wall-{side}-orbit-{shard}" / stems / "orbit.tsv"
         ok = ok and p.exists() and len(p.read_text().strip().splitlines()) == 8
-    check("verdict layout flatten + 7 angles present", ok)
-    stems = "supplementaries-p14"
-    angles = len(open(root / "truth-orbit-dl" / stems / "orbit.tsv").read().strip().splitlines()) - 1
+    check("verdict layout selects the owning shard, not a flattened duplicate", ok)
+    angles = len((root / "truth-orbit" / f"wall-truth-orbit-{shard}" / stems / "orbit.tsv").read_text().strip().splitlines()) - 1
     check("angle count = the ORBIT SET", angles == 7, f"{angles}")
     os.chdir(str(REPO))
 

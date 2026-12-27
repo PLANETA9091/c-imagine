@@ -124,3 +124,53 @@ by `scripts/cimscene/test-orbit-instrument.py`):
 - The grazing exclusions above: a wall far wider than the frame at a wide
   yaw leaves cells uncovered at that angle — the coverage naming is the
   contract.
+
+## 2026-12-27 correction: scene receipts and honest coverage
+
+The old gallery orbit artifacts cannot establish multi-angle acceptance.
+Run 52083653426 (01e80369) produced orbit screenshots after the regular
+wall walk, but the orbit producer only teleported the viewer: it did not
+materialize the named gallery page. All pages reused the same coordinates.
+The captured p14/p15 truth and ours subjects were visibly different. The
+ours artifacts also duplicated page names on independent shards and the
+verdict assembly flattened them, permitting overwrite. The old teleport
+passed eye height as player feet height.
+
+The corrected instrument requires:
+- Stage the named page on each stack immediately before the orbit. Wait
+  for a **fresh** truth completion marker and actual ours placement response.
+  Hash the selected manifest before and after staging/capture.
+- Convert eye to feet for teleportation, record the command-rounded pose,
+  capture all seven named angles with the existing world-visible shot guard.
+- Preserve the owning shard (page modulo K) and require a v2 scene receipt
+  with manifest hash, placement proof and frame SHA-256 for each stack.
+- Never award green on an incomplete angle set, off-frame cell, missing wall,
+  mismatched camera, old receipt, or modified frame. Keep the denominator.
+- A green tolerance result is not pixel-identical rendering. Lighting,
+  effective FOV, independent vanilla-block calibration, animation phase,
+  dynamic context and complete registry coverage remain separate evidence
+  requirements. A real graphics comparison can be diagnostic without being
+  an acceptance result.
+
+The historical green summary is invalidated, not retroactively corrected
+into a new renderer score. A local real-client initial diagnostic used
+NeoForge 21.1.265/Create 6.0.10 and vanilla 26.3 on Xvfb :77, with 61 actual
+Create states and 14 native screenshots. It yielded zero structural capture
+gaps, 48 fully covered cells and 22 tolerance-green cells. Lighting and
+projection were not yet synchronized/independently calibrated, so this is
+**not** acceptance and is not evidence of 100% parity. No screenshot-tile
+models were emitted by the generated pack.
+
+For the separate optical ruler, place ordinary red and lime concrete blocks
+at (-3,-58,40) and (3,-58,40) and teleport the spectator to
+(0.5,-60,32), yaw/pitch zero. Set both clients to fixed 70° FOV with
+FOV-effect scale 0, no view bob, equivalent mipmaps, fixed noon/weather.
+Capture the two real 1280×720 ruler frames and run
+`scripts/cimscene/orbit-camera-ruler.py --truth ... --ours ... --out ...`.
+The theoretical projected cube bounds are derived from actual eight cube
+corners. The tool rejects missing/mispositioned markers and edges differing
+by more than 2 px; it reports the unadjusted front-face RGB difference.
+The scene ruler must be separate from the model wall and removed afterward.
+The tolerance score is now accompanied by raw/unshifted pixel equality
+and delta counts across all seven angles. Neither one by itself proves
+that geometry exists or the renderer is universally exact.
