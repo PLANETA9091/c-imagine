@@ -478,7 +478,22 @@ public final class ScreenPack {
         Baked baked = bake(modsDir);
         entries.put(WidgetAtlas.MANIFEST,baked.widgetManifest());
         entries.put(WidgetAtlas.UNRESOLVED,baked.widgetGaps());
-        entries.put(DeclarativeScreenArt.MANIFEST,baked.declarativeStyles());
+        JsonArray declarations=com.google.gson.JsonParser.parseString(new String(baked.declarativeStyles(),StandardCharsets.UTF_8)).getAsJsonArray();
+        for(var el:declarations){
+            JsonObject entry=el.getAsJsonObject();
+            if(!entry.has("style"))continue;
+            JsonObject palette=entry.getAsJsonObject("style").getAsJsonObject("palette");
+            if(palette==null||!palette.has("DEFAULT_TEXT_COLOR"))continue;
+            String value=palette.get("DEFAULT_TEXT_COLOR").getAsString();
+            if(!value.matches("#[0-9a-fA-F]{6}"))continue;
+            int rgb=Integer.parseInt(value.substring(1),16);
+            double[] wash={0,(rgb>>16)&255,(rgb>>8)&255,rgb&255};
+            int ix=-1;
+            for(int j=0;j<WASHES.size();j++)if(java.util.Arrays.equals(wash,WASHES.get(j)))ix=j;
+            if(ix<0&&WASHES.size()<HudLayout.WASHES){ix=WASHES.size();WASHES.add(wash);}
+            if(ix>=0)entry.addProperty("labelWash",ix);
+        }
+        entries.put(DeclarativeScreenArt.MANIFEST,declarations.toString().getBytes(StandardCharsets.UTF_8));
         JsonArray providers = new JsonArray();
         int ascent = HudLayout.ascent(HudLayout.freeId());
         for (Map.Entry<Character, BufferedImage> e : baked.art().entrySet()) {
@@ -504,6 +519,7 @@ public final class ScreenPack {
         StringBuilder listed = new StringBuilder();
         icons.forEach((id, file) -> listed.append(id).append('\t').append(file).append('\n'));
         Files.writeString(iconFile, listed.toString(), StandardCharsets.UTF_8);
+        entries.put("assets/cimhud/item-glyphs.tsv",listed.toString().getBytes(StandardCharsets.UTF_8));
         ItemGlyphs itemGlyphs = new ItemGlyphs(icons);
         providers.addAll(itemGlyphs.providers());
         // Washed states: the shader holds each wash, a font row each draws the icons and the

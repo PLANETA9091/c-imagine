@@ -49,6 +49,8 @@ public final class ItemText {
         }
     }
 
+    public String translate(String key) {return translations.get(key);}
+
     public String name(String id) {
         String key = id.replace(':', '.').replace('/', '.');
         return this.translations.getOrDefault("item." + key, this.translations.getOrDefault("block." + key, F2vPack.allocatedItemName(id)));

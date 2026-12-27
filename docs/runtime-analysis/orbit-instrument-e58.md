@@ -1256,3 +1256,45 @@ client visual proof yet; dynamic button state/art, native item
 rendering, palette/source text and blur remain. Next wire
 the shared camera/ScreenPointer/HudService modal to the actual LiveLane
 native menu and compare actual vanilla canvas with real native source.
+
+### Real shared custom native container HUD (17:11 CET)
+Native slot schema now emits actual public enum icon field identity,
+native opacity, with-item and enabled state from the real active native
+slot. Render source declarative backgrounds and title/inventory text
+through shared HudService, CameraLock, ScreenPointer, ModalPresentation.
+Palette from actual source style is allocated into pack shader wash
+palette; original ItemGlyphs numbers read from the exact served pack.
+Shared host disallows overlapping value/container modal; native actor
+menu class/field/slot schema revalidated on click. Separate opt-in
+containerHost for this experimental family. LiveLane real menu opens
+routed through NativeContainerBridge callback; native PICKUP, close,
+apply inventory delta and keep actual block entity. Production authority,
+stale same-class generation, right-click/drag/quick-move and concurrent
+inventory cases still need coverage; default flag off.
+Actual private vanilla client 26.3 showed real source 38-element
+AE2 drive model (g1601, genuine geometry), pack SHA1
+4d703fc0740f252d95810d0d58917123647c185d successful loaded. Real
+Interaction entity right-click opened actual native AE2 DriveMenu,
+46 source-derived slots. Actual mouse and left button slot19 (-74,25)
+then slot0 (-9,-77), native saved item0 count1 ae2:item_storage_cell_1k,
+Paper slot9 empty on close, modal=false. Actual mouse right-click
+reopened native drive with persisted item displayed. The source panel
+and native slot icons are composed from original source sprite art,
+not any screenshots. Fresh target capture reopened-settled.png sent.
+Independent actual 1.21.1 source client CI seed screenshot compared
+after measured +3,+3 physical pixel offset (one GUI pixel):
+33750/33750 panel and 65565/65565 empty player grid byte-exact;
+22950/23004 other empty storage region exact, 54 pointer-overlap
+pixels differed; title 2925/3744, inventory label 3646/4582 exact,
+remaining RGB channel differences max1 (native lightmap color).
+Native toolbar/help/priority callbacks and art still missing, actual
+background spatial blur not implemented (dim only), cursor and
+centering need correction, cell glyph currently original flat
+layer0, not source LED tint; no complete visual parity claim.
+Receipt close SHA256 375a6c3a581b548c0490089adca9b640d7bd4db06ee90dae1d9c08248a667ba0,
+source ROI report d6a6e5c6544ea6481d38f9df52e5d8b25a22832576af1c07caefddd6f6ebd6d9.
+Actual engine gradle tests/build and gallery javac passed. Private client
+and Xvfb closed, server exit0, original both jars/plugin/pack SHA/options
+restored, test mods/temporary fixtures removed, ops empty. User saw screenshot.
+
+Native icon schema engine commit: 07a2f3f.

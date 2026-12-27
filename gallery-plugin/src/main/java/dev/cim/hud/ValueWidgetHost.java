@@ -29,6 +29,9 @@ public final class ValueWidgetHost implements Listener {
     private final CameraLock camera;
     private final Map<String,Skin> skins=new HashMap<>();
     private final Map<UUID,Session> sessions=new HashMap<>();
+    private final Map<UUID,ContainerSession> containers=new HashMap<>();
+    private final NativeContainerRenderer containerRenderer;
+    private record ContainerSession(NativeContainerOpenEvent open,ScreenPointer pointer,ModalPresentation presentation,long earliestClick) {}
     private long clock;
     interface Skin {
         boolean supports(ValueBoardLayout.Board board);
@@ -54,7 +57,10 @@ public final class ValueWidgetHost implements Listener {
             @Override public boolean supports(ValueBoardLayout.Board b){return !b.iconMode();}
             @Override public void draw(HudFrame f,ValueBoardLayout l,ValueBoardLayout.Selection s){create.paint(f,l,s);}
         });
-        if(skins.isEmpty())throw new IOException("no complete widget skins in served pack");
+        NativeContainerRenderer renderer=null;
+        if(Boolean.getBoolean("cim.f2v.containerHost"))renderer=new NativeContainerRenderer(plugin,actualPack,atlas);
+        containerRenderer=renderer;
+        if(skins.isEmpty()&&containerRenderer==null)throw new IOException("no complete widget skins in served pack");
         camera=new CameraLock(plugin);
         hud=new HudService();
         hud.register(this::draw);
@@ -63,11 +69,11 @@ public final class ValueWidgetHost implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin,()->clock++,1L,1L);
         plugin.getLogger().info("[cim-widget] shared host ready from served pack, families="+skins.keySet());
     }
-    public boolean open(Player p){return sessions.containsKey(p.getUniqueId());}
+    public boolean open(Player p){return sessions.containsKey(p.getUniqueId())||containers.containsKey(p.getUniqueId());}
     @EventHandler
     public void onOpen(ValueWidgetOpenEvent event){
         Player p=event.player();UUID id=p.getUniqueId();
-        if(sessions.containsKey(id))return;
+        if(open(p))return;
         Skin skin=skins.get(event.control().provider());
         var board=event.control().board();
         if(skin==null||!skin.supports(board))return;
@@ -90,7 +96,46 @@ public final class ValueWidgetHost implements Listener {
         hud.show(p);
         plugin.getLogger().info("[cim-widget] open provider="+event.control().provider()+" board="+board);
     }
+    @EventHandler
+    public void onContainer(NativeContainerOpenEvent event){
+        Player p=event.player();
+        if(containerRenderer==null||open(p))return;
+        DeclarativeMenuLayout.Resolved layout;
+        try{layout=containerRenderer.resolve(event.view());}
+        catch(RuntimeException unsupported){plugin.getLogger().warning("[cim-container] "+unsupported.getMessage());return;}
+        var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
+        camera.engage(p,"screen",()->close(p));
+        if(!camera.locked(p))return;
+        var presentation=new ModalPresentation(p,plugin.getLogger(),true);
+        presentation.refresh(clock);
+        containers.put(p.getUniqueId(),new ContainerSession(event,pointer,presentation,clock+12));
+        event.markHandled();hud.show(p);
+        plugin.getLogger().info("[cim-container] native open "+layout.source()+" slots="+layout.slots().size()+"; dynamic widgets/item tint/blur parity pending");
+    }
+    private void containerClick(Player p,ContainerSession s,int button){
+        if(clock<s.earliestClick)return;
+        s.pointer.look(p.getYaw(),p.getPitch());
+        try{
+            var at=containerRenderer.resolve(s.open.view()).at(s.pointer.rawX(),s.pointer.rawY());
+            if(at!=null){
+                if(!s.open.click(at.menuIndex(),button)){close(p);return;}
+                plugin.getLogger().info("[cim-container] real native click slot="+at.menuIndex()+" button="+button+" pointer="+s.pointer.x()+","+s.pointer.y());
+            }
+        }catch(RuntimeException failure){
+            plugin.getLogger().warning("[cim-container] native click failed "+failure);close(p);
+        }
+    }
     private void draw(Player p,HudFrame frame){
+        ContainerSession c=containers.get(p.getUniqueId());
+        if(c!=null){
+            try{
+                c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
+                ModalPresentation.Dim.NATIVE_HEAVY.draw(frame);
+                containerRenderer.draw(frame,containerRenderer.resolve(c.open.view()),c.open.view(),c.pointer);
+            }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] draw failed "+failure);close(p);}
+            return;
+        }
+
         Session s=sessions.get(p.getUniqueId());
         if(s==null)return;
         s.pointer.look(p.getYaw(),p.getPitch());
@@ -102,6 +147,8 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onSwing(PlayerAnimationEvent event){
         Player p=event.getPlayer();
+        ContainerSession c=containers.get(p.getUniqueId());
+        if(c!=null){event.setCancelled(true);containerClick(p,c,0);return;}
         Session s=sessions.get(p.getUniqueId());
         if(s==null)return;
         event.setCancelled(true);
@@ -115,7 +162,12 @@ public final class ValueWidgetHost implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onUse(PlayerInteractEvent event){
-        if(open(event.getPlayer()))event.setCancelled(true);
+        Player p=event.getPlayer();
+        var c=containers.get(p.getUniqueId());
+        if(open(p))event.setCancelled(true);
+        if(c!=null&&event.getHand()==org.bukkit.inventory.EquipmentSlot.HAND&&
+            (event.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_AIR||event.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK))
+            containerClick(p,c,1);
     }
     @EventHandler
     public void onSneak(PlayerToggleSneakEvent event){
@@ -124,6 +176,12 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
+        ContainerSession c=containers.remove(p.getUniqueId());
+        if(c!=null){
+            try{c.open.finish();}
+            finally{c.presentation.close();hud.hide(p);camera.release(p,"screen");}
+            return;
+        }
         Session s=sessions.remove(p.getUniqueId());
         if(s==null)return;
         try{s.open.finish();}

@@ -1680,7 +1680,7 @@ boolean liveReady() {
             // any other menu is the held item's.
             String opener = clickedId != null ? "block:" + clickedId
                     : "item:" + itemId(player.getInventory().getItemInMainHand());
-            did |= openLiveLaneVariant(player, result.state(), opener);
+            did |= openLiveLaneVariant(player, result.state(), opener,before);
         } else {
             // What the layer's use consumed or put down is the truth: the inventory follows it, after this event.
             // A use that placed nothing and was not the block's own (hand crank on a plain block, bone meal on a
@@ -1731,7 +1731,7 @@ boolean liveReady() {
      * no-screen behavior byte-for-byte (the old openLive's scene-less path:
      * keepBlockEntity + close + its warning line).
      */
-    private boolean openLiveLaneVariant(Player player, LiveBridge.State state, String opener) {
+    private boolean openLiveLaneVariant(Player player, LiveBridge.State state, String opener,ItemStack[] before) {
         if (state.error() != null) {
             log.warning("[cim-screen] live open failed for " + player.getName() + ": " + state.error());
             return false;
@@ -1740,6 +1740,7 @@ boolean liveReady() {
             live().keepBlockEntity(player, live().close(player));
             return false;
         }
+        if(Boolean.getBoolean("cim.f2v.widgetHost")&&NativeContainerBridge.open(live(),player,state,before))return true;
         namedVisualCut("a live menu opened (" + state.menuType()
                 + ") — the lab lane keeps its data (kept on close) and draws no screen");
         live().keepBlockEntity(player, live().close(player));

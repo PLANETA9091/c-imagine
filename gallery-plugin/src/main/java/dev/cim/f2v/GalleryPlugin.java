@@ -742,11 +742,14 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
 
     private dev.cim.hud.ValueWidgetHost widgetHost;
+    private NativeContainerHudProbe containerHudProbe;
+    void closeWidget(org.bukkit.entity.Player p){if(widgetHost!=null)widgetHost.close(p);}
     boolean widgetOpen(org.bukkit.entity.Player p){return widgetHost!=null&&widgetHost.open(p);}
     private NativeKineticProbe kineticProbe;
     private NativeKineticLayerProbe kineticLayerProbe;
     @Override
     public void onDisable() {
+        if(containerHudProbe!=null)containerHudProbe.stop();
         if(widgetHost!=null)widgetHost.stop();
         if (kineticProbe != null) kineticProbe.stop();
         if (kineticLayerProbe != null) kineticLayerProbe.stop();
@@ -4723,6 +4726,14 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         case "motor-value" -> kineticLayerProbe.motorValue();
                         case "widget-family-test" -> NativeWidgetFamilyProbe.run();
                         case "native-menu-layout-test" -> NativeMenuLayoutProbe.run();
+                        case "container-on" -> {
+                            if(!Boolean.getBoolean(NativeContainerHudProbe.FLAG))throw new IllegalStateException("test-only container fixture");
+                            if(containerHudProbe==null)containerHudProbe=new NativeContainerHudProbe(this);
+                            yield containerHudProbe.start();
+                        }
+                        case "container-status" -> containerHudProbe==null?"no fixture":containerHudProbe.status();
+                        case "container-off" -> containerHudProbe==null?"no fixture":containerHudProbe.stop();
+
                         case "widget-second-on" -> {kineticLayerProbe.second(true);yield kineticLayerProbe.status();}
                         case "widget-second-off" -> {kineticLayerProbe.second(false);yield kineticLayerProbe.status();}
                         case "widget-second-value" -> kineticLayerProbe.secondValue();

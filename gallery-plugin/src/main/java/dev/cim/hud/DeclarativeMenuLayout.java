@@ -21,13 +21,18 @@ import java.util.zip.ZipFile;
  */
 public final class DeclarativeMenuLayout {
     public record NativeSlot(int index, String semantic, int order, boolean fixed) {}
-    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps) {
+    public record NativeIcon(String sprite,float opacity,boolean withItem,boolean enabled) {}
+    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps,Map<Integer,NativeIcon> icons) {
+        public Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps){
+            this(type,menuClass,fields,slots,gaps,Map.of());
+        }
         public static Native parse(String receipt) {
             String type=null,menuClass=null;
             Set<String> fields=new HashSet<>();
             List<NativeSlot> slots=new ArrayList<>();
             List<String> gaps=new ArrayList<>();
             Set<Integer> indexes=new HashSet<>();
+            Map<Integer,NativeIcon> icons=new HashMap<>();
             for(String line:receipt.split("\n")){
                 String[] f=line.split("\t",-1);
                 switch(f[0]){
@@ -39,17 +44,24 @@ public final class DeclarativeMenuLayout {
                         if(idx<0||order<0||!indexes.add(idx))throw new IllegalArgumentException("duplicate/invalid slot");
                         slots.add(new NativeSlot(idx,f[2],order,f[4].equals("fixed")));
                     }
-                    case "slot-gap","semantic-gap" -> gaps.add(line);
+                    case "slot-icon" -> {
+                        if(f.length!=6)throw new IllegalArgumentException("bad slot icon");
+                        int idx=Integer.parseInt(f[1]);float opacity=Float.parseFloat(f[3]);
+                        if(!Float.isFinite(opacity)||opacity<0||opacity>1||icons.put(idx,new NativeIcon(f[2],opacity,Boolean.parseBoolean(f[4]),Boolean.parseBoolean(f[5])))!=null)
+                            throw new IllegalArgumentException("invalid slot icon");
+                    }
+                    case "slot-gap","semantic-gap","slot-icon-gap" -> gaps.add(line);
                     default -> {if(!line.isBlank())throw new IllegalArgumentException("unexpected native schema "+f[0]);}
                 }
             }
             if(type==null||fields.isEmpty())throw new IllegalArgumentException("no proven native menu field");
-            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps));
+            if(!indexes.containsAll(icons.keySet()))throw new IllegalArgumentException("icon for unknown native slot");
+            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps),Map.copyOf(icons));
         }
     }
     public record Slot(int menuIndex,int x,int y,String semantic) {}
     public record Resolved(String source,String screenClass,String backgroundSprite,int width,int height,
-                           List<Slot> slots,List<String> gaps,JsonObject style) {
+                           List<Slot> slots,List<String> gaps,JsonObject style,int labelWash) {
         public boolean completeSlots(){return gaps.isEmpty();}
         /** Draw/click coordinate is relative to the centre-aligned source background. */
         public Slot at(double x,double y){
@@ -136,7 +148,7 @@ public final class DeclarativeMenuLayout {
             slots.add(new Slot(slot.index,x,y,slot.semantic));
         }
         return new Resolved(chosen.get("source").getAsString(),registration.get("screenClass").getAsString(),sprite,
-                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy());
+                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy(),chosen.has("labelWash")?chosen.get("labelWash").getAsInt():-1);
     }
     /** Diagnostic only: compare a native server schema receipt to an independently
      * captured native client slot list. Capture coordinates never feed resolve(). */
@@ -155,7 +167,7 @@ public final class DeclarativeMenuLayout {
             if(f[0].equals("menu-layout")){
                 if(taking)break;
                 taking=f.length==3&&f[1].equals(header[1])&&f[2].equals(header[2]);
-            }else if(taking&&!Set.of("menu-field","slot-semantic","slot-gap","semantic-gap").contains(f[0]))break;
+            }else if(taking&&!Set.of("menu-field","slot-semantic","slot-gap","semantic-gap","slot-icon","slot-icon-gap").contains(f[0]))break;
             if(taking)selected.append(row).append('\n');
         }
         var result=load(Path.of(args[0])).resolve(Native.parse(selected.toString()));
