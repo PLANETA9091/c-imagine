@@ -56,6 +56,14 @@ import com.google.gson.JsonParser;
  * path puts the gson jar on the classpath next to the plugin jar).
  */
 public final class GalleryPack {
+    /** Physical center of a unit block in display-local coordinates.
+     * The entity has been shifted toward the camera for positional light
+     * only; this translation cancels that shift exactly. No view-dependent
+     * correction is allowed in a block's geometry. */
+    static float[] blockCellTranslation(float lightRigShift) {
+        return new float[]{0.5f, 0.5f, 0.5f + lightRigShift};
+    }
+
 
     private GalleryPack() {
     }

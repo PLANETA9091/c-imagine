@@ -803,82 +803,21 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     static final float GALLERY_TZ = 0.0f;
 
     /**
-     * 14-e91j THE DEPTH-LAW REPAIR CONSTANT. The 509 arbiter's per-cell
-     * displacement fit over the ae2-p0 pair (45 cells, scripts/
-     * displacement_law.py): measured_shift ≈ 2.08 × proj(z 9.5) − proj(z 9.0)
-     * − 4.2 px on BOTH axes — the display content lands ~1.04 blocks DEEPER
-     * than the truth's real block face (z+0.5 net + the composite models'
-     * baked forward bias ≈ +0.54). The projection is linear in the plane
-     * position, so shifting the net by GALLERY_DZ lands the content exactly
-     * on the truth's face plane. Applied to the wall lanes' translation z
-     * only (the spawn pos = the front-air light rig — untouched).
+     * Historical item/fluid depth fit from the old fixed-view arbiter.
+     * Retained only in those channels until their independent 3D ruler
+     * tests are run. Never apply this to block gallery models: real
+     * Create geometry proved the old bias moved the wall too near.
      */
     static final float GALLERY_DZ = -1.04f;
 
-    /**
-     * 14-e278 THE ENTITY-PHASE SNAP (measured by
-     * scripts/ephase/aggregate_phase.py on the 30th-flight 46 red cells;
-     * numbers live in ci-logs/r626/phase/aggregate.json): the residual red
-     * diff's edge stepping is the per-cell SUB-PIXEL RASTER PHASE of the
-     * item_display entities. The measured ours-minus-truth phase is a
-     * closed-form LINEAR law of the cell's world coordinate (no per-cell
-     * table):
-     *
-     *   Delta(w) = PHASE_SLOPE * (w - REF) + PHASE_D0      [screen px]
-     *
-     * PHASE_SLOPE = -F * (1/(DIST-EPS) - 1/DIST): ours' content plane renders
-     * EPS blocks IN FRONT of the truth's face plane - CLOSER to the camera
-     * (z_o = 9 - EPS = 8.993; the 14-e91j GALLERY_DZ fit residual), so the
-     * phase drifts linearly across the wall (+0.05 px at col 0 -> -0.44 px at
-     * col 10; the measured +1 edge population falls 40.3% -> 10.3% across the
-     * columns, chi2 z=143.5). PHASE_D0 = the residual axis constant.
-     * Split-half validated: held-out per-edge agreement 48.1-50.9% vs 41.9%
-     * for the no-phase null (aggregate.json Q2).
-     *
-     * SIGN LAW (the 14-t projection sx = W/2 - F*(x-0.5)/8.5): dsx/dx_world =
-     * -CELL_PX, so nulling a measured Delta px needs a translation of
-     * +Delta*DIST/F world units on that axis (positive world x moves the
-     * content LEFT on screen). Delta > 0 = ours' edge RIGHT of truth (vx) /
-     * BELOW truth (hy). The helpers below return that world-unit delta,
-     * landing ours' projected origin exactly on the truth's fractional grid
-     * (the V1 variant: predicted kill 28.2% of the shifted vx edge mass /
-     * 40.7% of the shifted hy mass; the literal integer-grid snap only kills
-     * 4.0%/20.7% and is NOT what this rides - aggregate.json Q3). The
-     * in-cell residual after the origin null is <= 0.047 px (the plane's
-     * texel drift), 20x below the 1 px flip quantum.
-     */
-    static final int GALLERY_FRAME_W = 1280;
-    static final int GALLERY_FRAME_H = 720;
-    static final double GALLERY_VFOV_DEG = 70.0;
-    /** the locked rig camera: feet (0.5, -60, 0.5), eyes -58.38
-     *  (camera-lock-26-3.md; CimSceneMod gallery doc ~505). */
-    static final double GALLERY_CAM_X = 0.5;
-    static final double GALLERY_EYE_Y = -58.38;
-    static final double GALLERY_DIST = 8.5;  // face plane z=9.0 - cam z=0.5
-    /** fitted content-plane offset in front of the truth face plane
-     *  (blocks; z_o = WALL_Z - EPS = 8.993, i.e. 7 mm toward the camera). */
-    static final double GALLERY_PHASE_EPS = 0.007;
-    /** fitted axis constants (screen px, ours-minus-truth). */
-    static final double GALLERY_PHASE_D0_X_PX = -0.22;
-    static final double GALLERY_PHASE_D0_Y_PX = -0.32;
-
-    static final double GALLERY_F_PX = (GALLERY_FRAME_H / 2.0)
-            / Math.tan(Math.toRadians(GALLERY_VFOV_DEG / 2.0)); // 514.1333
-    static final double GALLERY_WUPPX = GALLERY_DIST / GALLERY_F_PX; // 0.0165327
-    /** -0.0499 px per world block: the fitted column-linear phase slope. */
-    static final double GALLERY_PHASE_SLOPE = -GALLERY_F_PX
-            * (1.0 / (GALLERY_DIST - GALLERY_PHASE_EPS) - 1.0 / GALLERY_DIST);
-
-    /** World-unit x translation that nulls the sub-pixel phase at cell x. */
-    private static double galleryPhaseDx(double cellWorldX) {
-        return (GALLERY_PHASE_SLOPE * (cellWorldX - GALLERY_CAM_X)
-                + GALLERY_PHASE_D0_X_PX) * GALLERY_WUPPX;
-    }
-
-    /** World-unit y translation that nulls the sub-pixel phase at cell y. */
-    private static double galleryPhaseDy(double cellWorldY) {
-        return (GALLERY_PHASE_SLOPE * (cellWorldY - GALLERY_EYE_Y)
-                + GALLERY_PHASE_D0_Y_PX) * GALLERY_WUPPX;
+    // Block gallery models occupy their actual world cell. The old
+    // fixed-camera depth/phase fits are not a physical transform; with the
+    // corrected orbit camera they enlarged the real Create wall by ~15%.
+    // Keep the historical item/fluid paths' GALLERY_DZ isolated pending
+    // separate native ruler verification of those channels.
+    private static org.joml.Vector3f blockGalleryTranslation(float lightRigShift) {
+        float[] p = GalleryPack.blockCellTranslation(lightRigShift);
+        return new org.joml.Vector3f(p[0], p[1], p[2]);
     }
 
     /**
@@ -1526,13 +1465,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                     perCellKeys.add(key);
                     continue;
                 }
-                // 14-e278 THE ENTITY-PHASE SNAP: the child offset rides the
-                // per-cell sub-pixel correction. The page display's own
-                // translation stays the anchor's - the law is per-CELL, so
-                // correcting the shared translation would mis-phase every
-                // non-anchor column (aggregate.json Q3 V1).
-                double dx = c.x() - ax + galleryPhaseDx(c.x());
-                double dy = c.y() - ay + galleryPhaseDy(c.y());
+                // Composite children occupy the same integer cell delta as
+                // individually replayed models, regardless of camera.
+                double dx = c.x() - ax;
+                double dy = c.y() - ay;
                 // 14-e67: the multi-mesh extras ride their own translated
                 // children at the SAME cell offset (their wrappers = the
                 // cell frame too)
@@ -1823,7 +1759,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         // positional-light identity lives in the block, not
                         // the fraction), the pose-stack translation absorbs
                         // the fractional remainder, the rendered net anchor
-                        // (ax+0.5, ay+0.5, az-0.54) pixel-identical. The only
+                        // (ax+0.5, ay+0.5, az+0.5) model-space exact. The only
                         // flight variable = the integer entity pipeline (the
                         // raster-shift hypothesis isolated); scale stays 1.0,
                         // billboard FIXED; the reassociation bound = sub-ULP
@@ -1832,8 +1768,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         org.bukkit.Location at = new org.bukkit.Location(world(worldName()),
                                 pr.ax(), pr.ay(), pr.az() - pageShift);
                         org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(
-                                new org.joml.Vector3f(GALLERY_TX + 0.5f, GALLERY_TY + 0.5f,
-                                        GALLERY_TZ + pageShift + 0.5f + GALLERY_DZ),
+                                blockGalleryTranslation(pageShift),
                                 new org.joml.Quaternionf().rotateY((float) Math.PI),
                                 new org.joml.Vector3f(GALLERY_SCALE, GALLERY_SCALE, GALLERY_SCALE),
                                 new org.joml.Quaternionf());
@@ -2003,23 +1938,19 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 // legacy .5-center spawn (the positional-light identity
                 // lives in the block, not the fraction), the pose-stack
                 // translation absorbs the fractional remainder, the rendered
-                // net anchor (x+0.5, y+0.5, z-0.54) pixel-identical. The
+                // net anchor (x+0.5, y+0.5, z+0.5) model-space exact. The
                 // only flight variable = the integer entity pipeline (the
                 // raster-shift hypothesis isolated); scale stays 1.0,
                 // billboard FIXED; the reassociation bound = sub-ULP
                 // (~1e-8 blocks = ~1e-7 px); the rig block identity and the
-                // DZ depth law untouched; the geometry receipt (14-e91g)
+                // physical cell center preserved; the geometry receipt (14-e91g)
                 // logs the true snapped chain for the arbiter's boot diff.
                 org.bukkit.Location at = new org.bukkit.Location(world(worldName()),
                         x, y, z - rigShift);
                 org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(
-                        // 14-e278 THE ENTITY-PHASE SNAP: +Delta*WUPPX per axis
-                        // nulls the fitted sub-pixel phase (the V1 truth-grid
-                        // snap; the FB/X companion displays reuse this tr)
-                        new org.joml.Vector3f(
-                                (float) (GALLERY_TX + 0.5f + galleryPhaseDx(x)),
-                                (float) (GALLERY_TY + 0.5f + galleryPhaseDy(y)),
-                                GALLERY_TZ + rigShift + 0.5f + GALLERY_DZ),
+                        // Center in the actual game cell. The light-only
+                        // entity shift is cancelled in translation.
+                        blockGalleryTranslation(rigShift),
                         // MEASURED (run 9 vs the truth leg): vanilla blockstate
                         // x=90 is R_x(-90) — joml rotationXYZ applies +angles,
                         // so the variant rotations ride NEGATED (a positive

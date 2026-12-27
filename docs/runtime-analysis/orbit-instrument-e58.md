@@ -174,3 +174,42 @@ The scene ruler must be separate from the model wall and removed afterward.
 The tolerance score is now accompanied by raw/unshifted pixel equality
 and delta counts across all seven angles. Neither one by itself proves
 that geometry exists or the renderer is universally exact.
+
+### Native physical placement correction (27 Dec)
+
+The independent common-block ruler had identical measured bounds on the
+NeoForge and vanilla clients (maximum edge difference 0 px, 0.32 px from
+the theoretical bounds). Their unmodified concrete face median RGB still
+differed by up to 10 channel levels: the different client versions'
+lighting/color pipelines are not byte-identical by default. This is measured
+baseline evidence, not permission to normalize away a model defect.
+
+After both clients were pinned to noon and the calibrated camera, the
+generated Create wall was 812 px wide (x=234..1045), versus truth 706 px
+(x=287..992). The item-display block gallery used GALLERY_DZ=-1.04 blocks
+and a camera-fitted subpixel xy phase law; the positional-light rig was
+correctly compensated but the additional fixed-view bias moved the actual
+models toward the camera. The block page/composite path now uses integer
+child offsets and the actual (x+.5,y+.5,z+.5) anchor, compensating only the
+entity's light-position shift. The unrelated item/fluid paths retain their
+historic depth constant until independently measured.
+
+Same native truth frames, same 61-state static-resource generated pack,
+same angles, same noon/graphics settings, only the plugin placement changed:
+- Truth/candidate wall width and x bounds exactly agree (706 px, 287..992),
+  top y=14 px, versus the previous wall clipped at y=0.
+- 0 → 32 of 61 cells pass the old tolerance across every required angle;
+  48 fully covered; 13 remain incomplete. No missing captures.
+- Across the same 402 valid crops (1,291,763 pixels), unadjusted mean absolute
+  RGB channel difference fell from 40.4568 to 8.0714 (80.05% reduction).
+- 0 raw RGB-identical cells on either run. Remaining geometry/shading gaps
+  are genuine; the static pack omits runtime moving gear/shaft meshes.
+- Latest CI seed pack from run 52083653426 contains actual captured #q
+  models for all 61 selected states, including all 44 gearshift states.
+  It contains zero px models. Next test must compare these real geometry
+  captures, not claim the static-pack baseline represents the whole CI pack.
+
+This is a calibrated native one-page improvement, not a full gallery
+matrix or universal vanilla compatibility certification. Captured quad
+atlas/animation and item/fluid coordinate corrections require independent
+validation; there has been no main-branch deployment.

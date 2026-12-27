@@ -5828,6 +5828,14 @@ public final class F2vPack {
 
     static boolean selftest() throws Exception {
         List<String> failures = new ArrayList<>();
+        // Per-cell and grouped block displays share this physical center.
+        // No camera-dependent depth fit or raster phase may move the mesh.
+        for (float rig : new float[]{0f, 1f}) {
+            float[] local = GalleryPack.blockCellTranslation(rig);
+            expect(failures, local[0] == 0.5f && local[1] == 0.5f
+                            && local[2] - rig == 0.5f,
+                    "block geometry is centered in its world cell (rig=" + rig + ")");
+        }
         Path tmp = Files.createTempDirectory("f2v-selftest");
         try {
             // -- fixture mod jar ------------------------------------------------
