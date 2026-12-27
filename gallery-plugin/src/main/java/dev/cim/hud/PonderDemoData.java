@@ -9,7 +9,7 @@ import java.util.zip.ZipFile;
 /** Optional original source receipt, never automatically advertised as full
  * Ponder support. The route activates only for explicitly provided proof data
  * and a served pack containing the exact required source model definitions. */
-record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,PonderRenderPlan planner){
+record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,PonderRenderPlan planner,PonderChromeSkin chrome){
     static PonderDemoData load(Path source,Path models,Path servedPack)throws Exception{
         PonderNativeCatalog catalog=PonderNativeCatalog.load(source);
         PonderTimeline timeline=PonderTimeline.load(source);
@@ -26,9 +26,18 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                 definitions.add("assets/"+key[0]+"/items/"+key[1]+".json");
             }
         }
+        PonderChromeSkin chrome=null;
         try(ZipFile zip=new ZipFile(servedPack.toFile())){
             for(String def:definitions)if(zip.getEntry(def)==null)throw new IOException("served source model definition missing: "+def);
+            if(Boolean.getBoolean("cim.ponder.nativeChrome")){
+                var atlas=zip.getEntry(WidgetAtlas.MANIFEST);
+                if(atlas==null)throw new IOException("missing actual native-art atlas");
+                try(var in=zip.getInputStream(atlas)){chrome=new PonderChromeSkin(WidgetAtlas.read(in.readAllBytes()));}
+                int icons=0;
+                for(int i=0;i<timeline.size();i++)icons+=chrome.requireArt(timeline.seek(i).metadata());
+                if(icons==0)throw new IOException("no actual native icon states");
+            }
         }
-        return new PonderDemoData(catalog,timeline,planner);
+        return new PonderDemoData(catalog,timeline,planner,chrome);
     }
 }

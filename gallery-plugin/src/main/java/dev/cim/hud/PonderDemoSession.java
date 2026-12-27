@@ -13,7 +13,9 @@ final class PonderDemoSession {
     final ModalPresentation presentation;
     private final JavaPlugin plugin;
     private int sample,last=-1,live;
-    private boolean playing;
+    private boolean playing,slow;
+    private String chromeNotice="";
+    private long noticeUntil,lastClock;
     PonderDemoSession(Player p,JavaPlugin plugin,PonderDemoData data,double fixtureFov,int initial,boolean paused){
         this.data=data;this.plugin=plugin;this.renderer=new PonderDisplayRenderer(p,plugin,fixtureFov);
         pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
@@ -22,7 +24,7 @@ final class PonderDemoSession {
         playing=!paused;
     }
     void draw(Player p,HudFrame hud,long clock){
-        pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
+        lastClock=clock;pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
         var frame=data.timeline().seek(sample);
         if(sample!=last){
             live=renderer.apply(data.planner().plan(frame));last=sample;
@@ -30,15 +32,26 @@ final class PonderDemoSession {
                 plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live);
         }
         JsonObject meta=frame.metadata();
-        hud.freeShadowed(-192,-98,"Pondering about...");
-        wrapped(hud,-192,-85,meta.get("title").getAsString(),180);
-        hud.freeShadowed(-170,98,"< Prev");
-        hud.freeShadowed(-68,98,playing?"Pause":"Play");
-        hud.freeShadowed(8,98,"Replay");
-        hud.freeShadowed(78,98,"Next >");
-        hud.freeShadowed(151,98,"Close");
-        String progress=frame.tick()+"/"+meta.get("duration").getAsInt()+" ticks";
-        hud.freeShadowed(-HudText.width(progress)/2,82,progress);
+        boolean nativeChrome=data.chrome()!=null&&meta.has("nativeChrome");
+        if(nativeChrome){
+            // Source title relative to the native menu GUI centre; original
+            // item/tag header and background blur remain separate proof gaps.
+            hud.freeShadowed(-155,-95,"Pondering about...");
+            wrapped(hud,-155,-81,meta.get("title").getAsString(),150);
+            data.chrome().draw(hud,meta);
+            if(clock<=noticeUntil&&!chromeNotice.isEmpty())
+                hud.freeShadowed(-HudText.width(chromeNotice)/2,77,chromeNotice);
+        }else{
+            hud.freeShadowed(-192,-98,"Pondering about...");
+            wrapped(hud,-192,-85,meta.get("title").getAsString(),180);
+            hud.freeShadowed(-170,98,"< Prev");
+            hud.freeShadowed(-68,98,playing?"Pause":"Play");
+            hud.freeShadowed(8,98,"Replay");
+            hud.freeShadowed(78,98,"Next >");
+            hud.freeShadowed(151,98,"Close");
+            String progress=frame.tick()+"/"+meta.get("duration").getAsInt()+" ticks";
+            hud.freeShadowed(-HudText.width(progress)/2,82,progress);
+        }
         // Actual native authored overlay text only, not the source screenshot.
         PonderProjection projection=PonderProjection.from(meta);
         for(var element:frame.elements().values()){
@@ -53,13 +66,31 @@ final class PonderDemoSession {
             wrapped(hud,x,y,e.get("text").getAsString(),145);
         }
         hud.free(pointer.x(),pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
-        if(playing&&sample+1<data.timeline().size())sample++;
+        if(playing&&sample+1<data.timeline().size()&&(!slow||clock%3==0))sample++;
         else if(sample+1>=data.timeline().size())playing=false;
     }
     /** Returns true for Close. */
     boolean click(Player p){
         pointer.look(p.getYaw(),p.getPitch());
         int x=pointer.x(),y=pointer.y();
+        if(data.chrome()!=null){
+            var frame=data.timeline().seek(sample);
+            if(frame.metadata().has("nativeChrome")){
+                var hit=data.chrome().hit(frame.metadata(),x,y);
+                if(hit==null)return false;
+                switch(hit.role()){
+                    case "close":return true;
+                    case "replay":sample=0;playing=true;break;
+                    case "progress":sample=Math.max(0,Math.min(data.timeline().size()-1,
+                            (int)Math.round(hit.fraction()*(data.timeline().size()-1))));break;
+                    case "slowMode":slow=!slow;break;
+                    // Identifying and switching tutorials require original
+                    // native callbacks; do not pretend this proof provides them.
+                    default:chromeNotice="Not available in this proof";noticeUntil=lastClock+40;break;
+                }
+                return false;
+            }
+        }
         if(y<90||y>114)return false;
         if(x>140)return true;
         if(x<-100){sample=Math.max(0,sample-20);playing=false;}

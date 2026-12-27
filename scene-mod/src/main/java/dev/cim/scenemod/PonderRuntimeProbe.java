@@ -95,6 +95,7 @@ final class PonderRuntimeProbe {
                     result.put("type","index");result.put("orderedNativeSubjects",subjects);result.put("visibleWidgets",widgets);
                     result.put("guiWidth",mc.getWindow().getGuiScaledWidth());result.put("guiHeight",mc.getWindow().getGuiScaledHeight());
                     for(String key:List.of("maxItemRows","maxItemsPerRow","maxItemsPerPage"))result.put(key,field(indexUi,key));
+                    if(Boolean.getBoolean("cim.ponder.nativeChrome"))result.put("nativeChrome",NativeScreenChrome.observe((Screen)indexUi));
                     line(file,result);
                 }
                 // Long enough to inspect the actual source index independently.
@@ -118,6 +119,7 @@ final class PonderRuntimeProbe {
             frame.put("keyframes",keyframes);
             frame.put("guiWidth",mc.getWindow().getGuiScaledWidth());
             frame.put("guiHeight",mc.getWindow().getGuiScaledHeight());
+            if(Boolean.getBoolean("cim.ponder.nativeChrome"))frame.put("nativeChrome",NativeScreenChrome.observe((Screen)ui));
             Object transform=invoke(scene,"getTransform");
             Method project=transform.getClass().getMethod("sceneToScreen",Vec3.class,float.class);
             List<List<Float>> basis=new ArrayList<>();
