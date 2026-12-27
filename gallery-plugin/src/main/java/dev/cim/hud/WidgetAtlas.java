@@ -46,6 +46,45 @@ public final class WidgetAtlas {
         return true;
     }
 
+    /** A provider declares which source fields must support dynamic drawing.
+     * These primitives are shared regardless of mod family. */
+    enum Variant { COLUMNS, ROWS, FILL }
+    public boolean cropColumns(HudFrame frame,String id,int x,int y,int width){
+        if(width<0||width>2048)return false;
+        int n=0;
+        while(has(id+"@column:"+n))n++;
+        if(n==0)return false;
+        StringBuilder run=new StringBuilder(width*2);
+        for(int i=0;i<width;i++){
+            // Source strip repeats only once its authored width is exhausted.
+            Tile t=sprites.get(id+"@column:"+(i%n)).getFirst();
+            run.append(t.glyph).append(HudFrame.move(-1));
+        }
+        frame.free(x,y,run.toString(),width);
+        return true;
+    }
+    public boolean stretchRows(HudFrame frame,String id,int x,int y,int height){
+        if(height<0||height>2048)return false;
+        int n=0;
+        while(has(id+"@row:"+n))n++;
+        if(n==0)return false;
+        for(int j=0;j<height;j++)draw(frame,id+"@row:"+Math.min(n-1,(int)((j+.5)*n/height)),x,y+j);
+        return true;
+    }
+    public boolean fill(HudFrame frame,String id,int x,int y,int width,int height){
+        if(width<0||height<0||width>2048||height>2048||!has(id+"@fill:128x128"))return false;
+        for(int dy=0;dy<height;){
+            int h=Math.min(128,Integer.highestOneBit(height-dy));
+            for(int dx=0;dx<width;){
+                int w=Math.min(128,Integer.highestOneBit(width-dx));
+                draw(frame,id+"@fill:"+w+"x"+h,x+dx,y+dy);
+                dx+=w;
+            }
+            dy+=h;
+        }
+        return true;
+    }
+
     static final class Baker {
         final Map<Character,BufferedImage> art=new LinkedHashMap<>();
         final Map<String,List<Tile>> sprites=new TreeMap<>();
@@ -63,22 +102,43 @@ public final class WidgetAtlas {
                 return missing(sprite,"out-of-bounds source rectangle");
             }
             String id=sprite.owner+"."+sprite.field;
+            BufferedImage crop=slice(src,sprite.u,sprite.v,sprite.width,sprite.height);
+            put(id,crop);
+            Variant variant=CreateValueBoardSkin.variants(id);
+            if(variant==Variant.COLUMNS){
+                for(int x=0;x<crop.getWidth();x++)put(id+"@column:"+x,slice(crop,x,0,1,crop.getHeight()));
+            }else if(variant==Variant.ROWS){
+                for(int y=0;y<crop.getHeight();y++)put(id+"@row:"+y,slice(crop,0,y,crop.getWidth(),1));
+            }else if(variant==Variant.FILL){
+                if(crop.getWidth()!=1||crop.getHeight()!=1)throw new IOException("fill variant is not a single source texel");
+                int pixel=crop.getRGB(0,0);
+                for(int w=1;w<=128;w*=2)for(int h=1;h<=128;h*=2){
+                    BufferedImage scaled=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+                    int[] pixels=new int[w*h];
+                    java.util.Arrays.fill(pixels,pixel);scaled.setRGB(0,0,w,h,pixels,0,w);
+                    put(id+"@fill:"+w+"x"+h,scaled);
+                }
+            }
+            return true;
+        }
+        private static BufferedImage slice(BufferedImage src,int x,int y,int w,int h){
+            BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+            out.setRGB(0,0,w,h,src.getRGB(x,y,w,h,null,0,w),0,w);
+            return out;
+        }
+        private void put(String id,BufferedImage crop)throws IOException{
             if(sprites.containsKey(id))throw new IOException("duplicate widget sprite: "+id);
             ArrayList<Tile> tiles=new ArrayList<>();
-            for(int y=0;y<sprite.height;y+=TILE)for(int x=0;x<sprite.width;x+=TILE){
+            for(int y=0;y<crop.getHeight();y+=TILE)for(int x=0;x<crop.getWidth();x+=TILE){
                 int code=BASE+art.size();
                 if(code>=END)throw new IOException("dynamic widget glyph capacity exceeded; preserve coverage gap");
-                int w=Math.min(TILE,sprite.width-x),h=Math.min(TILE,sprite.height-y);
-                BufferedImage img=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
-                img.setRGB(0,0,w,h,src.getRGB(sprite.u+x,sprite.v+y,w,h,null,0,w),0,w);
-                // Same alpha-one advance pin as ScreenPack. It is not a
-                // painted background pixel, only ensures correct pen return.
+                int w=Math.min(TILE,crop.getWidth()-x),h=Math.min(TILE,crop.getHeight()-y);
+                BufferedImage img=slice(crop,x,y,w,h);
                 if((img.getRGB(w-1,h-1)>>>24)==0)img.setRGB(w-1,h-1,0x01000000);
                 art.put((char)code,img);
                 tiles.add(new Tile((char)code,x,y,w,h));
             }
             sprites.put(id,List.copyOf(tiles));
-            return true;
         }
         byte[] manifest(){
             StringBuilder out=new StringBuilder();

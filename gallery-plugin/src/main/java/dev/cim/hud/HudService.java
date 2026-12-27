@@ -31,15 +31,25 @@ public final class HudService implements Listener {
     private final Map<UUID, BossBar> carriers = new HashMap<>();
     private final Map<UUID, Component> last = new HashMap<>();
     private long sent;
+    private boolean autoAttach;
 
     public void register(Layer layer) {
         layers.add(layer);
     }
 
-    public void start(JavaPlugin plugin) {
+    public void start(JavaPlugin plugin) {start(plugin,true);}
+    /** A translated modal is scoped to its session: never blank other players' HUD. */
+    public void startScoped(JavaPlugin plugin) {start(plugin,false);}
+    private void start(JavaPlugin plugin,boolean autoAttach) {
+        this.autoAttach=autoAttach;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        Bukkit.getOnlinePlayers().forEach(this::attach);
+        if(autoAttach)Bukkit.getOnlinePlayers().forEach(this::attach);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+    void hide(Player player){
+        UUID id=player.getUniqueId();
+        BossBar bar=carriers.remove(id);last.remove(id);
+        if(bar!=null)player.hideBossBar(bar);
     }
 
     /** Name updates sent so far; the profile measures the channel with this. */
@@ -62,7 +72,7 @@ public final class HudService implements Listener {
     /** A recipe toast would sit over the frame the gallery compares. */
     @EventHandler
     public void onRecipe(org.bukkit.event.player.PlayerRecipeDiscoverEvent event) {
-        if (harnessAccount(event.getPlayer().getName())) {
+        if (autoAttach && harnessAccount(event.getPlayer().getName())) {
             event.setCancelled(true);
         }
     }
@@ -70,14 +80,14 @@ public final class HudService implements Listener {
     /** So would an advancement toast: an item the walk hands over can complete one. */
     @EventHandler
     public void onAdvancement(com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent event) {
-        if (harnessAccount(event.getPlayer().getName())) {
+        if (autoAttach && harnessAccount(event.getPlayer().getName())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        attach(event.getPlayer());
+        if(autoAttach)attach(event.getPlayer());
     }
 
     @EventHandler

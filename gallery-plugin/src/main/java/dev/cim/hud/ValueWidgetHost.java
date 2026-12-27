@@ -1,0 +1,130 @@
+package dev.cim.hud;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipFile;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Shared translated modal lifecycle, with actual camera/pointer/click input.
+ * A family skin paints original authored art; the native provider owns mutation.
+ * A stock game's use-button release is not a packet. Until an actual protocol
+ * release signal is available, this host uses an explicit left-click to confirm
+ * and sneak to cancel, without a vanilla dialog or inventory fallback.
+ */
+public final class ValueWidgetHost implements Listener {
+    private final JavaPlugin plugin;
+    private final HudService hud;
+    private final CameraLock camera;
+    private final Map<String,Skin> skins=new HashMap<>();
+    private final Map<UUID,Session> sessions=new HashMap<>();
+    private long clock;
+    interface Skin {
+        boolean supports(ValueBoardLayout.Board board);
+        void draw(HudFrame f,ValueBoardLayout layout,ValueBoardLayout.Selection selected);
+    }
+    private record Session(ValueWidgetOpenEvent open,ValueBoardLayout layout,ScreenPointer pointer,Skin skin,long earliestClick) {}
+
+    public ValueWidgetHost(JavaPlugin plugin,Path actualPack)throws IOException{
+        this.plugin=plugin;
+        WidgetAtlas atlas;
+        try(ZipFile zip=new ZipFile(actualPack.toFile())){
+            var manifest=zip.getEntry(WidgetAtlas.MANIFEST);
+            if(manifest==null)throw new IOException("actual served pack has no widget atlas");
+            try(var in=zip.getInputStream(manifest)){atlas=WidgetAtlas.read(in.readAllBytes());}
+        }
+        var create=new CreateValueBoardSkin(atlas);
+        // Provider family ID, not block/mod registry lookup: ordinary Create
+        // controls may use this family without any additional host code.
+        if(create.ready())skins.put("create:value_settings",new Skin(){
+            @Override public boolean supports(ValueBoardLayout.Board b){return !b.iconMode();}
+            @Override public void draw(HudFrame f,ValueBoardLayout l,ValueBoardLayout.Selection s){create.paint(f,l,s);}
+        });
+        if(skins.isEmpty())throw new IOException("no complete widget skins in served pack");
+        camera=new CameraLock(plugin);
+        hud=new HudService();
+        hud.register(this::draw);
+        hud.startScoped(plugin);
+        plugin.getServer().getPluginManager().registerEvents(this,plugin);
+        plugin.getServer().getScheduler().runTaskTimer(plugin,()->clock++,1L,1L);
+        plugin.getLogger().info("[cim-widget] shared host ready from served pack, families="+skins.keySet());
+    }
+    public boolean open(Player p){return sessions.containsKey(p.getUniqueId());}
+    @EventHandler
+    public void onOpen(ValueWidgetOpenEvent event){
+        Player p=event.player();UUID id=p.getUniqueId();
+        if(sessions.containsKey(id))return;
+        Skin skin=skins.get(event.control().provider());
+        var board=event.control().board();
+        if(skin==null||!skin.supports(board))return;
+        // Width derives from native data, not a fixed motor slider.
+        int max=board.rows().stream().mapToInt(HudText::width).max().orElse(0);
+        ValueBoardLayout layout=new ValueBoardLayout(board,max);
+        if(layout.width()>410||layout.height()>170){
+            plugin.getLogger().warning("[cim-widget] board outside validated GUI bounds");
+            return;
+        }
+        var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
+        var initial=layout.point(board.initial());
+        pointer.moveTo(Math.round(initial.x()),Math.round(initial.y()));
+        camera.engage(p,"screen",()->close(p));
+        if(!camera.locked(p))return;
+        sessions.put(id,new Session(event,layout,pointer,skin,clock+12));
+        event.markHandled();
+        hud.show(p);
+        plugin.getLogger().info("[cim-widget] open provider="+event.control().provider()+" board="+board);
+    }
+    private void draw(Player p,HudFrame frame){
+        Session s=sessions.get(p.getUniqueId());
+        if(s==null)return;
+        s.pointer.look(p.getYaw(),p.getPitch());
+        var selected=s.layout.closest(s.pointer.x(),s.pointer.y(),false);
+        s.skin.draw(frame,s.layout,selected);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onSwing(PlayerAnimationEvent event){
+        Player p=event.getPlayer();
+        Session s=sessions.get(p.getUniqueId());
+        if(s==null)return;
+        event.setCancelled(true);
+        if(clock<s.earliestClick)return;
+        s.pointer.look(p.getYaw(),p.getPitch());
+        var selection=s.layout.closest(s.pointer.x(),s.pointer.y(),false);
+        if(s.open.apply(selection)){
+            plugin.getLogger().info("[cim-widget] native selection accepted "+selection);
+            close(p);
+        }else{
+            plugin.getLogger().warning("[cim-widget] native selection rejected "+selection);
+            close(p);
+        }
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onUse(PlayerInteractEvent event){
+        if(open(event.getPlayer()))event.setCancelled(true);
+    }
+    @EventHandler
+    public void onSneak(PlayerToggleSneakEvent event){
+        if(event.isSneaking()&&open(event.getPlayer()))close(event.getPlayer());
+    }
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
+    public void close(Player p){
+        if(sessions.remove(p.getUniqueId())==null)return;
+        hud.hide(p);
+        camera.release(p,"screen");
+    }
+    public void stop(){
+        for(Player p:Bukkit.getOnlinePlayers())close(p);
+    }
+}

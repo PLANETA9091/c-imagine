@@ -1052,3 +1052,32 @@ All 18 native Create board source fields (incl brass frame) discovered.
 Compared 10 exact value-setting fields to original source PNG: 5233
 pixels, zero unexpected differences (transparent advance pin allowed).
 Changed classes compile; no on-screen dynamic widget draw yet.
+
+### Real shared custom widget host, native player proof (15:44 CET)
+The scoped shared host now opens original Create-style board art from
+actual scanned source sprites and dynamic column/crop, row/stretch and
+fill primitives. No stock vanilla dialog/inventory. One skin for native
+ValueSettingsBehaviour family; other provider families remain uncovered.
+Native original createBoard receipt: title Generated Speed in RPM,
+rows ⟳/⟲, max256, milestone32, iconMode=false, initial row1 value16.
+Actual vanilla client accepted merged pack SHA1
+e8dcdf326d25848e131855437cdbe29fedcd44ad (zero asset collisions with
+base), board visible in open.png. Real native scene hover and right
+click opened; left click changed actual native motor 16→17 (initial
+cursor half-pixel rounding issue). Actual Xvfb mouse look changed
+player Rotation 0,0→126,54→156,58.5 while the camera stayed fixed,
+pointer moved to 256 on screen, actual left click changed motor and
+both shafts to 256 independently observed via get+fixture-status.
+Wrong-face click leaves256, reopen and sneak cancel leaves256. Source
+right-release cannot be observed by stock protocol; explicit left-click
+confirm/sneak cancel is current custom UX. No UI event errors or
+incomplete tick matches; native sample1387 confirmed actual Speed256.
+Actual image moved2.png, evidence receipt.sha256 and actual-selected.txt
+in restored-widget-host-v1. Vanilla tutorial and transient mount hint
+remain visible; hand follows pointer look and rotates, source native
+background gradient missing, non-ASCII labels show ?; not pixel-exact.
+User explicitly wants shared every-mod presentation; next generic
+session-local hand visibility and original source dim (native source
+renderBackground alpha80 RGB16), then broader discovery of actual
+native widgets. User-visible screenshot delivered. Isolated pack/jars
+restored, 3 adopted cells released, op revoked, server exited0, :77 closed.

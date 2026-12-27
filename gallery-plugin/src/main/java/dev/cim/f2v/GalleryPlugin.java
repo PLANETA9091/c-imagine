@@ -190,6 +190,12 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         bootPhase("f2v-offer");
         liveLaneInit();
         bootPhase("live-lane");
+        if(Boolean.getBoolean("cim.f2v.widgetHost")){
+            String served=System.getProperty("cim.f2v.widgetPack");
+            if(served==null)throw new IllegalStateException("widgetHost requires actual served widgetPack path");
+            try{widgetHost=new dev.cim.hud.ValueWidgetHost(this,Path.of(served));}
+            catch(java.io.IOException e){throw new IllegalStateException("shared widget host could not start",e);}
+        }
         log().info(LOG_PREFIX + "boot phase: onEnable total="
                 + ((System.nanoTime() - phaseStart) / 1_000_000) + " ms");
     }
@@ -735,10 +741,13 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 + ") — bridge open");
     }
 
+    private dev.cim.hud.ValueWidgetHost widgetHost;
+    boolean widgetOpen(org.bukkit.entity.Player p){return widgetHost!=null&&widgetHost.open(p);}
     private NativeKineticProbe kineticProbe;
     private NativeKineticLayerProbe kineticLayerProbe;
     @Override
     public void onDisable() {
+        if(widgetHost!=null)widgetHost.stop();
         if (kineticProbe != null) kineticProbe.stop();
         if (kineticLayerProbe != null) kineticLayerProbe.stop();
         log().info(LOG_PREFIX + "paper plugin disabled");

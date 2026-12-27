@@ -103,7 +103,7 @@ final class NativeMotorUiProbe implements Listener {
         clock++;
         if(clock%3!=0)return;
         Player p=viewer();
-        if(p==null){clearVisuals();return;}
+        if(p==null||plugin.widgetOpen(p)){clearVisuals();return;}
         Hit h=parse(request.apply(ray(p,"ray")));
         if(h==null){if(previous!=null)plugin.getLogger().info("native-motor-ui miss (hover cleared)");clearVisuals();return;}
         if(!h.equals(previous)||!p.getUniqueId().equals(viewerId)){
@@ -159,7 +159,7 @@ final class NativeMotorUiProbe implements Listener {
     public void interact(PlayerInteractEntityEvent e){
         if(clickTarget==null||!e.getRightClicked().getUniqueId().equals(clickTarget.getUniqueId()))return;
         e.setCancelled(true);Player p=viewer();
-        if(p==null||!p.getUniqueId().equals(e.getPlayer().getUniqueId())||clock<dialogUntil)return;
+        if(p==null||!p.getUniqueId().equals(e.getPlayer().getUniqueId())||plugin.widgetOpen(p)||clock<dialogUntil)return;
         Hit h=parse(request.apply(ray(p,"ray")));if(h==null)return;
         dialogUntil=clock+15;long generation=lifecycle;UUID player=p.getUniqueId();
         // A provider describes a value control; the shared renderer owns its

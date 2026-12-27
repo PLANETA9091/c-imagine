@@ -41,6 +41,9 @@ public final class ValueBoardLayout {
     public int width() { return width; }
     public int height() { return height; }
     public int barWidth() { return barWidth; }
+    public int labelWidth() { return labelWidth; }
+    public int milestoneWidth() { return milestoneWidth; }
+    public int step() { return step; }
     public int left() { return -width / 2; }
     public int top() { return -height / 2; }
     public Point point(Selection selection) {
