@@ -40,7 +40,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
     private final double halfY,depthCompression;
     private final Set<String> transformReceipts=new HashSet<>();
     private record Key(int section,PonderTimeline.Position pos,int part){}
-    private record Rendered(Display display,String model,String state,double[] transform){}
+    private record Rendered(Display display,String model,String state,double[] transform,int light){}
     private final Map<Key,Rendered> live=new HashMap<>();
     private boolean closed;
     PonderDisplayRenderer(Player player,JavaPlugin plugin,double fixtureFov){
@@ -116,11 +116,11 @@ final class PonderDisplayRenderer implements AutoCloseable {
         for(double v:result)if(!Double.isFinite(v))throw new IllegalStateException("nonfinite target display matrix");
         return result;
     }
-    private void configure(Display d){
+    private void configure(Display d,PonderRenderPlan.Piece piece){
         d.setVisibleByDefault(false);d.setPersistent(false);
         d.setBillboard(Display.Billboard.FIXED);d.setViewRange(2);
         d.setDisplayWidth(10);d.setDisplayHeight(10);
-        d.setBrightness(new Display.Brightness(15,15));
+        d.setBrightness(new Display.Brightness(piece.transform().blockLight(),piece.transform().skyLight()));
         d.setInterpolationDuration(0);d.setInterpolationDelay(0);
         d.setShadowRadius(0);d.setShadowStrength(0);
     }
@@ -145,7 +145,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
         if(piece.vanilla()){
             var data=Bukkit.createBlockData(piece.state().canonical());
             display=anchor.getWorld().spawn(anchor,BlockDisplay.class,d->{
-                configure(d);d.setBlock(data);setExactTransform(d,transform);
+                configure(d,piece);d.setBlock(data);setExactTransform(d,transform);
             });
         }else{
             ItemStack item=new ItemStack(Material.PAPER);
@@ -154,7 +154,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
             if(key==null)throw new IllegalArgumentException("invalid original-model key "+piece.model());
             meta.setItemModel(key);item.setItemMeta(meta);
             display=anchor.getWorld().spawn(anchor,ItemDisplay.class,d->{
-                configure(d);d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                configure(d,piece);d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
                 d.setItemStack(item);setExactTransform(d,transform);
             });
         }
@@ -186,9 +186,10 @@ final class PonderDisplayRenderer implements AutoCloseable {
             double[] transform=matrix(plan.projection(),piece);
             Rendered old=live.get(key);
             String model=piece.model(),state=piece.state().canonical();
+            int light=piece.transform().blockLight()*16+piece.transform().skyLight();
             if(old==null||((old.model==null)!=(model==null))||!old.display.isValid()){
                 if(old!=null)old.display.remove();
-                live.put(key,new Rendered(spawn(piece,transform),model,state,transform));
+                live.put(key,new Rendered(spawn(piece,transform),model,state,transform,light));
             }else{
                 if(model!=null&&!java.util.Objects.equals(old.model,model)){
                     ItemDisplay display=(ItemDisplay)old.display;
@@ -199,7 +200,8 @@ final class PonderDisplayRenderer implements AutoCloseable {
                 }
                 if(piece.vanilla()&&!old.state.equals(state))((BlockDisplay)old.display).setBlock(Bukkit.createBlockData(state));
                 if(!java.util.Arrays.equals(transform,old.transform))setExactTransform(old.display,transform);
-                live.put(key,new Rendered(old.display,model,state,transform));
+                if(old.light()!=light)old.display.setBrightness(new Display.Brightness(light/16,light%16));
+                live.put(key,new Rendered(old.display,model,state,transform,light));
             }
         }
         for(var key:new ArrayList<>(live.keySet()))if(!active.contains(key))live.remove(key).display.remove();

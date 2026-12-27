@@ -160,6 +160,27 @@ final class PonderRuntimeProbe {
                     sectionImpl.getMethod("transformMS",com.mojang.blaze3d.vertex.PoseStack.class,float.class)
                         .invoke(element,pose,1f);
                     e.put("nativeSectionMatrix",pose.last().pose().get(new float[16]));
+                    // Read the original native fade translation and light
+                    // via the source class itself on a fresh matrix. These
+                    // are distinct from the original rigid section transform.
+                    if(Boolean.getBoolean("cim.ponder.nativeFade")){
+                        try{
+                            Class<?> animated=Class.forName(PONDER+"foundation.element.AnimatedSceneElementBase");
+                            var apply=animated.getDeclaredMethod("applyFade",com.mojang.blaze3d.vertex.PoseStack.class,float.class);
+                            var light=animated.getDeclaredMethod("lightCoordsFromFade",float.class);
+                            if(!apply.trySetAccessible()||!light.trySetAccessible())throw new IllegalStateException("native fade unavailable");
+                            var faded=new com.mojang.blaze3d.vertex.PoseStack();
+                            float sourceFade=((Number)apply.invoke(element,faded,1f)).floatValue();
+                            sectionImpl.getMethod("transformMS",com.mojang.blaze3d.vertex.PoseStack.class,float.class)
+                                    .invoke(element,faded,1f);
+                            int packed=((Number)light.invoke(element,sourceFade)).intValue();
+                            e.put("nativeFadedSectionMatrix",faded.last().pose().get(new float[16]));
+                            e.put("nativeFadeSample",sourceFade);
+                            e.put("nativeSectionLight",List.of((packed>>4)&15,(packed>>20)&15));
+                        }catch(Exception failure){
+                            e.put("nativeFadeError",failure.toString());gaps.add("native fade/light unavailable");
+                        }
+                    }
                     e.put("previousOffset",vec(field(element,"prevAnimatedOffset")));
                     e.put("previousRotation",vec(field(element,"prevAnimatedRotation")));
                     e.put("fadeVec",vec(field(element,"fadeVec")));
@@ -167,6 +188,30 @@ final class PonderRuntimeProbe {
                     e.put("fade",invoke(fade,"getValue"));
                     List<Map<String,Object>> blocks=new ArrayList<>();Object selected=selection.get(element);
                     if(selected instanceof Iterable<?> all){
+                        if(Boolean.getBoolean("cim.ponder.nativeSections")&&world instanceof Level level){
+                            try {
+                                List<BlockPos> positions=new ArrayList<>();
+                                for(Object object:all){
+                                    if(positions.size()>=MAX_BLOCKS)throw new IllegalStateException("native section position bound");
+                                    positions.add(((BlockPos)object).immutable());
+                                }
+                                if(!positions.isEmpty()){
+                                    int minX=positions.stream().mapToInt(BlockPos::getX).min().orElseThrow();
+                                    int minY=positions.stream().mapToInt(BlockPos::getY).min().orElseThrow();
+                                    int minZ=positions.stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+                                    BlockPos origin=new BlockPos(minX,minY,minZ);
+                                    var captured=QuadDump.capturePonderSection(level,selected,positions,origin,
+                                            file.getParent().resolve("native-entity-meshes"));
+                                    e.put("nativeSectionMesh",captured);
+                                    e.put("nativeMeshOrigin",List.of(minX,minY,minZ));
+                                    if(!captured.status().equals("captured")&&!captured.status().equals("empty"))
+                                        gaps.add("native section geometry "+captured.status());
+                                }else gaps.add("native section empty selection");
+                            }catch(Exception failure){
+                                e.put("nativeSectionMeshError",failure.toString());
+                                gaps.add("native source section geometry exception");
+                            }
+                        }
                         for(Object pos:all){
                             if(blocks.size()>=MAX_BLOCKS){gaps.add("section exceeds sample bound");break;}
                             BlockPos block=(BlockPos)pos;

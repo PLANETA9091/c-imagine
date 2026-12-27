@@ -14,8 +14,12 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
         PonderNativeCatalog catalog=PonderNativeCatalog.load(source);
         PonderTimeline timeline=PonderTimeline.load(source);
         String entityPose=System.getProperty("cim.ponder.entityPose");
+        String sectionMap=System.getProperty("cim.ponder.sectionModels");
+        String meshManifest=System.getProperty("cim.ponder.meshManifest");
+        if((sectionMap==null)!=(meshManifest==null))throw new IOException("native section/model manifest pair required");
         PonderRenderPlan planner=new PonderRenderPlan(models,
-                entityPose==null?null:PonderEntityPoses.load(Path.of(entityPose)));
+                entityPose==null?null:PonderEntityPoses.load(Path.of(entityPose)),
+                sectionMap==null?null:PonderSectionModels.load(Path.of(sectionMap),Path.of(meshManifest)));
         if(catalog.active()==null)throw new IOException("active source subject is not in actual index");
         Set<String> definitions=new HashSet<>();
         for(int i=0;i<timeline.size();i++){

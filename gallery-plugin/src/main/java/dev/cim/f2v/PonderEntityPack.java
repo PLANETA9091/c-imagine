@@ -76,11 +76,14 @@ public final class PonderEntityPack {
                 int elements=model.getAsJsonArray("elements").size();
                 if(elements!=faces)throw new IOException("native face/element count differs "+hash+": "+faces+" -> "+elements);
                 double scale=GalleryPack.modelScale(ref);
-                if(scale!=1)throw new IOException("unhandled model-scale normalization "+scale);
+                if(!Double.isFinite(scale)||scale<1||scale>256||
+                        (scale!=1&&!Boolean.getBoolean("cim.ponder.allowSectionScale")))
+                    throw new IOException("unhandled model-scale normalization "+scale);
                 JsonObject node=new JsonObject();node.addProperty("type","minecraft:model");node.addProperty("model",ref);
                 JsonObject item=new JsonObject();item.add("model",node);
                 entries.put("assets/"+NS+"/items/"+local+".json",item.toString().getBytes(StandardCharsets.UTF_8));
                 JsonObject row=new JsonObject();row.addProperty("itemModel",ref);row.addProperty("elements",elements);
+                row.addProperty("modelScale",scale);
                 models.add(hash,row);sourceFaces+=faces;targetElements+=elements;
             }
         }

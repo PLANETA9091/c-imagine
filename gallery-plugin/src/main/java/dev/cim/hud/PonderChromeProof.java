@@ -11,12 +11,17 @@ public final class PonderChromeProof {
         System.setProperty("cim.ponder.entityPose",args[3]);
         System.setProperty("cim.ponder.nativeChrome","true");
         var data=PonderDemoData.load(Path.of(args[0]),Path.of(args[1]),Path.of(args[2]));
-        int icons=0,poses=0,baked=0,plannedBaked=0,hits=0,seekHits=0;
+        int icons=0,poses=0,baked=0,plannedBaked=0,sectionParts=0,sectionObservations=0,hits=0,seekHits=0;
         for(int i=0;i<data.timeline().size();i++){
             var frame=data.timeline().seek(i);var metadata=frame.metadata();
             icons+=data.chrome().requireArt(metadata);
             var plan=data.planner().plan(frame);
-            poses+=(int)plan.pieces().stream().filter(p->!p.localMatrix().isEmpty()).count();
+            poses+=(int)plan.pieces().stream().filter(p->!p.localMatrix().isEmpty()&&p.nativeBlockEntity()!=null).count();
+            sectionParts+=(int)plan.pieces().stream().filter(p->p.state().id().equals("c-imagine:observed_section")).count();
+            for(var e:frame.elements().values()){
+                var mesh=e.data().getAsJsonObject("nativeSectionMesh");
+                if(mesh!=null&&mesh.get("status").getAsString().equals("captured"))sectionObservations++;
+            }
             plannedBaked+=(int)plan.pieces().stream().filter(p->p.localMatrix().isEmpty()
                     &&p.model()!=null&&p.model().startsWith("c-imagine:ponder_entity/")).count();
             for(var e:frame.elements().values())for(var cell:e.blocks().values())
@@ -43,8 +48,9 @@ public final class PonderChromeProof {
             }
         }
         if(icons==0||poses==0||hits==0||seekHits==0)throw new AssertionError("vacuous native source");
-        if(plannedBaked!=baked)throw new AssertionError("actual native baked observations differ from target plan");
-        System.out.printf("frames=%d actual icon observations=%d entity part observations=%d baked observations=%d button hits=%d seek hits=%d; target pixels unmeasured%n",
-                data.timeline().size(),icons,poses,baked,hits,seekHits);
+        if(sectionObservations==0&&plannedBaked!=baked)throw new AssertionError("actual native baked observations differ from target plan");
+        if(sectionParts<sectionObservations)throw new AssertionError("actual source sections were lost");
+        System.out.printf("frames=%d actual icon observations=%d entity part observations=%d baked observations=%d section observations=%d section parts=%d button hits=%d seek hits=%d; target pixels unmeasured%n",
+                data.timeline().size(),icons,poses,baked,sectionObservations,sectionParts,hits,seekHits);
     }
 }

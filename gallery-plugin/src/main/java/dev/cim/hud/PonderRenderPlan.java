@@ -45,8 +45,16 @@ public final class PonderRenderPlan {
             return new State(id,id+(properties==null?"":properties));
         }
     }
-    public record SectionTransform(V3 offset,V3 rotation,V3 pivot,double fade,List<Double> nativeMatrix){
-        public SectionTransform{nativeMatrix=List.copyOf(nativeMatrix);}
+    public record SectionTransform(V3 offset,V3 rotation,V3 pivot,double fade,List<Double> nativeMatrix,
+                                   int blockLight,int skyLight){
+        public SectionTransform{
+            nativeMatrix=List.copyOf(nativeMatrix);
+            if(blockLight<0||blockLight>15||skyLight<0||skyLight>15)
+                throw new IllegalArgumentException("native section light range");
+        }
+        public SectionTransform(V3 offset,V3 rotation,V3 pivot,double fade,List<Double> nativeMatrix){
+            this(offset,rotation,pivot,fade,nativeMatrix,15,15);
+        }
     }
     public record Piece(int section,PonderTimeline.Position pos,State state,
                          String model,int rotX,int rotY,SectionTransform transform,String nativeBlockEntity,
@@ -65,9 +73,11 @@ public final class PonderRenderPlan {
     private final Map<String,BlockLooks.Look> provenSingle=new LinkedHashMap<>();
     private final Map<String,JsonObject> sourceWrappers=new LinkedHashMap<>();
     private final PonderEntityPoses entityPoses;
-    public PonderRenderPlan(Path f2v)throws Exception{this(f2v,null);}
-    PonderRenderPlan(Path f2v,PonderEntityPoses poses)throws Exception{
-        entityPoses=poses;
+    private final PonderSectionModels sectionModels;
+    public PonderRenderPlan(Path f2v)throws Exception{this(f2v,null,null);}
+    PonderRenderPlan(Path f2v,PonderEntityPoses poses)throws Exception{this(f2v,poses,null);}
+    PonderRenderPlan(Path f2v,PonderEntityPoses poses,PonderSectionModels sections)throws Exception{
+        entityPoses=poses;sectionModels=sections;
         looks=BlockLooks.load(f2v);parts=BlockParts.load(f2v);
         // A regular note/mushroom block may have no display look row. Recover
         // only an exact single authored variant, verified against the actual
@@ -118,13 +128,41 @@ public final class PonderRenderPlan {
                 ?V3.read(data.get("centerOfRotation")):V3.ZERO;
             if(!data.has("centerOfRotation")&&!rotation.equals(V3.ZERO))gaps.add("missing rotation pivot for section "+section);
             if(!data.has("fade"))gaps.add("missing native section fade");
-            double fade=data.has("fade")?data.get("fade").getAsDouble():1;
+            double fade=data.has("nativeFadeSample")?data.get("nativeFadeSample").getAsDouble():
+                    data.has("fade")?data.get("fade").getAsDouble():1;
             List<Double> matrix=new ArrayList<>();
-            if(data.has("nativeSectionMatrix")){
-                for(var component:data.getAsJsonArray("nativeSectionMatrix"))matrix.add(component.getAsDouble());
+            String matrixKey=data.has("nativeFadedSectionMatrix")?"nativeFadedSectionMatrix":"nativeSectionMatrix";
+            if(data.has(matrixKey)){
+                for(var component:data.getAsJsonArray(matrixKey))matrix.add(component.getAsDouble());
                 if(matrix.size()!=16)gaps.add("invalid original section transform");
             }else gaps.add("missing original section transform");
-            var transform=new SectionTransform(offset,rotation,pivot,fade,matrix);
+            int blockLight=15,skyLight=15;
+            if(data.has("nativeSectionLight")){
+                var light=data.getAsJsonArray("nativeSectionLight");
+                if(light.size()!=2)throw new IllegalArgumentException("invalid original section light");
+                blockLight=light.get(0).getAsInt();skyLight=light.get(1).getAsInt();
+            }
+            var transform=new SectionTransform(offset,rotation,pivot,fade,matrix,blockLight,skyLight);
+            boolean sectionCaptured=data.has("nativeSectionMesh")||data.has("nativeSectionMeshError");
+            if(sectionCaptured){
+                if(data.has("nativeSectionMeshError"))gaps.add("native section geometry failure "+section);
+                else{
+                    JsonObject mesh=data.getAsJsonObject("nativeSectionMesh");
+                    String status=mesh.get("status").getAsString();
+                    if(status.equals("captured")){
+                        var parts=sectionModels==null?List.<PonderSectionModels.Part>of():sectionModels.forMesh(mesh.get("mesh").getAsString());
+                        if(parts.isEmpty())gaps.add("missing actual section mesh "+section);
+                        var origin=data.getAsJsonArray("nativeMeshOrigin");
+                        if(origin==null||origin.size()!=3)throw new IllegalArgumentException("native section mesh origin");
+                        var at=new PonderTimeline.Position(origin.get(0).getAsInt(),origin.get(1).getAsInt(),origin.get(2).getAsInt());
+                        // Internal carrier label only, not a purported native
+                        // block registration. The part is actual section data.
+                        var identity=new State("c-imagine:observed_section","c-imagine:observed_section");
+                        for(var part:parts)pieces.add(new Piece(section,at,identity,part.itemModel(),0,0,
+                                transform,null,part.localMatrix()));
+                    }else if(!status.equals("empty"))gaps.add("native section mesh "+status);
+                }
+            }
             for(var cell:element.blocks().entrySet()){
                 PonderTimeline.Position pos=cell.getKey();JsonObject b=cell.getValue();
                 State state=State.parse(b.get("state").getAsString());
@@ -141,6 +179,7 @@ public final class PonderRenderPlan {
                         gaps.add("dynamic block entity renderer required: "+state.id);
                     }
                 }
+                if(sectionCaptured)continue;
                 if(b.has("nativeBakedMesh")){
                     JsonObject baked=b.getAsJsonObject("nativeBakedMesh");
                     String status=baked.get("status").getAsString();

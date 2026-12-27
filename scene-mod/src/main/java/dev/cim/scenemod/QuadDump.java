@@ -233,6 +233,18 @@ final class QuadDump {
      * previous state. No synthetic source model or screenshot is involved. */
     static SourceEntityMesh capturePonderBaked(net.minecraft.world.level.Level world, Object selection,
                                               BlockPos pos, Path directory) throws Exception {
+        return capturePonderBakedBuffers(world,selection,List.of(pos),pos,directory);
+    }
+
+    /** Observe the same entire native section tessellation used by Ponder,
+     * instead of reconstructing it as a collection of guessed block models. */
+    static SourceEntityMesh capturePonderSection(net.minecraft.world.level.Level world,Object selection,
+                                                 List<BlockPos> positions,BlockPos origin,Path directory)throws Exception{
+        if(positions.isEmpty()||positions.size()>8192)throw new IllegalArgumentException("native section position bound");
+        return capturePonderBakedBuffers(world,selection,positions,origin,directory);
+    }
+    private static SourceEntityMesh capturePonderBakedBuffers(net.minecraft.world.level.Level world,Object selection,
+                                                             List<BlockPos> positions,BlockPos pos,Path directory)throws Exception{
         if (System.getProperty("cim.quaddump") != null)
             throw new IllegalStateException("virtual baked capture is isolated from gallery capture");
         Path textures = directory.resolve("textures");
@@ -250,8 +262,12 @@ final class QuadDump {
         var lightField=levelApi.getDeclaredField("overrideLight");
         if(!maskField.trySetAccessible()||!lightField.trySetAccessible())
             throw new IllegalStateException("native virtual level context unavailable");
-        if(maskField.get(world)!=null||lightField.getInt(world)!=-1)
-            throw new IllegalStateException("source level already has a render mask/light override");
+        // The first native render may not have cleared its initial light
+        // override yet. This is a read-only observation of the original
+        // single render thread: save the *exact* prior state, temporarily
+        // install the native section context, and restore in finally.
+        Object priorMask=maskField.get(world);
+        int priorLight=lightField.getInt(world);
         StringBuilder rows=new StringBuilder();
         long[] unresolved={0};
         Object consumer=java.lang.reflect.Proxy.newProxyInstance(consumerApi.getClassLoader(),
@@ -300,12 +316,21 @@ final class QuadDump {
             levelApi.getMethod("setMask",selectApi).invoke(world,selection);masked=true;
             levelApi.getMethod("pushFakeLight",int.class).invoke(world,0);lit=true;
             bufferer.getMethod("bufferBlocks",java.util.Iterator.class,BlockAndTintGetter.class,
-                    PoseStack.class,boolean.class,consumerApi).invoke(null,List.of(pos).iterator(),world,null,true,consumer);
+                    PoseStack.class,boolean.class,consumerApi).invoke(null,positions.iterator(),world,null,true,consumer);
         }finally{
-            try{if(lit)levelApi.getMethod("popLight").invoke(world);}
-            finally{if(masked)levelApi.getMethod("clearMask").invoke(world);}
+            try{
+                if(lit){
+                    if(priorLight==-1)levelApi.getMethod("popLight").invoke(world);
+                    else levelApi.getMethod("pushFakeLight",int.class).invoke(world,priorLight);
+                }
+            }finally{
+                if(masked){
+                    if(priorMask==null)levelApi.getMethod("clearMask").invoke(world);
+                    else levelApi.getMethod("setMask",selectApi).invoke(world,priorMask);
+                }
+            }
         }
-        if(maskField.get(world)!=null||lightField.getInt(world)!=-1)
+        if(maskField.get(world)!=priorMask||lightField.getInt(world)!=priorLight)
             throw new IllegalStateException("native source context failed to restore");
         String content=rows.toString(),identity="";
         if(!content.isEmpty()){
