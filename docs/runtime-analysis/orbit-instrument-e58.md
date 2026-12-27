@@ -281,3 +281,27 @@ No per-block screenshot color matching is used. Next compatibility
 experiment derives lightmap sampling from the actual source client's
 shader UV law (1.21.1 lacks 26.3's extra half-texel shift); test on native
 light ladder first and do not ship if it regresses or is ignored.
+
+### Native light-response shader experiment, explicitly not default
+Actual 1.21.1 shader uses the legacy unshifted UV lookup into its 16×16
+light texture; 26.3 adds a half-texel correction. In addition, the newer
+lightmap generator uses a different nonlinear block tint and max-channel
+gamma response. A candidate pack recreated the older classic Overworld
+response using actual engine sky, block light and effect inputs (not fitted
+to screenshots) plus the original texture-coordinate rule. Adding only
+the UV rule improved independent seven-condition mean raw error
+2.1643 -> 1.8228 but regressed sunset. The combined source-version response
+reduced that error to 0.5587 (74.19% lower, six conditions improved;
+brightest block light 0.368 -> 0.590). Native vanilla client successfully
+loaded the two GLSL resource overrides; no client mod, asset recoloring,
+per-camera fit, or screenshot texture. Test only, scope classic Overworld.
+
+However the actual captured Create page with the shader, same pack and
+centered camera, improved tolerance-green 49/61 -> 51/61 but increased
+unshifted raw RGB error 4.8806 -> 5.9953 (427 same crops). Gearshift raw
+3.464 -> 5.640; panes 8.756 -> 6.928. **Park, not a production default.**
+The existing captured atlas encodes prior lighting assumptions, so the
+next step is to rebuild its actual model-space texel/color/alpha treatment,
+not to optimize the tolerance score or silently double-apply lighting.
+The opt-in `legacy-lighting-experiment.py` reproduces the tested shader
+pack exactly, verifying unchanged source model/texture resources.
