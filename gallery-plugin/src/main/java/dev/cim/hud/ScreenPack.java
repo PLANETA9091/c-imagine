@@ -127,7 +127,7 @@ public final class ScreenPack {
     }
 
     /** Scenes plus the art of each glyph, in a stable order. */
-    record Baked(List<Scene> scenes, Map<Character, BufferedImage> art, Map<Character, Integer> heights) {
+    record Baked(List<Scene> scenes, Map<Character, BufferedImage> art, Map<Character, Integer> heights, byte[] widgetManifest, byte[] widgetGaps) {
     }
 
     private ScreenPack() {
@@ -476,6 +476,8 @@ public final class ScreenPack {
     public static int contribute(Map<String, byte[]> entries, Path modsDir, java.util.Collection<String> moddedIds)
             throws IOException {
         Baked baked = bake(modsDir);
+        entries.put(WidgetAtlas.MANIFEST,baked.widgetManifest());
+        entries.put(WidgetAtlas.UNRESOLVED,baked.widgetGaps());
         JsonArray providers = new JsonArray();
         int ascent = HudLayout.ascent(HudLayout.freeId());
         for (Map.Entry<Character, BufferedImage> e : baked.art().entrySet()) {
@@ -691,8 +693,9 @@ public final class ScreenPack {
         List<Scene> scenes = new ArrayList<>();
         Map<Character, BufferedImage> art = new java.util.LinkedHashMap<>();
         Map<Character, Integer> heights = new HashMap<>();
+        WidgetAtlas.Baker widgetAtlas = new WidgetAtlas.Baker();
         if (!Files.isDirectory(modsDir)) {
-            return new Baked(scenes, art, heights);
+            return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps());
         }
         List<Path> jars;
         try (Stream<Path> s = Files.list(modsDir)) {
@@ -712,6 +715,14 @@ public final class ScreenPack {
             Map<String, GuiSpriteBytecodeScanner.Sprite> sprites = new HashMap<>();
             for (GuiSpriteBytecodeScanner.Sprite s : profile.guiSprites) {
                 sprites.put(s.owner + "." + s.field, s);
+            }
+            // Static source sprite declarations are usable by the dynamic
+            // widget host even when no fixed scene background can be inferred.
+            // Separate PUA range leaves historical screen/capture glyph IDs intact.
+            for (GuiSpriteBytecodeScanner.Sprite sprite : sprites.values().stream()
+                    .sorted(java.util.Comparator.comparing(sp -> sp.owner+"."+sp.field)).toList()) {
+                if(sprite.runtimeKey == null)
+                    widgetAtlas.add(sprite, findUnambiguous(textures,sprite.texture));
             }
             Map<String, ModScanner.ScreenInfo> info = new HashMap<>();
             for (ModScanner.ScreenInfo i : profile.screens) {
@@ -791,7 +802,10 @@ public final class ScreenPack {
             }
         }
         writeCache(modsDir, scenes);
-        return new Baked(scenes, art, heights);
+        art.putAll(widgetAtlas.art);
+        System.out.println("dynamic widget art: "+widgetAtlas.sprites.size()+" source sprites, "+
+                widgetAtlas.art.size()+" glyphs, "+widgetAtlas.unresolved.size()+" unresolved source rectangles");
+        return new Baked(scenes, art, heights,widgetAtlas.manifest(),widgetAtlas.gaps());
     }
 
     /**
@@ -1693,6 +1707,18 @@ public final class ScreenPack {
                 .replaceAll("\\.png$", "") + ".png";
         return textures.entrySet().stream().filter(e -> e.getKey().endsWith(suffix)).sorted(Map.Entry.comparingByKey())
                 .map(Map.Entry::getValue).findFirst().orElse(null);
+    }
+
+    /** Dynamic widgets must never silently pick another mod's same-named atlas. */
+    private static byte[] findUnambiguous(Map<String,byte[]> textures,String name){
+        if(name==null)return null;
+        int split=name.indexOf(':');
+        String tail=name.substring(split+1);
+        String suffix=(tail.startsWith("textures/")?"/"+tail:"/textures/gui/"+tail)
+                .replaceAll("\\.png$","")+".png";
+        if(split>=0)return textures.get("assets/"+name.substring(0,split)+suffix);
+        var candidates=textures.entrySet().stream().filter(e->e.getKey().endsWith(suffix)).toList();
+        return candidates.size()==1?candidates.getFirst().getValue():null;
     }
 
     private static BufferedImage copy(BufferedImage src, int x, int y, int w, int h) {

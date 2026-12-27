@@ -1038,3 +1038,17 @@ ValueBoardLayout reproduces native coordinate math; 553 exhaustive
 row/value round trips plus dimensions and clamp checks passed. Gallery
 changed classes compile and engine Gradle tests/jar build pass. No
 actual native describe receipt or rendered new UI claimed yet.
+
+### Dynamic source sprite registry
+Added WidgetAtlas to the shared ScreenPack opt-in lane. Scans every
+declared static source sprite without checking mod/block IDs; exact
+namespace or unique source asset only. Separate glyph range leaves
+existing scene and capture IDs intact, source rectangle pixels copied
+directly, unresolved sprite ledger explicit. Create scan baked 284
+original sprites / 308 glyphs, 53 unresolved. Actual multimod 12-jar
+scan still produced 284 sprites / 308 glyphs, 338 unresolved and 38
+static scenes: more modes must be discovered, not claimed.
+All 18 native Create board source fields (incl brass frame) discovered.
+Compared 10 exact value-setting fields to original source PNG: 5233
+pixels, zero unexpected differences (transparent advance pin allowed).
+Changed classes compile; no on-screen dynamic widget draw yet.
