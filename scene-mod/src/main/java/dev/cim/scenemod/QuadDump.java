@@ -227,6 +227,107 @@ final class QuadDump {
                 buffer.foreign, buffer.foreign != 0 ? "unresolved_quads" : count == 0 ? "empty" : "captured");
     }
 
+    /** Native Ponder's real baked-buffer observer. The source provider uses
+     * the original section mask and its own mesh tessellator; the capture
+     * only reads emitted vertices and returns the virtual level to its
+     * previous state. No synthetic source model or screenshot is involved. */
+    static SourceEntityMesh capturePonderBaked(net.minecraft.world.level.Level world, Object selection,
+                                              BlockPos pos, Path directory) throws Exception {
+        if (System.getProperty("cim.quaddump") != null)
+            throw new IllegalStateException("virtual baked capture is isolated from gallery capture");
+        Path textures = directory.resolve("textures");
+        if (!textures.equals(capturedTextures)) {
+            capturedTextures = textures;
+            capturedSpriteNames.clear();capturedTextureNames.clear();spriteAliases.clear();
+        }
+        var atlas = Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        var sprites = new ArrayList<>(atlas.getTextures().values());
+        Class<?> levelApi = Class.forName("net.createmod.ponder.api.level.PonderLevel");
+        Class<?> selectApi = Class.forName("net.createmod.ponder.api.scene.Selection");
+        Class<?> consumerApi = Class.forName("net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer");
+        Class<?> bufferer = Class.forName("net.createmod.catnip.client.render.model.BakedModelBufferer");
+        var maskField=levelApi.getDeclaredField("mask");
+        var lightField=levelApi.getDeclaredField("overrideLight");
+        if(!maskField.trySetAccessible()||!lightField.trySetAccessible())
+            throw new IllegalStateException("native virtual level context unavailable");
+        if(maskField.get(world)!=null||lightField.getInt(world)!=-1)
+            throw new IllegalStateException("source level already has a render mask/light override");
+        StringBuilder rows=new StringBuilder();
+        long[] unresolved={0};
+        Object consumer=java.lang.reflect.Proxy.newProxyInstance(consumerApi.getClassLoader(),
+                new Class<?>[]{consumerApi},(proxy,method,args)->{
+            if(!method.getName().equals("accept")||args.length!=3)
+                throw new IllegalStateException("unknown native mesh callback "+method);
+            try(var mesh=(com.mojang.blaze3d.vertex.MeshData)args[2]){
+                var state=mesh.drawState();var format=state.format();
+                if(state.mode()!=com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS||state.vertexCount()%4!=0
+                        ||!format.equals(com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK))
+                    throw new IllegalStateException("unsupported native buffer: "+state);
+                String material;
+                RenderType type=(RenderType)args[0];
+                if(type==RenderType.solid())material="solid";
+                else if(type==RenderType.cutout()||type==RenderType.cutoutMipped())material="cutout";
+                else if(type==RenderType.translucent())material="translucent";
+                else throw new IllegalStateException("unsupported source material "+type);
+                boolean shade=(Boolean)args[1];
+                var bytes=mesh.vertexBuffer().duplicate().order(java.nio.ByteOrder.nativeOrder());
+                int stride=format.getVertexSize();
+                int p=format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.POSITION);
+                int c=format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.COLOR);
+                int t=format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV0);
+                int l=format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
+                for(int face=0;face<state.vertexCount();face+=4){
+                    float[][] xyz=new float[4][3],uv=new float[4][2],rgba=new float[4][4];
+                    int[] packed=new int[4];
+                    for(int i=0;i<4;i++){
+                        int base=bytes.position()+(face+i)*stride;
+                        xyz[i][0]=bytes.getFloat(base+p)-pos.getX();
+                        xyz[i][1]=bytes.getFloat(base+p+4)-pos.getY();
+                        xyz[i][2]=bytes.getFloat(base+p+8)-pos.getZ();
+                        uv[i][0]=bytes.getFloat(base+t);uv[i][1]=bytes.getFloat(base+t+4);
+                        for(int k=0;k<4;k++)rgba[i][k]=(bytes.get(base+c+k)&255)/255f;
+                        packed[i]=(bytes.getShort(base+l)&65535)|((bytes.getShort(base+l+2)&65535)<<16);
+                    }
+                    boolean gradient=packed[0]!=packed[1]||packed[0]!=packed[2]||packed[0]!=packed[3];
+                    if(!writeQuad(rows,null,sprites,shade,-1,xyz,uv,rgba,false,packed[0],material,
+                            gradient?packed:null))unresolved[0]++;
+                }
+            }
+            return null;
+        });
+        boolean masked=false,lit=false;
+        try{
+            levelApi.getMethod("setMask",selectApi).invoke(world,selection);masked=true;
+            levelApi.getMethod("pushFakeLight",int.class).invoke(world,0);lit=true;
+            bufferer.getMethod("bufferBlocks",java.util.Iterator.class,BlockAndTintGetter.class,
+                    PoseStack.class,boolean.class,consumerApi).invoke(null,List.of(pos).iterator(),world,null,true,consumer);
+        }finally{
+            try{if(lit)levelApi.getMethod("popLight").invoke(world);}
+            finally{if(masked)levelApi.getMethod("clearMask").invoke(world);}
+        }
+        if(maskField.get(world)!=null||lightField.getInt(world)!=-1)
+            throw new IllegalStateException("native source context failed to restore");
+        String content=rows.toString(),identity="";
+        if(!content.isEmpty()){
+            identity=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8)));
+            Files.createDirectories(directory);
+            Path path=directory.resolve(identity+".tsv");
+            if(!Files.exists(path))Files.writeString(path,content,StandardCharsets.UTF_8);
+            else if(!Files.readString(path,StandardCharsets.UTF_8).equals(content))
+                throw new IllegalStateException("native baked geometry identity collision");
+        }
+        if(!spriteAliases.isEmpty()){
+            StringBuilder aliases=new StringBuilder();
+            spriteAliases.forEach((name,value)->aliases.append(name).append('\t').append(value).append('\n'));
+            Path index=directory.resolve("sprite-aliases.tsv");
+            if(!Files.exists(index)||!Files.readString(index).contentEquals(aliases))
+                Files.writeString(index,aliases,StandardCharsets.UTF_8);
+        }
+        return new SourceEntityMesh(bufferer.getName(),identity,(int)content.lines().count(),unresolved[0],
+                unresolved[0]>0?"unresolved_quads":content.isEmpty()?"empty":"captured");
+    }
+
     private static void run(Path scenes) throws Exception {
         diagFile = scenes.resolve("capture-diag.log");
         diag("=== capture-diag open at " + Instant.now() + " scenes=" + scenes);

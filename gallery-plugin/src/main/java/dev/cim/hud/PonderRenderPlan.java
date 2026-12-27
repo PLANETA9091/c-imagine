@@ -141,6 +141,22 @@ public final class PonderRenderPlan {
                         gaps.add("dynamic block entity renderer required: "+state.id);
                     }
                 }
+                if(b.has("nativeBakedMesh")){
+                    JsonObject baked=b.getAsJsonObject("nativeBakedMesh");
+                    String status=baked.get("status").getAsString();
+                    if(status.equals("captured")){
+                        String hash=baked.get("mesh").getAsString();
+                        if(!hash.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("invalid native baked identity");
+                        pieces.add(new Piece(section,pos,state,"c-imagine:ponder_entity/"+hash,0,0,transform,be));
+                    }else if(!status.equals("empty"))gaps.add("native baked geometry unavailable: "+state.id+" "+status);
+                    // Explicit native empty is not permission to reintroduce
+                    // a guessed model. A captured mesh includes the actual
+                    // source section's culling and registered model data.
+                    continue;
+                }
+                if(b.has("nativeBakedMeshError")){
+                    gaps.add("native baked source failure: "+state.id);continue;
+                }
                 if(state.id.startsWith("minecraft:")){
                     pieces.add(new Piece(section,pos,state,null,0,0,transform,be));continue;
                 }

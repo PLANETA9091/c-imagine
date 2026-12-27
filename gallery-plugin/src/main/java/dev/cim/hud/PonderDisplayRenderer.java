@@ -20,6 +20,7 @@ import org.bukkit.util.Vector;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * Experimental real-model player-private Ponder renderer. Uses actual
@@ -30,15 +31,16 @@ import org.joml.Vector3f;
  * No global shader changes; ordinary players never see the scene entities.
  */
 final class PonderDisplayRenderer implements AutoCloseable {
-    private static final double DISTANCE=4.0,DEPTH_COMPRESSION=0.00006;
+    private static final double DISTANCE=4.0,DEFAULT_DEPTH_COMPRESSION=0.00006;
     private static final int MAX_DISPLAY_PIECES=2048;
     private final Player player;
     private final JavaPlugin plugin;
     private final Location anchor;
     private final Vector forward,right,up;
-    private final double halfY;
+    private final double halfY,depthCompression;
+    private final Set<String> transformReceipts=new HashSet<>();
     private record Key(int section,PonderTimeline.Position pos,int part){}
-    private record Rendered(Display display,String model,String state,float[] transform){}
+    private record Rendered(Display display,String model,String state,double[] transform){}
     private final Map<Key,Rendered> live=new HashMap<>();
     private boolean closed;
     PonderDisplayRenderer(Player player,JavaPlugin plugin,double fixtureFov){
@@ -49,6 +51,10 @@ final class PonderDisplayRenderer implements AutoCloseable {
         up=right.clone().crossProduct(forward).normalize();
         anchor=eye.clone();anchor.setYaw(0);anchor.setPitch(0);
         halfY=DISTANCE*Math.tan(Math.toRadians(fixtureFov/2));
+        depthCompression=Double.parseDouble(System.getProperty("cim.ponder.depthCompression",
+                String.valueOf(DEFAULT_DEPTH_COMPRESSION)));
+        if(!Double.isFinite(depthCompression)||depthCompression<0.00002||depthCompression>0.002)
+            throw new IllegalArgumentException("fixture depth compression range");
     }
     private Vector point(PonderProjection source,PonderRenderPlan.Piece piece,double x,double y,double z){
         var section=piece.transform().nativeMatrix();
@@ -56,7 +62,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
         double nx=2*q.x()/source.width()-1,ny=1-2*q.y()/source.height();
         double halfX=halfY*source.width()/source.height();
         // Keep native depth ordering; exact orthographic target remains a separate gate.
-        double depth=DISTANCE-(q.nativeZ()-200)*DEPTH_COMPRESSION;
+        double depth=DISTANCE-(q.nativeZ()-200)*depthCompression;
         return right.clone().multiply(nx*halfX).add(up.clone().multiply(ny*halfY)).add(forward.clone().multiply(depth));
     }
     private static double[] localPoint(PonderRenderPlan.Piece piece,double x,double y,double z){
@@ -71,7 +77,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
         double[] a=localPoint(p,x,y,z);
         return point(source,p,p.pos().x()+a[0],p.pos().y()+a[1],p.pos().z()+a[2]);
     }
-    private float[] matrix(PonderProjection source,PonderRenderPlan.Piece p){
+    private double[] matrix(PonderProjection source,PonderRenderPlan.Piece p){
         double x=p.pos().x(),y=p.pos().y(),z=p.pos().z();
         Vector origin;
         Vector[] axes=new Vector[3];
@@ -101,10 +107,13 @@ final class PonderDisplayRenderer implements AutoCloseable {
                 axes[i]=point(source,p,x+axis.x,y+axis.y,z+axis.z).subtract(origin);
             }
         }
-        float[] result=new float[16];
-        for(int i=0;i<3;i++){result[i*4]=(float)axes[i].getX();result[i*4+1]=(float)axes[i].getY();result[i*4+2]=(float)axes[i].getZ();}
-        result[12]=(float)origin.getX();result[13]=(float)origin.getY();result[14]=(float)origin.getZ();result[15]=1;
-        for(float v:result)if(!Float.isFinite(v))throw new IllegalStateException("nonfinite target display matrix");
+        // Preserve the analytic camera-space rows in double precision until
+        // quaternion/scale factorization. Premature floats would destroy
+        // the tiny depth axis at arbitrary camera headings.
+        double[] result=new double[16];
+        for(int i=0;i<3;i++){result[i*4]=axes[i].getX();result[i*4+1]=axes[i].getY();result[i*4+2]=axes[i].getZ();}
+        result[12]=origin.getX();result[13]=origin.getY();result[14]=origin.getZ();result[15]=1;
+        for(double v:result)if(!Double.isFinite(v))throw new IllegalStateException("nonfinite target display matrix");
         return result;
     }
     private void configure(Display d){
@@ -115,13 +124,28 @@ final class PonderDisplayRenderer implements AutoCloseable {
         d.setInterpolationDuration(0);d.setInterpolationDelay(0);
         d.setShadowRadius(0);d.setShadowStrength(0);
     }
-    private Display spawn(PonderRenderPlan.Piece piece,float[] transform){
-        Matrix4f m=new Matrix4f().set(transform);
+    private void setExactTransform(Display display,double[] transform){
+        try{
+            var c=PonderAffineTransform.factor(transform,
+                    new Vector3d(right.getX(),right.getY(),right.getZ()),
+                    new Vector3d(up.getX(),up.getY(),up.getZ()),
+                    new Vector3d(-forward.getX(),-forward.getY(),-forward.getZ()));
+            display.setTransformation(new org.bukkit.util.Transformation(
+                    c.translation(),c.left(),c.scale(),c.right()));
+        }catch(IllegalArgumentException unsupported){
+            if(!Boolean.getBoolean("cim.ponder.approximateTransform"))throw unsupported;
+            plugin.getLogger().warning("[cim-ponder] explicit approximate transform fallback: "+unsupported.getMessage());
+            float[] legacy=new float[16];
+            for(int i=0;i<16;i++)legacy[i]=(float)transform[i];
+            display.setTransformationMatrix(new Matrix4f().set(legacy));
+        }
+    }
+    private Display spawn(PonderRenderPlan.Piece piece,double[] transform){
         Display display;
         if(piece.vanilla()){
             var data=Bukkit.createBlockData(piece.state().canonical());
             display=anchor.getWorld().spawn(anchor,BlockDisplay.class,d->{
-                configure(d);d.setBlock(data);d.setTransformationMatrix(m);
+                configure(d);d.setBlock(data);setExactTransform(d,transform);
             });
         }else{
             ItemStack item=new ItemStack(Material.PAPER);
@@ -131,8 +155,21 @@ final class PonderDisplayRenderer implements AutoCloseable {
             meta.setItemModel(key);item.setItemMeta(meta);
             display=anchor.getWorld().spawn(anchor,ItemDisplay.class,d->{
                 configure(d);d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-                d.setItemStack(item);d.setTransformationMatrix(m);
+                d.setItemStack(item);setExactTransform(d,transform);
             });
+        }
+        if(Boolean.getBoolean("cim.ponder.transformReceipt")&&piece.model()!=null
+                &&transformReceipts.add(piece.model())){
+            var actual=display.getTransformation();
+            Matrix4f reconstructed=new Matrix4f().translation(actual.getTranslation())
+                    .rotate(actual.getLeftRotation()).scale(actual.getScale())
+                    .rotate(actual.getRightRotation());
+            float[] seen=reconstructed.get(new float[16]);double residual=0;
+            for(int i=0;i<16;i++)residual=Math.max(residual,Math.abs(seen[i]-transform[i]));
+            plugin.getLogger().info("[cim-ponder] actual transform receipt model="+piece.model()+
+                    " depth="+depthCompression+" scale="+actual.getScale()+
+                    " matrix_error="+residual+" expected="+java.util.Arrays.toString(transform)+
+                    " actual="+java.util.Arrays.toString(seen));
         }
         player.showEntity(plugin,display);
         return display;
@@ -146,7 +183,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
             String identity=piece.section()+":"+piece.pos();
             int part=ordinals.merge(identity,1,Integer::sum)-1;
             Key key=new Key(piece.section(),piece.pos(),part);active.add(key);
-            float[] transform=matrix(plan.projection(),piece);
+            double[] transform=matrix(plan.projection(),piece);
             Rendered old=live.get(key);
             String model=piece.model(),state=piece.state().canonical();
             if(old==null||((old.model==null)!=(model==null))||!old.display.isValid()){
@@ -161,7 +198,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
                     display.setItemStack(item);
                 }
                 if(piece.vanilla()&&!old.state.equals(state))((BlockDisplay)old.display).setBlock(Bukkit.createBlockData(state));
-                if(!java.util.Arrays.equals(transform,old.transform))old.display.setTransformationMatrix(new Matrix4f().set(transform));
+                if(!java.util.Arrays.equals(transform,old.transform))setExactTransform(old.display,transform);
                 live.put(key,new Rendered(old.display,model,state,transform));
             }
         }

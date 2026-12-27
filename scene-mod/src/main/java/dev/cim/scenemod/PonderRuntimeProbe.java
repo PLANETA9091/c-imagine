@@ -174,6 +174,21 @@ final class PonderRuntimeProbe {
                             b.put("x",block.getX());b.put("y",block.getY());b.put("z",block.getZ());
                             b.put("state",getBlockState.invoke(world,block).toString());
                             if(world instanceof Level level){
+                                // First measurable slice: actual non-vanilla
+                                // cell geometry, independent of registry ID.
+                                if(Boolean.getBoolean("cim.ponder.nativeBaked")
+                                        &&!BuiltInRegistries.BLOCK.getKey(level.getBlockState(block).getBlock()).getNamespace().equals("minecraft")){
+                                    try{
+                                        var captured=QuadDump.capturePonderBaked(level,selected,block,
+                                                file.getParent().resolve("native-entity-meshes"));
+                                        b.put("nativeBakedMesh",captured);
+                                        if(!captured.status().equals("captured")&&!captured.status().equals("empty"))
+                                            gaps.add("native baked geometry "+captured.status()+": "+level.getBlockState(block));
+                                    }catch(Exception failure){
+                                        b.put("nativeBakedMeshError",failure.toString());
+                                        gaps.add("native baked geometry exception: "+level.getBlockState(block));
+                                    }
+                                }
                                 BlockEntity be=level.getBlockEntity(block);
                                 if(be!=null){
                                     String nbt=be.saveWithFullMetadata(level.registryAccess()).toString();
