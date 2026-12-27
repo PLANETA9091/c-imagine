@@ -1100,3 +1100,28 @@ Next actual private visual proof: dim source comparison, empty arm
 gone while menu, restored after close, actual server visibility
 unchanged, initial no-movement selection does not change motor. User
 requires these presentation behaviors universal across provider families.
+
+### Real shared modal presentation proof (15:57 CET)
+8f77561 tested via actual native Crussty + vanilla 26.3 client, served
+pack SHA1 6c3cdf4df8b72081c72cb05bd170add54d189a50. Original native
+board returned selected16. Actual open-settled.png shows empty hand
+gone and soft background; closed.png restores arm and original
+background. 45,000-pixel matched sky ROI before/open/closed means
+[155.5402,191.1787,255] / [111.7679,136.1765,180] /
+[155.5402,191.1787,255]. Actual alpha80/RGB16 reference formula raw
+MAE0.173; closed sky byte-exact. Matched arm ROI of 25,300 pixels
+changed while menu and exactly restored (MAE0). No active_effects
+during screen. Actual left click without mouse motion selected16 and
+all three actual native motor/shafts remained16, 2467 samples at receipt.
+No matched event errors, hand metadata failures or incomplete ticks.
+Transient dismount hint disappeared; unrelated tutorial disabled only
+in private test client then original options restored. Real screenshot
+open-settled.png delivered. Source actual background is dim, not actual
+spatial blur; optional generic blur remains separate from parity.
+Native local hand visibility has only been tested for an empty hand.
+Not every mod yet (screen/art coverage unresolved); next actual generic
+native behavior/provider discovery and additional mod UI test, glyph
+coverage (actual non-ASCII row labels render '?') and optional mod-fidelity
+background effects. Server exited0, private :77 closed, test op revoked,
+baseline pack/jars and private options restored. Evidence directory
+restored-widget-host-v2 incl screenshots/states/receipt.sha256.
