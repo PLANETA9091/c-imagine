@@ -1081,3 +1081,22 @@ session-local hand visibility and original source dim (native source
 renderBackground alpha80 RGB16), then broader discovery of actual
 native widgets. User-visible screenshot delivered. Isolated pack/jars
 restored, 3 adopted cells released, op revoked, server exited0, :77 closed.
+
+### Shared modal presentation candidate
+Source ValueSettingsScreen.renderBackground bytecode computes dim
+alpha80 (fade over20 ticks), RGB16: no true spatial blur in this
+native reference. Added soft RGBA 0x50101010 backdrop glyph in shared
+opt-in HUD and modal Dim policy. Source actual 26.3
+FirstPersonHandsAndItemsRenderer reads AvatarRenderState.isInvisible
+and skips empty-arm draw when true. Added session-local
+ModalPresentation metadata packet carrying the current server shared
+flags with only client-side invisible bit set; restores the actual
+current flags at close and never mutates server gameplay visibility.
+Not verified on client yet, held items remain uncovered. Initial
+pointer now keeps half-pixel coordinates through native nearest
+selection, no accidental 16→17 from integer rounding. Compiled changed
+classes, ScreenPointer and HUD full actual-font selftest passed.
+Next actual private visual proof: dim source comparison, empty arm
+gone while menu, restored after close, actual server visibility
+unchanged, initial no-movement selection does not change motor. User
+requires these presentation behaviors universal across provider families.

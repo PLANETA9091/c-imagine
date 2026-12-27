@@ -21,6 +21,7 @@ public final class HudPack {
 
     public static final char CURSOR = '\uE020';
     public static final char BACKDROP = '\uE021';
+    public static final char SOFT_BACKDROP = '\uE02C';
     public static final char SLOT = '\uE022';
     public static final char SLOT_HOVER = '\uE023';
     /** A 4x4 dark tile: a disabled widget is drawn under it, as vanilla greys an inactive button. */
@@ -54,7 +55,8 @@ public final class HudPack {
         entries.put("assets/minecraft/textures/gui/sprites/boss_bar/yellow_background.png", clear);
         entries.put("assets/minecraft/textures/gui/sprites/boss_bar/yellow_progress.png", clear);
         entries.put("assets/" + NS + "/textures/font/cursor.png", png(cursor()));
-        entries.put("assets/" + NS + "/textures/font/backdrop.png", png(backdrop()));
+        entries.put("assets/" + NS + "/textures/font/backdrop.png", png(backdrop(192)));
+        entries.put("assets/" + NS + "/textures/font/soft_backdrop.png", png(backdrop(80)));
         entries.put("assets/" + NS + "/textures/font/slot.png", png(slot()));
         entries.put("assets/" + NS + "/textures/font/slot_hover.png", png(hover()));
         entries.put("assets/" + NS + "/textures/font/dim.png", png(dim()));
@@ -94,6 +96,9 @@ public final class HudPack {
         b.add(String.valueOf(BACKDROP));
         backdrop.add("chars", b);
         providers.add(backdrop);
+        JsonObject softBackdrop=bitmap(NS + ":font/soft_backdrop.png", BACKDROP_H, ascent);
+        JsonArray softChars=new JsonArray();softChars.add(String.valueOf(SOFT_BACKDROP));
+        softBackdrop.add("chars",softChars);providers.add(softBackdrop);
         JsonObject dim = bitmap(NS + ":font/dim.png", DIM_SIZE, ascent);
         JsonArray dimChars = new JsonArray();
         dimChars.add(String.valueOf(DIM));
@@ -279,13 +284,13 @@ public final class HudPack {
      * glyphs must fit a 256px atlas page, so this is small and the provider's
      * height scales it up.
      */
-    private static BufferedImage backdrop() {
+    private static BufferedImage backdrop(int alpha) {
         int w = BACKDROP_W / BACKDROP_SCALE;
         int h = BACKDROP_H / BACKDROP_SCALE;
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
-                img.setRGB(x, y, 0xC0101010);
+                img.setRGB(x, y, (alpha << 24) | 0x101010);
             }
         }
         return img;

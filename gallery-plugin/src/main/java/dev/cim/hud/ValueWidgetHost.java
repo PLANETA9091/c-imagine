@@ -33,8 +33,11 @@ public final class ValueWidgetHost implements Listener {
     interface Skin {
         boolean supports(ValueBoardLayout.Board board);
         void draw(HudFrame f,ValueBoardLayout layout,ValueBoardLayout.Selection selected);
+        default ModalPresentation.Dim dim(){return ModalPresentation.Dim.NATIVE_SOFT;}
+        default boolean hideEmptyHands(){return true;}
     }
-    private record Session(ValueWidgetOpenEvent open,ValueBoardLayout layout,ScreenPointer pointer,Skin skin,long earliestClick) {}
+    private record Session(ValueWidgetOpenEvent open,ValueBoardLayout layout,ScreenPointer pointer,Skin skin,
+                           ModalPresentation presentation,long earliestClick) {}
 
     public ValueWidgetHost(JavaPlugin plugin,Path actualPack)throws IOException{
         this.plugin=plugin;
@@ -77,10 +80,12 @@ public final class ValueWidgetHost implements Listener {
         }
         var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
         var initial=layout.point(board.initial());
-        pointer.moveTo(Math.round(initial.x()),Math.round(initial.y()));
+        pointer.moveTo(initial.x(),initial.y());
         camera.engage(p,"screen",()->close(p));
         if(!camera.locked(p))return;
-        sessions.put(id,new Session(event,layout,pointer,skin,clock+12));
+        var presentation=new ModalPresentation(p,plugin.getLogger(),skin.hideEmptyHands());
+        presentation.refresh(clock);
+        sessions.put(id,new Session(event,layout,pointer,skin,presentation,clock+12));
         event.markHandled();
         hud.show(p);
         plugin.getLogger().info("[cim-widget] open provider="+event.control().provider()+" board="+board);
@@ -89,7 +94,9 @@ public final class ValueWidgetHost implements Listener {
         Session s=sessions.get(p.getUniqueId());
         if(s==null)return;
         s.pointer.look(p.getYaw(),p.getPitch());
-        var selected=s.layout.closest(s.pointer.x(),s.pointer.y(),false);
+        var selected=s.layout.closest(s.pointer.rawX(),s.pointer.rawY(),false);
+        s.presentation.refresh(clock);
+        s.skin.dim().draw(frame);
         s.skin.draw(frame,s.layout,selected);
     }
     @EventHandler(priority=EventPriority.HIGHEST)
@@ -100,7 +107,7 @@ public final class ValueWidgetHost implements Listener {
         event.setCancelled(true);
         if(clock<s.earliestClick)return;
         s.pointer.look(p.getYaw(),p.getPitch());
-        var selection=s.layout.closest(s.pointer.x(),s.pointer.y(),false);
+        var selection=s.layout.closest(s.pointer.rawX(),s.pointer.rawY(),false);
         if(s.open.apply(selection)){
             plugin.getLogger().info("[cim-widget] native selection accepted "+selection);
             close(p);
@@ -120,7 +127,9 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
-        if(sessions.remove(p.getUniqueId())==null)return;
+        Session s=sessions.remove(p.getUniqueId());
+        if(s==null)return;
+        s.presentation.close();
         hud.hide(p);
         camera.release(p,"screen");
     }

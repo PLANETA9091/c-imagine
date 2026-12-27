@@ -11,13 +11,15 @@ public final class ScreenPointer {
         if(halfW<1||halfH<1)throw new IllegalArgumentException("pointer bounds");
         this.halfW=halfW;this.halfH=halfH;this.yaw=yaw;this.pitch=pitch;
     }
-    public void moveTo(int x,int y){this.x=clamp(x,halfW);this.y=clamp(y,halfH);}
+    public void moveTo(double x,double y){this.x=clamp(x,halfW);this.y=clamp(y,halfH);}
     public void look(float newYaw,float newPitch){
         x=clamp(x+wrap(newYaw-yaw)*SENSITIVITY,halfW);
         y=clamp(y+(newPitch-pitch)*SENSITIVITY,halfH);
         yaw=newYaw;pitch=newPitch;
     }
     public int x(){return (int)Math.round(x);}
+    public float rawX(){return (float)x;}
+    public float rawY(){return (float)y;}
     public int y(){return (int)Math.round(y);}
     private static float wrap(float degrees){float d=degrees%360f;return d>=180?d-360:d< -180?d+360:d;}
     private static double clamp(double value,int half){return Math.max(-half,Math.min(half,value));}
