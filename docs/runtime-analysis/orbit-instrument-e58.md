@@ -444,3 +444,136 @@ orbit instrument 16/16, legacy shader pack 2/2; shell audit 166/166,
 diff check clean. Full remote CI matrix and live state/motion are
 not yet measured. Captures/receipts under ignored local evidence;
 the seven-angle contact sheet is a review image, not served content.
+
+### Remaining pane discrepancy: actual base-game terrain variant RNG
+
+The two full-orbit reds are dominated by grass behind/around the
+thin panes, not a missing connected-texture primitive. The yaw+35
+paired crops show almost unchanged wooden pane surfaces and widespread
+grass differences. The actual 1.21.1 terrain fragment shader uses the
+ordinary texture sampler; 26.3's terrain path uses derivative-assisted
+nearest/rotated-grid supersampling. A diagnostic pack adds only an
+explicit mipmap-0 nearest `texelFetch` terrain shader to the existing
+best raw-MAE pack (independent source/target option validation; no other
+resource edits). Native full seven-angle replay: 60/61 threshold-green,
+raw MAE **2.470930**, versus 59/61 and **2.412829** on the unmodified
+terrain path. Reject as default: tolerance improves but raw worsens.
+
+The sharper diagnostic texture read reveals a second independent cause.
+Actual client bytecode: both `Mth.getSeed(x,y,z)` implementations use
+the same position hash; old `WeightedBakedModel.getQuads` chooses
+`abs((int) nextLong()) % totalWeight`, whereas current
+`WeightedVariants.collectParts -> WeightedList.getRandomOrThrow`
+uses `nextInt(totalWeight)`. Both grass blockstates have the same four
+equally weighted 90-degree rotations and same decoded texture.
+`grass-variant-report.py` projects the actual ground plane at y=-60
+(block Y -61) from the calibrated camera, correlates visible native
+texels with the four source sprite rotations solely as a diagnostic,
+and predicts rotations using the two actual random-selection laws.
+153 well-observed grass blocks, **153/153 old and 153/153 new variant
+predictions correct**, 106/153 different orientations. No per-pixel
+background correction, no screenshot textures, and no gate changes.
+
+Independent additional native close-orbit captures of the actual
+same p0 cells (front, +35, -35, rear 180, upward; radius 2.7;
+10 paired native frames, matching pose/state and whole-page
+receipts). `native-model-mask-report.py` uses actual raw source
+3D quads and decoded alpha sprites to predict visible selected-model
+pixels, including occluders, and reports original RGB differences:
+- Entire selected physical ROI: 155,030 pixels, raw MAE 1.4053.
+- Source geometry/alpha-predicted foreground: 96,648 pixels, raw MAE
+  0.4410; per-view 0.1667–0.5936. Interior only 0.4305; all foreground
+  edges retained in the 0.4410 result.
+- Other ROI: 58,382 pixels, raw MAE 3.0015.
+These are supplemental geometric diagnostics, not a substitute for
+the standing whole-crop gate. Actual best full-page raw metric
+remains 59/61 and 2.412829; exact RGB 0. Both panes are near-matching,
+not proven identical. Source/target base-grass variants are a genuine
+cross-version difference; fixing mod model variant selection requires
+respecting source random/context choices, not fitting the gallery.
+Raw native images and direction-sensitive receipts preserved.
+
+### First native Create motor-driven motion fixture — experimental
+
+The source uses actual Create 6.0.10 creative motor and connected
+shaft block entities in a reserved isolated world cell. No forged
+shaft NBT: real ordinary neighbor updates drive the persisted
+`Speed` from 0 to 16 to 0 RPM. Recorded each condition's actual
+60-frame/3-second silent native client video at matching physical
+pose and queried stable Speed before/after. The source shaft has
+zero raw frame change at both rest conditions; while powered all
+59 adjacent frame pairs changed (consecutive RGB MAE 3.0601).
+
+The packed vanilla probe uses the real six-polygon source shaft
+capture `create:shaft[axis=x,waterlogged=false]#qf8d0a3175db61654`
+(CMD 100001, 6 model elements; no screenshot or substitute geometry).
+Its console-only explicit `cim.f2v.kineticProbe=true` driver consumes
+the source receipt's measured RPM, applies source
+`KineticBlockEntityRenderer` angular law
+`renderTime * speed * 3 / 10 % 360` (degrees) through native item
+display transforms, preserving the captured stationary 22.5-degree
+position offset and block-center pivot. This is measured RPM replay
+on a native client, not automatic live bridge state propagation or
+phase-locked source rendering. First video pass: target rest
+0.0 adjacent-frame MAE, powered 1.8512 (58/59 changed frame pairs),
+but **stop remains incorrectly moving** (3.1926 adjacent-frame MAE)
+and dynamic appearance darkens due the capture's static directional
+lighting and rotated item-normal correction. This is a genuine red,
+not accepted motion parity. A second pilot changes only native
+transform publication: skip repeated equal angles, explicitly stop
+interpolation for a zero-speed sample, preserve quaternion
+hemisphere on wrap. Retest against the same source videos. Source
+shader/time/shading and automatic engine speed events still require
+separate work.
+
+Stop correction native retest: stop/run/stop all 60 frames each.
+Vanilla powered changes every one of 59 adjacent frame pairs (MAE
+1.9282); zero changes in both unpowered and stopped clips, and
+before/after rest screenshot hashes are identical on each stack.
+A separate chroma-only silhouette recurrence diagnostic (retaining
+the original luminance-gated result to expose darkening) finds the
+strongest lag at **19 frames in both real clients** at 20 Hz:
+source correlation 0.98895, vanilla 0.99525. Expected source
+square 90-degree recurrence at 16 RPM is 0.9375 seconds / 18.75
+frames. The measured 19-frame period is genuine locomotion evidence,
+not a phase comparison. Still wrong moving shading (gray area with
+luminance threshold falls to zero in probe vs 5,156 source).
+
+A third isolated native probe replaces exactly one item vertex shader
+expression: use Color directly rather than extra item diffuse.
+Old source block vertex shader has Color×lightmap, whereas the
+target item shader mixes item diffuse before lightmap. This global
+test-only bypass is not appropriate for arbitrary held items.
+Native stop/run/stop again verified (58/60/60 target frames; source
+60/60/60), no stop or rest motion, same 19-frame recurrence
+(correlation 0.99103), gray-area range 3,141–6,391 instead of
+0–6,395. It reduces severe darkening, but the animated material
+still differs from source (source 5,156–6,736; powered frame delta
+1.8274 vs source 3.0601). Keep experimental/default-off.
+
+Actual Catnip/Ponder bytecode in Create's embedded
+ponder-neoforge-1.0.82+mc1.21.1.jar provides a concrete next path:
+`AnimationTickHolder.getRenderTime(LevelAccessor)` uses native
+client ticks plus partialTicks, not server gameTime; therefore this
+probe's period is right but absolute phase remains unverified.
+`ShadeSeparatingSuperByteBuffer.calculateDiffuse` computes
+`min(1, .6*(max(0,L0·N)+max(0,L1·N))+.4)` with normalized
+renderer light directions and moving transformed normal. Its
+shade-swap vertex path separates prior shading. The target item
+shader already implements the same scalar formula, but the current
+captured pack has source diffuse baked into texture and artificial
+full-light normals. Next architecture: capture real pre-diffuse
+vertex color, actual native source normal/light vectors and phase
+metadata; carry normal-faithful native plane transforms and replay
+true dynamic diffuse rather than globally disabling item diffuse or
+baking a sequence. Feed speed/state automatically through the
+native engine bridge; test phase/state changes from real mods then
+expand registry. No claim of whole-world motion parity.
+
+All source/target motion videos and native receipts retained locally.
+A silent 8.9s side-by-side review clip uses original native frames
+from the actual motor and experimental target; camera is matched
+and crop is labelled, no frame phase warping. Close-orbit contact
+sheet is also saved. Native tests ran only on private virtual
+display, closed afterward. Restored best static pack/manifest;
+experimental terrain and motion shaders not promoted.

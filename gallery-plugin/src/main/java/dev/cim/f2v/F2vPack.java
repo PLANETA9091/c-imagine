@@ -7473,6 +7473,11 @@ public final class F2vPack {
                 && NativeLightParts.parent("test:block#qabc#lightpart:0:15").equals("test:block#qabc"),
                 "native light companion cannot resolve as a whole mesh");
 
+        expect(failures, NativeKineticProbe.deltaDegrees(20, 16) == 96.0
+                && NativeKineticProbe.deltaDegrees(20, -16) == -96.0
+                && NativeKineticProbe.deltaDegrees(125, 16) == 240.0
+                && NativeKineticProbe.deltaDegrees(900, 0) == 0.0,
+                "native kinetic source law: positive, negative, wrap and rest");
         pixelRouteSelftest(failures);
         compoundCanonicalSelftest(failures);
         capturedSpriteSelftest(failures);

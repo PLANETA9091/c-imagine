@@ -735,8 +735,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 + ") — bridge open");
     }
 
+    private NativeKineticProbe kineticProbe;
     @Override
     public void onDisable() {
+        if (kineticProbe != null) kineticProbe.stop();
         log().info(LOG_PREFIX + "paper plugin disabled");
     }
 
@@ -4604,6 +4606,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
      *  world (page swaps; the tag is shared with the truth leg). Returns the
      *  removed count. */
     private int galleryClear() {
+        if (kineticProbe != null) kineticProbe.stop();
         // 15-e91: the BE-ANIM drivers stop first (each receipts its sampled
         // dh range — the falsifier's own evidence rides the log)
         for (BeAnimDriver d : beAnimDrivers.values().toArray(new BeAnimDriver[0])) {
@@ -4680,6 +4683,38 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("gallerykinetic-probe")) {
+            if (!Boolean.getBoolean(NativeKineticProbe.FLAG) || !sender.isOp()
+                    || sender instanceof org.bukkit.entity.Player) {
+                sender.sendMessage(LOG_PREFIX + "kinetic probe is test-only and console-only");
+                return true;
+            }
+            try {
+                String result = callSync(() -> {
+                    if (kineticProbe == null) kineticProbe = new NativeKineticProbe(this);
+                    return switch (args[1]) {
+                        case "spawn" -> {
+                            GalleryPack.Resolved row = f2v.gallery().stream()
+                                    .filter(r -> NativeKineticProbe.CAPTURE.equals(GalleryPack.galleryLookupKey(r.stateId())))
+                                    .findFirst().orElseThrow(() -> new IllegalStateException("native shaft capture not present"));
+                            kineticProbe.spawn(row);
+                            yield "spawned native shaft cmd=" + row.cmd();
+                        }
+                        case "speed" -> {
+                            if (args.length != 3) throw new IllegalArgumentException("source speed required");
+                            kineticProbe.speed(Float.parseFloat(args[2]));
+                            yield "accepted source speed=" + args[2];
+                        }
+                        case "stop" -> {kineticProbe.stop();yield "stopped";}
+                        default -> throw new IllegalArgumentException("unknown probe action");
+                    };
+                });
+                sender.sendMessage(LOG_PREFIX + "kinetic probe " + result);
+            } catch (RuntimeException e) {
+                sender.sendMessage(LOG_PREFIX + "kinetic probe rejected: " + e.getMessage());
+            }
+            return true;
+        }
         // Offer the actual served snapshot after login so the stand can
         // observe the client's real download AND reload protocol result.
         if (args.length == 2 && args[0].equalsIgnoreCase("pack")) {
