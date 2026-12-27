@@ -11473,6 +11473,36 @@ public final class F2vPack {
                         * Math.signum(det) - new double[]{.2, 1, -.7}[r] / Math.sqrt(1.53)));
             }
         }
+        // A pre-diffuse kinetic plane must keep its physical normal instead
+        // of the artificial full-light normal of a baked static capture.
+        double nativeCorner = 0, nativeNormal = 0;
+        for (int i = 0; i < 256; i++) {
+            double[] angles = {random.nextDouble()*360-180,random.nextDouble()*360-180,random.nextDouble()*360-180};
+            double scale = .25+random.nextDouble()*4;
+            JsonObject source = JsonParser.parseString("{\"from\":[2,3,4],\"to\":[14,15,4.02],\"shade\":false,\"shade_direction_override\":\"up\",\"rotation\":{\"origin\":[8,8,8],\"x\":0,\"y\":0,\"z\":0},\"faces\":{\"south\":{\"uv\":[0,0,16,16],\"texture\":\"#s\"}}}").getAsJsonObject();
+            JsonObject rot=source.getAsJsonObject("rotation");
+            for(int j=0;j<3;j++)rot.addProperty(new String[]{"x","y","z"}[j],angles[j]);
+            UnlitBlockModel.Plane plane=UnlitBlockModel.nativeNormalPlane(source,scale);
+            expect(failures,!plane.element().has("rotation")&&!plane.element().has("shade_direction_override")
+                    && plane.element().get("faces").equals(source.get("faces")),"native normal: only physical transform moved");
+            double[][] before=ObjMesh.columnsOf(angles[0],angles[1],angles[2]);
+            JsonArray m=plane.transformation();
+            for(double x:new double[]{2./16,14./16})for(double y:new double[]{3./16,15./16}){
+                double[] pt={x,y,4.02/16};
+                for(int r=0;r<3;r++){
+                    double want=.5,got=m.get(r*4+3).getAsDouble();
+                    for(int c=0;c<3;c++){
+                        want+=scale*before[c][r]*(pt[c]-.5);got+=m.get(r*4+c).getAsDouble()*pt[c];
+                    }
+                    nativeCorner=Math.max(nativeCorner,Math.abs(want-got));
+                }
+            }
+            // Orthogonal matrix times uniform scale: transformed normal is
+            // exactly its third column normalized, also under motion.
+            for(int r=0;r<3;r++)nativeNormal=Math.max(nativeNormal,
+                    Math.abs(m.get(r*4+2).getAsDouble()/scale-before[2][r]));
+        }
+        expect(failures,nativeCorner<1e-9&&nativeNormal<1e-9,"native normal: arbitrary corners and actual shader normal preserved");
         expect(failures, maxCorner < 1e-9, "unlit: arbitrary planes/oversized scale preserve all corners");
         expect(failures, maxNormal < 1e-9, "unlit: native item diffuse is neutral independently of the lightmap pin");
     }

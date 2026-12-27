@@ -96,6 +96,31 @@ final class UnlitBlockModel {
         return new Plane(element, matrix);
     }
 
+    /**
+     * Native dynamic geometry with PRE-diffuse RGB. Bake the south plane
+     * unrotated so FaceBakery emits its exact local Z normal, then restore
+     * the original rotation as an item-node rigid transform. Unlike plane(),
+     * the shader normal follows the true physical source surface. Opt-in
+     * only for the separately verified native kinetic capture.
+     */
+    static Plane nativeNormalPlane(JsonObject source, double scale) {
+        JsonObject old = source.getAsJsonObject("rotation");
+        double[][] original = old == null ? identity()
+                : transpose(ObjMesh.columnsOf(angle(old, "x"), angle(old, "y"), angle(old, "z")));
+        double[] origin = old == null ? new double[]{.5, .5, .5} : vector(old, "origin", 1.0 / 16);
+        double[] moved = apply(original, origin);
+        JsonArray matrix = new JsonArray();
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) matrix.add(scale * original[r][c]);
+            matrix.add(scale * (origin[r] - moved[r]) + (1 - scale) / 2);
+        }
+        for (double v : new double[]{0,0,0,1}) matrix.add(v);
+        JsonObject elem = source.deepCopy();
+        elem.remove("rotation");
+        elem.remove("shade_direction_override");
+        return new Plane(elem, matrix);
+    }
+
     private static double angle(JsonObject object, String key) {
         return object.has(key) ? object.get(key).getAsDouble() : 0;
     }

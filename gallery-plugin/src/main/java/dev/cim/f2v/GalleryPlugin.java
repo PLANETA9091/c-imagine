@@ -4695,10 +4695,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                     return switch (args[1]) {
                         case "spawn" -> {
                             GalleryPack.Resolved row = f2v.gallery().stream()
-                                    .filter(r -> NativeKineticProbe.CAPTURE.equals(GalleryPack.galleryLookupKey(r.stateId())))
+                                    .filter(r -> NativeKineticProbe.capture().equals(GalleryPack.galleryLookupKey(r.stateId())))
                                     .findFirst().orElseThrow(() -> new IllegalStateException("native shaft capture not present"));
                             kineticProbe.spawn(row);
-                            yield "spawned native shaft cmd=" + row.cmd();
+                            yield "spawned native shaft cmd=" + row.cmd() + " model=" + GalleryPack.galleryLookupKey(row.stateId());
                         }
                         case "speed" -> {
                             if (args.length != 3) throw new IllegalArgumentException("source speed required");

@@ -22,6 +22,22 @@ import java.util.List;
 final class NativeKineticProbe {
     static final String FLAG = "cim.f2v.kineticProbe";
     static final String CAPTURE = "create:shaft[axis=x,waterlogged=false]#qf8d0a3175db61654";
+    static final String NORMAL_HASH = "cim.f2v.kineticNativeNormalHash";
+    static final String STATE = "create:shaft[axis=x,waterlogged=false]";
+
+    static String capture() {
+        String hash=System.getProperty(NORMAL_HASH);
+        if(hash==null)return CAPTURE;
+        if(!hash.matches("[0-9a-f]{16}"))throw new IllegalArgumentException("invalid native normal capture hash");
+        return STATE+"#q"+hash;
+    }
+
+    static boolean usesNativeNormals(String state,String hash) {
+        String expected=System.getProperty(NORMAL_HASH);
+        return expected!=null && expected.matches("[0-9a-f]{16}") && expected.equals(hash)
+                && GalleryPack.galleryLookupKey(state).split("#",2)[0].equals(STATE);
+    }
+
     private final GalleryPlugin plugin;
     private ItemDisplay display;
     private BukkitTask task;
@@ -42,7 +58,7 @@ final class NativeKineticProbe {
     /** Spawn in the exact source fixture coordinates, with native mesh pivot. */
     void spawn(GalleryPack.Resolved row) {
         stop();
-        if (!CAPTURE.equals(GalleryPack.galleryLookupKey(row.stateId())) || row.lightBlock()<0 || row.lightSky()<0) {
+        if (!capture().equals(GalleryPack.galleryLookupKey(row.stateId())) || row.lightBlock()<0 || row.lightSky()<0) {
             throw new IllegalArgumentException("native fixture capture missing");
         }
         var world=plugin.getServer().getWorlds().get(0);

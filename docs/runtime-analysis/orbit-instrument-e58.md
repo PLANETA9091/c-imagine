@@ -577,3 +577,105 @@ and crop is labelled, no frame phase warping. Close-orbit contact
 sheet is also saved. Native tests ran only on private virtual
 display, closed afterward. Restored best static pack/manifest;
 experimental terrain and motion shaders not promoted.
+
+## 2026-12-27 — native default instancer and pre-diffuse normal pilot
+
+The earlier Catnip-only architectural premise was incomplete: on the
+actual default Create client, the ordinary BER path is skipped in favor
+of Flywheel. A source observation initially produced live motor video
+and **no Catnip vertex receipt**. The isolated backend-off experiment then
+captured actual Catnip source attributes; the setting was restored,
+and a separate native default-backend run observed the model passed to
+the real Flywheel instancer. No source shader or rendered output was
+replaced by the diagnostic agent.
+
+The version-pinned isolated Java 21 agent in
+`scripts/cimscene/native-shade-agent/` records the true source renderer
+locals *before* and *after* diffuse, physical normal, normalized
+light directions, packed light, client render time and actual speed.
+Its independently observed live Flywheel model uses 24 vertices,
+36 indices, ENTITY cardinal lighting, smooth_when_embedded light shader,
+AO true, mipmapped block atlas. The actual unrotated mesh colors are all
+RGBA (1,1,1,1); the X shaft's actual instance quaternion is -90°
+around Z, then 22.5° rest offset around X. Its native shader uses the
+same entity light-direction law, rather than the alternative chunk
+cardinal polynomial. Source fallback 2,355 complete actual draw samples,
+56,520 vertices (1,717 rest draws, 638 at 16 RPM), match the independently
+computed diffuse to 1.40e-7 and angle to 5.30e-6 radians. The fallback's
+light vectors are (±.16169043,.8084522,∓.5659165); packed light at
+this fixture is sky 15, block 0. This is measured fallback light,
+not a blanket claim about Flywheel smooth lighting.
+
+The actual fallback and default mesh positions and normals match
+within 9.47e-8/9.26e-8 blocks/vector components after native instance
+rotation and camera translation removal. The default's native UVs
+are **not identical**: eight sprite-local components changed
+(end-face orientation). The replay derives the true default atlas UV
+into the source sprite-local coordinate system, via actual paired
+vertex UVs (affine coordinate residual 6.93e-14). No image matching
+or fitted lighting coefficients. All 24 original geometry corners
+match within 1.70e-6 blocks. The resulting capture is separately
+content-addressed `qf3e51eb8e85d2c31` instead of overwriting original
+`qf8d0a3175db61654`.
+
+The native-normal item path is scoped to an explicit hash via
+`-Dcim.f2v.kineticNativeNormalHash=f3e51eb8e85d2c31` at both build and
+probe runtime. It emits a true local south plane and restores the
+physical rigid model rotation at the native item-node transform;
+the real item diffuse now sees the actual moving normal, not a forced
+full-light normal or pre-baked static diffuse. No global item shader
+override. Separate classic lightmap experiment was used as in the
+previous native trials. All 256 randomized corner and normal matrix
+tests pass. With the new flag **absent**, the prior static Create
+pack was rebuilt: all 13,418 resources exactly equal, no additions
+or removals, and resolved manifest byte-identical. The best actual
+static full page remains 59/61 tolerance-green, 427 crops, raw MAE
+2.412829, zero exact; it was not regraded using the shaft diagnostic.
+
+Two independent native target stop/run/stop trials used the same
+source-observed 0→16→0 RPM on vanilla and the same camera. The second
+trial verifies actual spawned model key + CMD from server response
+(`qf3e51eb8e85d2c31`, 100001.0); hard-coded receipt labels are no
+longer accepted. Source and both target runs each captured 60 frames
+per condition. Both target rested and stopped clips have exactly zero
+consecutive raw RGB change and matching before/after still hashes.
+Source default powered consecutive RGB MAE 3.04560; new target
+3.03596, independent repeat 2.96500, versus old frozen-shade
+1.9282 and global bypass 1.8274 in previous native trials. This is a
+motion activity metric, **not** per-frame image equality. Old target
+gray area could fall to zero, new target stays 4,739–6,393 on the
+repeat (source 5,157–6,735, with additional adjacent native shaft
+geometry). Current source strongest chroma recurrence at 18 frames
+and target at 19, earlier source at 19; native 20 Hz capture jitter
+and independent sample clocks preclude absolute phase claims.
+
+Matched rest central-side geometry diagnostic (middle 44% of shaft,
+excludes source's adjoining shafts and endcaps, retains edges):
+2,732 source-predicted foreground pixels; old raw channel MAE
+7.379453 -> **0.141532**, same value in two independent new runs
+(98.08% reduction). 865 model pixels remain nonidentical.
+The full 5,890-pixel ROI raw MAE 7.375325 -> 1.919298. This is an
+honest one-view model diagnostic, not a replacement for full orbit
+acceptance, and does not prove exact powered phase or lighting in
+all contexts. Keep opt-in.
+
+Real recordings, renderer receipts, native bytecode, separately derived
+pack and native rest-mask/motion reports are under ignored local
+evidence. Java package and selftest ALL OK, 5 new negative/instrument
+unit tests, 3 previous diagnostics, 166 workflow shell blocks, diff
+check. Best static pack restored, Flywheel DEFAULT restored, private
+virtual display and test JVMs closed.
+
+Next: bind live layer data (not RCON receipt replay) to the normal-faithful
+model via the existing `LiveBridge.track/adopt`, `LiveBridge.tick`,
+and actual `save\tx\ty\tz` request for the tracked native block entity.
+The existing engine's `cim.live` Function is already used by the
+gallery plugin; inspect whether its save/tick receipts carry actual
+Create KineticBlockEntity Speed changes. Reuse scanner proof
+`KineticBytecodeScanner` and version-independent data contract.
+Verify real motor placement/disconnection drives actual layer state,
+automatic vanilla rotation/stop and removal without injected RPM.
+Phase still needs a source client/server clock and interpolation
+contract; expand to native multi-axis shaft/cog/gearbox states only
+after actual bridge and arbitrary-angle tests. No changes to the
+separate engine checkout in this milestone.

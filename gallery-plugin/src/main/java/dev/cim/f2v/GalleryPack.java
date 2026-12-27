@@ -6745,7 +6745,8 @@ public final class GalleryPack {
         recordScale(ref, k);
         entries.put(modelFile, wrapper.toString().getBytes(StandardCharsets.UTF_8));
         if (block) {
-            registerUnlitBlockLayers(jars, wrapper, ref, k, entries, elementTints, elementMaterials, elementLightTints);
+            registerUnlitBlockLayers(jars, wrapper, ref, k, entries, elementTints, elementMaterials, elementLightTints,
+                    NativeKineticProbe.usesNativeNormals(stateKey, hash));
         }
         return ref;
     }
@@ -7289,7 +7290,7 @@ public final class GalleryPack {
                                                  TreeMap<String, byte[]> entries,
                                                  List<double[]> elementTints,
                                                  List<String> elementMaterials,
-                                                 List<double[]> elementLightTints) {
+                                                 List<double[]> elementLightTints, boolean nativeNormals) {
         Map<String, JsonArray> ordinary = new LinkedHashMap<>();
         JsonArray children = new JsonArray();
         int elementIdx = -1;
@@ -7301,7 +7302,8 @@ public final class GalleryPack {
                 ordinary.computeIfAbsent(material, unused -> new JsonArray()).add(element);
                 continue;
             }
-            UnlitBlockModel.Plane unlit = UnlitBlockModel.plane(element, scale);
+            UnlitBlockModel.Plane unlit = nativeNormals
+                    ? UnlitBlockModel.nativeNormalPlane(element, scale) : UnlitBlockModel.plane(element, scale);
             JsonObject child = wrapper.deepCopy();
             child.addProperty("render_type", "minecraft:" + material);
             JsonArray one = new JsonArray();

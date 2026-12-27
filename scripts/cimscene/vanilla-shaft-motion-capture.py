@@ -9,6 +9,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -16,7 +17,17 @@ spec=importlib.util.spec_from_file_location("orbit_walk",Path(__file__).with_nam
 ow=importlib.util.module_from_spec(spec);spec.loader.exec_module(ow)
 
 
-def capture(transport,source,out):
+DEFAULT_MODEL="create:shaft[axis=x,waterlogged=false]#qf8d0a3175db61654"
+
+
+def spawned_model(response,expected):
+    m=re.search(r"spawned native shaft cmd=([0-9]+(?:\.[0-9]+)?) model=(create:shaft\[axis=x,waterlogged=false\]#q[0-9a-f]{16})",response)
+    if not m or m.group(2)!=expected:
+        raise RuntimeError("actual target spawn model is missing or differs from expected native capture")
+    return m.group(2),float(m.group(1))
+
+
+def capture(transport,source,out,expected_model=DEFAULT_MODEL):
     display=os.environ.get("DISPLAY","")
     if display!=":77":raise ValueError("use isolated private virtual X display")
     _,host,port,pw=transport.split(":",3)
@@ -41,8 +52,8 @@ def capture(transport,source,out):
         raise RuntimeError("native target camera not confirmed")
     time.sleep(5)
     result=send("cim gallerykinetic-probe spawn")
-    if "spawned native shaft cmd=" not in result:raise RuntimeError("target native captured model not spawned")
     try:
+        model,cmd=spawned_model(result,expected_model)
         for clip in s["clips"]:
             label=clip["condition"];rpm=clip["speed_before"]
             response=send(f"cim gallerykinetic-probe speed {rpm}")
@@ -58,7 +69,7 @@ def capture(transport,source,out):
                             "game_time_before":gt0.strip(),"game_time_after":gt1.strip(),
                             "file":path.name,"sha256":ow.sha(path),"preview_sha256":ow.sha(out/(label+".png"))})
         receipt={"schema":"vanilla-create-shaft-motion-probe-v1","stack":"ours",
-                 "source_receipt_sha256":ow.sha(source),"model":"create:shaft[axis=x,waterlogged=false]#qf8d0a3175db61654",
+                 "source_receipt_sha256":ow.sha(source),"model":model,"cmd":cmd,
                  "shaft":s["shaft"],"axis":s["axis"],"camera":s["camera"],"yaw":s["yaw"],"pitch":s["pitch"],
                  "scope":"measured source RPM replay; phase/shading/automatic bridge unverified","clips":records}
         (out/"motion-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
@@ -69,5 +80,6 @@ def capture(transport,source,out):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--transport",required=True);p.add_argument("--source",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
-    a=p.parse_args();capture(a.transport,a.source,a.out)
+    p.add_argument("--expected-model",default=DEFAULT_MODEL)
+    a=p.parse_args();capture(a.transport,a.source,a.out,a.expected_model)
 if __name__=="__main__":main()
