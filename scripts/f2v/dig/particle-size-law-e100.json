@@ -1,0 +1,46 @@
+{
+ "schema": "particle-size-law-e100-v1",
+ "leg": "the billboard size law's own measurement \u2014 the first plaque (the vanilla default law + the terrain half-law + the sugar override); the per-family sweep + the wiring scale column ride the pre-registered landing flight",
+ "client_jar": {
+  "path": "/home/z/my-project/work/client/client.jar",
+  "sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "pin_prefix": "4508d006323f24fa",
+  "pin_matches": true
+ },
+ "classes_sha256": {
+  "net/minecraft/client/particle/Particle.class": "8a81cda4aad5f54ea153fc35edb287166819b2d2809501359902c00fccf71798",
+  "net/minecraft/client/particle/SingleQuadParticle.class": "e248908f58bc7490e55d0ce52452ab8ab9f9a32a9b80c44c39ef352b788b7682",
+  "net/minecraft/client/particle/TerrainParticle.class": "9bfb5b935fdd19bf57f398fb96c1882a23c4bd51d0ea18bd6c0f0fd4fb5d716a"
+ },
+ "supplementaries_jar_sha256": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0",
+ "decompiler": "Vineflower 1.10.1",
+ "vanilla_default_law": {
+  "particle_bbox": "setSize(0.2F, 0.2F) in the Particle constructor; the scale surface setSize(0.2F * scale, 0.2F * scale) \u2014 the /particle command's own scale law",
+  "sprite_quad": "SingleQuadParticle.quadSize = 0.1F * (random.nextFloat() * 0.5F + 0.5F) * 2.0F",
+  "range": [
+   0.1,
+   0.2
+  ],
+  "mean": 0.15,
+  "law": "the vanilla sprite particle's own quad extent is RANDOM PER PARTICLE in [0.1, 0.2] \u2014 a single fixed billboard scale can only ride one point of the truth's own range"
+ },
+ "terrain_law": {
+  "quad": "TerrainParticle halves the default AFTER the base constructor (this.quadSize /= 2.0F)",
+  "range": [
+   0.05,
+   0.1
+  ],
+  "grade": "rCol=gCol=bCol=0.6F \u2014 the vanilla block particles carry a 60% gray grade",
+  "sugar_override": "supplementaries' SugarParticle calls setColor(1.0F, 1.0F, 1.0F) after super \u2014 the family's own undimmed white look rides while the half-size law keeps",
+  "sugar_range": [
+   0.05,
+   0.1
+  ]
+ },
+ "law_vs_billboard": {
+  "billboard_default": 0.2,
+  "default_families": "the 0.2 = the truth's own [0.1, 0.2] range's UPPER BOUND (the 1.33x mean gap rides the pixel join's own ae/luma_scale as data \u2014 never a gate)",
+  "sugar": "the 0.2 = 2-4x the family's own [0.05, 0.1] \u2014 the sugar row's own measured size gap"
+ },
+ "landing_route_pre_registered": "the PRE-REGISTERED landing route: the wiring TSV gains the per-family scale column (the family's own law's mid: the default families 0.15, the terrain-half families 0.075) and the plugin's display transform reads it on its own flight; the falsifier = the orbit set's multi-angle shots"
+}
