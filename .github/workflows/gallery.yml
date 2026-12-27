@@ -2291,7 +2291,7 @@ jobs:
             [ "$((PAGE % K))" = "$SI" ] || continue
             FOUND=1
             python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
-              "truth-orbit/$STEM" --only-families supplementaries:bellows --stack truth
+              "truth-orbit/$STEM" --only-families supplementaries:bellows --stack truth --pivot page-center
             test -f "truth-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
             grep -q 'supplementaries' "truth-orbit/$STEM/orbit.tsv" \
               || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
@@ -4039,7 +4039,7 @@ jobs:
             [ "$((PAGE % K))" = "$SI" ] || continue
             FOUND=1
             python3 scripts/cimscene/orbit-walk.py "$M" rcon:127.0.0.1:25575:cimgate \
-              "ours-orbit/$STEM" --only-families supplementaries:bellows --stack ours
+              "ours-orbit/$STEM" --only-families supplementaries:bellows --stack ours --pivot page-center
             test -f "ours-orbit/$STEM/orbit.tsv" || { echo "orbit.tsv missing for $STEM"; exit 1; }
             grep -q 'supplementaries' "ours-orbit/$STEM/orbit.tsv" \
               || { echo "orbit.tsv carries no bellows wall for $STEM"; exit 1; }
@@ -6418,7 +6418,7 @@ jobs:
             if ! python3 scripts/cimscene/orbit-join.py \
                 --truth "$T" --ours "$O" \
                 --manifest "scenes/gallery-$STEM.tsv" \
-                --out "gallery-verdict/orbit-$STEM.json" --require-angles; then
+                --out "gallery-verdict/orbit-$STEM.json" --require-angles --pivot page-center; then
               echo "ORBIT GATE FAILED: $STEM on owning shard $SHARD"
               ORBIT_MISSING=1
             fi

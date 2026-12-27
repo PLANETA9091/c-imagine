@@ -259,7 +259,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     private record PageRow(dev.cim.f2v.GalleryPack.Resolved row,
                            int ax, int ay, int az,
                            int cells, int elements,
-                           java.util.Set<String> perCellKeys) {
+                           java.util.Set<String> perCellKeys,
+                           java.util.Set<String> representedKeys) {
     }
 
     /**
@@ -1249,14 +1250,14 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 new java.util.HashMap<>();
         java.util.Map<Float, String> byCmd = new java.util.HashMap<>();
         for (dev.cim.f2v.GalleryPack.Resolved r : gallery) {
-            byState.putIfAbsent(r.stateId(), r);
+            byState.putIfAbsent(GalleryPack.galleryLookupKey(r.stateId()), r);
             byCmd.putIfAbsent(r.cmd(), r.modelRef());
             String id = r.stateId();
             int q = id.indexOf("#q");
             if (q >= 0) {
-                byQuadHash.putIfAbsent(id.substring(q + 2), r);
-                byQuadState.putIfAbsent(id.substring(0, q), r);
-                byQuadStateAll.computeIfAbsent(id.substring(0, q),
+                byQuadHash.putIfAbsent(GalleryPack.quadContextKey(id), r);
+                byQuadState.putIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)), r);
+                byQuadStateAll.computeIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)),
                         ignored -> new java.util.ArrayList<>()).add(r);
             }
         }
@@ -1367,7 +1368,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 // per-cell rows REPLACE the state's plain tint for their
                 // cells, never add to it).
                 dev.cim.f2v.GalleryPack.Resolved pick =
-                        byState.get(state + "@" + base + ":c" + (x + 5)
+                        byState.get(GalleryPack.galleryLookupKey(state) + "@" + base + ":c" + (x + 5)
                                 + ",r" + (y + 60));
                 if (pick == null) {
                     pick = dev.cim.f2v.GalleryPack.pickResolved(
@@ -1396,7 +1397,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 // THE MULTI-MESH EXTRAS (verbatim guard: only when the pick
                 // rode the bare-state capture row)
                 java.util.List<dev.cim.f2v.GalleryPack.Resolved> extras =
-                        pick == byQuadState.get(state)
+                        pick == byQuadState.get(GalleryPack.galleryLookupKey(state))
                                 ? dev.cim.f2v.GalleryPack.remainingCapturedMeshes(
                                         byQuadStateAll, pick, state)
                                 : java.util.List.of();
@@ -1447,6 +1448,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             // their own per-cell displays after the page display (the
             // per-cell path = the 498-proven rendering).
             java.util.Set<String> perCellKeys = new java.util.HashSet<>();
+            java.util.Set<String> representedKeys = new java.util.HashSet<>();
             java.util.List<String> children = new java.util.ArrayList<>();
             int eligible = 0;
             for (ParsedCell c : parsed) {
@@ -1483,6 +1485,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                     ei++;
                 }
                 children.add(insertTransformation(node, dx, dy, 0.0));
+                representedKeys.add(key);
                 eligible++;
             }
             int cellsRepresented = eligible;
@@ -1522,7 +1525,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             pageRowsBuilt.add(new PageRow(
                     new dev.cim.f2v.GalleryPack.Resolved("page:" + base + "#g0",
                             nextCmd, synth.ref(), 0, 0, true, dominantPinB, dominantPinS, 0f),
-                    ax, ay, az, cellsRepresented, synth.elements(), perCellKeys));
+                    ax, ay, az, cellsRepresented, synth.elements(), perCellKeys, java.util.Set.copyOf(representedKeys)));
             nextCmd += 1.0f;
             modelIdx++;
             hybridKeys.put(base, perCellKeys);
@@ -1549,7 +1552,14 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
      * pack CMDs through the F2vState gallery rows (visual-gallery.resolved.tsv).
      * Returns the placed count.
      */
-    private int galleryPage(String ns, int page) {
+    /** Count distinct represented physical cells, not spawned displays. */
+    private record PageReceipt(int placed, int represented, int expected) {
+        String marker() {
+            return "placed=" + placed + " represented=" + represented + " expected=" + expected;
+        }
+    }
+
+    private PageReceipt galleryPage(String ns, int page) {
         return galleryPage(ns, page, "gallery-" + ns + "-p" + page + ".tsv");
     }
 
@@ -1560,11 +1570,11 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
      * (.ctx.tsv, .light, .benbt) resolves off the manifest name, so the
      * pitch-2 page's light field and CT indices ride with it unchanged.
      */
-    private int galleryPage(String ns, int page, String manifestName) {
+    private PageReceipt galleryPage(String ns, int page, String manifestName) {
         if (f2v == null || f2v.gallery().isEmpty()) {
             log().warning(LOG_PREFIX + "f2v gallery: no gallery rows in the pack "
                     + "(build the pack with visual-gallery.tsv)");
-            return 0;
+            return new PageReceipt(0, 0, 0);
         }
         java.util.Map<String, dev.cim.f2v.GalleryPack.Resolved> byState = new java.util.HashMap<>();
         // 14-bt THE MESH INDEX: the pack's quad rows name ONE representative
@@ -1596,13 +1606,13 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         // captured light fields.
         java.util.Map<String, java.util.List<dev.cim.f2v.GalleryPack.Resolved>> byQuadStateAll = new java.util.HashMap<>();
         for (dev.cim.f2v.GalleryPack.Resolved r : f2v.gallery()) {
-            byState.putIfAbsent(r.stateId(), r);
+            byState.putIfAbsent(GalleryPack.galleryLookupKey(r.stateId()), r);
             String id = r.stateId();
             int q = id.indexOf("#q");
             if (q >= 0) {
-                byQuadHash.putIfAbsent(id.substring(q + 2), r);
-                byQuadState.putIfAbsent(id.substring(0, q), r);
-                byQuadStateAll.computeIfAbsent(id.substring(0, q),
+                byQuadHash.putIfAbsent(GalleryPack.quadContextKey(id), r);
+                byQuadState.putIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)), r);
+                byQuadStateAll.computeIfAbsent(GalleryPack.galleryLookupKey(id.substring(0, q)),
                         ignored -> new java.util.ArrayList<>()).add(r);
             }
         }
@@ -1610,7 +1620,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 manifestName);
         if (!Files.isRegularFile(mf)) {
             log().warning(LOG_PREFIX + "f2v gallery: manifest missing: " + mf);
-            return 0;
+            return new PageReceipt(0, 0, 0);
         }
         final java.util.List<String[]> cells = new java.util.ArrayList<>();
         try {
@@ -1637,7 +1647,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             }
         } catch (IOException ioe) {
             log().warning(LOG_PREFIX + "f2v gallery: manifest read failed " + mf + ": " + ioe);
-            return 0;
+            return new PageReceipt(0, 0, 0);
         }
         // 14-ak CT: the seed's per-cell tile indices (gallery_ct.py,
         // verified against the real create classes 515/515) — the pack
@@ -1674,8 +1684,9 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         final String lightPath = (mfName.endsWith(".tsv")
                 ? mfName.substring(0, mfName.length() - 4) : mfName) + ".light";
         final java.util.Map<String, int[]> lightField = lightFieldOrEmpty(mf.resolveSibling(lightPath));
-        Integer placed = callSync(() -> {
+        PageReceipt placed = callSync(() -> {
             int n = 0;
+            java.util.Set<String> represented = new java.util.HashSet<>();
             // 14-du: the previous page's light blocks go first, then this
             // page's truth-measured light field lands before any display
             // spawns — the lit cells' surroundings render at the truth's
@@ -1808,6 +1819,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                                 + " uuid=" + display.getUniqueId());
                         groups++;
                         cellsRepresented += pr.cells();
+                        represented.addAll(pr.representedKeys());
                         elementsTotal += pr.elements();
                     }
                     log().info(LOG_PREFIX + "f2v gallery: page " + page + " PAGE-LANE DONE — "
@@ -1818,6 +1830,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             }
             int deltaSkipped = 0;
             for (String[] row : cells) {
+                if (row.length < 5) continue;
+                String cellKey = row[1] + "," + row[2] + "," + row[3] + "," + row[4];
                 // 14-e71 THE HYBRID FILTER: on a page-lane page only the
                 // excluded (ineligible-node) cells spawn per-cell
                 if (pageLaneHybridKeys != null) {
@@ -1844,6 +1858,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                     String existingState = existing.getBlockData().getAsString();
                     if (existingState.equals(row[4])) {
                         deltaSkipped++;
+                        represented.add(cellKey);
                         continue;
                     }
                 } catch (NumberFormatException gateBad) {
@@ -1872,7 +1887,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         ? manifestName.substring(0, manifestName.length() - 4)
                         : manifestName;
                 dev.cim.f2v.GalleryPack.Resolved picked =
-                        map.get(state + "@" + manifestBase + ":c" + (x + 5)
+                        map.get(GalleryPack.galleryLookupKey(state) + "@" + manifestBase + ":c" + (x + 5)
                                 + ",r" + (y + 60));
                 if (picked == null) {
                     picked = dev.cim.f2v.GalleryPack.pickResolved(map, byQuadState,
@@ -2027,6 +2042,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         spawnBeAnimCell(page, row, bareAnim, at, tr, material,
                                 pinBlockAo, pinSkyAo, aoPct);
                         n++;
+                        represented.add(cellKey);
                         continue;
                     }
                 }
@@ -2067,6 +2083,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         + "; q=" + gR.x + "," + gR.y + "," + gR.z + "," + gR.w
                         + "; s=" + gS.x + "," + gS.y + "," + gS.z + "]");
                 n++;
+                represented.add(cellKey);
                 // 14-cy FULLBRIGHT COMPANION: the mesh's mod light-override
                 // quads (the LED/window art the truth renders fullbright)
                 // split into their own composite — same transform, pinned
@@ -2099,7 +2116,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 // position-calibrated 14-ak CT tile or 14-bt ctx hash row
                 // already carries that position's full content, and drawing
                 // the bare state's other meshes on top would double it.
-                if (r == byQuadState.get(state)) {
+                if (r == byQuadState.get(GalleryPack.galleryLookupKey(state))) {
                     java.util.List<dev.cim.f2v.GalleryPack.Resolved> extras =
                             dev.cim.f2v.GalleryPack.remainingCapturedMeshes(byQuadStateAll, r, state);
                     for (dev.cim.f2v.GalleryPack.Resolved extra : extras) {
@@ -2142,10 +2159,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 log().info(LOG_PREFIX + "f2v gallery: page " + page + " delta gate: "
                         + deltaSkipped + " cell(s) already match the world band, no display");
             }
-            return n;
+            return new PageReceipt(n, represented.size(), cells.size());
         });
         galleryPageAmbientParticles(ns, page, manifestName, cells);
-        return placed == null ? 0 : placed;
+        return placed == null ? new PageReceipt(0, 0, cells.size()) : placed;
     }
 
     // =====================================================================
@@ -4662,10 +4679,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         if (args.length >= 3 && args[0].equalsIgnoreCase("gallerypage")) {
             try {
                 int page = Integer.parseInt(args[2]);
-                int placed = galleryPage(args[1], page,
+                PageReceipt placed = galleryPage(args[1], page,
                         "gallery-" + args[1] + "-p" + page + ".tsv");
                 sender.sendMessage(LOG_PREFIX + "gallerypage " + args[1]
-                        + " p" + page + " -> placed=" + placed);
+                        + " p" + page + " -> " + placed.marker());
             } catch (NumberFormatException nfe) {
                 sender.sendMessage(LOG_PREFIX + "gallerypage: bad page number: " + args[2]);
             }
@@ -4681,10 +4698,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         if (args.length >= 3 && args[0].equalsIgnoreCase("galleryisopage")) {
             try {
                 int page = Integer.parseInt(args[2]);
-                int placed = galleryPage(args[1], page,
+                PageReceipt placed = galleryPage(args[1], page,
                         "gallery-blockiso-" + args[1] + "-p" + page + ".tsv");
                 sender.sendMessage(LOG_PREFIX + "galleryisopage " + args[1]
-                        + " p" + page + " -> placed=" + placed);
+                        + " p" + page + " -> " + placed.marker());
             } catch (NumberFormatException nfe) {
                 sender.sendMessage(LOG_PREFIX + "galleryisopage: bad page number: " + args[2]);
             }
@@ -4701,10 +4718,10 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         if (args.length >= 3 && args[0].equalsIgnoreCase("galleryvariantblockentity")) {
             try {
                 int page = Integer.parseInt(args[2]);
-                int placed = galleryPage(args[1], page,
+                PageReceipt placed = galleryPage(args[1], page,
                         "gallery-variant-blockentity-" + args[1] + "-p" + page + ".tsv");
                 sender.sendMessage(LOG_PREFIX + "galleryvariantblockentity " + args[1]
-                        + " p" + page + " -> placed=" + placed);
+                        + " p" + page + " -> " + placed.marker());
             } catch (NumberFormatException nfe) {
                 sender.sendMessage(LOG_PREFIX + "galleryvariantblockentity: bad page number: " + args[2]);
             }

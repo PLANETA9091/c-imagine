@@ -94,6 +94,25 @@ class GeometryTest(unittest.TestCase):
         self.assertAlmostEqual(cam0[1], gd.EYE_Y, places=6)
         self.assertAlmostEqual(cam0[2], 5.5 - gd.DIST, places=6)
 
+    def test_page_center_preserves_radius_and_full_wall_coverage(self):
+        # Actual Create p0 has occupied rows from -60 through -54, x=-5..5.
+        # At old eye-centered pivot, many upper cells go off-screen at pitch.
+        rows = [{"wall":"1","col":str(c),"row":str(r),
+                 "x":str(gd.GALLERY_X0+c),"y":str(gd.GALLERY_Y0+r),"z":"9"}
+                for c in range(11) for r in range(7)]
+        centers = oj.cell_centers(rows)
+        frame = np.zeros((H,W,3), dtype=np.uint8)
+        bad = {"legacy":0,"page-center":0}
+        for mode in bad:
+            pivot = ow.orbit_pivot(rows, mode)
+            for _, yaw, pitch in ow.ORBIT_SET:
+                cam = ow.camera_position(pivot,yaw,pitch)
+                self.assertAlmostEqual(math.dist(cam,pivot),ow.DIST,places=6)
+                bad[mode] += sum(oj.crop_at(frame,cam,yaw,pitch,v) is None
+                                 for v in centers.values())
+        self.assertGreater(bad["legacy"],0)
+        self.assertEqual(bad["page-center"],0)
+
     def test_basis_axes(self):
         f, r, u = oj.camera_basis(0.0, 0.0)
         self.assertAlmostEqual(f[2], 1.0, places=9)   # south
@@ -143,16 +162,18 @@ class StageTest(unittest.TestCase):
             def send(command):
                 calls.append(command)
                 if command.startswith("cim gallerypage"):
-                    return "gallerypage create p14 -> placed=1"
+                    return "gallerypage create p14 -> placed=1 represented=1 expected=1"
                 return "cimviewer" if command == "list" else "OK"
             r = ow.stage_page(m, "ours", send)
             self.assertEqual(r["proof"]["placed"], 1)
             self.assertEqual(calls, ["kill @e[type=!player]", "cim galleryclear",
                                      "cim gallerypage create 14", "list", "cim lightpoke 0 0"])
             with self.assertRaisesRegex(RuntimeError, "no matching ours"):
-                ow.stage_page(m, "ours", lambda _: "gallerypage create p15 -> placed=1")
-            with self.assertRaisesRegex(RuntimeError, "placed no visible subjects"):
-                ow.stage_page(m, "ours", lambda _: "gallerypage create p14 -> placed=0")
+                ow.stage_page(m, "ours", lambda _: "gallerypage create p15 -> placed=1 represented=1 expected=1")
+            with self.assertRaisesRegex(RuntimeError, "incomplete page placement"):
+                ow.stage_page(m, "ours", lambda _: "gallerypage create p14 -> placed=0 represented=0 expected=1")
+            with self.assertRaisesRegex(RuntimeError, "no matching ours"):
+                ow.stage_page(m, "ours", lambda _: "gallerypage create p14 -> placed=1")
 
 class JoinEndToEndTest(unittest.TestCase):
     COLS, ROWS = 4, 2
@@ -299,9 +320,10 @@ class JoinEndToEndTest(unittest.TestCase):
             self._frames(root, {"truth": truth, "ours": ours})
             for side, d in (("truth", truth), ("ours", ours)):
                 (d / "orbit.tsv").write_bytes((root / "orbit.tsv").read_bytes())
-                receipt = {"schema": "orbit-scene-receipt-v2", "stack": side,
+                receipt = {"schema": "orbit-scene-receipt-v3", "stack": side,
+                           "manifest_cells": self.COLS * self.ROWS,
                            "wall": "1", "manifest_sha256": ow.sha(manifest),
-                           "proof": {"fresh_done": "2", "previous_done": "1"} if side == "truth" else {"placed": 8},
+                           "proof": {"fresh_done": "2", "previous_done": "1"} if side == "truth" else {"placed": 8, "represented": 8, "expected": 8},
                            "frames": {}}
                 for name, _, _ in ow.ORBIT_SET:
                     filename = "wall_1" + ("" if name == "a0" else "__" + name) + ".png"
@@ -309,7 +331,14 @@ class JoinEndToEndTest(unittest.TestCase):
                 (d / "scene-receipt.json").write_text(json.dumps(receipt))
             rep = oj.join(truth, ours, manifest, 60000, require_receipts=True)
             self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], self.COLS * self.ROWS)
-            (ours / "scene-receipt.json").unlink()
+            recpath = ours / "scene-receipt.json"
+            rec = json.loads(recpath.read_text())
+            rec["proof"]["represented"] = 1
+            recpath.write_text(json.dumps(rec))
+            missed = oj.join(truth, ours, manifest, 60000, require_receipts=True)
+            self.assertEqual(missed["orbit_acceptance"]["orbit_green_cells"], 0)
+            self.assertEqual({g["reason"] for g in missed["capture_gaps"]}, {"incomplete-ours-placement"})
+            recpath.unlink()
             rep = oj.join(truth, ours, manifest, 60000, require_receipts=True)
             self.assertEqual(rep["orbit_acceptance"]["orbit_green_cells"], 0)
             self.assertEqual(len(rep["capture_gaps"]), 7)

@@ -90,6 +90,20 @@ def teleport_pose(eye, yaw, pitch):
     return (x, y, z, float(f"{yaw:.1f}"), float(f"{pitch:.1f}")), (x, y + EYE_HEIGHT, z)
 
 
+def orbit_pivot(rows, mode="legacy"):
+    """Same physical orbit radius, with either the historical anchor or
+    the page's actual bounding-box center. Centering avoids off-frame
+    cells without shrinking models, changing FOV or changing the gate."""
+    z = max(float(r["z"]) for r in rows) + 0.5
+    if mode == "legacy":
+        return CAM_X, EYE_Y, z
+    if mode != "page-center":
+        raise ValueError(f"unknown orbit pivot mode {mode}")
+    xs = [float(r["x"]) + 0.5 for r in rows]
+    ys = [float(r["y"]) + 0.5 for r in rows]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, z
+
+
 def sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
@@ -129,13 +143,13 @@ def stage_page(manifest, stack, send, *, timeout=60, wait=time.sleep):
         send("cim galleryclear")
         command = f"cim gallerypage {ns} {p}"
         response = send(command)
-        marker = re.search(rf"gallerypage {re.escape(ns)} p{p} -> placed=(\d+)\b", response)
+        marker = re.search(rf"gallerypage {re.escape(ns)} p{p} -> placed=(\d+) represented=(\d+) expected=(\d+)\b", response)
         if not marker:
             raise RuntimeError(f"{manifest.name}: no matching ours placed marker")
-        placed = int(marker.group(1))
-        if placed <= 0:
-            raise RuntimeError(f"{manifest.name}: ours placed no visible subjects")
-        proof = {"placed": placed}
+        placed, represented, expected = map(int, marker.groups())
+        if represented != len(rows) or expected != len(rows):
+            raise RuntimeError(f"{manifest.name}: incomplete page placement ({represented}/{len(rows)} cells)")
+        proof = {"placed": placed, "represented": represented, "expected": expected}
     else:
         raise ValueError(f"unknown stack: {stack}")
     after = sha(manifest)
@@ -145,7 +159,7 @@ def stage_page(manifest, stack, send, *, timeout=60, wait=time.sleep):
     if "cimviewer" not in online:
         raise RuntimeError(f"{manifest.name}: viewer is not online")
     send(f"{'cimscene' if stack == 'truth' else 'cim'} lightpoke 0 0")
-    return {"schema": "orbit-scene-receipt-v2", "stack": stack,
+    return {"schema": "orbit-scene-receipt-v3", "stack": stack,
             "wall": f"{ns}-p{p}", "manifest_sha256": after,
             "manifest_cells": len(rows), "command": command, "proof": proof}
 
@@ -226,6 +240,7 @@ def main():
     wall_arg = None
     only_families = set()
     stack = None
+    pivot = "legacy"
     i = 0
     while i < len(argv):
         if argv[i] == "--wall":
@@ -236,6 +251,11 @@ def main():
             i += 2
         elif argv[i] == "--stack":
             stack = argv[i + 1]
+            i += 2
+        elif argv[i] == "--pivot":
+            pivot = argv[i + 1]
+            if pivot not in ("legacy", "page-center"):
+                raise SystemExit("invalid --pivot (legacy or page-center)")
             i += 2
         else:
             pos.append(argv[i])
@@ -259,11 +279,7 @@ def main():
 
     def wall_center(w):
         wr = [r for r in rows if str(r["wall"]) == str(w)]
-        # the orbit pivots on the JOIN's own camera pivot: (CAM_X, EYE_Y,
-        # wall plane). The wall plane z rides the cells' face plane
-        # (block z + 0.5) — the depth the join models as DIST.
-        z = max(float(r["z"]) for r in wr) + 0.5
-        return CAM_X, EYE_Y, z
+        return orbit_pivot(wr, pivot)
 
     def orbit_positions(w):
         c = wall_center(w)
@@ -307,6 +323,7 @@ def main():
         if receipt["wall"] != walls[0]:
             raise RuntimeError("materialized page and orbit wall differ")
         receipt["frames"] = {}
+        receipt["pivot_mode"] = pivot
         time.sleep(2.)
     vtools = os.environ.get("CIM_VTOOLS", "vtools")
     plan = [(w,) + ang for w in walls for ang in orbit_positions(w)]

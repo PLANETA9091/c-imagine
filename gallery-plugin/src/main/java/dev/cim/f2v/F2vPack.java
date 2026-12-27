@@ -9561,7 +9561,7 @@ public final class F2vPack {
         byState.put(capture.stateId(), capture);
         byState.put(ct.stateId(), ct);
         byQuadState.put("fakemod:block/globe", capture);
-        byQuadHash.put("abc123", capture);
+        byQuadHash.put(GalleryPack.quadContextKey(capture.stateId()), capture);
         expect(failures,
                 GalleryPack.pickResolved(byState, byQuadState, byQuadHash,
                         "fakemod:block/globe", null) == capture,
@@ -9578,6 +9578,17 @@ public final class F2vPack {
                 GalleryPack.pickResolved(byState, byQuadState, byQuadHash,
                         "fakemod:block/other", "abc123") == capture,
                 "14-dh: a ctx hash resolves through the captured mesh itself (14-bt stands)");
+        expect(failures,
+                GalleryPack.pickResolved(byState, byQuadState, byQuadHash,
+                        "fakemod:block/other", "qabc123") == capture,
+                "native q-prefixed ctx resolves the same exact geometry");
+        GalleryPack.Resolved gear = new GalleryPack.Resolved(
+                "create:gear[axis=x,part=start]#qabc789", CMD_BASE + 5, "g5", 0, 0, true);
+        byQuadState.put(GalleryPack.galleryLookupKey("create:gear[axis=x,part=start]"), gear);
+        byQuadHash.put(GalleryPack.quadContextKey(gear.stateId()), gear);
+        expect(failures, GalleryPack.pickResolved(byState, byQuadState, byQuadHash,
+                "create:gear[part=START,axis=x]", null) == gear,
+                "native enum case and property order resolve the exact captured state");
         expect(failures,
                 GalleryPack.pickResolved(byState, byQuadState, byQuadHash,
                         "fakemod:block/plain", null) == null,

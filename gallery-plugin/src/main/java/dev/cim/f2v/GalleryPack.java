@@ -126,13 +126,39 @@ public final class GalleryPack {
      * @param state       the manifest cell's state string (bare)
      * @param ctKey       the position's ctx tile key or null
      */
+    /** One lookup spelling across NeoForge enum serialization and pack rows.
+     * Property names/values are the resource-pack blockstate spelling;
+     * preserve all capture and cell suffixes exactly (including the q). */
+    static String galleryLookupKey(String id) {
+        int br = id.indexOf('[');
+        int close = id.indexOf(']', br + 1);
+        if (br < 0 || close < br) return id;
+        String base = id.substring(0, br);
+        String[] props = id.substring(br + 1, close)
+                .toLowerCase(java.util.Locale.ROOT).split(",");
+        java.util.Arrays.sort(props);
+        return base + "[" + String.join(",", props) + "]" + id.substring(close + 1);
+    }
+
+    /** Prefix is part of the ctx contract: rows use #qHASH, ctx uses qHASH. */
+    static String quadContextKey(String id) {
+        int marker = id.indexOf("#q");
+        return marker < 0 ? null : id.substring(marker + 1);
+    }
+
     public static Resolved pickResolved(Map<String, Resolved> byState,
                                  Map<String, Resolved> byQuadState,
                                  Map<String, Resolved> byQuadHash,
                                  String state, String ctKey) {
+        state = galleryLookupKey(state);
         Resolved picked = ctKey == null ? null : byState.get(state + "#" + ctKey);
         if (picked == null && ctKey != null) {
             picked = byQuadHash.get(ctKey);
+            // Old fixtures used the bare digest, whereas native ctx files
+            // carry qHASH. Accept both without stripping the real key.
+            if (picked == null && !ctKey.startsWith("q")) {
+                picked = byQuadHash.get("q" + ctKey);
+            }
         }
         if (picked == null) {
             picked = byQuadState.get(state);
@@ -162,7 +188,7 @@ public final class GalleryPack {
     public static java.util.List<Resolved> remainingCapturedMeshes(
             Map<String, java.util.List<Resolved>> byQuadStateAll,
             Resolved picked, String state) {
-        java.util.List<Resolved> all = byQuadStateAll.get(state);
+        java.util.List<Resolved> all = byQuadStateAll.get(galleryLookupKey(state));
         if (all == null || all.size() < 2) {
             return java.util.List.of();
         }

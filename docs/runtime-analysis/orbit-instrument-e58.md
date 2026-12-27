@@ -213,3 +213,54 @@ This is a calibrated native one-page improvement, not a full gallery
 matrix or universal vanilla compatibility certification. Captured quad
 atlas/animation and item/fluid coordinate corrections require independent
 validation; there has been no main-branch deployment.
+
+### Captured geometry replay and missing-subject correction
+
+The source seed from run 52083653426 contains 61 actual #q meshes for
+Create p0. Its 61 world-coordinate/state pairs exactly match the local
+real NeoForge fixture (older enum casing and metadata differ).
+`slice-gallery-pack.py` extracts a lightweight *test fixture* from the
+original CI pack: source SHA1 is verified; the selected native context
+hashes, 122 resolved rows and 61 states are retained; all selected paper
+dispatch node values and 702 resources are preserved, with only unrelated
+dispatch/atlas entries removed. No model geometry, tint, texture or sprite
+is synthesized, camera-fitted, resampled, or replaced by a screenshot.
+
+Actual native replay of that fixture exposed another silent failure: 44
+gearshift cells were not rendered at all. The ctx keys are `qHASH`, but
+both replay index builders dropped the leading q. Additionally the older
+truth enum spelling (e.g. `part=START`) did not match canonical lower-case
+resource-pack states. Preserve q in the mesh index, canonicalize only
+state properties at lookup, preserve capture/position suffixes, and support
+legacy bare digest inputs. Native candidate log: all 61 actual cells placed
+and all 61 exact position-specific captured mesh hashes resolved; zero
+missing CMD warnings. Shared mesh hashes may legitimately have more than
+one resolved CMD, so compare hash identity, not only one representative's
+numeric command.
+
+The v3 ours receipt records distinct represented physical cells, not
+display entity count: grouped models and real native world cells count
+once, missing cells cannot pass. The actual command reports
+`placed=61 represented=61 expected=61`. Old v2 ours receipts are not
+sufficient, but v2 truth staging proof remains usable for the same scene.
+Native seven-angle calibrated legacy-pivot report: 38/61 tolerance-green
+(up from 32/61 with static-resource models); 31/31 fully covered gearshift
+cells green, 13 gearshift cells incomplete, 7/16 panes and 0/1 full window
+green. Raw RGB average channel difference 4.7257 (previous 8.0714; same
+crop geometry, 402 samples). 0/61 raw identical. This is actual static
+pose capture, not proof of moving shaft animation.
+
+A centered orbit pivots on the actual world-cell bounding rectangle
+rather than the old standing camera's eye Y. The radius, FOV, original
+source resolution, angles and thresholds stay fixed. New receipts record
+the pivot mode; strict joins derive the expected pose independently from
+the manifest and reject the other mode. Legacy anchor mode remains
+available for comparison. Centered coverage is tested separately; never
+compare its tolerance score as though it used the legacy pivot.
+
+Centered native parity: all 61 cells were fully covered at every one of
+the seven angles (427 valid crops, no missing captures, no exclusions).
+49/61 tolerance-green (41/44 gearshift, 8/16 panes, 0/1 full window).
+Raw MAE 4.8806 over the new camera framing; raw identical cells 0. This
+separate framing is evidence of full capture coverage and remaining
+model/shading gaps, not a directly comparable paired MAE improvement.

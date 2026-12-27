@@ -235,13 +235,13 @@ def read_frame(path):
     return np.asarray(im).astype(np.int64)
 
 
-def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_receipts=False):
+def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_receipts=False, pivot="legacy"):
     rows, walls = read_manifest(manifest_path, wall_override)
     truth = load_shots(truth_dir)
     ours = load_shots(ours_dir)
 
     report = {"gate": gate, "walls": [], "totals": {},
-              "expected_angles": list(EXPECTED_ANGLES), "capture_gaps": [],
+              "expected_angles": list(EXPECTED_ANGLES), "capture_gaps": [], "pivot_mode": pivot, "orbit_distance": DIST,
               "receipt_mode": "required" if require_receipts else "diagnostic-unverified"}
     per_angle = {}
     per_cell = {"orbit_green": 0, "cells": 0, "coverage_complete": 0,
@@ -260,14 +260,24 @@ def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_r
     def receipt_error(directory, side, w, angle, shot):
         try:
             r = json.loads((pathlib.Path(directory) / "scene-receipt.json").read_text())
-            if (r["schema"] != "orbit-scene-receipt-v2" or r["stack"] != side
-                    or r["wall"] != w or r["manifest_sha256"] != ow.sha(manifest_path)):
+            allowed = {"orbit-scene-receipt-v3"}
+            if side == "truth":
+                # v2 truth already proves fresh scene staging and frame hashes.
+                # Only the ours placement receipt was strengthened in v3.
+                allowed.add("orbit-scene-receipt-v2")
+            if (r["schema"] not in allowed or r["stack"] != side
+                    or r["wall"] != w or r["manifest_sha256"] != ow.sha(manifest_path)
+                    or r.get("pivot_mode", "legacy") != pivot):
                 return "wrong-scene-receipt"
             proof = r["proof"]
             if side == "truth" and (not proof["fresh_done"] or proof["fresh_done"] == proof["previous_done"]):
                 return "stale-truth-page"
-            if side == "ours" and (not isinstance(proof["placed"], int) or proof["placed"] <= 0):
-                return "invalid-ours-placement"
+            if side == "ours":
+                expected = sum(str(row["wall"]) == w for row in rows)
+                if (not isinstance(proof["placed"], int) or proof["placed"] < 0
+                        or proof["represented"] != expected or proof["expected"] != expected
+                        or r["manifest_cells"] != expected):
+                    return "incomplete-ours-placement"
             frame = r["frames"][angle]
             if frame["filename"] != pathlib.Path(shot["file"]).name or frame["sha256"] != ow.sha(shot["file"]):
                 return "frame-receipt-mismatch"
@@ -283,8 +293,9 @@ def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_r
             return "wrong-angle-pose"
         # Anchor-only legacy data may still be read diagnostically, but it
         # can never substitute for the remaining six named angles.
-        anchor = anchor_camera_for(wall_cells)
-        expected = ow.camera_position((anchor[0], anchor[1], anchor[2] + DIST), yaw, pitch)
+        center = ow.orbit_pivot(wall_cells, pivot)
+        anchor = ow.camera_position(center, 0.0, 0.0)
+        expected = ow.camera_position(center, yaw, pitch)
         cam = shot["cam"] or (anchor if angle == "a0" else None)
         if cam is None or any(not math.isfinite(x) for x in cam):
             return "missing-or-nonfinite-camera"
@@ -324,8 +335,9 @@ def join(truth_dir, ours_dir, manifest_path, gate, wall_override=None, require_r
                     shots[side] = shot
             if reason is None:
                 ta, oa = shots["truth"], shots["ours"]
-                tc = ta["cam"] or anchor_camera_for(wall_cells)
-                oc = oa["cam"] or anchor_camera_for(wall_cells)
+                anchor = ow.camera_position(ow.orbit_pivot(wall_cells, pivot), 0.0, 0.0)
+                tc = ta["cam"] or anchor
+                oc = oa["cam"] or anchor
                 if math.dist(tc, oc) > POSE_TOLERANCE:
                     reason = "mismatched-camera-position"
                     missing("pair", w, angle, reason)
@@ -436,11 +448,13 @@ def main():
                     help="the wall id when the manifest is one page's cell schema "
                          "(default: derived from the gallery-<ns>-p<page>.tsv stem)")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--pivot", choices=("legacy","page-center"), default="legacy",
+                    help="must match capture pivot; both retain the same 8.5-block radius")
     ap.add_argument("--require-angles", action="store_true",
                     help="fail structural missing/mismatched captures after writing the report")
     args = ap.parse_args()
     report = join(args.truth, args.ours, args.manifest, args.gate, args.wall,
-                  require_receipts=args.require_angles)
+                  require_receipts=args.require_angles, pivot=args.pivot)
     text = json.dumps(report, indent=2, sort_keys=True)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
