@@ -4711,6 +4711,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         case "motor-off" -> {kineticLayerProbe.motor(false);yield kineticLayerProbe.status();}
                         case "status" -> kineticLayerProbe.status();
                         case "fixture-status" -> kineticLayerProbe.fixtureStatus();
+                        case "motor-value" -> kineticLayerProbe.motorValue();
                         case "stop" -> {kineticLayerProbe.stop();yield kineticLayerProbe.status();}
                         default -> "unknown native layer probe command";
                     };

@@ -951,3 +951,52 @@ Next capture native hover/hold interaction with matching player
 camera and face, derive native positioning and value board, connect
 actual embedded ScrollValueBehaviour and real speed propagation.
 Do not claim equivalent stock client UI without real validation.
+
+### Native value setting proof and rejected stock-dialog experiment
+
+Actual real Create source, north face from eye at (31.4375,-56.5,6.6):
+native value box 16 RPM, source right-button held opens its original
+two-row board; release selected 120 and actual motor + both shafts
+saved ScrollValue/Speed120. West face no UI. Native motor behavior
+slot is at 31.4375,-56.5,9.21875 on north face, scale .5/font .015625.
+Native original ScrollValueRenderer invokes wideOutline() which is
+VALUE_BOX_HOVER_6PX from original icons.png tile (2,8), not a screenshot.
+Engine proof bridge uses adopted real block outline shape clip, original
+slot transform fromSide/testHit and original KineticScrollValueBehaviour
+setValueSettings with actual native ValueSettings(row,magnitude).
+No direct Speed NBT change; native code calls its own network callback.
+This is a narrow motor proof, NOT universal production widget routing.
+Actual v2 vanilla right click and native stock dialog selected 120, native
+all 3 changed to 120; clicking wrong face left all 120; reverse clicked,
+native all 3 -120. 930 native sample steps, zero incomplete. Source
+original hold-release and target real stock dialog intentionally
+different; this dialog was REJECTED by the user, and must not ship.
+Actual hover icon/anchor and text are proof only. Cleanup v2 exposed a
+listener-unregistration proxy failure fixed by lifetime registration;
+actual separate headless v3 lifecycle repeated spawn/on/off/stop/stop
+twice (70+64 samples, zero incomplete), all six releases and server exit0.
+Source/target packs restored, temporary isolated op revoked, tutorial
+option restored, no owner normal worlds modified. Native source and
+target screenshots and log hashes: native-motor-ui-v2-report.json,
+truth-motor-hover-v1-*.png, vanilla-motor-ui-v2-*.png,
+native-motor-hover-v2-comparison.jpg, native-motor-ui-lifecycle-v3-receipt.txt.
+
+Latest user explicitly rejects vanilla dialog and requires UNIVERSAL
+every mod, with existing menu framework. Verified exact historical
+ScreenHud, ScreenPack, HudFrame, HudPack, HudService, CameraLock,
+ScreenWidgetEvent were removed by c-neopaper 43ca41b refactor
+(engine extraction); c-imagine F2vPack currently reports HUD/GUI
+contributions absent. Existing LiveLane is a partial port of old
+ScreenHud live driver only. Restore shared menu/HUD renderer, font
+atlas/camera lock/virtual pointer and widget event plumbing into
+c-imagine, not stock dialog nor a separate special motor UI. Generic
+schema and native behavior adapters/scanners should work across mod
+families; use actual motor only as test fixture and verify additional
+native widget types without per-block special UI. Actual source board
+texture is original value_settings.png and real source layout logic.
+Stock 26.3 cannot send raw mouse release or client GUI cursor to
+server; preserve existing pointer/camera-lock architecture and test
+actual packet/input semantics, explicitly report limitations. No
+claim universal until registry coverage.
+
+Native motor control engine proof commit 80c3aff.
