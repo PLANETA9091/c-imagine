@@ -7886,39 +7886,39 @@ public final class F2vPack {
                                 + Integer.toHexString(argb & 0xFFFFFF)
                                 + " want " + Integer.toHexString(want));
             }
-            // the REAL classpath table (the committed harvest): 110 rows,
-            // the e52 kept + the e53/e54 widenings + the e55 loop tick and
-            // train_door widening, four families, every row valid; 15-e64:
-            // the two parked train_door block rows retired to the model
-            // route (their captured meshes replay through the #q channel —
-            // the tiles shadowed it since e55), the route SHRINKS (the e58
-            // never-extend law holds)
+            // A matching harvest must not manufacture a served model when
+            // the ordinary model-space path is missing. The crop remains
+            // available only through the explicit forensic synthesizer above.
+            TreeMap<String, byte[]> served = new TreeMap<>();
+            var servedRows = GalleryPack.build(List.of(),
+                    List.of(new GalleryPack.Input(state)), served, new ArrayList<>());
+            expect(failures, !GalleryPack.PIXEL_CAPTURE_LIVE
+                            && servedRows.stream().noneMatch(r -> r.modelRef().startsWith("c-imagine:gallery/px"))
+                            && served.keySet().stream().noneMatch(k -> k.startsWith("assets/c-imagine/models/gallery/px")),
+                    "pixel route: matching crop is excluded from normal served pack");
+            Path stale = Files.createTempFile("stale-pixel-manifest", ".tsv");
+            try {
+                Files.writeString(stale, pc.stateId() + "\t1234\tc-imagine:gallery/px0\n");
+                boolean rejected = false;
+                try {
+                    GalleryPack.readResolvedManifest(stale);
+                } catch (IOException expected) {
+                    rejected = expected.getMessage().contains("Screenshot tile");
+                }
+                expect(failures, rejected, "pixel route: stale served tile manifest is rejected");
+            } finally {
+                Files.deleteIfExists(stale);
+            }
+            // The split lab no longer ships the former 110 screenshot
+            // harvest rows as classpath resources. Their absence is a real
+            // pack property, not a missing geometry problem. Keep the
+            // synthetic forensic test above, and fail if screenshot
+            // harvest assets are accidentally bundled into the live jar.
             GalleryPack.pixelCaptureOverride = null;
             List<GalleryPack.PixelCapture> real = GalleryPack.pixelCaptures();
-            expect(failures, real.size() == 110,
-                    "pixel route: the harvest table rides 110 rows (80 kept"
-                            + " + 25 train_door + 5 healed — the e64 retirement"
-                            + " removed the two shadowed block tiles), got "
+            expect(failures, real.isEmpty(),
+                    "pixel route: live plugin carries no screenshot harvest rows, got "
                             + real.size());
-            boolean allFamily = true;
-            for (GalleryPack.PixelCapture r : real) {
-                if (!r.state().startsWith("supplementaries:barnacles")
-                        && !r.state().startsWith("biomesoplenty:barnacles")
-                        && !r.state().startsWith("biomesoplenty:webbing")
-                        && !r.state().startsWith("create:train_door")) {
-                    allFamily = false;
-                }
-                if (!r.stateId().equals(r.state() + "@" + r.cellKey())) {
-                    allFamily = false;
-                }
-                if (!(r.fromX() < r.toX() && r.fromY() < r.toY())) {
-                    allFamily = false;
-                }
-            }
-            expect(failures, allFamily,
-                    "pixel route: every harvest row = the four scoped"
-                            + " families (the barnacles pair, the webbing,"
-                            + " the train door) with a valid rect");
         } finally {
             GalleryPack.pixelCaptureOverride = null;
             GalleryPack.pixelPngOverride = null;

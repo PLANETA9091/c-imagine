@@ -305,6 +305,10 @@ public final class GalleryPack {
                 continue;
             }
             String ref = parts.length >= 3 ? parts[2].trim() : "";
+            if (ref.startsWith("c-imagine:gallery/px")) {
+                throw new IOException("Screenshot tile in served gallery manifest: " + ref
+                        + "; rebuild the pack with the model-space-only path");
+            }
             int xRot = 0, yRot = 0;
             boolean composite = true;
             try {
@@ -652,33 +656,9 @@ public final class GalleryPack {
                 warnings.add("gallery: " + state + " resolution failed: " + e);
             }
         }
-        // 15-e52 THE PIXEL-CAPTURE ROUTE's own rows: appended AFTER the
-        // legacy channels so the legacy rows keep their emission order and
-        // the pixel rows take their own cmds (the own-cmd law verbatim).
-        // THE INPUT-GATE: a pixel row is a per-cell VARIANT of an existing
-        // state row — it rides only when its bare state is among THIS
-        // build's inputs (the canonical spelling, the e330 law). Synthetic
-        // fixture builds (the selftests' 9-row packs) never see another
-        // build's harvest rows; a production gallery build carries the
-        // variants for exactly the states it resolves.
-        if (PIXEL_CAPTURE_LIVE) {
-            java.util.Set<String> inputStates = new java.util.HashSet<>();
-            for (String s : seen.keySet()) {
-                inputStates.add(canonicalState(s));
-            }
-            for (PixelCapture pc : pixelCaptures()) {
-                if (!inputStates.contains(canonicalState(pc.state()))) {
-                    continue;
-                }
-                String ref = synthesizePixelComposite(pc, compositeIdx++,
-                        entries, warnings);
-                if (ref == null) {
-                    continue;
-                }
-                out.add(new Resolved(pc.stateId(), cmd, ref, 0, 0, true));
-                cmd += 1.0f;
-            }
-        }
+        // Screenshot crops are reference evidence, never served geometry.
+        // Keep the historical harvest and synthesizer for forensic unit tests
+        // only; a normal pack must resolve the ordinary model-space channels.
         // 15-e91 THE ADOPT SURFACE (the dig's route, the e90 receipt's
         // pre-registered fix leg): per BE-ANIM family present in THIS build,
         // the four part models per facing — the parts table's quad subsets
@@ -857,11 +837,12 @@ public final class GalleryPack {
      * for composite models), so no pin can double-grade them. The legacy
      * pin fields ride (-1/-1).</p>
      *
-     * <p>PARKING LAW (the e47/e48 discipline): a judged regression parks
-     * the route by flipping THIS constant to {@code false} — the build
-     * then drops every pixel row and the pack is byte-neutral to the
-     * pre-route state (the legacy rows' emission order and cmds never
-     * moved: the pixel rows append AFTER the loop).</p>
+     * <p>2026-12-27 MODEL-SPACE-ONLY LAW: historical crop synthesis is
+     * retained solely as a forensic falsifier. The production build no
+     * longer has a screenshot-row emission branch; stale resolved
+     * manifests referring to px models are rejected. The following
+     * experimental record describes the historical route, not a feature
+     * that can be enabled by changing a switch.</p>
      *
      * <p>15-e53 THE CALIBRATION PARK LAW (the study receipt
      * download/pixelroute-e53-study.json): the e52 landing pre-registered
@@ -884,7 +865,7 @@ public final class GalleryPack {
      * funnel branch's measured comment) closes the last source-side
      * lever.</p>
      */
-    static final boolean PIXEL_CAPTURE_LIVE = true;
+    static final boolean PIXEL_CAPTURE_LIVE = false; // diagnostic harvest only; no served rows
 
     /** The classpath prefix of the harvest's table + crops. */
     static final String PIXEL_ROUTE_PATH = "/f2v/pixelroute";
