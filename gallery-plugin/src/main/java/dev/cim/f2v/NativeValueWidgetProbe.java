@@ -20,20 +20,19 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Test-only actual view ray / native motor value box front end.
+ * Test-only actual view ray / native value widget family front end.
  * The hover uses a true source icon, native anchor and actual native value.
  * The historical stock-dialog proof was rejected. Open requests go through
  * the shared HUD/widget framework contract, never a vanilla dialog.
- * The actual Create behaviour still performs the setting and propagation.
+ * The actual provider discovers the native control and applies the selection.
  */
-final class NativeMotorUiProbe implements Listener {
+final class NativeValueWidgetProbe implements Listener {
     static final String FLAG="cim.f2v.motorUiProbe";
-    static final String MOTOR="31\t-57\t9";
     static final NamespacedKey ICON=NamespacedKey.fromString("c-imagine:native_motor_hover");
-    static final String LABEL="Generated Speed in RPM";
     private final GalleryPlugin plugin;
     private final Function<String,String> request;
     private Interaction clickTarget;
+    private int cellX,cellY,cellZ;
     private ItemDisplay outline;
     private TextDisplay number,label;
     private UUID viewerId;
@@ -41,16 +40,17 @@ final class NativeMotorUiProbe implements Listener {
     private Hit previous;
     private long clock,dialogUntil;
     private long lifecycle;
-    record Hit(String face,double x,double y,double z,float scale,float font,int rpm){}
-    NativeMotorUiProbe(GalleryPlugin p,Function<String,String> request){plugin=p;this.request=request;}
+    record Hit(String provider,String behaviour,String face,double x,double y,double z,float scale,float font,
+               String token,boolean applied,ValueBoardLayout.Board board){}
+    NativeValueWidgetProbe(GalleryPlugin p,Function<String,String> request){plugin=p;this.request=request;}
     static boolean enabled(){return Boolean.getBoolean(FLAG);}
-    void start(){
+    void start(int x,int y,int z){
         if(!enabled())return;
-        if(!NativeKineticFixture.enabled())throw new IllegalStateException("motor UI requires complete native fixture");
-        if(clickTarget!=null)throw new IllegalStateException("motor UI already active");
+        if(clickTarget!=null)throw new IllegalStateException("widget UI already active");
+        cellX=x;cellY=y;cellZ=z;
         lifecycle++;
         var world=plugin.getServer().getWorlds().getFirst();
-        clickTarget=world.spawn(new Location(world,31.5,-57,9.5),Interaction.class,e->{
+        clickTarget=world.spawn(new Location(world,x+.5,y,z+.5),Interaction.class,e->{
             e.setInteractionWidth(1f);e.setInteractionHeight(1f);e.setResponsive(true);e.addScoreboardTag("cimgal");
         });
         // One listener for plugin lifetime, inactive whenever clickTarget is null.
@@ -66,21 +66,27 @@ final class NativeMotorUiProbe implements Listener {
     private Player viewer(){
         var v=Bukkit.getPlayerExact("cimviewer");
         return v!=null&&v.isOp()&&v.getGameMode()==GameMode.CREATIVE&&clickTarget!=null&&
-                v.getWorld().equals(clickTarget.getWorld())&&v.getEyeLocation().distanceSquared(clickTarget.getLocation())<36?v:null;
+                v.getWorld().equals(clickTarget.getWorld())&&v.getEyeLocation().distanceSquared(clickTarget.getLocation())<36&&
+                v.getInventory().getItemInMainHand().isEmpty()&&v.getInventory().getItemInOffHand().isEmpty()?v:null;
     }
-    private String ray(Player p,String op){
+    private String prefix(Player p,String op){return "widget-native\t"+p.getUniqueId()+"\t"+p.getName()+"\t"+op+"\t";}
+    private String rayFields(Player p){
         Location a=p.getEyeLocation(),b=a.clone().add(a.getDirection().multiply(5d));
-        return "motor-control\t"+MOTOR+"\t"+op+"\t"+a.getX()+"\t"+a.getY()+"\t"+a.getZ()+"\t"+b.getX()+"\t"+b.getY()+"\t"+b.getZ();
+        return cellX+"\t"+cellY+"\t"+cellZ+"\t"+a.getX()+"\t"+a.getY()+"\t"+a.getZ()+
+                "\t"+b.getX()+"\t"+b.getY()+"\t"+b.getZ()+"\tcreative\t0";
     }
+    private String ray(Player p,String op){return prefix(p,op)+rayFields(p);}
     static Hit parse(String answer){
-        if(answer.equals("motor-miss\n"))return null;
-        String line=answer.split("\n",2)[0];
-        String[] f=line.split("\t");
-        if(f.length!=8||!f[0].equals("motor-hit"))throw new IllegalStateException("invalid native motor hit receipt: "+line);
-        Hit h=new Hit(f[1],Double.parseDouble(f[2]),Double.parseDouble(f[3]),Double.parseDouble(f[4]),
-                      Float.parseFloat(f[5]),Float.parseFloat(f[6]),Integer.parseInt(f[7]));
+        if(answer.startsWith("widget-miss")||answer.startsWith("widget-stale")||
+                answer.startsWith("widget-unsupported")||answer.startsWith("widget-invalid"))return null;
+        String[] lines=answer.split("\n");
+        if(lines.length<2)throw new IllegalStateException("invalid native widget receipt");
+        String[] f=lines[0].split("\t");
+        if(f.length!=11||!f[0].equals("widget-hit"))throw new IllegalStateException("invalid native widget hit receipt: "+lines[0]);
+        Hit h=new Hit(f[1],f[2],f[3],Double.parseDouble(f[4]),Double.parseDouble(f[5]),Double.parseDouble(f[6]),
+               Float.parseFloat(f[7]),Float.parseFloat(f[8]),f[9],Boolean.parseBoolean(f[10]),parseBoard(lines[1]));
         if(!Double.isFinite(h.x)||!Double.isFinite(h.y)||!Double.isFinite(h.z)||!Float.isFinite(h.scale)||!Float.isFinite(h.font)||
-           h.scale<=0||h.scale>2||h.font<=0||h.font>1||h.rpm < -256||h.rpm>256||
+           h.scale<=0||h.scale>2||h.font<=0||h.font>1||
            !List.of("north","south","up","down","east","west").contains(h.face))throw new IllegalArgumentException("native anchor/value out of scope");
         return h;
     }
@@ -104,11 +110,11 @@ final class NativeMotorUiProbe implements Listener {
         if(clock%3!=0)return;
         Player p=viewer();
         if(p==null||plugin.widgetOpen(p)){clearVisuals();return;}
-        Hit h=parse(request.apply(ray(p,"ray")));
+        Hit h=parse(request.apply(ray(p,"probe")));
         if(h==null){if(previous!=null)plugin.getLogger().info("native-motor-ui miss (hover cleared)");clearVisuals();return;}
         if(!h.equals(previous)||!p.getUniqueId().equals(viewerId)){
             clearVisuals();show(p,h);
-            plugin.getLogger().info("native-motor-ui hover face="+h.face+" anchor="+h.x+","+h.y+","+h.z+" scale="+h.scale+" font="+h.font+" rpm="+h.rpm);
+            plugin.getLogger().info("native-motor-ui hover face="+h.face+" anchor="+h.x+","+h.y+","+h.z+" scale="+h.scale+" font="+h.font+" value="+h.board.initial());
         }
     }
     private static Location anchor(Player p,Hit h,double normalOffset,double yShift){
@@ -134,12 +140,13 @@ final class NativeMotorUiProbe implements Listener {
             e.setBillboard(Display.Billboard.CENTER);e.setBrightness(new Display.Brightness(15,15));
             e.setTransformation(uniform(h.scale*2.01f));e.addScoreboardTag("cimgal");
         });
-        float width=String.valueOf(h.rpm).length()*6f;
+        String value=String.valueOf(h.board.initial().value());
+        float width=value.length()*6f;
         float nativeScale=h.scale*h.font*3f*Math.min(1,9f/width);
-        number=text(p,anchor(p,h,.05,-.075),Component.text(h.rpm,NamedTextColor.WHITE),nativeScale/.025f,false);
+        number=text(p,anchor(p,h,.05,-.075),Component.text(value,NamedTextColor.WHITE),nativeScale/.025f,false);
         // Source label is a HUD overlay; vanilla text display is a world-space
         // approximation and must remain visible over the selected housing.
-        label=text(p,anchor(p,h,.10,-.57),Component.text(LABEL,NamedTextColor.GOLD)
+        label=text(p,anchor(p,h,.10,-.57),Component.text(h.board.title(),NamedTextColor.GOLD)
                 .append(Component.newline()).append(Component.text("Right-click for selector",NamedTextColor.WHITE)),1.18f*h.scale,true);
         p.showEntity(plugin,outline);p.showEntity(plugin,number);p.showEntity(plugin,label);viewerId=p.getUniqueId();previous=h;
     }
@@ -160,32 +167,28 @@ final class NativeMotorUiProbe implements Listener {
         if(clickTarget==null||!e.getRightClicked().getUniqueId().equals(clickTarget.getUniqueId()))return;
         e.setCancelled(true);Player p=viewer();
         if(p==null||!p.getUniqueId().equals(e.getPlayer().getUniqueId())||plugin.widgetOpen(p)||clock<dialogUntil)return;
-        Hit h=parse(request.apply(ray(p,"ray")));if(h==null)return;
+        String fields=rayFields(p);
+        Hit h=parse(request.apply(prefix(p,"open")+fields));
+        if(h==null||h.token.equals("-"))return;
         dialogUntil=clock+15;long generation=lifecycle;UUID player=p.getUniqueId();
-        // A provider describes a value control; the shared renderer owns its
-        // appearance, pointer and confirmation gestures. No stock UI fallback.
-        ValueBoardLayout.Board board=parseBoard(request.apply(ray(p,"describe")));
         Location originalEye=p.getEyeLocation();
-        String originalSetRay=ray(p,"set");
+        String originalSetRay=prefix(p,"apply")+fields;
+        String cancel=prefix(p,"cancel")+h.token;
         ValueWidgetOpenEvent open=new ValueWidgetOpenEvent(p,
-                new ValueWidgetOpenEvent.Control("create:value_settings",board),
+                new ValueWidgetOpenEvent.Control(h.provider,h.board),
                 selection -> {
                     Player actual=viewer();
                     if(generation!=lifecycle||actual==null||!actual.getUniqueId().equals(player)
                             ||!actual.getWorld().equals(originalEye.getWorld())
                             ||actual.getEyeLocation().distanceSquared(originalEye)>2.25)return false;
-                    // CameraLock moves the virtual pointer using player look.
-                    // Validate the originally selected native cell/face again,
-                    // not the unrelated post-open pointer look ray.
-                    Hit accepted=parse(request.apply(originalSetRay+"\t"+selection.row()+"\t"+Math.max(1,selection.value())));
-                    if(accepted==null)return false;
-                    plugin.getLogger().info("native-motor-ui shared widget applied rpm="+accepted.rpm+" face="+accepted.face);
+                    Hit accepted=parse(request.apply(originalSetRay+"\t"+h.token+"\t"+selection.row()+"\t"+selection.value()));
+                    if(accepted==null||!accepted.applied)return false;
+                    plugin.getLogger().info("native-widget-ui accepted behaviour="+accepted.behaviour+" value="+accepted.board.initial()+" face="+accepted.face);
                     return true;
-                });
+                },()->request.apply(cancel));
         plugin.getServer().getPluginManager().callEvent(open);
         if(!open.handled()){
-            // Until restored menu renderer consumes this contract, explicitly
-            // refuse an editor instead of presenting the rejected vanilla UI.
+            open.finish();
             p.sendActionBar(Component.text("Custom selector not connected yet",NamedTextColor.GOLD));
         }
     }

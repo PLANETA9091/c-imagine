@@ -19,7 +19,10 @@ final class NativeKineticLayerProbe {
     private final NativeKineticProbe display;
     private final NativeRotationParticleProbe particles;
     private final NativeKineticFixture fixture;
-    private final NativeMotorUiProbe motorUi;
+    private final NativeValueWidgetProbe motorUi;
+    private final NativeValueWidgetProbe secondUi;
+    private org.bukkit.entity.ItemDisplay secondDisplay;
+    private static final String SECOND="36\t-57\t9";
     private final List<String> adopted = new ArrayList<>();
     private BukkitTask task;
     private float rpm = Float.NaN;
@@ -29,7 +32,7 @@ final class NativeKineticLayerProbe {
     private static final Pattern NUMBER = Pattern.compile("[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?[fF]?");
 
     NativeKineticLayerProbe(GalleryPlugin plugin) {
-        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);this.particles=new NativeRotationParticleProbe(plugin);this.fixture=new NativeKineticFixture(plugin);this.motorUi=new NativeMotorUiProbe(plugin,this::request);
+        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);this.particles=new NativeRotationParticleProbe(plugin);this.fixture=new NativeKineticFixture(plugin);this.motorUi=new NativeValueWidgetProbe(plugin,this::request);this.secondUi=new NativeValueWidgetProbe(plugin,this::request);
     }
 
     /** Parse only the top-level Speed member from an actual saved BE SNBT. */
@@ -128,11 +131,11 @@ final class NativeKineticLayerProbe {
                     ticked=Integer.parseInt(answer.split("\n",2)[0].substring(7).trim());
                     if(ticked<adopted.size())incompleteTicks++;
                     sample();
-                    motorUi.tick();
+                    motorUi.tick();secondUi.tick();
                 }catch(RuntimeException e){
                     failure=e.toString();plugin.getLogger().warning("native-kinetic-layer failed "+failure);
                     if(task!=null){task.cancel();task=null;}
-                    display.stop();particles.stop();fixture.stop();motorUi.stop();
+                    display.stop();particles.stop();fixture.stop();motorUi.stop();secondUi.stop();if(secondDisplay!=null){secondDisplay.remove();secondDisplay=null;}
                 }
             },1,1);
         }catch(RuntimeException e){stop();throw e;}
@@ -158,20 +161,42 @@ final class NativeKineticLayerProbe {
         if(enabled){
             adopt(MOTOR,"create:creative_motor","create:creative_motor[facing=east]");
             if(NativeKineticFixture.enabled())fixture.adoptMotor();
-            motorUi.start();
+            motorUi.start(31,-57,9);
         }else{
             motorUi.stop();
             remove(MOTOR);
             if(NativeKineticFixture.enabled())fixture.removeMotor();
         }
     }
+    /** Explicit second real-source visual fixture. Same native provider and HUD
+     * as the motor, different behaviour class and three native row labels. */
+    void second(boolean enabled){
+        if(!Boolean.getBoolean("cim.f2v.nativeWidgetSecondFixture"))throw new IllegalStateException("second fixture flag absent");
+        if(task==null)throw new IllegalStateException("probe not running");
+        if(!enabled){
+            secondUi.stop();if(secondDisplay!=null){secondDisplay.remove();secondDisplay=null;}
+            remove(SECOND);return;
+        }
+        adopt(SECOND,"create:pulse_repeater","create:pulse_repeater[facing=east,inverted=false,powered=false,powering=false]");
+        try{
+            var world=plugin.getServer().getWorlds().getFirst();
+            var paper=new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+            paper.editMeta(m->m.setItemModel(org.bukkit.NamespacedKey.fromString("c-imagine:native_widget_fixture/pulse_repeater")));
+            secondDisplay=world.spawn(new org.bukkit.Location(world,36.5,-56.5,9.5),org.bukkit.entity.ItemDisplay.class,e->{
+                e.setItemStack(paper);e.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+                e.setBillboard(org.bukkit.entity.Display.Billboard.FIXED);e.setBrightness(new org.bukkit.entity.Display.Brightness(0,15));e.addScoreboardTag("cimgal");
+            });
+            secondUi.start(36,-57,9);
+        }catch(RuntimeException e){second(false);throw e;}
+    }
+    String secondValue(){return request("save\t"+SECOND);}
     String fixtureStatus(){return fixture.status();}
     String motorValue(){return request("motor-control\t"+MOTOR+"\tget");}
     String status() {return "layer-running="+(task!=null)+" rpm="+rpm+" samples="+samples+" changes="+changes+" motor="+adopted.contains(MOTOR)+" ticked="+ticked+" incomplete="+incompleteTicks+" failure="+failure;}
     void stop() {
         if(task!=null){task.cancel();task=null;}
-        display.stop();particles.stop();fixture.stop();motorUi.stop();
-        for(String at:List.of(MOTOR,NEIGHBOR,SHAFT)){
+        display.stop();particles.stop();fixture.stop();motorUi.stop();secondUi.stop();if(secondDisplay!=null){secondDisplay.remove();secondDisplay=null;}
+        for(String at:List.of(SECOND,MOTOR,NEIGHBOR,SHAFT)){
             try{remove(at);}catch(RuntimeException e){plugin.getLogger().warning("native-kinetic-layer cleanup "+e);}
         }
     }

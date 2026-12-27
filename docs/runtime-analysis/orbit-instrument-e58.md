@@ -1153,3 +1153,30 @@ This proves engine native provider FAMILY generality, not yet actual
 HUD route or other mod families. Next replace motor-specific fixture
 frontend with generic provider bridge, actual visual second widget,
 multi-mod sprite provenance and coverage.
+
+### Real generic HUD second-device proof (16:15 CET)
+The former motor-only presentation fixture now uses
+NativeValueWidgetProbe, the generic native widget open/probe/apply/cancel
+protocol (engine e15ceab), native board descriptor and shared
+ValueWidgetHost. Session finish callback cancels native token on close,
+refusal, sneak, or failure; apply closes even on exception. Empty hand,
+operator-controlled isolated fixture only, production actor inventory and
+Paper occlusion wiring pending. Motor actual click opened its generic
+native board and unchanged confirm retained16. Second pulse repeater
+source geometry uses existing CI-seed g54815 model (five true 3D elements,
+original source textures, no framebuffer); separate direct item key and
+five exact dependent pack entries, no texture collision. Same generic
+provider discovered actual BrassDiodeScrollValueBehaviour, native title
+Redstone Interval, Ticks/Seconds/Minutes, max60/milestone10 initial2.
+Actual vanilla resource pack SHA1 e79b4ec7cc055a27207e99ce51bb2dc355743880
+loaded. Actual right click opened rendered three-row modal,
+actual look rotation [0,90]→[141.00002,90] moved selector 2→60 ticks,
+actual left click native save ScrollValue60, State0; independent motor
+remained16. Native layer 1992 samples, 4 ticking, incomplete0, failure
+empty. Screenshot second-selected.png delivered. Actual source trust:
+geometry/board/schema native; visual exactness vs native client
+repeater menu still unmeasured, source formatter/arrow glyphs pending.
+No claim universal every mod; additional mod families and source-art
+discovery missing. Test server exit0, op removed, private :77 closed,
+baseline pack/jars and private options restored; evidence files in
+generic-native-widget-hud-v1 including receipt.sha256.

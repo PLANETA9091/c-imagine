@@ -108,13 +108,10 @@ public final class ValueWidgetHost implements Listener {
         if(clock<s.earliestClick)return;
         s.pointer.look(p.getYaw(),p.getPitch());
         var selection=s.layout.closest(s.pointer.rawX(),s.pointer.rawY(),false);
-        if(s.open.apply(selection)){
-            plugin.getLogger().info("[cim-widget] native selection accepted "+selection);
-            close(p);
-        }else{
-            plugin.getLogger().warning("[cim-widget] native selection rejected "+selection);
-            close(p);
-        }
+        try{
+            if(s.open.apply(selection))plugin.getLogger().info("[cim-widget] native selection accepted "+selection);
+            else plugin.getLogger().warning("[cim-widget] native selection rejected "+selection);
+        }finally{close(p);}
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onUse(PlayerInteractEvent event){
@@ -129,9 +126,12 @@ public final class ValueWidgetHost implements Listener {
     public void close(Player p){
         Session s=sessions.remove(p.getUniqueId());
         if(s==null)return;
-        s.presentation.close();
-        hud.hide(p);
-        camera.release(p,"screen");
+        try{s.open.finish();}
+        finally{
+            s.presentation.close();
+            hud.hide(p);
+            camera.release(p,"screen");
+        }
     }
     public void stop(){
         for(Player p:Bukkit.getOnlinePlayers())close(p);

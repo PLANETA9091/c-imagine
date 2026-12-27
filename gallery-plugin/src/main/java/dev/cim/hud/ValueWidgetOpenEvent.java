@@ -22,19 +22,27 @@ public final class ValueWidgetOpenEvent extends Event {
     private final Player player;
     private final Control control;
     private final Predicate<ValueBoardLayout.Selection> apply;
-    private boolean handled;
+    private final Runnable cancel;
+    private boolean handled,finished;
     public ValueWidgetOpenEvent(Player player,Control control,Predicate<ValueBoardLayout.Selection> apply){
-        this.player=Objects.requireNonNull(player);this.control=Objects.requireNonNull(control);this.apply=Objects.requireNonNull(apply);
+        this(player,control,apply,()->{});
+    }
+    public ValueWidgetOpenEvent(Player player,Control control,Predicate<ValueBoardLayout.Selection> apply,Runnable cancel){
+        this.player=Objects.requireNonNull(player);this.control=Objects.requireNonNull(control);
+        this.apply=Objects.requireNonNull(apply);this.cancel=Objects.requireNonNull(cancel);
     }
     public Player player(){return player;}
     public Control control(){return control;}
     public boolean handled(){return handled;}
     public void markHandled(){handled=true;}
     public boolean apply(ValueBoardLayout.Selection value){
-        if(!handled||value==null||value.row()<0||value.row()>=control.board().rows().size()||
+        if(!handled||finished||value==null||value.row()<0||value.row()>=control.board().rows().size()||
                 value.value()<0||value.value()>control.board().maximum())return false;
         return apply.test(value);
     }
+    /** Provider session teardown, including refused and cancelled screens. */
+    public void finish(){if(!finished){finished=true;cancel.run();}}
+
     @Override public HandlerList getHandlers(){return HANDLERS;}
     public static HandlerList getHandlerList(){return HANDLERS;}
 }
