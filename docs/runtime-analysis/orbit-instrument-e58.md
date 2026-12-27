@@ -1225,7 +1225,7 @@ scan outputs widget-atlas-provenance-multimod-v4.zip and
 widget-atlas-provenance-ae2-v5.zip; no production pack change.
 
 ### Real AE2 native declarative menus and source slot parity (16:44 CET)
-Engine  adds read-only menu-layout query against an already-open
+Engine 20a2621 adds read-only menu-layout query against an already-open
 actor session; exact public native MenuType field identity, real native
 semantic group membership and order. The gallery resolves the actual
 client registration from the exact field and class, not block ID, and
