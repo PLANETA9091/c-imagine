@@ -17,6 +17,7 @@ final class NativeKineticLayerProbe {
     private static final String SHAFT_STATE = "create:shaft[axis=x,waterlogged=false]";
     private final GalleryPlugin plugin;
     private final NativeKineticProbe display;
+    private final NativeRotationParticleProbe particles;
     private final List<String> adopted = new ArrayList<>();
     private BukkitTask task;
     private float rpm = Float.NaN;
@@ -26,7 +27,7 @@ final class NativeKineticLayerProbe {
     private static final Pattern NUMBER = Pattern.compile("[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?[fF]?");
 
     NativeKineticLayerProbe(GalleryPlugin plugin) {
-        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);
+        this.plugin=plugin;this.display=new NativeKineticProbe(plugin);this.particles=new NativeRotationParticleProbe(plugin);
     }
 
     /** Parse only the top-level Speed member from an actual saved BE SNBT. */
@@ -82,6 +83,7 @@ final class NativeKineticLayerProbe {
                 var options=com.google.gson.JsonParser.parseString(fields[11]).getAsJsonObject();
                 if(!options.has("type"))throw new IllegalStateException("native particle type absent");
                 plugin.getLogger().info("native-kinetic-layer particle-receipt "+line);
+                particles.accept(fields,options);
             }
         }
         return answer;
@@ -117,6 +119,7 @@ final class NativeKineticLayerProbe {
             sample();
             task=plugin.getServer().getScheduler().runTaskTimer(plugin,()->{
                 try{
+                    particles.tick();
                     String answer=request("tick\t0");
                     if(!answer.startsWith("ticked\t"))throw new IllegalStateException("missing native tick receipt");
                     ticked=Integer.parseInt(answer.split("\n",2)[0].substring(7).trim());
@@ -125,7 +128,7 @@ final class NativeKineticLayerProbe {
                 }catch(RuntimeException e){
                     failure=e.toString();plugin.getLogger().warning("native-kinetic-layer failed "+failure);
                     if(task!=null){task.cancel();task=null;}
-                    display.stop();
+                    display.stop();particles.stop();
                 }
             },1,1);
         }catch(RuntimeException e){stop();throw e;}
@@ -149,7 +152,7 @@ final class NativeKineticLayerProbe {
     String status() {return "layer-running="+(task!=null)+" rpm="+rpm+" samples="+samples+" changes="+changes+" motor="+adopted.contains(MOTOR)+" ticked="+ticked+" incomplete="+incompleteTicks+" failure="+failure;}
     void stop() {
         if(task!=null){task.cancel();task=null;}
-        display.stop();
+        display.stop();particles.stop();
         for(String at:List.of(MOTOR,NEIGHBOR,SHAFT)){
             try{remove(at);}catch(RuntimeException e){plugin.getLogger().warning("native-kinetic-layer cleanup "+e);}
         }

@@ -816,3 +816,73 @@ indicator source frames and factory behavior (start within first
 0.5s, not the existing delayed motion clips), preserve native sprite,
 lifetime, billboard and path in a real vanilla-compatible representation,
 prove actual visual response with native event origin and real timing.
+
+### Real source rotation particle capture and native vanilla visual pilot
+
+Observed actual Create 6.0.10 factory: the indicator is visible only
+when local client wears goggles (or factory world is not the active
+client world). Actual ordinary source viewer with no goggles creates
+20 particles but renders none; with real `create:goggles` equipped,
+20/20 are rendered and all expire. Source uses Minecraft glitter
+sprites 7→0, lifetime=10+uniform[0,31], base quad size .075–.15
+(random), initial tint (144,255,144), fades toward (34,255,34) after
+half-life, alpha and radius evolve independently. Native X/Y/Z path
+uses actual client animation clock; all particles spawn at same
+initial phase, not individually randomized angles.
+
+Read-only ASM probe of real Create constructor/tick/visible render
+and actual move-clock records two real runs. The same Java
+NativeRotationParticle evaluator used by the target was compared
+against run v2's native clock, age/life and actual source state:
+**1071 actual source movement/appearance samples**, 575 visible
+render-age receipts, 20 visible / 20 hidden, 40 expirations.
+Max position residual 0.0000622696 world units (bounded by roughly
+one 65536-entry trigonometric lookup step), radius 4.84e-9,
+RGB 4.99e-9, alpha 4.84e-9; no sprite mismatch. This is model-state
+agreement, not equal per-frame visual output.
+
+Build source-derived pack overlay from actual 1.21.1 eight 8x8
+glitter sprites, source transparency plus alpha variants, physical
+one-plane billboard models, dynamic tint and fullbright display.
+2338 new resources, every base resource byte preserved. Candidate
+v1 south-only face did not render on target although 20 native
+displays spawned and expired. Candidate v2 double-sided plane
+calibration actually renders source glitter geometry (direct item
+display calibration is separately labeled, not parity proof).
+Actual v4 event-driven trial: real embedded source motor activation
+emits the native codec row; Paper consumes event, zero displays
+without goggles fixture marker, 20 displays when the marker is
+equipped, all 20 expire, 0 incomplete native ticks. The actual
+vanilla screenshots contain the animated original sprite, never
+a screenshot tile. 150/150 source frames, 149/150 target frames.
+Independent camera ruler PASS. With goggles the source crop peak
+green count exceeds its own negative control maximum by1568
+pixels; target excess878. This establishes visual liveness plus
+a negative control, **not pixel or phase parity**. Timing offsets
+between separate source and target video recorders are not synchronized.
+The target lacks motor+neighbor geometry, independently selects
+native-rule random life and size, has a server clock instead of
+the original client clock, and the item render pipeline visibly
+darkens the sprite; exact translucency and alpha compositing are
+also unverified. Target only uses explicit probe helmet marker,
+not complete production goggles mapping.
+
+Actual evidence: truth-rotation-event-v1/v2/ (native five-second
+videos), truth-rotation-event-v2-native.csv, rotation-native-math-audit.json,
+rotation-indicator-overlay-v1/v2/ with native sprite SHA256 receipts,
+vanilla-rotation-event-v3/ failed one-face control,
+rotation-v4-calibration.png, vanilla-rotation-event-v4/,
+embedded-kinetic-rotation-v4.log, rotation-particle-visual-v4-report.json,
+embedded-kinetic-rotation-v4-ruler-report.json,
+rotation-indicator-v4-native-comparison.jpg. Prior failed trials
+preserved; v4 visual-liveness gate passed. Maven offline build,
+pack selftest and 6 prior parser tests passed. No full matrix or
+profiling claim. Previous embedded pack 98bb44d32fccf1d93cc8398fcdc455bd8a164118
+and independent static pack 0dbe31282c8787907d1e397c4b046a1fad867fa7 restored/unchanged.
+Isolated server stopped normally, private display closed. No push.
+Next: physically accurate fullbright/tint and transparency under
+native multi-angle same-light direct carrier and particle comparison
+without global item shader regressions; normal carrier registry and
+world/recipient/goggles routing; full motor/neighbor geometry and
+phase sync. No increase to static 59/61 tolerance-green or exact
+pixel count from this pilot.
