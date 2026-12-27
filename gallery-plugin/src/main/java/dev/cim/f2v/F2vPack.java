@@ -330,7 +330,8 @@ public final class F2vPack {
     /** The adopt table's load paths, in order: the repo checkout's
      *  scripts/f2v/dig/ (the wiring leg's committed emit) then the pack dir
      *  (the CLI's carry — the boot's load path, where scripts/ may not
-     *  sit). The beanim two-path law verbatim. */
+     *  sit). The beanim two-path law verbatim. The e99 table supersedes
+     *  the e98 one (the 16 verified rows verbatim + the sugar row). */
     public static List<String> loadParticleBillboardTable(Path repoDigDir,
                                                           Path outDir) {
         List<String> tried = new ArrayList<>();
@@ -338,7 +339,7 @@ public final class F2vPack {
             if (p == null) {
                 continue;
             }
-            Path tsv = p.resolve("particle-adopt-wiring-e98.tsv");
+            Path tsv = p.resolve("particle-adopt-wiring-e99.tsv");
             tried.add(tsv.toString());
             if (Files.isRegularFile(tsv)) {
                 try {
@@ -375,6 +376,92 @@ public final class F2vPack {
             return;
         }
         writeParticleBillboardTable(target, t);
+    }
+
+    // ---- 15-e99 THE NULL-LOOK ROUTE TABLE (the render-class decompile's
+    // own evidence): modded_id TAB evidence. The plugin consults it BEFORE
+    // the mapping — a listed id sends NO packet (the family's own look at
+    // the probe's zero-fill spec is NOTHING; the .subs ledger records the
+    // route row; the stream join's MISSING row is the named evidence).
+
+    /** The loaded null-look table (id, evidence rows). */
+    private static volatile List<String[]> particleNulllookTable = List.of();
+
+    /** The null-look table's load paths: the same two-path law (the dig
+     *  dir's committed emit first, the pack dir's carried copy second). */
+    public static List<String> loadParticleNulllookTable(Path repoDigDir,
+                                                         Path outDir) {
+        List<String> tried = new ArrayList<>();
+        for (Path p : new Path[]{repoDigDir, outDir}) {
+            if (p == null) {
+                continue;
+            }
+            Path tsv = p.resolve("particle-nulllook-e99.tsv");
+            tried.add(tsv.toString());
+            if (Files.isRegularFile(tsv)) {
+                try {
+                    List<String[]> parsed = new ArrayList<>();
+                    for (String line : Files.readAllLines(tsv,
+                            StandardCharsets.UTF_8)) {
+                        if (line.isEmpty() || line.startsWith("#")) {
+                            continue;
+                        }
+                        String[] c = line.split("\t", 2);
+                        if (c.length < 2 || c[0].isBlank()) {
+                            continue;
+                        }
+                        parsed.add(new String[]{c[0], c[1]});
+                    }
+                    particleNulllookTable = parsed;
+                    return tried;
+                } catch (IOException e) {
+                    particleNulllookTable = List.of();
+                    return tried;
+                }
+            }
+        }
+        particleNulllookTable = List.of();
+        return tried;
+    }
+
+    /** True when a null-look table loaded (the pack emit's gate). */
+    public static boolean hasParticleNulllookTable() {
+        return !particleNulllookTable.isEmpty();
+    }
+
+    /** The loaded table's copy into the pack dir (the carry law). */
+    public static void copyParticleNulllookTable(Path target)
+            throws IOException {
+        List<String[]> t = particleNulllookTable;
+        if (t.isEmpty()) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String[] row : t) {
+            sb.append(row[0]).append('\t').append(row[1]).append('\n');
+        }
+        Files.writeString(target, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    /** Read the null-look manifest (15-e99): the modded ids the replay
+     *  serves with the honest absence (no packet). Absent file = an empty
+     *  set (the route rides absent — the poof ledger's standing shape). */
+    public static java.util.Set<String> readParticleNulllookManifest(Path tsv)
+            throws IOException {
+        if (!Files.isRegularFile(tsv)) {
+            return java.util.Set.of();
+        }
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            String[] c = line.split("\t", 2);
+            if (c.length >= 1 && !c[0].isBlank()) {
+                ids.add(c[0]);
+            }
+        }
+        return java.util.Collections.unmodifiableSet(ids);
     }
 
     private static void writeParticleBillboardTable(Path target,
@@ -453,7 +540,16 @@ public final class F2vPack {
             boolean ok = true;
             for (int s = 0; s < sprites.length && ok; s++) {
                 String name = sprites[s].split(":", 2)[1];
-                String png = "assets/" + ns + "/textures/particle/" + name + ".png";
+                // 15-e99 the sprite-path generalization: a bare name rides
+                // the particle dir (the e98 law unchanged); a path name
+                // (contains '/') is the texture's OWN resource path under
+                // textures/ — the TerrainParticle law's own source (the
+                // BLOCK model's particle texture, e.g.
+                // supplementaries:block/sugar). The hosted path mirrors
+                // the jar path verbatim either way (the hostSprite law).
+                String png = name.contains("/")
+                        ? "assets/" + ns + "/textures/" + name + ".png"
+                        : "assets/" + ns + "/textures/particle/" + name + ".png";
                 Path jf = byPath.get(png);
                 if (jf == null) {
                     warnings.add("pbillboard: " + id + " sprite PNG absent: "
@@ -488,7 +584,9 @@ public final class F2vPack {
                 continue;
             }
             String fname = frame0.split(":", 2)[1];
-            String texRef = ns + ":particle/" + fname;
+            String texRef = fname.contains("/")
+                    ? ns + ":" + fname
+                    : ns + ":particle/" + fname;
             String modelPath = "assets/c-imagine/models/pbillboard/p" + i + ".json";
             if (entries.containsKey(modelPath)) {
                 continue;
@@ -2851,6 +2949,24 @@ public final class F2vPack {
         // fluid scan records after it; the old clear inside the gallery
         // build wiped both (the animation tsv carried gallery states only).
         GalleryPack.resetAnimatedStates();
+        // 15-e99 THE ADOPT TABLES' LAZY LOAD (the build's own two-path, the
+        // CLI prelude's law verbatim): the in-process callers (the plugin's
+        // rebuildForVerification + the boot-time build) ran with EMPTY
+        // tables since e98 — the rebuilt pack silently lost the billboard
+        // rows the seed pack carried (the verification sha's own mismatch
+        // class) and the null-look route would ride absent the same way.
+        // The dig dir carries the committed tables on CI; the outDir hit is
+        // the boot's carried copy. An absent table stays the empty law.
+        if (particleBillboardTable.isEmpty()) {
+            loadParticleBillboardTable(
+                    Path.of(System.getProperty("user.dir"), "scripts", "f2v", "dig"),
+                    outDir);
+        }
+        if (particleNulllookTable.isEmpty()) {
+            loadParticleNulllookTable(
+                    Path.of(System.getProperty("user.dir"), "scripts", "f2v", "dig"),
+                    outDir);
+        }
         List<VisualItem> baseResolved = assignCmds(manifestRows);
 
         // PALETTE variant rows (M6 palette channel): one synthetic VisualItem
@@ -3300,6 +3416,17 @@ public final class F2vPack {
             Files.writeString(
                     outDir.resolve("visual-gallery-particles-billboard.tsv"),
                     pb.toString(), StandardCharsets.UTF_8);
+        }
+        if (!particleNulllookTable.isEmpty()) {
+            // 15-e99: the null-look route table rides the pack beside the
+            // billboard manifest (the replay's readParticleNulllookManifest
+            // consults it before the mapping — the honest absence law)
+            try {
+                copyParticleNulllookTable(
+                        outDir.resolve("visual-gallery-particles-nulllook.tsv"));
+            } catch (IOException nlBad) {
+                warnings.add("pnulllook: table emit failed: " + nlBad);
+            }
         }
 
         // 14-dx-f + 14-dz2: the animated-sprite states — the gallery build's
@@ -5361,9 +5488,30 @@ public final class F2vPack {
             if (hasParticleBillboardTable()) {
                 try {
                     copyParticleBillboardTable(outDir.resolve(
-                            "particle-adopt-wiring-e98.tsv"));
+                            "particle-adopt-wiring-e99.tsv"));
                 } catch (Exception copyBad) {
                     System.out.println("f2v pack: warn pbillboard: table carry failed: "
+                            + copyBad);
+                }
+            }
+            // 15-e99: the null-look route table loads by the same two-path
+            // law and carries into the pack dir (the replay consults it
+            // before the mapping — the absent table = the route rides
+            // absent, the poof ledger's standing shape, named)
+            loadParticleNulllookTable(
+                    Path.of(System.getProperty("user.dir"), "scripts", "f2v", "dig"),
+                    outDir);
+            System.out.println("f2v pnulllook: route table "
+                    + (hasParticleNulllookTable()
+                            ? "loaded (" + particleNulllookTable.size()
+                                    + " row(s))"
+                            : "absent — the null-look route rides absent"));
+            if (hasParticleNulllookTable()) {
+                try {
+                    copyParticleNulllookTable(outDir.resolve(
+                            "visual-gallery-particles-nulllook.tsv"));
+                } catch (Exception copyBad) {
+                    System.out.println("f2v pack: warn pnulllook: table carry failed: "
                             + copyBad);
                 }
             }
@@ -9728,19 +9876,31 @@ public final class F2vPack {
             String sha0 = sha256Hex(spritePng.toByteArray());
             String sha1 = sha256Hex(spritePng2.toByteArray());
             Path jar = root.resolve("fixture.jar");
+            var blockPng = new java.io.ByteArrayOutputStream();
+            sprite.setRGB(7, 7, 0xFFFFFFFF);
+            javax.imageio.ImageIO.write(sprite, "png", blockPng);
+            String shaBlock = sha256Hex(blockPng.toByteArray());
             writeJar(jar, new TreeMap<>(Map.of(
                     "assets/fixture/textures/particle/sparkle_0.png",
                     spritePng.toByteArray(),
                     "assets/fixture/textures/particle/sparkle_1.png",
-                    spritePng2.toByteArray())));
+                    spritePng2.toByteArray(),
+                    // 15-e99 the TerrainParticle law's own source: a BLOCK
+                    // model's particle texture (the path-name sprite class)
+                    "assets/fixture/textures/block/cube.png",
+                    blockPng.toByteArray())));
             // the wiring table (the instrument's own shape): one GOOD row
-            // and one row whose frame-0 sha does NOT match the jar (tampered)
-            Path table = root.resolve("particle-adopt-wiring-e98.tsv");
+            // (the particle dir), one row whose frame-0 sha does NOT match
+            // the jar (tampered), and one BLOCK-PATH row (the e99
+            // generalization — the sprite id carries its own textures/ path)
+            Path table = root.resolve("particle-adopt-wiring-e99.tsv");
             Files.writeString(table,
                     "fixture:sparkle\tfixture:sparkle_0\t" + sha0
                             + "\tfixture:sparkle_0,fixture:sparkle_1\t" + sha0 + "," + sha1 + "\n"
                             + "fixture:tampered\tfixture:sparkle_0\t" + "0".repeat(64)
-                            + "\tfixture:sparkle_0\t" + "0".repeat(64) + "\n",
+                            + "\tfixture:sparkle_0\t" + "0".repeat(64) + "\n"
+                            + "fixture:blockish\tfixture:block/cube\t" + shaBlock
+                            + "\tfixture:block/cube\t" + shaBlock + "\n",
                     StandardCharsets.UTF_8);
             // the two-path law: the repo-dig path misses, the outDir hit loads
             List<String> tried = loadParticleBillboardTable(
@@ -9748,19 +9908,26 @@ public final class F2vPack {
             expect(failures, hasParticleBillboardTable(),
                     "pbillboard: the adopt table loads from the pack dir path");
             expect(failures, tried.toString().contains(
-                    "particle-adopt-wiring-e98.tsv"),
+                    "particle-adopt-wiring-e99.tsv"),
                     "pbillboard: the load tries the two paths in order");
             TreeMap<String, byte[]> entries = new TreeMap<>();
             List<String> warnings = new ArrayList<>();
             List<ParticleBillboard> rows = scanParticleBillboards(
                     List.of(jar), entries, warnings);
-            expect(failures, rows.size() == 1,
-                    "pbillboard: the good row serves, the tampered row DROPS (got "
+            expect(failures, rows.size() == 2,
+                    "pbillboard: the good + block rows serve, the tampered row DROPS (got "
                             + rows.size() + ")");
             expect(failures, rows.get(0).moddedId().equals("fixture:sparkle"),
                     "pbillboard: the surviving row is the verified family");
             expect(failures, rows.get(0).cmd() == 420000.0f,
                     "pbillboard: the own-cmd space (420000+i) allocates from zero");
+            expect(failures, rows.get(1).moddedId().equals("fixture:blockish")
+                            && rows.get(1).cmd() == 420001.0f,
+                    "pbillboard: the block-path row serves on the next own-cmd");
+            expect(failures, java.util.Arrays.equals(
+                            entries.get("assets/fixture/textures/block/cube.png"),
+                            blockPng.toByteArray()),
+                    "pbillboard: the block texture hosts at its own jar path, byte-exact");
             expect(failures, rows.get(0).modelRef().equals("c-imagine:pbillboard/p0"),
                     "pbillboard: the model ref carries the wrapper ns");
             expect(failures, java.util.Arrays.equals(
@@ -9776,6 +9943,11 @@ public final class F2vPack {
             expect(failures, model.contains("minecraft:item/generated")
                             && model.contains("fixture:particle/sparkle_0"),
                     "pbillboard: the model rides item/generated + the family's own texture");
+            String blockModel = new String(
+                    entries.get("assets/c-imagine/models/pbillboard/p1.json"),
+                    StandardCharsets.UTF_8);
+            expect(failures, blockModel.contains("fixture:block/cube"),
+                    "pbillboard: the block-path row's model references the texture's own resource id");
             expect(failures, warnings.stream().anyMatch(
                             w -> w.contains("fixture:tampered") && w.contains("dropped")),
                     "pbillboard: the tampered row's drop is named in the warnings");
@@ -9796,9 +9968,35 @@ public final class F2vPack {
                             StandardCharsets.UTF_8).startsWith("fixture:sparkle\t"),
                     "pbillboard: the carry law writes the loaded table verbatim");
             particleBillboardTable = List.of();
+            // 15-e99 THE NULL-LOOK TABLE's own round-trip: the two-path
+            // load, the carry, and the manifest read (the replay's set)
+            Path nlTsv = root.resolve("particle-nulllook-e99.tsv");
+            Files.writeString(nlTsv,
+                    "# the header comments never ride the loaded rows\n"
+                            + "fixture:none\tthe zero-data render law (the receipt's own shape)\n",
+                    StandardCharsets.UTF_8);
+            List<String> nlTried = loadParticleNulllookTable(
+                    root.resolve("no-dig-dir"), root);
+            expect(failures, hasParticleNulllookTable(),
+                    "pnulllook: the route table loads from the pack dir path");
+            expect(failures, nlTried.toString().contains(
+                    "particle-nulllook-e99.tsv"),
+                    "pnulllook: the load tries the two paths in order");
+            copyParticleNulllookTable(root.resolve("carried-nulllook.tsv"));
+            var nlIds = readParticleNulllookManifest(
+                    root.resolve("carried-nulllook.tsv"));
+            expect(failures, nlIds.size() == 1 && nlIds.contains("fixture:none"),
+                    "pnulllook: the manifest reads back the route id set");
+            expect(failures,
+                    !readParticleNulllookManifest(
+                            root.resolve("absent-nulllook.tsv"))
+                            .contains("fixture:none"),
+                    "pnulllook: an absent file = the route rides absent");
+            particleNulllookTable = List.of();
         } finally {
             particleBillboardTable = List.of();
             particleBillboardWarnings = List.of();
+            particleNulllookTable = List.of();
             deleteRecursively(root);
         }
     }

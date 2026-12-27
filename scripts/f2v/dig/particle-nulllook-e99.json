@@ -1,0 +1,107 @@
+{
+ "schema": "particle-nulllook-e99-v1",
+ "supersedes": "particle-adopt-surface-e95.json's two RENDER-CLASS entries + particle-adopt-wiring-e98.tsv (the 17-row wiring supersession)",
+ "jars": {
+  "create-1.21.1-6.0.10.jar": {
+   "exists": true,
+   "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+   "pin_matches": true
+  },
+  "supplementaries-1.21.1-4.0.2-neoforge.jar": {
+   "exists": true,
+   "sha256": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0",
+   "pin_matches": true
+  }
+ },
+ "classes_sha256": {
+  "com/simibubi/create/content/trains/CubeParticle.class": "1bafba7fa0429b20fccee6569e648552e8b7aad3109825946c4317e479c8e7ae",
+  "com/simibubi/create/content/trains/CubeParticle$1.class": "5298dd668afc0cfba43e711b03659ca1a7ac54afb1d34caa541b6c79087e1cbe",
+  "com/simibubi/create/content/trains/CubeParticle$Factory.class": "194812d574c6533894201a83fef579e1c4bc8215fd8e6ff5cab148bf69235a5c",
+  "com/simibubi/create/content/trains/CubeParticleData.class": "c0c950d4b15fdd0a701366033b0c9b9b27f95bda779ab6a0158321dd54dc0d10",
+  "net/mehvahdjukaar/supplementaries/client/particles/SugarParticle.class": "45eb647b6000144d50750f7518e621ee1c8d510b3a99c51bb1676f01f640b5cc",
+  "net/mehvahdjukaar/supplementaries/client/particles/SugarParticle$1.class": "53a8f551e2837e18b6321d9d6449157ab87cdf7c3fe861aa4f3838c932c0a887",
+  "net/mehvahdjukaar/supplementaries/client/particles/SugarParticle$Factory.class": "1ac431325cb4ef84b410ed1f2e9ba4ccf7345c4383338760ebc9bf944440c8ab"
+ },
+ "decompiler": "Vineflower 1.10.1",
+ "create_cube": {
+  "particle_json": "assets/create/particles/cube.json",
+  "particle_json_content": "{}",
+  "codec": {
+   "keys": [
+    "r",
+    "g",
+    "b",
+    "scale",
+    "avg_age",
+    "hot"
+   ],
+   "types": {
+    "r": "FLOAT",
+    "g": "FLOAT",
+    "b": "FLOAT",
+    "scale": "FLOAT",
+    "avg_age": "INT",
+    "hot": "BOOL"
+   },
+   "blockstate": "ABSENT \u2014 the e97 route ledger's block_marker hypothesis is REFUTED at the decompile (the honest correction, the e93 precedent)"
+  },
+  "zero_fill_resolution": {
+   "ladder": "CimSceneMod.resolveParticleOptions over NbtOps empty compound; hintIndex('hot')=1 (ByteTag false), every other key hints 0 (IntTag 0)",
+   "resolved": {
+    "r": "0.0",
+    "g": "0.0",
+    "b": "0.0",
+    "scale": "0.0",
+    "avg_age": "0",
+    "hot": "false"
+   }
+  },
+  "render_law": {
+   "geometry": "the CUBE[] 24-vertex 6-face table, camera-space, every vertex scaled by (scale * ageMultiplier)",
+   "age_multiplier": "1.0 - Math.pow(clamp(age+partial, 0, lifetime), 3.0) / Math.pow(lifetime, 3.0)",
+   "light": 15728880,
+   "default_scale": 0.2,
+   "blend": "PonderSpecialTextures.BLANK + ONE/ONE then SRC_ALPHA/ONE_MINUS_SRC_ALPHA, depthMask(false)",
+   "invisible_proof": "scale=0 collapses every vertex to the lerped center = zero-area quads; averageAge(0) makes lifetime 0+-8 rand and the age multiplier degenerate; BOTH paths render nothing"
+  },
+  "truth_side_measure": "the e98 flight's diag-particle-create-p0 create:cube row carries self_ae [0, 0] (the truth cell moved against itself by nothing)",
+  "route": "NULL-LOOK",
+  "route_evidence": "the family's own look at the probe's zero-fill spec is NOTHING (the decompile's zero-scale law + the measured self_ae [0,0]); the poof default renders a visible manufactured look where the family shows none",
+  "replay_half": "the plugin consults visual-gallery-particles-nulllook.tsv before the mapping; a null-look id sends NO packet, records the route row in the .subs ledger, and the summary counts nulllook=N; the stream join's MISSING row is the route's own named evidence (never silently excluded); the map row stays (the transport expectation record)"
+ },
+ "supplementaries_sugar": {
+  "particle_json": "assets/supplementaries/particles/sugar.json",
+  "particle_json_content": "{\"textures\": []}",
+  "decompile_law": "SugarParticle extends the vanilla TerrainParticle over ModRegistry.SUGAR_CUBE.defaultBlockState() (TERRAIN_SHEET_OPAQUE, the BLOCKS atlas, setColor(1,1,1), lifetime 40/(rand*0.7+0.3), the water buoyancy tick law)",
+  "texture_chain": {
+   "blockstate": {
+    "path": "assets/supplementaries/blockstates/sugar_cube.json",
+    "content": "{\n  \"variants\": {\n    \"\": {\n      \"model\": \"supplementaries:block/sugar_block\"\n    }\n  }\n}"
+   },
+   "model": {
+    "path": "assets/supplementaries/models/block/sugar_block.json",
+    "content": "{\n\t\"parent\": \"minecraft:block/cube_all\",\n\t\"textures\": {\n\t\t\"all\": \"supplementaries:block/sugar\"\n\t}\n}",
+    "particle_resolution": "no explicit particle key -> cube_all's particle = textures.all = supplementaries:block/sugar"
+   }
+  },
+  "capture": {
+   "path": "assets/supplementaries/textures/block/sugar.png",
+   "bytes": 284,
+   "width": 16,
+   "height": 16,
+   "sha256": "6c8775ddba08241ee78038f8ae8f71f69cb30cc10078e361a0b6a5e5fd10dc1c"
+  },
+  "route": "OWN-TEXTURE-BILLBOARD",
+  "route_evidence": "TerrainParticle draws the block model's particle sprite (cube_all's particle = textures.all = supplementaries:block/sugar) \u2014 the family's own look IS that texture's quad; the e98 billboard wiring serves it (the frame-0 model law)",
+  "size_note": "the billboard rides the standing 0.2 instrument default; the family's own quad size law stays the pre-registered next leg (the billboard size law's own measurement)"
+ },
+ "wiring_emit": {
+  "wiring_tsv": "particle-adopt-wiring-e99.tsv",
+  "wiring_rows": 17,
+  "wiring_note": "the e98 table's 16 verified rows VERBATIM + the sugar row (sprite = the block texture's own resource id supplementaries:block/sugar; the extraction resolves a path-name sprite under textures/ \u2014 the e99 generalization)",
+  "nulllook_tsv": "particle-nulllook-e99.tsv",
+  "nulllook_rows": [
+   "create:cube"
+  ]
+ }
+}

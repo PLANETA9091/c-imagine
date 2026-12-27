@@ -242,6 +242,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                             java.util.Map<String, Float> fluids,
                             java.util.Map<String, Float> fluidCubes,
                             java.util.Map<String, Float> billboards,
+                            java.util.Set<String> nulllook,
                             String sha1) {
     }
 
@@ -301,6 +302,38 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             log().warning(LOG_PREFIX + "f2v pbillboard manifest read failed "
                     + f + ": " + ioe);
             return java.util.Map.of();
+        }
+    }
+
+    /**
+     * 15-e99 THE NULL-LOOK ROUTE (the render-class decompile's replay
+     * half): the route table (visual-gallery-particles-nulllook.tsv, written
+     * by the F2vPack build beside the billboard manifest) — the modded ids
+     * whose family's own look at the probe's zero-fill spec is NOTHING (the
+     * decompile's zero-scale law). The replay consults it BEFORE the mapping:
+     * a listed id sends NO packet, the .subs ledger records the route row,
+     * and the summary counts nulllook=N. Missing file = an empty set (the
+     * route rides absent — the poof ledger's standing shape, named).
+     */
+    private java.util.Set<String> readParticleNulllookSet(Path base) {
+        Path f = base.resolve("visual-gallery-particles-nulllook.tsv");
+        if (!Files.isRegularFile(f)) {
+            log().info(LOG_PREFIX + "f2v pnulllook: route table absent — the"
+                    + " null-look route rides absent (the honest backlog)");
+            return java.util.Set.of();
+        }
+        try {
+            java.util.Set<String> ids =
+                    dev.cim.f2v.F2vPack.readParticleNulllookManifest(f);
+            log().info(LOG_PREFIX + "f2v pnulllook: " + ids.size()
+                    + " null-look route(s) loaded (the render-class"
+                    + " decompile's own evidence — the listed ids serve the"
+                    + " family's own look: the honest absence)");
+            return ids;
+        } catch (IOException ioe) {
+            log().warning(LOG_PREFIX + "f2v pnulllook manifest read failed "
+                    + f + ": " + ioe);
+            return java.util.Set.of();
         }
     }
 
@@ -451,7 +484,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                                 : "absent — the BE-ANIM cells ride the static display"));
                 f2v = new F2vState(fastItems, fastBlocks, fastGallery,
                         readFluidTextureMap(base), readFluidCubeMap(base),
-                        readParticleBillboardMap(base), cachedSha1);
+                        readParticleBillboardMap(base),
+                        readParticleNulllookSet(base), cachedSha1);
                 dev.cim.f2v.PackHttp fastHttp = null;
                 // 14-di THE RUN-CAPTURE OVERLAY: the captures dir carries the truth
                 // client's ScreenArt dump for THIS run's menus; scenes the seed's
@@ -589,7 +623,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             }
             f2v = new F2vState(result.items(), result.blocks(), result.gallery(),
                     readFluidTextureMap(base), readFluidCubeMap(base),
-                    readParticleBillboardMap(base), result.sha1());
+                    readParticleBillboardMap(base),
+                    readParticleNulllookSet(base), result.sha1());
             dev.cim.f2v.PackHttp http = startPackServer(packZip, Files.readString(base.resolve("pack.sha1")).trim());
             visualPack = http;
             loadCommandItems(packZip);
@@ -4087,9 +4122,30 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 int fallbacks = 0;
                 int misses = 0;
                 int billboards = 0;
+                int nulllook = 0;
                 final java.util.Map<String, Float> billboardMap =
                         f2v == null ? java.util.Map.of() : f2v.billboards();
+                final java.util.Set<String> nulllookSet =
+                        f2v == null ? java.util.Set.of() : f2v.nulllook();
                 for (String[] cell : cells) {
+                    // 15-e99 THE NULL-LOOK ROUTE (the render-class
+                    // decompile's replay half): the family's own look at
+                    // the probe's zero-fill spec is NOTHING (the zero-scale
+                    // law, the truth cell's own self_ae [0,0]) — the honest
+                    // serve is the ABSENCE: no packet, the route row rides
+                    // the .subs ledger, the stream join's MISSING row is the
+                    // named evidence (never silently excluded). The check
+                    // precedes the mapping (the map row stays = the
+                    // transport expectation record).
+                    if (nulllookSet.contains(cell[3])) {
+                        subs.add(cell[3] + "\tnull-look\tthe family's own look"
+                                + " at the probe's zero-fill spec renders"
+                                + " nothing (the 15-e99 render-class decompile's"
+                                + " zero-scale law; the honest absence is the"
+                                + " parity)");
+                        nulllook++;
+                        continue;
+                    }
                     String target = mapping.get(cell[3]);
                     if (target == null) {
                         subs.add(cell[3] + "\t" + DEFAULT_PARTICLE_TARGET + "\tunmapped");
@@ -4187,10 +4243,13 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                         + " sent=" + stream.size() + " unmapped-fallback=" + fallbacks
                         + " substituted=" + subs.size() + " miss=" + misses
                         + " billboards=" + billboards
+                        + " nulllook=" + nulllook
                         + " (the post-rewrite stream the vanilla client received;"
                         + " the per-source substitutions ride the .subs.tsv ledger;"
                         + " the billboards = the 15-e98 adopt surface's own-texture"
-                        + " displays spawned beside the stream)");
+                        + " displays spawned beside the stream; the nulllook = the"
+                        + " 15-e99 render-class decompile's honest absences — the"
+                        + " family's own look at the probe spec is nothing)");
                 return Integer.valueOf(stream.size());
             } catch (Throwable t) {
                 log().warning(LOG_PREFIX + "f2v gallery-particle: replay failed: " + t);
