@@ -3044,19 +3044,18 @@ public final class F2vPack {
         entries.put("pack.mcmeta", packMcmeta().getBytes(StandardCharsets.UTF_8));
         if (!rows.isEmpty()) {
             // the F2V 2.0 modded post-effect chain rides every non-empty pack
-            // 15-e77 THE HONEST ABSENCE (the gallery plugin port): the hud/gui
-            // pack contributions rode dev.cim.hud.HudPack (the HUD channel's
-            // shader/fonts/carrier) + dev.cim.hud.ScreenPack.contribute (the
-            // scanned mod screens' glyph/scene entries) — the owner's engine
-            // refactor 43ca41b deleted the whole dev.cim.hud package and no
-            // replacement exists yet. The pack builds WITHOUT those entries:
-            // the gui channel's screens are honestly absent (the named
-            // scene-gap reds stay in the join, never staged away), the
-            // post-effect chain itself rides unchanged. The absence rides the
-            // pack's own warnings contract (the "f2v pack: warn ..." receipt).
-            warnings.add("hud/gui pack contributions absent (the hud stack left"
-                    + " the engine, 43ca41b) — the gui screens ride no pack"
-                    + " entries, the post-effect chain rides");
+            // Restore the historical shared HUD and scanner pack in an
+            // explicit experimental lane. No changes to ordinary pack bytes
+            // until the restored renderer and input path pass real clients.
+            if (Boolean.getBoolean("cim.f2v.restoreHudPack")) {
+                dev.cim.hud.HudPack.contribute(entries);
+                int screens=dev.cim.hud.ScreenPack.contribute(entries,modsDir,rows.stream().map(VisualItem::moddedId).toList());
+                warnings.add("restored HUD pack opt-in: "+screens+" discovered screens; runtime rendering not proven");
+            } else {
+                warnings.add("hud/gui pack contributions absent (the hud stack left"
+                        + " the engine, 43ca41b) — the gui screens ride no pack"
+                        + " entries, the post-effect chain rides");
+            }
             entries.put("assets/c-imagine/post_effect/cimsepia.json",
                     MODDED_CHAIN_JSON.getBytes(StandardCharsets.UTF_8));
         }

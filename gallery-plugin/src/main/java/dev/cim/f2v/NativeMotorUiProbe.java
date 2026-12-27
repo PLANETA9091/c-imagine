@@ -1,14 +1,7 @@
 package dev.cim.f2v;
 
-import io.papermc.paper.dialog.Dialog;
-import io.papermc.paper.registry.data.dialog.ActionButton;
-import io.papermc.paper.registry.data.dialog.DialogBase;
-import io.papermc.paper.registry.data.dialog.action.DialogAction;
-import io.papermc.paper.registry.data.dialog.input.DialogInput;
-import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.event.ClickCallback;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
@@ -17,16 +10,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import java.time.Duration;
 import java.util.List;
+import dev.cim.hud.ValueWidgetOpenEvent;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * Test-only actual view ray / native motor value box front end.
  * The hover uses a true source icon, native anchor and actual native value.
- * The stock client cannot execute Create's client-only hold-release screen:
- * use a real native vanilla dialog with direction, magnitude and Apply.
+ * The historical stock-dialog proof was rejected. Open requests go through
+ * the shared HUD/widget framework contract, never a vanilla dialog.
  * The actual Create behaviour still performs the setting and propagation.
  */
 final class NativeMotorUiProbe implements Listener {
@@ -129,7 +122,7 @@ final class NativeMotorUiProbe implements Listener {
         // Source label is a HUD overlay; vanilla text display is a world-space
         // approximation and must remain visible over the selected housing.
         label=text(p,anchor(p,h,.10,-.57),Component.text(LABEL,NamedTextColor.GOLD)
-                .append(Component.newline()).append(Component.text("Right-click to edit",NamedTextColor.WHITE)),1.18f*h.scale,true);
+                .append(Component.newline()).append(Component.text("Right-click for selector",NamedTextColor.WHITE)),1.18f*h.scale,true);
         p.showEntity(plugin,outline);p.showEntity(plugin,number);p.showEntity(plugin,label);viewerId=p.getUniqueId();previous=h;
     }
     private TextDisplay text(Player p,Location loc,Component text,float size,boolean overlay){
@@ -151,27 +144,24 @@ final class NativeMotorUiProbe implements Listener {
         if(p==null||!p.getUniqueId().equals(e.getPlayer().getUniqueId())||clock<dialogUntil)return;
         Hit h=parse(request.apply(ray(p,"ray")));if(h==null)return;
         dialogUntil=clock+15;long generation=lifecycle;UUID player=p.getUniqueId();
-        DialogAction apply=DialogAction.customClick((resp,audience)->{
-            if(!(audience instanceof Player actual)||!actual.getUniqueId().equals(player))return;
-            Runnable change=()->{
-                if(generation!=lifecycle||viewer()==null||!viewer().getUniqueId().equals(player))return;
-                Float amount=resp.getFloat("rpm");Boolean reverse=resp.getBoolean("reverse");
-                if(amount==null||reverse==null||!Float.isFinite(amount)||amount<1||amount>256||Math.round(amount)!=amount)return;
-                Hit accepted=parse(request.apply(ray(actual,"set")+"\t"+(reverse?0:1)+"\t"+Math.round(amount)));
-                if(accepted!=null){
-                    plugin.getLogger().info("native-motor-ui real dialog applied rpm="+accepted.rpm+" face="+accepted.face);
-                    actual.playSound(actual.getLocation(),"minecraft:entity.item_frame.add_item",SoundCategory.BLOCKS,.25f,2f);
-                }
-            };
-            if(Bukkit.isPrimaryThread())change.run();else Bukkit.getScheduler().runTask(plugin,change);
-        },ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(2)).build());
-        var base=DialogBase.builder(Component.text(LABEL)).pause(false).canCloseWithEscape(true)
-                .inputs(List.of(DialogInput.bool("reverse",Component.text("Reverse direction")).initial(h.rpm<0).build(),
-                        DialogInput.numberRange("rpm",Component.text("RPM"),1,256).width(300).initial((float)Math.max(1,Math.abs(h.rpm))).step(1f).build())).build();
-        var dialog=Dialog.create(factory->factory.empty().base(base).type(DialogType.confirmation(
-                ActionButton.builder(Component.text("Apply")).action(apply).build(),
-                ActionButton.builder(Component.text("Cancel")).build())));
-        p.showDialog(dialog);
-        plugin.getLogger().info("native-motor-ui actual vanilla dialog opened rpm="+h.rpm);
+        // A provider describes a value control; the shared renderer owns its
+        // appearance, pointer and confirmation gestures. No stock UI fallback.
+        ValueWidgetOpenEvent open=new ValueWidgetOpenEvent(p,
+                new ValueWidgetOpenEvent.Control("create:value_settings",LABEL,h.rpm,1,256,true),
+                signed -> {
+                    Player actual=viewer();
+                    if(generation!=lifecycle||actual==null||!actual.getUniqueId().equals(player))return false;
+                    if(signed==0||signed< -256||signed>256)return false;
+                    Hit accepted=parse(request.apply(ray(actual,"set")+"\t"+(signed<0?0:1)+"\t"+Math.abs(signed)));
+                    if(accepted==null)return false;
+                    plugin.getLogger().info("native-motor-ui shared widget applied rpm="+accepted.rpm+" face="+accepted.face);
+                    return true;
+                });
+        plugin.getServer().getPluginManager().callEvent(open);
+        if(!open.handled()){
+            // Until restored menu renderer consumes this contract, explicitly
+            // refuse an editor instead of presenting the rejected vanilla UI.
+            p.sendActionBar(Component.text("Custom selector not connected yet",NamedTextColor.GOLD));
+        }
     }
 }

@@ -1000,3 +1000,25 @@ actual packet/input semantics, explicitly report limitations. No
 claim universal until registry coverage.
 
 Native motor control engine proof commit 80c3aff.
+
+### Shared UI restoration checkpoint (not yet a live renderer)
+Recovered the original HUD shader, font, layout, frame, carrier service,
+camera lock, keyboard and screen-scanner sources from the pre-43ca41b
+engine tree. ScreenPointer extracts the historical virtual-pointer
+calculation; ValueWidgetOpenEvent provides a renderer-independent
+control descriptor and validated callback. NativeMotorUiProbe no longer
+imports or opens a stock dialog: absent a consumer it explicitly refuses
+to open an editor. The existing actual native motor callback is retained
+as a fixture, not a universal control implementation.
+
+F2vPack exposes an opt-in restored HUD pack contribution; runtime
+installation and default-off byte comparison still pending. Maven build
+v4 succeeded, HudPack font width test matched the actual client font
+with zero mismatches; ScreenPack, ScreenPointer and F2vPack selftests
+passed. Standalone scanner baked 38 Create scenes both in the Create
+fixture and the 12-archive multimod fixture. No additional mod scene
+was proved; investigate discovery gaps using real native class index.
+These are offline artifacts, not proof of actual vanilla screen output.
+Next: shared runtime layer and generic provider descriptors from actual
+native widgets, real client rendering and input, original source art.
+No user desktop testing; isolated private display only.
