@@ -1,0 +1,245 @@
+{
+ "schema": "particle-size-sweep-e101-v1",
+ "leg": "the per-family factory quad law sweep \u2014 the billboard size law's landing leg's OFFLINE half (the e100 pre-registration); the scale column + the plugin's display transform ride the pre-registered landing flight",
+ "client_jar": {
+  "path": "/home/z/my-project/work/client/client.jar",
+  "sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "pin_prefix": "4508d006323f24fa",
+  "pin_matches": true
+ },
+ "classes_sha256": {
+  "net/minecraft/client/particle/Particle.class": "8a81cda4aad5f54ea153fc35edb287166819b2d2809501359902c00fccf71798",
+  "net/minecraft/client/particle/SingleQuadParticle.class": "e248908f58bc7490e55d0ce52452ab8ab9f9a32a9b80c44c39ef352b788b7682",
+  "net/minecraft/client/particle/TerrainParticle.class": "9bfb5b935fdd19bf57f398fb96c1882a23c4bd51d0ea18bd6c0f0fd4fb5d716a"
+ },
+ "ladder_jars_sha256": {
+  "supplementaries-1.21.1-4.0.2-neoforge.jar": "2c2e0c98e0cc21874d8b2130bc773a2a5a6cadd854b9c8163d0e1f32e2ddffb0",
+  "BiomesOPlenty-neoforge-1.21.1-21.1.0.14.jar": "5f3c8d752c2e0464eca8c9527d8ffe498129fd37a2fe86a266b64c98371763b1",
+  "FarmersDelight-1.21.1-1.3.4.jar": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c"
+ },
+ "decompiler": "Vineflower 1.10.1 (four jar-local batches: vanilla / supp / bop / fd \u2014 the same-simple-name classes across jars collide in one input dir)",
+ "vanilla_anchors": {
+  "particle_bbox": "this.setSize(0.2F, 0.2F)",
+  "scale_surface": "this.setSize(0.2F * scale, 0.2F * scale)",
+  "sprite_quad_random": "0.1F * (this.random.nextFloat() * 0.5F + 0.5F) * 2.0F",
+  "range": [
+   0.1,
+   0.2
+  ],
+  "terrain_half": "this.quadSize /= 2.0F",
+  "terrain_range": [
+   0.05,
+   0.1
+  ]
+ },
+ "probe_transport": "the scene's sendParticles(count=1, offsets 0, speed 0) \u2014 the Factory's xSpeed slot = 0.0 (the count=1 special case), so bomb_explosion's own quad = 1.0 - 0 * 0.8 = 1.0",
+ "id_class_map": "named at the registration sites' own decompiles: supp reg/ModParticles + reg/ClientRegistry (the id air_burst rides SLINGSHOT_PARTICLE -> SlingshotParticle \u2014 the honest find), BOP init/ModParticles + the Provider inner classes, FD ModParticleTypes + StarParticle.Factory",
+ "families": [
+  {
+   "id": "biomesoplenty:binary",
+   "class": "BinaryParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "DEFAULT_RANDOM",
+   "quad_min": 0.1,
+   "quad_max": 0.2,
+   "proposed_scale": 0.15,
+   "anim": null,
+   "quote": "this.setSize(0.05F, 0.05F)",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "biomesoplenty:null",
+   "class": "NullParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "DEFAULT_RANDOM",
+   "quad_min": 0.1,
+   "quad_max": 0.2,
+   "proposed_scale": 0.15,
+   "anim": null,
+   "quote": "this.setSize(0.02F, 0.02F)",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "farmersdelight:star",
+   "class": "StarParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.15,
+   "quad_max": 0.3,
+   "proposed_scale": 0.225,
+   "anim": "getQuadSize age ramp (clamp reach-1)",
+   "quote": "this.quadSize *= 1.5F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:air_burst",
+   "class": "SlingshotParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "DEFAULT_RANDOM",
+   "quad_min": 0.1,
+   "quad_max": 0.2,
+   "proposed_scale": 0.15,
+   "anim": "getQuadSize lerp ramp x1 -> x5.2 over the 8-11 tick life; the alpha fades 1 -> 0",
+   "quote": "this.quadSize *= 1.0F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:bomb_explosion",
+   "class": "BombExplosionParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "FIXED_AT_TRANSPORT",
+   "quad_min": 1.0,
+   "quad_max": 1.0,
+   "proposed_scale": 1.0,
+   "anim": null,
+   "quote": "this.quadSize = 1.0F - (float)scale * 0.8F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:bomb_explosion_emitter",
+   "class": "BombExplosionEmitterParticle",
+   "base_class": "NoRenderParticle",
+   "law_class": "NO_RENDER_CHILDREN",
+   "quad_min": 0.4,
+   "quad_max": 1.0,
+   "proposed_scale": 0.7,
+   "anim": "BombExplosionParticle at xSpeed = age/4 in {0, .25, .5, .75} -> the child quads [0.4, 1.0] over the 4-tick burst",
+   "quote": "public class BombExplosionEmitterParticle extends NoRenderParticle",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:confetti",
+   "class": "ConfettiParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.125,
+   "quad_max": 0.25,
+   "proposed_scale": 0.1875,
+   "anim": null,
+   "quote": "this.quadSize *= 1.25F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:confetti_dyed",
+   "class": "ConfettiParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.125,
+   "quad_max": 0.25,
+   "proposed_scale": 0.1875,
+   "anim": null,
+   "quote": "this.quadSize *= 1.25F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:feather",
+   "class": "FeatherParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.13125,
+   "quad_max": 0.2925,
+   "proposed_scale": 0.211875,
+   "anim": null,
+   "quote": "this.quadSize = this.quadSize * (float)(1.3125 + (double)this.random.nextFloat() * 0.15)",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:speaker_sound",
+   "class": "SpeakerSoundParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.15,
+   "quad_max": 0.3,
+   "proposed_scale": 0.225,
+   "anim": "getQuadSize pulse i=0.2F -> x in [0.7, 1.1]",
+   "quote": "this.quadSize *= 1.5F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:streamer",
+   "class": "StreamerParticle",
+   "base_class": "DirectionOrientedBillboardParticle",
+   "law_class": "FIXED",
+   "quad_min": 0.3,
+   "quad_max": 0.3,
+   "proposed_scale": 0.3,
+   "anim": null,
+   "quote": "this.quadSize = 0.3F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:streamer_dyed",
+   "class": "StreamerParticle",
+   "base_class": "DirectionOrientedBillboardParticle",
+   "law_class": "FIXED",
+   "quad_min": 0.3,
+   "quad_max": 0.3,
+   "proposed_scale": 0.3,
+   "anim": null,
+   "quote": "this.quadSize = 0.3F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:suds",
+   "class": "SudsParticle",
+   "base_class": "BubbleBlockParticle",
+   "law_class": "DEFAULT_RANDOM",
+   "quad_min": 0.1,
+   "quad_max": 0.2,
+   "proposed_scale": 0.15,
+   "anim": "getQuadSize growth: + additionalSize (rand(0.08, 0.9) - 0.08 = [0, 0.72]) over age; the base BubbleBlockParticle's own getQuadSize = 0.825F FIXED is overridden",
+   "quote": "return this.quadSize + inc",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:suds_emitter",
+   "class": "SudsEmitterParticle",
+   "base_class": "NoRenderParticle",
+   "law_class": "NO_RENDER_CHILDREN",
+   "quad_min": 0.1,
+   "quad_max": 0.2,
+   "proposed_scale": 0.15,
+   "anim": "SudsParticle at speed 0.1 + r*0.1 (the speed slot is motion, not size) \u2014 the child rides the suds law",
+   "quote": "public class SudsEmitterParticle extends NoRenderParticle",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:wind_stream",
+   "class": "WindTrailParticle",
+   "base_class": "DirectionOrientedBillboardParticle",
+   "law_class": "RANGE_SCALED",
+   "quad_min": 0.7,
+   "quad_max": 1.4,
+   "proposed_scale": 1.05,
+   "anim": null,
+   "quote": "this.quadSize *= 7.0F",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:wind_swirl",
+   "class": "WindSwirlParticle",
+   "base_class": "TextureSheetParticle",
+   "law_class": "CUSTOM_RENDER",
+   "quad_min": 0.25,
+   "quad_max": 0.25,
+   "proposed_scale": 0.25,
+   "anim": "render() draws its own helix segments (WIDTH 0.25F, STREAK_LENGTH 0.5F, climb 0.125F, 4 sides x 2 laps); the sprite quad never draws",
+   "quote": "public void render(VertexConsumer var1, Camera var2, float var3)",
+   "probe_speed": 0.0
+  },
+  {
+   "id": "supplementaries:sugar",
+   "class": "SugarParticle",
+   "base_class": "TerrainParticle",
+   "law_class": "TERRAIN_HALF",
+   "quad_min": 0.05,
+   "quad_max": 0.1,
+   "proposed_scale": 0.075,
+   "anim": null,
+   "quote": "this.quadSize /= 2.0F",
+   "probe_speed": 0.0
+  }
+ ],
+ "scale_column_rule": "the proposed_scale = the mid of the family's own quad-size law (the e100 rule); the age ramps/pulses/growth ride as the named animation class, never a gate; the emitter rows ride their children's law, named at the source; wind_swirl's custom-render approximation named at its constants (the orbit set's multi-angle shots judge)",
+ "landing_route_pre_registered": "THE PRE-REGISTERED landing route: the wiring TSV gains the per-family scale column from particle-size-sweep-e101.tsv and the plugin's display transform reads it on its own flight; the falsifier = the orbit set's multi-angle shots"
+}
