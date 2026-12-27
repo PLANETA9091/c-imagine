@@ -31,11 +31,16 @@ final class NativeNavigationProbe {
                 String stale=request.apply(command(actor,start.epoch(),nav));
                 if(!stale.startsWith("error\tstale native menu generation"))throw new IllegalStateException("stale generation accepted");
                 out.append("stale-rejected\t").append(stale).append('\n');
-                // Exact registered source payload from AEBaseMenu.sendClientAction
-                // and PriorityMenu.registerClientAction; test-only argument value.
-                String change=call(request,"button\t"+actor+"\tappeng/core/network/serverbound/GuiActionPacket\t(ILjava/lang/String;Ljava/lang/String;)V\tmenu-field:net/minecraft/world/inventory/AbstractContainerMenu.containerId\tstring:setPriority\tstring:37");
-                if(!change.contains("pressed\thandled ae2:gui_action"))throw new IllegalStateException("native priority callback failed "+change);
-                out.append("native-value\t").append(change);
+                var numeric=pack.resolve(child).numbers().stream().findFirst().orElseThrow();
+                String prefix="menu-number\t"+actor+"\t"+child.epoch()+"\t"+numeric.getter()+"\t"+numeric.action()+"\t"+numeric.payloadClass();
+                String before=call(request,prefix);
+                if(!before.equals("menu-number\t0\n"))throw new IllegalStateException("unexpected native numeric start "+before);
+                String change=call(request,prefix+"\t37");
+                if(!change.equals("menu-number\t37\n")||!call(request,prefix).equals(change))
+                    throw new IllegalStateException("native number readback failed "+change);
+                String invalid=request.apply(prefix.replace("\t"+numeric.action()+"\t","\t__invalid_action__\t")+"\t99");
+                if(!invalid.startsWith("error\t")||!call(request,prefix).equals(change))throw new IllegalStateException("unregistered action accepted");
+                out.append("native-value\t").append(before.strip()).append(" -> ").append(change.strip()).append(" invalid rejected\n");
                 var back=pack.resolve(child).navigation().stream().filter(n->n.key().equals("back")).findFirst().orElseThrow();
                 String returned=call(request,command(actor,child.epoch(),back));out.append("native-back\t").append(returned);
                 var parent=DeclarativeMenuLayout.Native.parse(call(request,"menu-layout\t"+actor));

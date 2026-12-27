@@ -852,6 +852,14 @@ final class LiveBridge {
         return schema;
     }
 
+    int number(Player p,long epoch,dev.cim.hud.DeclarativeMenuLayout.Numeric n,Integer write){
+        String command="menu-number\t"+p.getUniqueId()+"\t"+epoch+"\t"+n.getter()+"\t"+n.action()+"\t"+n.payloadClass();
+        if(write!=null)command+="\t"+write;
+        String answer=call(command);
+        if(!answer.startsWith("menu-number\t"))throw new IllegalStateException("native numeric "+answer);
+        return Integer.parseInt(answer.strip().split("\\t")[1]);
+    }
+
     State guardedClick(Player p,long epoch,int slot,int button){
         return parse(call("menu-click\t"+p.getUniqueId()+"\t"+epoch+"\t"+slot+"\t"+button));
     }

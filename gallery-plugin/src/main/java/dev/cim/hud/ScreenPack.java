@@ -492,6 +492,19 @@ public final class ScreenPack {
             for(int j=0;j<WASHES.size();j++)if(java.util.Arrays.equals(wash,WASHES.get(j)))ix=j;
             if(ix<0&&WASHES.size()<HudLayout.WASHES){ix=WASHES.size();WASHES.add(wash);}
             if(ix>=0)entry.addProperty("labelWash",ix);
+            if(entry.has("sourceRegistrations"))for(var rr:entry.getAsJsonArray("sourceRegistrations")){
+                JsonObject reg=rr.getAsJsonObject();
+                if(!reg.has("numericWidgets"))continue;
+                for(var nn:reg.getAsJsonArray("numericWidgets")){
+                    JsonObject num=nn.getAsJsonObject();
+                    for(String key:List.of("normalColor","hoverColor")){
+                        if(num.has(key)){
+                            int c=num.get(key).getAsInt();
+                            int row=colorWash(c);if(row>=0)num.addProperty(key+"Wash",row);
+                        }
+                    }
+                }
+            }
         }
         entries.put(DeclarativeScreenArt.MANIFEST,declarations.toString().getBytes(StandardCharsets.UTF_8));
         JsonArray providers = new JsonArray();
@@ -678,6 +691,13 @@ public final class ScreenPack {
                 }
             }
         }
+    }
+
+    private static int colorWash(int rgb){
+        double[] wash={0,(rgb>>16)&255,(rgb>>8)&255,rgb&255};
+        for(int i=0;i<WASHES.size();i++)if(java.util.Arrays.equals(wash,WASHES.get(i)))return i;
+        if(WASHES.size()>=HudLayout.WASHES)return -1;
+        WASHES.add(wash);return WASHES.size()-1;
     }
 
     /** Every wash the bake found, by font row: alpha, red, green, blue. */
@@ -1733,7 +1753,7 @@ public final class ScreenPack {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                 String name = e.getName();
-                if (name.startsWith("assets/") && name.endsWith(".png") &&
+                if (name.startsWith("assets/") && (name.endsWith(".png")||name.endsWith(".png.mcmeta")) &&
                         (name.contains("/textures/gui/")||name.contains("/textures/guis/")||name.matches("assets/[^/]+/gui/.*"))) {
                     if(depth==0)directAssets.add(name);
                     byte[] content=zip.readAllBytes();

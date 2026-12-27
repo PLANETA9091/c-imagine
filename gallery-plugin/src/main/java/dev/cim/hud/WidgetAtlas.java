@@ -126,6 +126,10 @@ public final class WidgetAtlas {
             out.setRGB(0,0,w,h,src.getRGB(x,y,w,h,null,0,w),0,w);
             return out;
         }
+        /** Derived source geometry only (e.g. verified authored nine-slice pixels). */
+        void putSourceVariant(String id,BufferedImage crop)throws IOException{
+            if(!sprites.containsKey(id))put(id,crop);
+        }
         private void put(String id,BufferedImage crop)throws IOException{
             if(sprites.containsKey(id))throw new IOException("duplicate widget sprite: "+id);
             ArrayList<Tile> tiles=new ArrayList<>();

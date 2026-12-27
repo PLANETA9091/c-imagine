@@ -53,7 +53,19 @@ final class DeclarativeScreenArt {
                 JsonObject style=resolve(path,root,docs,new HashSet<>());
                 entry.add("style",style);
                 entry.addProperty("runtimeMapping","unverified");
-                if(registrations.containsKey(path))entry.add("sourceRegistrations",registrations.get(path));
+                if(registrations.containsKey(path)){
+                    JsonArray regs=registrations.get(path);
+                    for(var raw:regs){
+                        JsonObject reg=raw.getAsJsonObject();
+                        if(!reg.has("numericWidgets"))continue;
+                        for(var num:reg.getAsJsonArray("numericWidgets")){
+                            JsonObject spec=num.getAsJsonObject();
+                            if(!SourceNumericWidgets.bakeArt(namespace,spec,style,guiTextures,baker))
+                                spec.addProperty("artGap","unverified source nine-slice or input art");
+                        }
+                    }
+                    entry.add("sourceRegistrations",regs);
+                }
                 if(style.has("background")&&style.get("background").isJsonObject()){
                     String sprite=sourceSprite(path,"background",style.getAsJsonObject("background"),
                             namespace,guiTextures,baker);
@@ -113,6 +125,8 @@ final class DeclarativeScreenArt {
                 JsonObject reg=new JsonObject();reg.addProperty("menuField",field.owner+"."+field.name);
                 reg.addProperty("menuClass",ct[0].getInternalName());
                 reg.addProperty("screenClass",ctor.getOwner());reg.addProperty("registrar",n.name+"."+m.name);
+                JsonArray numbers=SourceNumericWidgets.scan(ctor.getOwner(),ct[0].getInternalName(),classes);
+                if(!numbers.isEmpty())reg.add("numericWidgets",numbers);
                 JsonArray nav=SourceNavigationWidgets.scan(ctor.getOwner(),classes);
                 if(!nav.isEmpty())reg.add("navigationWidgets",nav);
                 if (upgradePanelRegistration(ctor.getOwner(),classes))

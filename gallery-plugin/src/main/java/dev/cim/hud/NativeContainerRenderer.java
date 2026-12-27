@@ -43,7 +43,7 @@ final class NativeContainerRenderer {
             throw new IllegalStateException("unsupported native container layout "+layout.gaps());
         return layout;
     }
-    void draw(HudFrame f,DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer pointer){
+    void draw(HudFrame f,DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer pointer,Map<String,Integer> numbers,String focusedKey,String fieldHint){
         int originX=layout.originX(),originY=layout.originY();
         atlas.draw(f,layout.backgroundSprite(),originX,originY);
         JsonObject text=layout.style().getAsJsonObject("text");
@@ -74,11 +74,34 @@ final class NativeContainerRenderer {
             atlas.draw(f,"appeng/client/gui/Icon.TAB_BUTTON_BACKGROUND",x,y);
             atlas.draw(f,w.icon(),x+2,y+1);
         }
+        String hint=fieldHint;
+        for(var n:layout.numbers()){
+            Integer value=numbers.get(n.key());if(value==null)continue;
+            for(var b:n.buttons()){
+                int x=originX+b.x(),y=originY+b.y();
+                boolean hover=pointer.rawX()>=x&&pointer.rawX()<x+b.width()&&pointer.rawY()>=y&&pointer.rawY()<y+b.height();
+                atlas.draw(f,n.artPrefix()+(hover?"button_highlighted/":"button/")+b.width(),x,y);
+                String label=(b.delta()>0?"+":"")+b.delta();
+                f.freeWashed(x+b.width()/2-HudText.width(label)/2,y+6,label,HudText.width(label),hover?n.hoverWash():n.normalWash());
+            }
+            int x=originX+n.inputX(),y=originY+n.inputY();
+            boolean focused=n.key().equals(focusedKey);
+            boolean hover=pointer.rawX()>=x&&pointer.rawX()<x+n.inputWidth()&&pointer.rawY()>=y&&pointer.rawY()<y+12;
+            atlas.draw(f,n.artPrefix()+"field/"+(focused?0:24)+"/"+n.inputWidth(),x,y);
+            if(!focused&&hover&&hint==null)hint="Click to edit";
+            String label=value.toString();
+            f.freeWashed(x+2,y+2,label,HudText.width(label),n.normalWash());
+        }
+        if(hint!=null){
+            String label=HudText.sanitize(hint);
+            int y=originY+layout.height()+7;
+            if(y+9<=118)f.freeShadowed(originX+(layout.width()-HudText.width(label))/2,y,label);
+        }
         var over=layout.at(pointer.rawX(),pointer.rawY());
         if(over!=null)f.free(originX+over.x()-1,originY+over.y()-1,String.valueOf(HudPack.SLOT_HOVER),19);
         var carried=view.carried();
         if(carried!=null&&!carried.empty())item(f,carried,pointer.x()-8,pointer.y()-8);
-        f.free(pointer.x(),pointer.y(),String.valueOf(HudPack.CURSOR),12);
+        f.free(pointer.x(),pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
     }
     private void item(HudFrame f,NativeContainerOpenEvent.Stack stack,int x,int y){
         String glyph=items.glyph(stack.id());

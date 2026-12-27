@@ -31,7 +31,15 @@ public final class ValueWidgetHost implements Listener {
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Map<UUID,ContainerSession> containers=new HashMap<>();
     private final NativeContainerRenderer containerRenderer;
-    private record ContainerSession(NativeContainerOpenEvent open,ScreenPointer pointer,ModalPresentation presentation,long earliestClick) {}
+    private final ChatInputCapture chatInput;
+    private final ModMenuHub modHub;
+    private final Map<UUID,HubSession> hubs=new HashMap<>();
+    private record HubSession(ModMenuHub.State state,ScreenPointer pointer,ModalPresentation presentation,long earliestClick) {}
+    private record ContainerSession(NativeContainerOpenEvent open,ScreenPointer pointer,ModalPresentation presentation,long earliestClick,Map<String,Integer> numbers,FieldFocus focus) {}
+    private static final class FieldFocus {
+        String key; String hint; long generation;
+        void clear(){key=null;hint=null;generation++;}
+    }
     private long clock;
     interface Skin {
         boolean supports(ValueBoardLayout.Board board);
@@ -60,7 +68,9 @@ public final class ValueWidgetHost implements Listener {
         NativeContainerRenderer renderer=null;
         if(Boolean.getBoolean("cim.f2v.containerHost"))renderer=new NativeContainerRenderer(plugin,actualPack,atlas);
         containerRenderer=renderer;
-        if(skins.isEmpty()&&containerRenderer==null)throw new IOException("no complete widget skins in served pack");
+        chatInput=new ChatInputCapture(plugin);
+        modHub=Boolean.getBoolean("cim.f2v.modHub")?new ModMenuHub(Path.of(System.getProperty("user.dir"),"mods")):null;
+        if(skins.isEmpty()&&containerRenderer==null&&modHub==null)throw new IOException("no complete widget skins in served pack");
         camera=new CameraLock(plugin);
         hud=new HudService();
         hud.register(this::draw);
@@ -69,7 +79,34 @@ public final class ValueWidgetHost implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin,()->clock++,1L,1L);
         plugin.getLogger().info("[cim-widget] shared host ready from served pack, families="+skins.keySet());
     }
-    public boolean open(Player p){return sessions.containsKey(p.getUniqueId())||containers.containsKey(p.getUniqueId());}
+    public boolean open(Player p){return sessions.containsKey(p.getUniqueId())||containers.containsKey(p.getUniqueId())||hubs.containsKey(p.getUniqueId());}
+    /** Gateway is an actual vanilla registry custom-click, not a key guess. */
+    @EventHandler
+    public void onModsLaunch(io.papermc.paper.event.player.PlayerCustomClickEvent event){
+        if(modHub==null||!event.getIdentifier().asString().equals("cim:open_mods")
+            ||!(event.getCommonConnection() instanceof io.papermc.paper.connection.PlayerGameConnection connection))return;
+        Player p=connection.getPlayer();
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(!p.isOnline()||open(p)||!p.hasResourcePack()||p.isInsideVehicle()
+                ||p.getOpenInventory().getTopInventory().getType()!=org.bukkit.event.inventory.InventoryType.CRAFTING)return;
+            // The registry launcher returns to the vanilla pause parent; the explicit
+            // selection permits dismissing that layer. Native clientSideCloseContainer
+            // clears its GUI. No active inventory is intercepted or discarded.
+            p.closeInventory();
+            openModHub(p);
+        });
+    }
+    private void openModHub(Player p){
+        if(modHub==null||open(p))return;
+        var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
+        camera.engage(p,"screen",()->close(p));
+        if(!camera.locked(p))return;
+        var presentation=new ModalPresentation(p,plugin.getLogger(),true);
+        presentation.refresh(clock);
+        hubs.put(p.getUniqueId(),new HubSession(new ModMenuHub.State(),pointer,presentation,clock+12));
+        hud.show(p);
+        plugin.getLogger().info("[cim-modhub] actual custom click opened shared HUD; archive identities="+modHub.count());
+    }
     @EventHandler
     public void onOpen(ValueWidgetOpenEvent event){
         Player p=event.player();UUID id=p.getUniqueId();
@@ -108,20 +145,61 @@ public final class ValueWidgetHost implements Listener {
         if(!camera.locked(p))return;
         var presentation=new ModalPresentation(p,plugin.getLogger(),true);
         presentation.refresh(clock);
-        containers.put(p.getUniqueId(),new ContainerSession(event,pointer,presentation,clock+12));
-        event.markHandled();hud.show(p);
+        ContainerSession session=new ContainerSession(event,pointer,presentation,clock+12,new HashMap<>(),new FieldFocus());
+        containers.put(p.getUniqueId(),session);
+        event.markHandled();
+        try{loadNumbers(session,layout);}
+        catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] native numeric read failed "+failure);close(p);return;}
+        hud.show(p);
         plugin.getLogger().info("[cim-container] native open "+layout.source()+" slots="+layout.slots().size()+"; dynamic widgets/item tint/blur parity pending");
+    }
+    private void loadNumbers(ContainerSession s,DeclarativeMenuLayout.Resolved layout){
+        s.numbers.clear();
+        for(var n:layout.numbers())s.numbers.put(n.key(),s.open.number(n,null));
+    }
+    private void selectNumericInput(Player p,ContainerSession session,DeclarativeMenuLayout.Numeric n,String hint){
+        long epoch=session.open.view().schema().epoch();
+        long generation=++session.focus.generation;
+        session.focus.key=n.key();session.focus.hint=hint;
+        java.util.function.BooleanSupplier alive=()->containers.get(p.getUniqueId())==session
+            &&session.open.view().schema().epoch()==epoch&&session.focus.generation==generation;
+        chatInput.arm(p,alive,text->{
+            if(!alive.getAsBoolean())return;
+            int value;
+            try{value=Integer.parseInt(text.strip());}
+            catch(NumberFormatException invalid){selectNumericInput(p,session,n,"Invalid whole number - T to retry");return;}
+            try{
+                int after=session.open.number(n,value);
+                session.numbers.put(n.key(),after);
+                session.focus.clear();
+                plugin.getLogger().info("[cim-container] real native private chat numeric "+n.key()+" -> "+after);
+            }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] native field input rejected "+failure);close(p);}
+        },session.focus::clear);
     }
     private void containerClick(Player p,ContainerSession s,int button){
         if(clock<s.earliestClick)return;
         s.pointer.look(p.getYaw(),p.getPitch());
         try{
             var layout=containerRenderer.resolve(s.open.view());
+            var input=layout.inputAt(s.pointer.rawX(),s.pointer.rawY());
+            if(input!=null&&button==0){selectNumericInput(p,s,input,"T to type  |  Enter to apply");return;}
+            chatInput.cancel(p);s.focus.clear();
             var widget=layout.widgetAt(s.pointer.rawX(),s.pointer.rawY());
             if(widget!=null&&button==0){
                 if(!s.open.navigate(widget)){close(p);return;}
                 var next=containerRenderer.resolve(s.open.view());
+                loadNumbers(s,next);
                 plugin.getLogger().info("[cim-container] real native navigation "+widget.key()+" -> "+next.source()+" epoch="+s.open.view().schema().epoch());
+                return;
+            }
+            var num=layout.numberAt(s.pointer.rawX(),s.pointer.rawY());
+            if(num!=null&&button==0){
+                int before=s.open.number(num.numeric(),null);
+                long candidate=(long)before+num.button().delta();
+                if(candidate<Integer.MIN_VALUE||candidate>Integer.MAX_VALUE)return;
+                int after=s.open.number(num.numeric(),(int)candidate);
+                s.numbers.put(num.numeric().key(),after);
+                plugin.getLogger().info("[cim-container] real native numeric "+num.numeric().key()+" "+before+" -> "+after);
                 return;
             }
             var at=layout.at(s.pointer.rawX(),s.pointer.rawY());
@@ -134,12 +212,17 @@ public final class ValueWidgetHost implements Listener {
         }
     }
     private void draw(Player p,HudFrame frame){
+        HubSession hub=hubs.get(p.getUniqueId());
+        if(hub!=null){
+            hub.pointer.look(p.getYaw(),p.getPitch());hub.presentation.refresh(clock);
+            ModalPresentation.Dim.NATIVE_HEAVY.draw(frame);modHub.draw(frame,hub.pointer,hub.state);return;
+        }
         ContainerSession c=containers.get(p.getUniqueId());
         if(c!=null){
             try{
                 c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
                 ModalPresentation.Dim.NATIVE_HEAVY.draw(frame);
-                containerRenderer.draw(frame,containerRenderer.resolve(c.open.view()),c.open.view(),c.pointer);
+                containerRenderer.draw(frame,containerRenderer.resolve(c.open.view()),c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
             }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] draw failed "+failure);close(p);}
             return;
         }
@@ -155,6 +238,14 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onSwing(PlayerAnimationEvent event){
         Player p=event.getPlayer();
+        HubSession hub=hubs.get(p.getUniqueId());
+        if(hub!=null){
+            event.setCancelled(true);if(clock<hub.earliestClick)return;
+            hub.pointer.look(p.getYaw(),p.getPitch());
+            var selected=modHub.click(hub.pointer,hub.state,()->close(p));
+            if(selected!=null)selected.accept(p);
+            return;
+        }
         ContainerSession c=containers.get(p.getUniqueId());
         if(c!=null){event.setCancelled(true);containerClick(p,c,0);return;}
         Session s=sessions.get(p.getUniqueId());
@@ -184,6 +275,9 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
+        chatInput.cancel(p);
+        HubSession hub=hubs.remove(p.getUniqueId());
+        if(hub!=null){hub.presentation.close();hud.hide(p);camera.release(p,"screen");return;}
         ContainerSession c=containers.remove(p.getUniqueId());
         if(c!=null){
             try{c.open.finish();}

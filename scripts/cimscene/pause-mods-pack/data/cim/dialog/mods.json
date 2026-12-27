@@ -1,0 +1,12 @@
+{
+  "type":"minecraft:confirmation",
+  "title":{"text":"Mods"},
+  "external_title":{"text":"Mods"},
+  "pause":false,
+  "after_action":"close",
+  "yes":{
+    "label":{"text":"Open Mods"},
+    "action":{"type":"minecraft:custom","id":"cim:open_mods"}
+  },
+  "no":{"label":{"translate":"gui.back"}}
+}

@@ -19,11 +19,13 @@ public final class NativeContainerOpenEvent extends Event {
     private View view;
     private final BiFunction<Integer,Integer,View> click;
     private final Runnable finish;
+    private final java.util.function.BiFunction<DeclarativeMenuLayout.Numeric,Integer,Integer> number;
     private final java.util.function.Function<DeclarativeMenuLayout.Navigation,View> navigation;
     private boolean handled,finished;
-    public NativeContainerOpenEvent(Player player,View initial,BiFunction<Integer,Integer,View> click,java.util.function.Function<DeclarativeMenuLayout.Navigation,View> navigation,Runnable finish){
+    public NativeContainerOpenEvent(Player player,View initial,BiFunction<Integer,Integer,View> click,java.util.function.Function<DeclarativeMenuLayout.Navigation,View> navigation,
+                                    java.util.function.BiFunction<DeclarativeMenuLayout.Numeric,Integer,Integer> number,Runnable finish){
         this.player=Objects.requireNonNull(player);this.view=Objects.requireNonNull(initial);
-        this.click=Objects.requireNonNull(click);this.navigation=Objects.requireNonNull(navigation);this.finish=Objects.requireNonNull(finish);
+        this.click=Objects.requireNonNull(click);this.navigation=Objects.requireNonNull(navigation);this.number=Objects.requireNonNull(number);this.finish=Objects.requireNonNull(finish);
     }
     public Player player(){return player;}
     public View view(){return view;}
@@ -41,6 +43,10 @@ public final class NativeContainerOpenEvent extends Event {
         View next=navigation.apply(widget);
         if(next==null||next.schema.epoch()<=0)return false;
         view=next;return true;
+    }
+    public int number(DeclarativeMenuLayout.Numeric n,Integer write){
+        if(!handled||finished||n==null)throw new IllegalStateException("numeric session closed");
+        return number.apply(n,write);
     }
     public void finish(){if(!finished){finished=true;finish.run();}}
     @Override public HandlerList getHandlers(){return HANDLERS;}

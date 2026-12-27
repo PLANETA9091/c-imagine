@@ -61,13 +61,27 @@ public final class DeclarativeMenuLayout {
         }
     }
     public record Slot(int menuIndex,int x,int y,String semantic) {}
+    public record NumberButton(int x,int y,int width,int height,int delta,int alternate){}
+    public record Numeric(String key,String getter,String action,String payloadClass,String artPrefix,int inputX,int inputY,int inputWidth,int inputHeight,int normalWash,int hoverWash,List<NumberButton> buttons){}
+    public record NumberHit(Numeric numeric,NumberButton button){}
     public record Navigation(String key,int x,int y,int width,int height,String icon,String payloadClass,String factory,List<String> args){}
     public record Resolved(String source,String screenClass,String backgroundSprite,int width,int height,
-                           List<Slot> slots,List<String> gaps,JsonObject style,int labelWash,List<Navigation> navigation) {
+                           List<Slot> slots,List<String> gaps,JsonObject style,int labelWash,List<Navigation> navigation,List<Numeric> numbers) {
         public boolean completeSlots(){return gaps.isEmpty();}
         /** Draw/click coordinate is relative to the centre-aligned source background. */
         public int originX(){return -width/2-1;}
         public int originY(){return -height/2-1;}
+        public Numeric inputAt(double x,double y){
+            double sx=x-originX(),sy=y-originY();
+            for(Numeric n:numbers)if(sx>=n.inputX&&sx<n.inputX+n.inputWidth&&sy>=n.inputY&&sy<n.inputY+n.inputHeight)return n;
+            return null;
+        }
+        public NumberHit numberAt(double x,double y){
+            double sx=x-originX(),sy=y-originY();
+            for(Numeric n:numbers)for(NumberButton b:n.buttons)
+                if(sx>=b.x&&sx<b.x+b.width&&sy>=b.y&&sy<b.y+b.height)return new NumberHit(n,b);
+            return null;
+        }
         public Navigation widgetAt(double x,double y){
             double sx=x-originX(),sy=y-originY();
             return navigation.stream().filter(w->sx>=w.x&&sx<w.x+w.width&&sy>=w.y&&sy<w.y+w.height).findFirst().orElse(null);
@@ -168,8 +182,23 @@ public final class DeclarativeMenuLayout {
             List<String> args=new ArrayList<>();for(var a:w.getAsJsonArray("args"))args.add(a.getAsString());
             nav.add(new Navigation(key,x,y,ww,hh,icon,w.get("payloadClass").getAsString(),w.get("factory").getAsString(),List.copyOf(args)));
         }
+        List<Numeric> numbers=new ArrayList<>();
+        if(registration.has("numericWidgets")&&widgets!=null)for(var element:registration.getAsJsonArray("numericWidgets")){
+            JsonObject n=element.getAsJsonObject();String key=n.get("key").getAsString(),input=n.get("input").getAsString();
+            if(!n.has("artPrefix")||!n.has("normalColorWash")||!n.has("hoverColorWash")||!widgets.has(key)||!widgets.has(input))continue;
+            JsonObject boundsN=widgets.getAsJsonObject(key),inputN=widgets.getAsJsonObject(input);
+            int x=axis(boundsN,"left","right",width),y=axis(boundsN,"top","bottom",height);
+            int ix=axis(inputN,"left","right",width),iy=axis(inputN,"top","bottom",height);
+            int iw=inputN.get("width").getAsInt(),ih=inputN.get("height").getAsInt();
+            List<NumberButton> buttons=new ArrayList<>();
+            for(var bb:n.getAsJsonArray("buttons")){
+                JsonObject b=bb.getAsJsonObject();
+                buttons.add(new NumberButton(x+b.get("dx").getAsInt(),y+b.get("dy").getAsInt(),b.get("w").getAsInt(),b.get("h").getAsInt(),b.get("delta").getAsInt(),b.get("alternate").getAsInt()));
+            }
+            numbers.add(new Numeric(key,n.get("getter").getAsString(),n.get("action").getAsString(),n.get("payloadClass").getAsString(),n.get("artPrefix").getAsString(),ix,iy,iw,ih,n.get("normalColorWash").getAsInt(),n.get("hoverColorWash").getAsInt(),List.copyOf(buttons)));
+        }
         return new Resolved(chosen.get("source").getAsString(),registration.get("screenClass").getAsString(),sprite,
-                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy(),chosen.has("labelWash")?chosen.get("labelWash").getAsInt():-1,List.copyOf(nav));
+                width,height,List.copyOf(slots),List.copyOf(gaps),style.deepCopy(),chosen.has("labelWash")?chosen.get("labelWash").getAsInt():-1,List.copyOf(nav),List.copyOf(numbers));
     }
     /** Diagnostic only: compare a native server schema receipt to an independently
      * captured native client slot list. Capture coordinates never feed resolve(). */

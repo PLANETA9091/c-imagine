@@ -20,8 +20,10 @@ public final class HudPack {
     public static final int SPACE_BITS = 11;
 
     public static final char CURSOR = '\uE020';
+    public static final int CURSOR_HEIGHT = 11, CURSOR_ADVANCE = 9;
     public static final char BACKDROP = '\uE021';
     public static final char SOFT_BACKDROP = '\uE02C';
+    public static final char HUB_PANEL = '\uE02D', HUB_ROW = '\uE02E', HUB_ROW_HOVER = '\uE02F';
     public static final char SLOT = '\uE022';
     public static final char SLOT_HOVER = '\uE023';
     /** A 4x4 dark tile: a disabled widget is drawn under it, as vanilla greys an inactive button. */
@@ -55,6 +57,9 @@ public final class HudPack {
         entries.put("assets/minecraft/textures/gui/sprites/boss_bar/yellow_background.png", clear);
         entries.put("assets/minecraft/textures/gui/sprites/boss_bar/yellow_progress.png", clear);
         entries.put("assets/" + NS + "/textures/font/cursor.png", png(cursor()));
+        entries.put("assets/" + NS + "/textures/font/hub_panel.png",png(hubPanel()));
+        entries.put("assets/" + NS + "/textures/font/hub_row.png",png(hubRow(false)));
+        entries.put("assets/" + NS + "/textures/font/hub_row_hover.png",png(hubRow(true)));
         entries.put("assets/" + NS + "/textures/font/backdrop.png", png(backdrop(192)));
         entries.put("assets/" + NS + "/textures/font/soft_backdrop.png", png(backdrop(80)));
         entries.put("assets/" + NS + "/textures/font/slot.png", png(slot()));
@@ -86,11 +91,17 @@ public final class HudPack {
         JsonObject font = font(HudLayout.freeId());
         JsonArray providers = font.getAsJsonArray("providers");
         int ascent = HudLayout.ascent(HudLayout.freeId());
-        JsonObject cursor = bitmap(NS + ":font/cursor.png", 12, ascent);
+        JsonObject cursor = bitmap(NS + ":font/cursor.png", CURSOR_HEIGHT, ascent);
         JsonArray c = new JsonArray();
         c.add(String.valueOf(CURSOR));
         cursor.add("chars", c);
         providers.add(cursor);
+        for(int i=0;i<3;i++){
+            String name=new String[]{"hub_panel","hub_row","hub_row_hover"}[i];
+            JsonObject sprite=bitmap(NS+":font/"+name+".png",i==0?ModMenuHub.HEIGHT:18,ascent);
+            JsonArray chars=new JsonArray();chars.add(String.valueOf((char)(HUB_PANEL+i)));
+            sprite.add("chars",chars);providers.add(sprite);
+        }
         JsonObject backdrop = bitmap(NS + ":font/backdrop.png", BACKDROP_H, ascent);
         JsonArray b = new JsonArray();
         b.add(String.valueOf(BACKDROP));
@@ -262,21 +273,53 @@ public final class HudPack {
         return img;
     }
 
-    /** The vanilla arrow pointer shape, 8 wide and 12 tall. */
-    private static BufferedImage cursor() {
-        String[] shape = {"X.......", "XX......", "XOX.....", "XOOX....", "XOOOX...", "XOOOOX..",
-                "XOOOOOX.", "XOOOOOOX", "XOOOXXXX", "XOXOOX..", "XX.XOOX.", "....XX.."};
-        BufferedImage img = new BufferedImage(8, 12, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 12; y++) {
-            for (int x = 0; x < 8; x++) {
-                char c = shape[y].charAt(x);
-                if (c != '.') {
-                    img.setRGB(x, y, c == 'X' ? 0xFF000000 : 0xFFFFFFFF);
-                }
-            }
+    private static BufferedImage hubPanel(){
+        int w=ModMenuHub.WIDTH,h=ModMenuHub.HEIGHT;
+        var image=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int color=(x==0||y==0||x==w-1||y==h-1)?0xFF53616D:y<32?0xFF26313B:0xFF181F26;
+            if(y==31)color=0xFF66808C;
+            image.setRGB(x,y,color);
         }
-        img.setRGB(7, 11, 0x01000000);
-        return img;
+        return image;
+    }
+    private static BufferedImage hubRow(boolean hover){
+        int w=ModMenuHub.WIDTH-20,h=18;
+        var image=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int color=y==h-1?0xFF181F26:hover?0xFF455869:0xFF2C3741;
+            image.setRGB(x,y,color);
+        }
+        return image;
+    }
+
+    /** Small, high-density pointer with its hit point at the visible tip.
+     * Rendered in GUI space, not a cursor baked into any mod's screen. */
+    private static BufferedImage cursor() {
+        int density=6;
+        BufferedImage image=new BufferedImage(8*density,CURSOR_HEIGHT*density,BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g=image.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.scale(density,density);
+            var arrow=new java.awt.geom.Path2D.Double();
+            arrow.moveTo(.45,.45);
+            arrow.lineTo(.45,9.0);
+            arrow.lineTo(2.62,6.85);
+            arrow.lineTo(4.24,10.22);
+            arrow.lineTo(5.71,9.47);
+            arrow.lineTo(4.05,6.25);
+            arrow.lineTo(7.10,6.25);
+            arrow.closePath();
+            g.setColor(new java.awt.Color(248,249,250));
+            g.fill(arrow);
+            g.setColor(new java.awt.Color(22,25,30));
+            g.setStroke(new java.awt.BasicStroke(.85f,java.awt.BasicStroke.CAP_ROUND,java.awt.BasicStroke.JOIN_ROUND));
+            g.draw(arrow);
+        } finally { g.dispose(); }
+        // Keep the glyph advance invariant under alpha-trim in Minecraft's bitmap font.
+        image.setRGB(image.getWidth()-1,image.getHeight()-1,0x01000000);
+        return image;
     }
 
     /**

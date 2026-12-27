@@ -34,7 +34,7 @@ final class NativeContainerBridge {
             var view=view(bridge,p,next);
             if(view.schema().epoch()==liveSchema.epoch())return null;
             current[0]=next;visible[0]=view;return view;
-        },()->{
+        },(numeric,write)->bridge.number(p,visible[0].schema().epoch(),numeric,write),()->{
             var closed=bridge.close(p);
             if(closed.error()!=null)throw new IllegalStateException("native close failed "+closed.error());
             bridge.keepBlockEntity(p,closed);
