@@ -173,7 +173,24 @@ final class PonderRuntimeProbe {
                             b.put("state",getBlockState.invoke(world,block).toString());
                             if(world instanceof Level level){
                                 BlockEntity be=level.getBlockEntity(block);
-                                if(be!=null)b.put("nativeBlockEntity",be.saveWithFullMetadata(level.registryAccess()).toString());
+                                if(be!=null){
+                                    String nbt=be.saveWithFullMetadata(level.registryAccess()).toString();
+                                    b.put("nativeBlockEntity",nbt);
+                                    if(Boolean.getBoolean("cim.ponder.entityMeshes")){
+                                        try {
+                                            var captured=QuadDump.captureSourceEntity(be,level,
+                                                    file.getParent().resolve("native-entity-meshes"),1f);
+                                            b.put("nativeEntityMesh",captured);
+                                            if(!captured.status().equals("captured")&&!captured.status().equals("no_renderer"))
+                                                gaps.add("native entity geometry "+captured.status()+": "+be.getType());
+                                            if(!nbt.equals(be.saveWithFullMetadata(level.registryAccess()).toString()))
+                                                gaps.add("native renderer mutated entity state");
+                                        } catch(Exception failure) {
+                                            b.put("nativeEntityMeshError",failure.toString());
+                                            gaps.add("native entity geometry exception: "+be.getType());
+                                        }
+                                    }
+                                }
                             }else gaps.add("native world is not a Level");
                             blocks.add(b);
                         }

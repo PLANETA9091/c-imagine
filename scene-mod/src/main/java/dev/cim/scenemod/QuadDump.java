@@ -177,6 +177,45 @@ final class QuadDump {
         Runtime.getRuntime().halt(0);
     }
 
+    /** Receipt for the actual virtual-world renderer, in block-local coordinates.
+     * The caller observes the native entity and light, never creates a substitute BE. */
+    record SourceEntityMesh(String renderer, String mesh, int quads, long unresolved, String status) {}
+    static SourceEntityMesh captureSourceEntity(BlockEntity entity, BlockAndTintGetter world,
+                                                 Path directory, float partialTick) throws Exception {
+        Minecraft client = Minecraft.getInstance();
+        BlockEntityRenderer<BlockEntity> renderer = client.getBlockEntityRenderDispatcher().getRenderer(entity);
+        if (renderer == null) return new SourceEntityMesh("", "", 0, 0, "no_renderer");
+        if (System.getProperty("cim.quaddump") != null)
+            throw new IllegalStateException("virtual entity capture is isolated from gallery capture");
+        Path textures = directory.resolve("textures");
+        if (!textures.equals(capturedTextures)) {
+            capturedTextures = textures;
+            capturedSpriteNames.clear();
+            capturedTextureNames.clear();
+            spriteAliases.clear();
+        }
+        var atlas = client.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        ItemCapture buffer = new ItemCapture(new ArrayList<>(atlas.getTextures().values()), 0, true);
+        renderer.render(entity, partialTick, new PoseStack(), buffer,
+                net.minecraft.client.renderer.LevelRenderer.getLightColor(world, entity.getBlockPos()),
+                OverlayTexture.NO_OVERLAY);
+        buffer.flush();
+        String content = buffer.out.toString();
+        int count = (int) content.lines().count();
+        String identity = "";
+        if (!content.isEmpty()) {
+            identity = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8)));
+            Path mesh = directory.resolve(identity + ".tsv");
+            Files.createDirectories(directory);
+            if (!Files.exists(mesh)) Files.writeString(mesh, content, StandardCharsets.UTF_8);
+            else if (!Files.readString(mesh, StandardCharsets.UTF_8).equals(content))
+                throw new IllegalStateException("source geometry identity collision");
+        }
+        return new SourceEntityMesh(renderer.getClass().getName(), identity, count,
+                buffer.foreign, buffer.foreign != 0 ? "unresolved_quads" : count == 0 ? "empty" : "captured");
+    }
+
     private static void run(Path scenes) throws Exception {
         diagFile = scenes.resolve("capture-diag.log");
         diag("=== capture-diag open at " + Instant.now() + " scenes=" + scenes);
