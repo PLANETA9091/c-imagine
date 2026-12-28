@@ -47,6 +47,9 @@ public final class LiveLane implements org.bukkit.event.Listener {
     private final dev.cim.f2v.ItemText itemText;
     private LiveBridge live;
     private NativeDoorMotion doorMotion;
+    private NativeMining nativeMining;
+    void bindNativeMining(NativeMining mining){this.nativeMining=mining;}
+
     private List<LiveButtons.Button> buttons;
     /**
      * F2V's scan of every mod screen's buttons and stateful widgets: a full jar scan of every
@@ -1438,7 +1441,7 @@ boolean liveReady() {
                 var actual=sourceShapeHit(player,clicked);if(actual==null)return;
                 at=actual.getHitPosition();face=actual.getHitBlockFace();
             }
-            if(!placeOrUse(player,bridge,clicked,face,clickedId,at)){
+            if(layerUse(player,bridge,clicked,face,clickedId,at,player.isSneaking(),true)!=Use.ACTED){
                 player.sendActionBar(net.kyori.adventure.text.Component.text("This native interaction is not supported yet"));
             }
         }catch(RuntimeException failure){
@@ -1777,13 +1780,19 @@ boolean liveReady() {
 
     private boolean placeOrUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
                                String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
-        return layerUse(player, bridge, clicked, face, clickedId, hit, sneaking) == Use.ACTED;
+        return layerUse(player, bridge, clicked, face, clickedId, hit, sneaking,false) == Use.ACTED;
     }
 
     // ---- 15-e85 THE SURVIVAL LANE: layerUse, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
 
     private Use layerUse(Player player, LiveBridge bridge, Block clicked, org.bukkit.block.BlockFace face,
-                         String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
+                         String clickedId, org.bukkit.util.Vector hit, boolean sneaking,boolean blockInput) {
+        // Capture the pre-transaction actual target, not a replaced cell.
+        var inputBlock=clicked.getBlockData();
+        if(blockInput&&clicked.getType()==Material.LIGHT&&nativeMining!=null&&nativeMining.partialInputShown(player,clicked)){
+            inputBlock=org.bukkit.Bukkit.createBlockData(
+                    "minecraft:sculk_vein[down=false,east=false,north=false,south=false,up=false,west=false,waterlogged=false]");
+        }
         // Paper's storage as the layer saw it at the click: the diff base for the layer's changes.
         ItemStack[] before = player.getInventory().getStorageContents();
         if(doorMotion!=null)doorMotion.ensureBeforeUse(clicked,clickedId);
@@ -1814,6 +1823,9 @@ boolean liveReady() {
             return Use.IDLE;
         }
         if(did||result.blockActed()||result.state().open())NativeFeedback.emit(player,result.state(),log);
+        if(result.useResult()!=null)log.info("[cim-use-result] "+result.useResult()+" accepted="+did);
+        if(blockInput)NativePlacementSwing.recover(player,inputBlock,held,result,did,log);
+
         if (result.state().open()) {
             // A menu the clicked carrier's own use opened is the block's (its capture is keyed by block:);
             // any other menu is the held item's.

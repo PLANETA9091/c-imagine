@@ -550,7 +550,7 @@ final class LiveBridge {
      * and block entity are the truth, and Paper does not run the vanilla use of the same click.
      */
     record UseOn(State state, List<Placement> placements, boolean blockActed,
-                 List<org.bukkit.util.BlockVector> centres) {
+                 List<org.bukkit.util.BlockVector> centres, NativePlacementSwing.Receipt useResult) {
         /**
          * True when the cell is inside the neighbourhood the layer was sent: the 3x3x3 box around the clicked
          * block and the one around its target (see {@link #neighbourCentres}). A change the layer makes there
@@ -655,7 +655,14 @@ final class LiveBridge {
         String answer = call(in.toString());
         List<Placement> placements = new ArrayList<>();
         boolean blockActed = false;
+        NativePlacementSwing.Receipt useResult = null;
+        int useResultRows = 0;
         for (String line : answer.split("\n")) {
+            if(line.startsWith("use-result\t")){
+                useResultRows++;
+                useResult=NativePlacementSwing.parse(line);
+                continue;
+            }
             if (line.equals("blockacted\t1")) {
                 blockActed = true;
             } else if (line.startsWith("usedbe\t") && clickedId != null) {
@@ -695,7 +702,7 @@ final class LiveBridge {
         }
         return new UseOn(state, placements.stream().map(p -> new Placement(
                 p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()),List.copyOf(p.selection()),List.copyOf(p.edges()))).toList(), blockActed,
-                neighbourCentres(clicked, face));
+                neighbourCentres(clicked, face),useResultRows==1?useResult:null);
     }
 
     /**

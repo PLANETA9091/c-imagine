@@ -32,7 +32,9 @@ final class NativeMining implements Listener {
         }
     }
     NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;this.cracks=new NativeCrack(plugin);this.partial=new PartialMiningTarget(plugin,lane);}
+    boolean partialInputShown(Player p,Block b){return partial.matches(p,b);}
     void start(){
+        lane.bindNativeMining(this);
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
     }
