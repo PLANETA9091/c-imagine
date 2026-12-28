@@ -19,6 +19,7 @@
     "PayloadSendMixin",
     "DisplayAoLightMixin",
     "ToastSuppressMixin",
-    "GuiItemDrawMixin"
+    "GuiItemDrawMixin",
+    "GuiPrimitiveDrawMixin"
   ]
 }
