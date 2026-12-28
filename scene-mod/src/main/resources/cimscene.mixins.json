@@ -22,6 +22,7 @@
     "GuiItemDrawMixin",
     "GuiPrimitiveDrawMixin",
     "GuiFinalFlushMixin",
+    "NativeKeyPollMixin",
     "GuiTextDrawMixin",
     "GuiFontPageMixin",
     "GuiLightTextureAccessor",
