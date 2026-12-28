@@ -649,6 +649,7 @@ final class LiveBridge {
                 in.append("\nclickbe\t").append(kept);
             }
         }
+        if(Boolean.getBoolean("cim.f2v.liveGameplay"))PlacementObstruction.append(in,player,clicked);
         appendInventory(in, player, true);
         heldSlots.put(player.getUniqueId(), player.getInventory().getHeldItemSlot());
         String answer = call(in.toString());

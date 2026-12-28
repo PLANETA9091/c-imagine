@@ -1650,6 +1650,27 @@ boolean liveReady() {
                         + " lands on " + at.getBlockData().getAsString() + ", not a free cell: refused");
                 return false;
             }
+            // The original useOn's checked shape guards standard placement.
+            // Additionally preflight every proposed multipart/overridden
+            // placement against the actual Paper hulls BEFORE any mutation.
+            // Native existing-block interactions (e.g. toggling a door) are
+            // not reclassified as new item placement.
+            if(Boolean.getBoolean("cim.f2v.liveGameplay")&&!result.blockActed()&&!p.id().equals("minecraft:air")){
+                boolean same=p.id().equals(carried(at))&&p.state().equals(stateAt(at))
+                        ||p.id().equals(at.getType().getKey().toString())&&p.state().equals(at.getBlockData().getAsString());
+                if(!same){
+                    var boxes=p.collision();
+                    // Current display transport has no explicit empty-shape
+                    // holder contract; prevent clipping through its barrier.
+                    if(boxes.isEmpty()&&placementKind(p.id()).equals("mod"))
+                        boxes=java.util.List.of(new org.bukkit.util.BoundingBox(0,0,0,1,1,1));
+                    var blocker=PlacementObstruction.blocker(at,boxes);
+                    if(blocker!=null){
+                        log.info("[cim-placement-obstruction] rejected "+p.id()+" at "+at.getLocation()+" hull="+blocker.getType());
+                        return false;
+                    }
+                }
+            }
             switch (placementKind(p.id())) {
                 case "mod" -> {
                     if (blockCarrierRows.get(p.id()) == null) {
