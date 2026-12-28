@@ -108,7 +108,7 @@ final class NativeGuiTextureMeshReceipt {
         var buf=MemoryUtil.memAlloc(width*height*4);byte[] raw=new byte[width*height*4];
         try{GL45.glGetTextureImage(id,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,buf);buf.get(raw);}finally{MemoryUtil.memFree(buf);}
         String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));
-        Path output=Path.of(System.getProperty("cim.nativeGui.proof")).toAbsolutePath().getParent().resolve("native-gui-textures");Files.createDirectories(output);
+        Path output=Path.of(System.getProperty("cim.nativeGui.proof",System.getProperty("cim.ponder.proof"))).toAbsolutePath().getParent().resolve("native-gui-textures");Files.createDirectories(output);
         Path file=output.resolve(hash+".rgba");
         if(!Files.exists(file)){if(writtenBytes+raw.length>128L*1024*1024){gap("texture_capture_disk_bound");return null;}Files.write(file,raw);writtenBytes+=raw.length;}
         var metadata=new java.util.LinkedHashMap<String,Object>();metadata.put("resource",resource.toString());metadata.put("class",texture.getClass().getName());

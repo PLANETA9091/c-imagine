@@ -105,7 +105,7 @@ final class NativeGuiItemBufferReceipt {
         var buf=MemoryUtil.memAlloc(w*h*4);byte[] raw=new byte[w*h*4];
         try{GL45.glGetTextureSubImage(id,0,s.getX(),s.getY(),0,w,h,1,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,buf);buf.get(raw);}finally{MemoryUtil.memFree(buf);}
         String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));
-        Path output=Path.of(System.getProperty("cim.nativeGui.proof")).toAbsolutePath().getParent().resolve("native-item-sprites");Files.createDirectories(output);
+        Path output=Path.of(System.getProperty("cim.nativeGui.proof",System.getProperty("cim.ponder.proof"))).toAbsolutePath().getParent().resolve("native-item-sprites");Files.createDirectories(output);
         Path file=output.resolve(hash+".rgba");if(!Files.exists(file)){if(writtenBytes+raw.length>32L*1024*1024){gap("item_sprite_capture_bound");return null;}Files.write(file,raw);writtenBytes+=raw.length;}
         var row=new java.util.LinkedHashMap<String,Object>();row.put("resource",s.contents().name().toString());row.put("atlas",s.atlasLocation().toString());row.put("sha256",hash);row.put("width",w);row.put("height",h);row.put("atlasOrigin",List.of(s.getX(),s.getY()));
         row.put("swizzle",List.of(GL45.glGetTextureParameteri(id,GL33.GL_TEXTURE_SWIZZLE_R),GL45.glGetTextureParameteri(id,GL33.GL_TEXTURE_SWIZZLE_G),GL45.glGetTextureParameteri(id,GL33.GL_TEXTURE_SWIZZLE_B),GL45.glGetTextureParameteri(id,GL33.GL_TEXTURE_SWIZZLE_A)));

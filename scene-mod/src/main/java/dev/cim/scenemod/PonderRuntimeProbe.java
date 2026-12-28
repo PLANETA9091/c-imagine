@@ -33,7 +33,7 @@ final class PonderRuntimeProbe {
     private static int ticks,indexTicks;
     private static final IdentityHashMap<Object,Integer> identities=new IdentityHashMap<>();
     private static final String PONDER="net.createmod.ponder.";
-    private static final int MAX_TICKS=2400,MAX_BLOCKS=8192;
+    private static final int MAX_TICKS=Math.max(1,Math.min(2400,Integer.getInteger("cim.ponder.maxSamples",2400))),MAX_BLOCKS=8192;
 
     static void tick(Minecraft mc){
         String output=System.getProperty("cim.ponder.proof");
@@ -131,6 +131,8 @@ final class PonderRuntimeProbe {
                     Boolean.getBoolean("cim.ponder.nativeGuiItems")?file.getParent().resolve("native-entity-meshes"):null));
             if(Boolean.getBoolean("cim.ponder.nativeGuiItems")){
                 frame.put("nativeGuiDraws",NativeGuiDrawReceipt.snapshot((Screen)ui));
+                if(Boolean.getBoolean("cim.nativeGui.captureItemMeshes"))
+                    frame.put("nativeGuiItemMeshes",NativeGuiDrawReceipt.itemMeshes((Screen)ui,file.getParent().resolve("native-item-meshes")));
                 try{
                     if(!(invoke(ui,"getSubject") instanceof ItemStack item)||item.isEmpty())
                         throw new IllegalStateException("native screen subject missing");
