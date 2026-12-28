@@ -59,6 +59,7 @@ final class NativePlacementGeometryProbe {
                 var row=new LinkedHashMap<String,Object>();
                 row.put("type","cell");row.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));
                 row.put("state",BlockStateParser.serialize(state));row.put("neighbors",context);
+                row.put("dimension",level.dimension().location().toString());
                 row.put("seed",state.getSeed(pos));row.put("renderShape",state.getRenderShape().toString());
                 row.put("blockEntity",state.hasBlockEntity());
                 row.put("dynamicEntityPassMeasured",false);

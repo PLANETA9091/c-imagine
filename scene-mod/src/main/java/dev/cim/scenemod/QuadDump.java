@@ -279,7 +279,8 @@ final class QuadDump {
      * Keep each cull bucket and render layer distinct; unlike chunk tessellation
      * this includes hidden faces, allowing later neighbour-aware selection.
      * Vertex tint/AO and block-entity passes are separate, explicit receipts. */
-    record LiveBakedBucket(String layer, String cull, String mesh, int faces, boolean tinted) {}
+    record LiveBakedBucket(String layer, String nativeLayer, String cull, String mesh, int faces,
+                           boolean tinted, boolean visibleInObservedWorld) {}
     static List<LiveBakedBucket> captureLiveBaked(BlockAndTintGetter world, BlockPos pos,
                                                   BlockState state, Path directory) throws Exception {
         if (System.getProperty("cim.quaddump") != null)
@@ -301,10 +302,11 @@ final class QuadDump {
         var directions=new ArrayList<Direction>();
         directions.add(null);directions.addAll(List.of(Direction.values()));
         for (RenderType type:model.getRenderTypes(state,random,data)) {
-            String material;
-            if(type==RenderType.solid())material="solid";
-            else if(type==RenderType.cutout()||type==RenderType.cutoutMipped())material="cutout";
-            else if(type==RenderType.translucent())material="translucent";
+            String material,nativeLayer;
+            if(type==RenderType.solid())material=nativeLayer="solid";
+            else if(type==RenderType.cutout())material=nativeLayer="cutout";
+            else if(type==RenderType.cutoutMipped()){material="cutout";nativeLayer="cutout_mipped";}
+            else if(type==RenderType.translucent())material=nativeLayer="translucent";
             else throw new IllegalStateException("unsupported native render type "+type);
             for(Direction side:directions) {
                 random.setSeed(seed);
@@ -333,7 +335,8 @@ final class QuadDump {
                 Path path=directory.resolve(identity+".tsv");
                 if(!Files.exists(path))Files.writeString(path,content,StandardCharsets.UTF_8);
                 else if(!Files.readString(path).equals(content))throw new IllegalStateException("native mesh identity collision");
-                result.add(new LiveBakedBucket(material,side==null?"unculled":side.getName(),identity,quads.size(),tinted));
+                boolean visible=side==null||net.minecraft.world.level.block.Block.shouldRenderFace(state,world,pos,side,pos.relative(side));
+                result.add(new LiveBakedBucket(material,nativeLayer,side==null?"unculled":side.getName(),identity,quads.size(),tinted,visible));
             }
         }
         StringBuilder aliases=new StringBuilder();
