@@ -18,6 +18,7 @@ import org.bukkit.inventory.ItemStack;
 final class NativeCrack {
     private final GalleryPlugin plugin;
     private final Map<String,String> variants;
+    private final Set<String> worldProjected=new HashSet<>();
     private final Map<Block,Shown> visible=new HashMap<>();
     private boolean failed;
     private PacketWriter writer;
@@ -49,7 +50,11 @@ final class NativeCrack {
                     throw new IllegalArgumentException("missing crack stage");
                 result.put(item.getKey(),prefix);
             }
-            plugin.getLogger().info("[cim-crack] "+result.size()+" certified item models available");
+            if(json.has("worldProjected"))for(var row:json.getAsJsonArray("worldProjected")){
+                String id=row.getAsString();if(!result.containsKey(id))throw new IllegalArgumentException("projection without crack model");
+                worldProjected.add(id);
+            }
+            plugin.getLogger().info("[cim-crack] "+result.size()+" candidate item models available; world projection "+worldProjected.size());
             return Map.copyOf(result);
         }catch(Exception e){plugin.getLogger().warning("[cim-crack] catalog refused: "+e);return Map.of();}
     }
@@ -77,12 +82,12 @@ final class NativeCrack {
                 var old=visible.get(b);
                 // Only exact orientation and certified original source models.
                 if(d==null||!d.isValid()||d.getItemDisplayTransform()!=ItemDisplay.ItemDisplayTransform.NONE
-                        ||d.getBillboard()!=Display.Billboard.FIXED
-                        ||Math.abs(d.getTransformation().getRightRotation().w())<.99999f){
+                        ||d.getBillboard()!=Display.Billboard.FIXED){
                     if(old!=null)restore(visible.remove(b));continue;
                 }
                 ItemStack original=d.getItemStack();var meta=original.getItemMeta();
-                String prefix=meta!=null&&meta.hasItemModel()?variants.get(meta.getItemModel().toString()):null;
+                String itemModelId=meta!=null&&meta.hasItemModel()?meta.getItemModel().toString():null;
+                String prefix=(itemModelId==null||!worldProjected.contains(itemModelId)&&Math.abs(d.getTransformation().getRightRotation().w())<.99999f)?null:variants.get(itemModelId);
                 if(prefix==null){if(old!=null)restore(visible.remove(b));continue;}
                 if(old==null||!old.display.getUniqueId().equals(d.getUniqueId())||!original.equals(old.original)){
                     if(old!=null)restore(old);
