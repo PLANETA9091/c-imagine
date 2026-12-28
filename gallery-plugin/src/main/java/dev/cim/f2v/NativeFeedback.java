@@ -19,6 +19,7 @@ final class NativeFeedback {
     private static Set<String> packSounds=Set.of();
     private NativeFeedback(){}
     static void load(Path pack){
+        NativeDebris.load(pack);
         Set<String> sounds=new HashSet<>();
         try(var zip=new ZipFile(pack.toFile())){
             var entry=zip.getEntry("assets/cimhud/native-sound-effects.json");
@@ -65,7 +66,12 @@ final class NativeFeedback {
                         }
                         // Mod block debris requires the original native block texture
                         // and the source particle algorithm; the light holder is not it.
-                        log.info("[cim-feedback] native break particle state pending "+p[2]);
+                        if(state.feedback().stream().noneMatch(r->r.startsWith("block-debris\t")))
+                            log.info("[cim-feedback] native break particle shape pending "+p[2]);
+                    }
+                    case "block-debris" -> {
+                        if(p.length!=2)throw new IllegalArgumentException("debris envelope");
+                        NativeDebris.emit(world,JsonParser.parseString(p[1]).getAsJsonObject(),log);
                     }
                     case "particle" -> {
                         if(p.length!=12)throw new IllegalArgumentException("particle envelope");

@@ -1191,7 +1191,7 @@ final class LiveBridge {
                     }
                 }
                 case "drop" -> dropped.add(p[1]);
-                case "sound","particle","block-break","level-event" -> feedback.add(line);
+                case "sound","particle","block-break","block-debris","level-event" -> feedback.add(line);
                 case "error" -> error = line;
                 default -> {
                 }

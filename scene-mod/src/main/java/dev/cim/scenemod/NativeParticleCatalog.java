@@ -16,6 +16,7 @@ final class NativeParticleCatalog {
     private static final Gson JSON=new Gson();
     private static List<BlockState> states;
     private static int cursor,gaps;
+    private static Object colorHandlers;
     private static boolean done;
     private static final String OUTPUT=System.getProperty("cim.nativeParticleCatalog");
     private NativeParticleCatalog(){}
@@ -30,6 +31,16 @@ final class NativeParticleCatalog {
         try{
             if(states==null){
                 states=new ArrayList<>();
+                // The absence of a registered handler is a proof of the original
+                // default -1 tint, not a sampled guess about a biome-dependent color.
+                var field=net.minecraft.client.color.block.BlockColors.class.getDeclaredField("blockColors");
+                field.setAccessible(true);
+                colorHandlers=field.get(mc.getBlockColors());
+                if(colorHandlers instanceof Map<?,?> map){
+                    if(map.keySet().stream().anyMatch(k->!(k instanceof net.minecraft.world.level.block.Block)))
+                        throw new IllegalStateException("unknown native color-handler key");
+                }else if(!(colorHandlers instanceof net.minecraft.core.IdMapper<?>))
+                    throw new IllegalStateException("unknown native color registry");
                 Set<String> namespaces=Set.of(System.getProperty("cim.nativeParticleNamespaces","").split(","));
                 for(var block:BuiltInRegistries.BLOCK){
                     String ns=BuiltInRegistries.BLOCK.getKey(block).getNamespace();
@@ -53,7 +64,11 @@ final class NativeParticleCatalog {
                     int texture=((GuiTextureIdAccessor)atlas).cimscene$existingId();
                     var page=NativeGuiItemBufferReceipt.spritePage(texture,sprite);
                     if(page==null)throw new IllegalStateException("native sprite readback unavailable");
-                    line(out,Map.of("type","state","state",key,"spawns",true,"sprite",page));
+                    boolean tintHandler=colorHandlers instanceof Map<?,?> map?map.containsKey(state.getBlock()):
+                        ((net.minecraft.core.IdMapper<?>)colorHandlers).byId(BuiltInRegistries.BLOCK.getId(state.getBlock()))!=null;
+                    long frames=sprite.contents().getUniqueFrames().count();
+                    line(out,Map.of("type","state","state",key,"spawns",true,"sprite",page,
+                        "hasTintHandler",tintHandler,"uniqueAnimationFrames",frames));
                 }catch(Exception failure){gaps++;line(out,Map.of("type","state","state",key,"gap",failure.toString()));}
             }
             if(cursor==states.size()){done=true;line(out,Map.of("type","end","states",cursor,"gaps",gaps));}
