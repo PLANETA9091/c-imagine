@@ -53,6 +53,6 @@ final class NativeContainerBridge {
     private static NativeContainerOpenEvent.Stack stack(String data){
         if(data==null||data.equals("-"))return new NativeContainerOpenEvent.Stack(null,0);
         var obj=JsonParser.parseString(data).getAsJsonObject();
-        return new NativeContainerOpenEvent.Stack(obj.get("id").getAsString(),obj.get("count").getAsInt());
+        return new NativeContainerOpenEvent.Stack(obj.get("id").getAsString(),obj.get("count").getAsInt(),obj.has("components")?obj.getAsJsonObject("components"):new com.google.gson.JsonObject());
     }
 }

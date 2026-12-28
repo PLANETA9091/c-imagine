@@ -43,7 +43,19 @@ void main(){
         vec3 a=vertex(base+1),b=vertex(base+8),c=vertex(base+15);
         vec2 ua=uv(base+1),ub=uv(base+8),uc=uv(base+15);
         vec4 ca=color(base+1),cb=color(base+8),cc=color(base+15);
+        if(kind==4){
+            // Actual source shader mixes two observed native directional lights
+            // before per-vertex lightmap multiplication. Source normal floats
+            // came from the normalized native NEW_ENTITY byte attribute.
+            vec3 l0=vertex(base+44),l1=vertex(base+47);
+            vec3 n0=vertex(base+35),n1=vertex(base+38),n2=vertex(base+41);
+            ca.rgb*=min(1.0,(max(0.0,dot(l0,n0))+max(0.0,dot(l1,n0)))*0.6+0.4);
+            cb.rgb*=min(1.0,(max(0.0,dot(l0,n1))+max(0.0,dot(l1,n1)))*0.6+0.4);
+            cc.rgb*=min(1.0,(max(0.0,dot(l0,n2))+max(0.0,dot(l1,n2)))*0.6+0.4);
+        }
         float area=edge(a.xy,b.xy,c.xy);if(abs(area)<1e-8)continue;
+        // Source front face CCW in window coordinates (GUI Y is inverted).
+        if(kind==4&&area>=0.0)continue;
         if(area<0.0){vec3 t=b;b=c;c=t;vec2 tu=ub;ub=uc;uc=tu;vec4 tc=cb;cb=cc;cc=tc;area=-area;}
         float ea=edge(b.xy,c.xy,gui),eb=edge(c.xy,a.xy,gui),ec=edge(a.xy,b.xy,gui);
         if(!inside(ea,b.xy,c.xy)||!inside(eb,c.xy,a.xy)||!inside(ec,a.xy,b.xy))continue;
@@ -61,9 +73,9 @@ void main(){
             if(kind==1)src=texel;else src*=texel;
         }
         vec4 modulate=vec4(real(base+31),real(base+32),real(base+33),real(base+34));
-        if(kind==3)src*=modulate;
+        if(kind>=3)src*=modulate;
         if(kind<=1?src.a==0.0:src.a<0.1)continue;
-        if(kind!=3)src*=modulate;
+        if(kind<3)src*=modulate;
         if((flags&4u)!=0u){
             result.rgb=mix(result.rgb,src.rgb,src.a);
             result.a=src.a+((flags&8u)!=0u?0.0:result.a*(1.0-src.a));

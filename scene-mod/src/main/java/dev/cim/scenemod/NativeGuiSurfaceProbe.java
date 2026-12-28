@@ -62,12 +62,21 @@ final class NativeGuiSurfaceProbe {
                 var hovered=container.getSlotUnderMouse();row.put("hoveredSlot",hovered==null?-1:hovered.index);
                 var slots=new ArrayList<Map<String,Object>>();
                 for(var slot:container.getMenu().slots){var stack=slot.getItem();slots.add(Map.of("index",slot.index,"slot",slot.getContainerSlot(),
-                        "x",slot.x,"y",slot.y,"active",slot.isActive(),"item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),"count",stack.getCount()));}
+                        "x",slot.x,"y",slot.y,"active",slot.isActive(),"item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),"count",stack.getCount(),"components",components(mc,stack)));}
                 row.put("slots",slots);
-                var carried=container.getMenu().getCarried();row.put("carried",Map.of("item",BuiltInRegistries.ITEM.getKey(carried.getItem()).toString(),"count",carried.getCount()));
+                var carried=container.getMenu().getCarried();row.put("carried",Map.of("item",BuiltInRegistries.ITEM.getKey(carried.getItem()).toString(),"count",carried.getCount(),"components",components(mc,carried)));
             }
             Files.writeString(output,JSON.toJson(row)+"\n",StandardOpenOption.APPEND);
             if(frames>=maximum)Files.writeString(output,JSON.toJson(Map.of("type","end","frames",frames))+"\n",StandardOpenOption.APPEND);
         }catch(Exception e){frames=maximum;org.slf4j.LoggerFactory.getLogger("cimscene").warn("native GUI proof stopped: {}",e.toString());}
     }
+    private static com.google.gson.JsonObject components(Minecraft mc,net.minecraft.world.item.ItemStack stack){
+        if(stack.isEmpty())return new com.google.gson.JsonObject();
+        // Same exact native stack codec as the server layer; prototype fields
+        // are not part of the actual per-stack component patch.
+        var ops=mc.level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        var data=net.minecraft.world.item.ItemStack.OPTIONAL_CODEC.encodeStart(ops,stack).getOrThrow().getAsJsonObject();
+        return data.has("components")?data.getAsJsonObject("components"):new com.google.gson.JsonObject();
+    }
+
 }

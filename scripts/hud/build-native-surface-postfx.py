@@ -31,11 +31,11 @@ def paint_page(source,page,kind):
     if page['internalFormat'] not in (6408,32856) or page['swizzle']!=[6403,6404,6405,6406] or page['minFilter']!=9728 or page['magFilter']!=9728:
         raise ValueError('unsupported source texture sampling')
     w,h=page['width'],page['height'];sha=page['sha256']
-    folder='native-font-pages' if kind==3 else 'native-gui-textures'
+    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind==4 else 'native-gui-textures'
     data=source.with_name(folder).joinpath(sha+'.rgba').read_bytes()
     if len(data)!=w*h*4 or hashlib.sha256(data).hexdigest()!=sha:raise ValueError('source texture hash mismatch')
     wrap=0
-    if kind!=3:
+    if kind not in (3,4):
         for bit,key in enumerate(('wrapS','wrapT')):
             if page[key]==10497:wrap|=1<<bit
             elif page[key]!=33071:raise ValueError('unsupported source wrap mode')
@@ -45,19 +45,42 @@ def batches(row):
     d=row['nativeGuiDraws'];text=d['textMeshReceipt'];tex=d['textureMeshReceipt']
     if d['overflow'] or d['primitiveOverflow'] or d['textOverflow'] or text['gaps'] or tex['gaps'] or not text['enabled'] or not tex['enabled']:
         raise ValueError('source GUI receipt contains unsupported draw gaps')
-    if d['draws']:raise ValueError('source state has native item draws; separate item presentation required')
     result=[(0,b)for b in d['primitives']]+[(3,b)for b in text['batches']]
     result += [(1 if b['shader']=='position_tex' else 2,b)for b in tex['batches']]
-    result.sort(key=lambda t:t[1]['order'])
-    if len({b['order']for _,b in result})!=len(result):raise ValueError('source draw order collision')
-    if sum(tex['formats'].values())!=len(result):raise ValueError('untranslated actual vertex-buffer draw format')
+    item=d.get('itemBufferReceipt',{})
+    item_batches=item.get('batches',[])
+    if d['draws']:
+        if item.get('gaps') or item.get('buffers')!=len(item_batches) or not item_batches:
+            raise ValueError('native source item draw gap')
+        models=row.get('nativeGuiItemMeshes',[])
+        if len(models)!=len(d['draws']) or any('gap'in m or m['actual']['geometry']['status']!='captured' for m in models):
+            raise ValueError('native source item model proof incomplete')
+        if sum(m['actual']['geometry']['quads'] for m in models)!=sum(len(b['quads'])for b in item_batches):
+            raise ValueError('source item model vs buffer quad count differs')
+    elif item_batches:raise ValueError('unassociated native item buffer')
+    original_orders=[b['order']for _,b in result]+[b['order']for b in item_batches]
+    if len(set(original_orders))!=len(original_orders) or sum(tex['formats'].values())!=len(original_orders):
+        raise ValueError('native draw order or format coverage mismatch')
+    for b in item_batches:
+        if (b['shader']!='rendertype_entity_translucent_cull' or not b['cull'] or b['cullMode']!=1029 or b['frontFace']!=2305
+            or not math.isfinite(float(b['fogStart'])) and float(b['fogStart'])!=float('inf')):
+            raise ValueError('unsupported native item shader state')
+        if any(math.sqrt(sum(v[i]*v[i] for i in range(3)))>float(b['fogStart'])for q in b['quads']for v in q['vertices']):
+            raise ValueError('native item fog must be translated')
+        for sub,q in enumerate(b['quads']):result.append((4,{**b,'subOrder':sub,'page':q['page'],'vertices':q['vertices']}))
+    result.sort(key=lambda t:(t[1]['order'],t[1].get('subOrder',0)))
     return result
 
-def build(source,basepack,outpack,report):
-    rows=[json.loads(line)for line in source.read_text().splitlines()]
-    frames=[r for r in rows if r['type']=='frame'];op=rows[0];end=rows[-1]
-    if not frames or op['type']!='open' or end.get('frames')!=len(frames):raise ValueError('source coverage incomplete')
-    menu=op['menu'];screen=op['screen'];width,height=frames[0]['guiWidth'],frames[0]['guiHeight'];origin=frames[0]['guiOrigin']
+def build(source,basepack,outpack,report,additional=()):
+    frames=[];sources=[source,*additional];menu=screen=None
+    for run,path in enumerate(sources):
+        rows=[json.loads(line)for line in path.read_text().splitlines()]
+        observed=[r for r in rows if r['type']=='frame'];op=rows[0];end=rows[-1]
+        if not observed or op['type']!='open' or end.get('frames')!=len(observed):raise ValueError('source coverage incomplete')
+        if menu is None:menu=op['menu'];screen=op['screen']
+        elif (menu,screen)!=(op['menu'],op['screen']):raise ValueError('source menu identity changed')
+        for f0 in observed:f0['_run']=run;frames.append(f0)
+    width,height=frames[0]['guiWidth'],frames[0]['guiHeight'];origin=frames[0]['guiOrigin']
     if not menu or not screen:raise ValueError('source menu identity missing')
     def slotmap(row):return [(s['index'],s['x'],s['y'],s['active'])for s in row['slots']]
     slots=slotmap(frames[0]);byidx={s[0]:s for s in slots}
@@ -67,19 +90,28 @@ def build(source,basepack,outpack,report):
             raise ValueError('native layout changed; separate profiles required')
         if 'hoveredSlot' not in row:raise ValueError('actual native hover receipt absent')
         hovered=row['hoveredSlot'];observed_hover.add(hovered)
-        state=tuple((s['index'],s['item'],s['count'])for s in row['slots'])
-        # Never replay an item-carrying or widget-tooltip state as a clean empty-slot surface.
-        if any(s[2]!=0 for s in state) or hovered!=-1 and hovered not in byidx:continue
+        # Empty stacks have no component patch; any occupied state needs the
+        # exact observed native codec JSON (not merely the item registry ID).
+        if any(s['count'] and 'components' not in s for s in row['slots']):continue
+        carried=row.get('carried',{'item':'minecraft:air','count':0,'components':{}})
+        if carried['count'] and 'components' not in carried:continue
+        state=tuple((s['index'],s['item'],s['count'],json.dumps(s.get('components',{}),sort_keys=True,separators=(',',':')))for s in row['slots'])
+        carry=(carried['item'],carried['count'],json.dumps(carried.get('components',{}),sort_keys=True,separators=(',',':')))
+        if hovered!=-1 and hovered not in byidx:continue
+        # Item tooltip and carried object positions depend on the exact native
+        # source pointer. Never reuse their coordinates for an unobserved pointer.
+        sensitive=carry[1]!=0 or any(s[0]==hovered and s[2]>0 for s in state)
+        mouse=tuple(row['nativeGuiDraws']['mouse']) if sensitive else None
         widgets=row.get('nativeChrome',{}).get('widgets',[])
         if any(w.get('hovered') for w in widgets):continue
         try:draws=batches(row)
         except ValueError:continue
-        candidate=(hovered,state)
+        candidate=(hovered,state,carry,mouse)
         if candidate in selected:continue
         selected[candidate]=(row,draws)
         for kind,b in draws:
             if kind:
-                sha,w,h,data,wrap=paint_page(source,b['page'],kind);allpages[sha]=(w,h,data)
+                sha,w,h,data,wrap=paint_page(sources[row['_run']],b['page'],kind);allpages[sha]=(w,h,data)
             counts[kind]+=1
     if not selected or -1 not in {k[0]for k in selected}:raise ValueError('no source empty pointer baseline')
     # Pack original resource pages by shelf. Alpha is pasted without blending.
@@ -99,7 +131,7 @@ def build(source,basepack,outpack,report):
     words=[];triangles={};bins={};observations=0;peak=0;tables=[]
     def append(block):o=len(words);words.extend(block);return o
     prefix='surface/'+hashlib.sha256(menu.encode()).hexdigest()[:16]
-    for (hover,state),(row,draws) in selected.items():
+    for (hover,state,carry,mouse),(row,draws) in selected.items():
         tile=[[]for _ in range(cols*rows)]
         for kind,b in draws:
             ds=b['drawState'];flags=(int(b['depthTest']) | int(ds['depthMask'])<<1 | int(b['blend'])<<2 | int(ds['blendDstAlpha']==0)<<3 | kind<<4)
@@ -112,16 +144,19 @@ def build(source,basepack,outpack,report):
             v=project(b['vertices'],b['drawTransform'],width,height)
             rect=(0,0,1,1);wrap=0
             if kind:
-                sha,_,_,_,wrap=paint_page(source,b['page'],kind);rect=positions[sha]
+                sha,_,_,_,wrap=paint_page(sources[row['_run']],b['page'],kind);rect=positions[sha]
             for i in range(0,len(v),4):
                 quad=v[i:i+4]
                 for order in [(0,1,2),(2,3,0)]:
                     corners=[quad[j]for j in order];payload=[u(flags)]
                     for vert in corners:
                         uv=vert[7:9] if kind else (0.,0.)
-                        light=vert[11:15] if kind==3 else (255,255,255,255)
+                        light=vert[11:15] if kind in (3,4) else (255,255,255,255)
                         payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
                     payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
+                    if kind==4:
+                        payload.extend(f(c)for vertex in corners for c in vertex[15:18])
+                        payload.extend(f(c)for direction in b['lightDirections']for c in direction)
                     key=b''.join(payload);observations+=1
                     if key not in triangles:triangles[key]=append(payload)
                     address=triangles[key]
@@ -136,7 +171,7 @@ def build(source,basepack,outpack,report):
             if key not in bins:bins[key]=append([u(len(hits)),*(u(i)for i in hits)])
             table.append(bins[key])
         frameTable=append([u(i)for i in table]);idx=len(tables);effect=f'c-imagine:{prefix}/frame_{idx:04d}'
-        tables.append({'hoveredSlot':hover,'slots':[list(s)for s in state],'effect':effect,'frameTable':frameTable,'sourceSample':row['sample']})
+        tables.append({'hoveredSlot':hover,'slots':[[s[0],s[1],s[2],json.loads(s[3])]for s in state],'carried':[carry[0],carry[1],json.loads(carry[2])],'mouse':mouse,'effect':effect,'frameTable':frameTable,'sourceSample':row['sample'],'sourceRun':row['_run']})
     if len(words)>=2**24:raise ValueError('native data texture index precision')
     dw=1024;dh=math.ceil(len(words)/dw);raw=b''.join(words)+b'\0'*(dw*dh*4-len(words)*4);page=io.BytesIO();Image.frombytes('RGBA',(dw,dh),raw).save(page,format='PNG')
     if Image.open(io.BytesIO(page.getvalue())).tobytes()!=raw:raise ValueError('native geometry bytes differ')
@@ -173,5 +208,6 @@ def build(source,basepack,outpack,report):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--additional-source',type=Path,action='append',default=[])
     for n in ('source','basepack','outpack','report'):p.add_argument(n,type=Path)
-    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report)
+    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source)

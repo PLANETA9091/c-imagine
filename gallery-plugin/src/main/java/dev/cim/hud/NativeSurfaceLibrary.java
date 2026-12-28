@@ -17,8 +17,8 @@ import java.util.zip.ZipFile;
  * provider presentation, never a falsely replayed static scene. */
 final class NativeSurfaceLibrary {
     private record Slot(int index,int x,int y,boolean active){}
-    private record Stack(int index,String id,int count){}
-    private record State(int hovered,List<Stack> stacks,String effect){}
+    private record Stack(int index,String id,int count,com.google.gson.JsonObject components){}
+    private record State(int hovered,List<Stack> stacks,Stack carried,Integer mouseX,Integer mouseY,String effect){}
     private record Bounds(int x,int y,int w,int h){
         boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
@@ -43,10 +43,15 @@ final class NativeSurfaceLibrary {
                     if(!effect.matches("c-imagine:surface/[0-9a-f]{16}/frame_[0-9]{4}")||zip.getEntry("assets/c-imagine/post_effect/"+effect.split(":",2)[1]+".json")==null)
                         throw new IOException("invalid or missing native surface effect");
                     List<Stack> stacks=new ArrayList<>();var seen=new java.util.HashSet<Integer>();
-                    for(var st:a.getAsJsonArray("slots")){var v=st.getAsJsonArray();int i=v.get(0).getAsInt();if(!ids.contains(i)||!seen.add(i))throw new IOException("invalid native surface state slot");stacks.add(new Stack(i,v.get(1).getAsString(),v.get(2).getAsInt()));}
+                    for(var st:a.getAsJsonArray("slots")){var v=st.getAsJsonArray();int i=v.get(0).getAsInt();if(!ids.contains(i)||!seen.add(i))throw new IOException("invalid native surface state slot");int count=v.get(2).getAsInt();
+                        if(count>0&&v.size()<4)throw new IOException("occupied source state missing native components");
+                        stacks.add(new Stack(i,v.get(1).getAsString(),count,v.size()>3?v.get(3).getAsJsonObject():new com.google.gson.JsonObject()));}
                     if(!seen.equals(ids))throw new IOException("incomplete source slot state");
                     int hover=a.get("hoveredSlot").getAsInt();if(hover!=-1&&!ids.contains(hover))throw new IOException("invalid hovered slot");
-                    states.add(new State(hover,List.copyOf(stacks),effect));
+                    var cr=a.getAsJsonArray("carried");Stack carried=cr==null?new Stack(-1,"minecraft:air",0,new com.google.gson.JsonObject()):new Stack(-1,cr.get(0).getAsString(),cr.get(1).getAsInt(),cr.get(2).getAsJsonObject());
+                    var mouse=a.get("mouse");Integer mouseX=null,mouseY=null;if(mouse!=null&&!mouse.isJsonNull()){mouseX=mouse.getAsJsonArray().get(0).getAsInt();mouseY=mouse.getAsJsonArray().get(1).getAsInt();}
+                    if(carried.count>0&&mouseX==null)throw new IOException("carried source state missing exact pointer");
+                    states.add(new State(hover,List.copyOf(stacks),carried,mouseX,mouseY,effect));
                 }
                 int width=gui.get(0).getAsInt(),height=gui.get(1).getAsInt();if(width<1||height<1||states.isEmpty())throw new IOException("invalid native surface dimensions or states");
                 var surface=new Surface(menu,screen,width,height,origin.get(0).getAsInt(),origin.get(1).getAsInt(),List.copyOf(slots),List.copyOf(widgets),List.copyOf(states));
@@ -78,18 +83,24 @@ final class NativeSurfaceLibrary {
     }
     String effect(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer p){
         Surface s=verified(layout,view);if(s==null)return null;
-        if(view.carried()!=null&&!view.carried().empty()||view.slots().size()!=s.slots.size())return null;
+        if(view.slots().size()!=s.slots.size())return null;
         double px=x(s,p),py=y(s,p);if(s.widgets.stream().anyMatch(w->w.contains(px,py)))return null;
         int hover=hovered(s,p);
         for(var state:s.states){
-            if(state.hovered!=hover)continue;
+            if(state.hovered!=hover||!stackMatches(state.carried,view.carried()))continue;
+            if(state.mouseX!=null&&((int)Math.floor(px)!=state.mouseX||(int)Math.floor(py)!=state.mouseY))continue;
             boolean matches=true;
             for(var observed:state.stacks){
                 var actual=view.slots().get(observed.index);
-                if(actual==null||actual.count()!=observed.count||observed.count>0&&!observed.id.equals(actual.id())){matches=false;break;}
+                if(!stackMatches(observed,actual)){matches=false;break;}
             }
             if(matches)return state.effect;
         }
         return null;
     }
+    private static boolean stackMatches(Stack observed,NativeContainerOpenEvent.Stack actual){
+        if(observed.count==0)return actual==null||actual.empty();
+        return actual!=null&&observed.count==actual.count()&&observed.id.equals(actual.id())&&observed.components.equals(actual.components());
+    }
+
 }

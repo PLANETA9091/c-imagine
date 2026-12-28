@@ -11,7 +11,8 @@ import org.bukkit.event.HandlerList;
  * simulated slot contents or vanilla container/dialog fallback. */
 public final class NativeContainerOpenEvent extends Event {
     private static final HandlerList HANDLERS=new HandlerList();
-    public record Stack(String id,int count) {
+    public record Stack(String id,int count,com.google.gson.JsonObject components) {
+        public Stack(String id,int count){this(id,count,new com.google.gson.JsonObject());}
         public boolean empty(){return id==null||count==0;}
     }
     public record View(DeclarativeMenuLayout.Native schema,Map<Integer,Stack> slots,Stack carried){}

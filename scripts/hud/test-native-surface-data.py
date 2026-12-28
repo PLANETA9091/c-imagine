@@ -8,8 +8,8 @@ from PIL import Image
 def fp(x):return struct.unpack('<f',struct.pack('<f',x))[0]
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('pack',type=Path);a=p.parse_args()
- frames={r['sample']:r for l in a.source.open()if(r:=json.loads(l))['type']=='frame'};menu=next(iter(frames.values()))['menu']
+ p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('pack',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[]);a=p.parse_args()
+ paths=[a.source,*a.additional_source];frames=[{r['sample']:r for l in path.open()if(r:=json.loads(l))['type']=='frame'}for path in paths];menu=next(iter(frames[0].values()))['menu']
  with zipfile.ZipFile(a.pack)as z:
   profile=next(x for x in json.loads(z.read('assets/cimhud/native-surfaces.json'))if x['menu']==menu)
   width,height=profile['gui'];cols,rows=math.ceil(width/16),math.ceil(height/16)
@@ -26,13 +26,15 @@ def main():
    sha=None
    if kind:
     if rect not in pages:
-     x,y,w,h=rect;data=atlas.crop((x,y,x+w,y+h)).tobytes();sha=hashlib.sha256(data).hexdigest();folder='native-font-pages'if kind==3 else 'native-gui-textures';assert a.source.with_name(folder).joinpath(sha+'.rgba').read_bytes()==data;pages[rect]=sha
+     x,y,w,h=rect;data=atlas.crop((x,y,x+w,y+h)).tobytes();sha=hashlib.sha256(data).hexdigest();folder='native-font-pages'if kind==3 else 'native-item-sprites'if kind==4 else 'native-gui-textures';verified=[path.with_name(folder).joinpath(sha+'.rgba')for path in paths if path.with_name(folder).joinpath(sha+'.rgba').is_file()];assert verified and all(p.read_bytes()==data for p in verified);pages[rect]=sha
     sha=pages[rect]
-   return flags,vs,clip,sha,wrap,mod
+   out=(flags,vs,clip,sha,wrap,mod)
+   if kind==4:out+=(tuple(f(i+35+k)for k in range(15)),)
+   return out
   count=0;hovered=set()
   for state in profile['states']:
-   row=frames[state['sourceSample']];assert row['hoveredSlot']==state['hoveredSlot'];hovered.add(row['hoveredSlot']);assert [[s['index'],s['item'],s['count']]for s in row['slots']]==state['slots']
-   d=row['nativeGuiDraws'];bs=[(0,b)for b in d['primitives']]+[(1 if b['shader']=='position_tex'else 2,b)for b in d['textureMeshReceipt']['batches']]+[(3,b)for b in d['textMeshReceipt']['batches']];bs.sort(key=lambda t:t[1]['order']);assert len(bs)==sum(d['textureMeshReceipt']['formats'].values())
+   row=frames[state.get('sourceRun',0)][state['sourceSample']];assert row['hoveredSlot']==state['hoveredSlot'];hovered.add(row['hoveredSlot']);assert [[s['index'],s['item'],s['count'],s.get('components',{})]for s in row['slots']]==state['slots'];cr=row.get('carried',{'item':'minecraft:air','count':0,'components':{}});assert state['carried']==[cr['item'],cr['count'],cr.get('components',{})];assert state['mouse'] is None or state['mouse']==row['nativeGuiDraws']['mouse']
+   d=row['nativeGuiDraws'];bs=[(0,b)for b in d['primitives']]+[(1 if b['shader']=='position_tex'else 2,b)for b in d['textureMeshReceipt']['batches']]+[(3,b)for b in d['textMeshReceipt']['batches']];ib=d.get('itemBufferReceipt',{}).get('batches',[]);assert len(bs)+len(ib)==sum(d['textureMeshReceipt']['formats'].values());bs += [(4,{**item,'subOrder':idx,'page':q['page'],'vertices':q['vertices']}) for item in ib for idx,q in enumerate(item['quads'])];bs.sort(key=lambda t:(t[1]['order'],t[1].get('subOrder',0)))
    expected=[[]for _ in range(cols*rows)]
    for kind,b in bs:
     ds=b['drawState'];flags=int(b['depthTest'])+2*int(ds['depthMask'])+4*int(b['blend'])+8*int(ds['blendDstAlpha']==0)+16*kind
@@ -40,19 +42,20 @@ def main():
     clip=[0.,0.,float(width),float(height)]
     if ds['scissor']:
      sx,sy,sw,sh=ds['scissorBox'];vx,vy,vw,vh=trans['viewport'];clip=[(sx-vx)/vw*width,(vy+vh-sy-sh)/vh*height,(sx+sw-vx)/vw*width,(vy+vh-sy)/vh*height]
-    sha=b['page']['sha256']if kind else None;wrap=0 if kind in (0,3)else int(b['page']['wrapS']==10497)+2*int(b['page']['wrapT']==10497)
+    sha=b['page']['sha256']if kind else None;wrap=0 if kind in (0,3,4)else int(b['page']['wrapS']==10497)+2*int(b['page']['wrapT']==10497)
     v=[]
     for vert in b['vertices']:
      q=matrix@np.array([*vert[:3],1.]);assert abs(q[3]-1)<1e-6
-     uv=vert[7:9]if kind else (0.,0.);light=vert[11:15]if kind==3 else [255]*4
-     v.append(((q[0]+1)*width/2,(1-q[1])*height/2,q[2],tuple(vert[3:7]),*uv,tuple(light)))
+     uv=vert[7:9]if kind else (0.,0.);light=vert[11:15]if kind in (3,4) else [255]*4
+     v.append(((q[0]+1)*width/2,(1-q[1])*height/2,q[2],tuple(vert[3:7]),*uv,tuple(light),tuple(vert[15:18])if kind==4 else ()))
     for i in range(0,len(v),4):
      for order in [(0,1,2),(2,3,0)]:
-      corners=[v[i+k]for k in order];canon=tuple((fp(k[0]),fp(k[1]),fp(k[2]),k[3],fp(k[4]),fp(k[5]),k[6])for k in corners);t=(flags,canon,tuple(fp(x)for x in clip),sha,wrap,tuple(fp(x)for x in b['shaderColor']))
+      corners=[v[i+k]for k in order];canon=tuple((fp(k[0]),fp(k[1]),fp(k[2]),k[3],fp(k[4]),fp(k[5]),k[6])for k in corners);t=(flags,canon,tuple(fp(x)for x in clip),sha,wrap,tuple(fp(x)for x in b['shaderColor']));
+      if kind==4:t+=(tuple(fp(x)for k in corners for x in k[7])+tuple(fp(x)for d0 in b['lightDirections']for x in d0),)
       for yy in range(max(0,math.floor(max(clip[1],min(k[1]for k in corners))/16)),min(rows-1,math.floor(min(clip[3],max(k[1]for k in corners))/16))+1):
        for xx in range(max(0,math.floor(max(clip[0],min(k[0]for k in corners))/16)),min(cols-1,math.floor(min(clip[2],max(k[0]for k in corners))/16))+1):expected[yy*cols+xx].append(t)
    effect=json.loads(z.read('assets/c-imagine/post_effect/'+state['effect'].split(':',1)[1]+'.json'));assert effect['passes'][1]['uniforms']['SurfaceConfig'][1]['value']==state['frameTable']
    for cell,draws in enumerate(expected):
     ptr=n(state['frameTable']+cell);actual=[triangle(n(ptr+1+i))for i in range(n(ptr))];assert actual==draws, (state['hoveredSlot'],cell);count+=1
-  print(f'Exact decoded real surface geometry: {len(hovered)} observed pointer states, {count} ordered tile lists, {len(pages)} original texture pages.')
+  print(f"Exact decoded real surface geometry: {len(profile['states'])} observed state profiles ({len(hovered)} hover IDs), {count} ordered tile lists, {len(pages)} original texture pages.")
 if __name__=='__main__':main()
