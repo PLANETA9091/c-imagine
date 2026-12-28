@@ -26,6 +26,9 @@ public final class NativeGuiDrawReceipt {
     private static List<Map<String,Object>> last=List.of();
     private static final List<Map<String,Object>> primitives=new ArrayList<>();
     private static List<Map<String,Object>> lastPrimitives=List.of();
+    private static final List<Map<String,Object>> textDraws=new ArrayList<>();
+    private static List<Map<String,Object>> lastTextDraws=List.of();
+    private static int textOverflow,lastTextOverflow,textCharacters;
     private static float partialTick;
     private static int overflow,lastOverflow;
     private static int primitiveVertices,primitiveOverflow,lastPrimitiveOverflow;
@@ -37,11 +40,13 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             active=event.getScreen();rows.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
+            textDraws.clear();textCharacters=0;textOverflow=0;
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(active==event.getScreen()){
                 completed=active;last=List.copyOf(rows);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
+                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;
                 partialTick=event.getPartialTick();sequence++;
             }
             active=null;
@@ -80,12 +85,52 @@ public final class NativeGuiDrawReceipt {
         primitives.add(Map.of("mode",state.mode().name(),"vertices",List.copyOf(vertices),
                 "shaderColor",com.mojang.blaze3d.systems.RenderSystem.getShaderColor().clone(),
                 "depthTest",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST),
-                "blend",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND)));
+                "blend",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND),
+                // The native Ponder shadow temporarily changes projection. Record the
+                // actual draw-time matrices rather than guessing from vertex Z.
+                "drawTransform",Map.of(
+                        "projection",com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().get(new float[16]),
+                        "modelView",com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().get(new float[16]),
+                        "viewport",viewport()),
+                "drawState",Map.of(
+                        "depthFunc",org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC),
+                        "depthMask",org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK),
+                        "blendSrcRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_RGB),
+                        "blendDstRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_RGB),
+                        "blendSrcAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_ALPHA),
+                        "blendDstAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_ALPHA))));
+    }
+    /** Actual native Font.renderText pass, retaining position, pose, color and
+     * resolved visual order. Only active opt-in screen capture records text. */
+    public static void text(net.minecraft.util.FormattedCharSequence sequence,float x,float y,
+                            int color,boolean shadow,org.joml.Matrix4f matrix,
+                            net.minecraft.client.gui.Font.DisplayMode mode,int background,int light){
+        if(!registered||active==null||!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())return;
+        if(textDraws.size()>=256){textOverflow++;return;}
+        var glyphs=new ArrayList<Map<String,Object>>();
+        boolean complete=sequence.accept((index,style,codepoint)->{
+            if(textCharacters>=8192)return false;
+            textCharacters++;
+            var glyph=new java.util.LinkedHashMap<String,Object>();
+            glyph.put("index",index);glyph.put("codepoint",codepoint);glyph.put("font",style.getFont().toString());
+            if(style.getColor()!=null)glyph.put("color",style.getColor().getValue());
+            glyph.put("bold",style.isBold());glyph.put("italic",style.isItalic());
+            glyph.put("underlined",style.isUnderlined());glyph.put("strike",style.isStrikethrough());
+            glyph.put("obfuscated",style.isObfuscated());glyphs.add(Map.copyOf(glyph));return true;
+        });
+        if(!complete){textOverflow++;return;}
+        textDraws.add(Map.of("glyphs",List.copyOf(glyphs),"x",x,"y",y,"color",color,"shadow",shadow,
+                "matrix",matrix.get(new float[16]),"displayMode",mode.name(),"background",background,"light",light));
+    }
+    private static int[] viewport(){
+        int[] values=new int[4];
+        org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT,values);
+        return values;
     }
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");
         return Map.of("status","observed","sequence",sequence,"partialTick",partialTick,
                 "draws",last,"overflow",lastOverflow,"primitives",lastPrimitives,
-                "primitiveOverflow",lastPrimitiveOverflow);
+                "primitiveOverflow",lastPrimitiveOverflow,"textDraws",lastTextDraws,"textOverflow",lastTextOverflow);
     }
 }
