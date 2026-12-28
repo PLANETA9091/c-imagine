@@ -47,6 +47,21 @@ public final class NativeKeyInputProbe {
         v.put("code",key.getKey().getValue());v.put("type",key.getKey().getType().name());v.put("defaultCode",key.getDefaultKey().getValue());
         v.put("modifier",key.getKeyModifier().name());v.put("context",key.getKeyConflictContext().toString());v.put("active",key.getKeyConflictContext().isActive());v.put("unbound",key.isUnbound());return v;
     }
+    /** Context receipts apply to every native container tooltip, not just a
+     * guide. A pointer action must still identify the same authoritative slot
+     * and actual component patch when the native action runs. */
+    private static Map<String,Object> context(Minecraft mc){
+        var out=new LinkedHashMap<String,Object>();out.put("screen",screen(mc));
+        if(mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> container){
+            out.put("containerId",container.getMenu().containerId);
+            var slot=container.getSlotUnderMouse();out.put("hoveredSlot",slot==null?-1:slot.index);
+            if(slot!=null){var stack=slot.getItem();out.put("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());out.put("count",stack.getCount());
+                var ops=mc.level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+                var encoded=net.minecraft.world.item.ItemStack.OPTIONAL_CODEC.encodeStart(ops,stack).getOrThrow().getAsJsonObject();
+                out.put("components",encoded.has("components")?encoded.getAsJsonObject("components"):new com.google.gson.JsonObject());}
+        }
+        return out;
+    }
     private static void release(Minecraft mc,String reason)throws java.io.IOException{
         if(held<0)return;int key=held;String id=heldBinding;held=-1;heldBinding="";
         mc.keyboardHandler.keyPress(heldWindow,key,0,0,mods); // genuine native release
@@ -66,6 +81,13 @@ public final class NativeKeyInputProbe {
             String want=req.get("binding").getAsString(),expected=req.get("screen").getAsString();int duration=req.get("holdTicks").getAsInt();
             if(held>=0||duration<1||duration>40||current.isEmpty()||!current.equals(expected)){
                 write(Map.of("type","rejected","sequence",seq,"reason","scope or hold duration","screen",current));return;}
+            var ctx=context(mc);
+            if(req.has("context")){
+                var expectedContext=req.getAsJsonObject("context");var actual=JSON.toJsonTree(ctx).getAsJsonObject();
+                for(var field:expectedContext.entrySet())if(!actual.has(field.getKey())||!actual.get(field.getKey()).equals(field.getValue())){
+                    write(Map.of("type","rejected","sequence",seq,"reason","native action context changed","actual",ctx));return;
+                }
+            }
             var matches=Arrays.stream(mc.options.keyMappings).filter(k->k.getName().equals(want)).toList();
             if(matches.size()!=1){write(Map.of("type","rejected","sequence",seq,"reason","missing or ambiguous native registration"));return;}
             KeyMapping mapping=matches.getFirst();var key=mapping.getKey();
@@ -77,7 +99,7 @@ public final class NativeKeyInputProbe {
             long conflicts=Arrays.stream(mc.options.keyMappings).filter(k->k!=mapping&&!k.isUnbound()&&k.getKey().equals(key)&&k.getKeyConflictContext().isActive()&&k.getKeyModifier().name().equals("NONE")).count();
             if(conflicts!=0){write(Map.of("type","rejected","sequence",seq,"reason","active native key conflict","registration",info(mapping),"conflicts",conflicts));return;}
             held=key.getValue();heldBinding=want;heldScreen=current;heldWindow=mc.getWindow().getWindow();mods=0;pressedAt=tick;releaseAt=tick+duration;polls=0;
-            write(Map.of("type","press","sequence",seq,"tick",tick,"screen",current,"holdTicks",duration,"registration",info(mapping)));
+            write(Map.of("type","press","sequence",seq,"tick",tick,"screen",current,"holdTicks",duration,"registration",info(mapping),"context",ctx));
             mc.keyboardHandler.keyPress(heldWindow,held,0,1,mods); // original client event path
         }catch(Exception e){try{release(mc,"error");write(Map.of("type","error","tick",tick,"error",e.toString()));}catch(Exception ignored2){held=-1;} }
     }
