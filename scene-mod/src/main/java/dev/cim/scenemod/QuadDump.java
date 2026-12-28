@@ -275,6 +275,73 @@ final class QuadDump {
                 buffer.foreign, buffer.foreign != 0 ? "unresolved_quads" : count == 0 ? "empty" : "captured");
     }
 
+    /** Capture the actual source block-model provider at a loaded client cell.
+     * Keep each cull bucket and render layer distinct; unlike chunk tessellation
+     * this includes hidden faces, allowing later neighbour-aware selection.
+     * Vertex tint/AO and block-entity passes are separate, explicit receipts. */
+    record LiveBakedBucket(String layer, String cull, String mesh, int faces, boolean tinted) {}
+    static List<LiveBakedBucket> captureLiveBaked(BlockAndTintGetter world, BlockPos pos,
+                                                  BlockState state, Path directory) throws Exception {
+        if (System.getProperty("cim.quaddump") != null)
+            throw new IllegalStateException("isolated live baked observer");
+        if (state.getRenderShape()!=net.minecraft.world.level.block.RenderShape.MODEL)
+            return List.of();
+        Path textures=directory.resolve("textures");
+        if (!textures.equals(capturedTextures)) {
+            capturedTextures=textures;
+            capturedSpriteNames.clear();capturedTextureNames.clear();spriteAliases.clear();
+        }
+        var atlas=Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        var sprites=new ArrayList<>(atlas.getTextures().values());
+        var model=Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+        ModelData data=captureModelData(model,world,pos,state);
+        long seed=state.getSeed(pos);
+        RandomSource random=RandomSource.create(seed);
+        var result=new ArrayList<LiveBakedBucket>();
+        var directions=new ArrayList<Direction>();
+        directions.add(null);directions.addAll(List.of(Direction.values()));
+        for (RenderType type:model.getRenderTypes(state,random,data)) {
+            String material;
+            if(type==RenderType.solid())material="solid";
+            else if(type==RenderType.cutout()||type==RenderType.cutoutMipped())material="cutout";
+            else if(type==RenderType.translucent())material="translucent";
+            else throw new IllegalStateException("unsupported native render type "+type);
+            for(Direction side:directions) {
+                random.setSeed(seed);
+                StringBuilder rows=new StringBuilder();boolean tinted=false;
+                var quads=model.getQuads(state,side,random,data,type);
+                for(BakedQuad q:quads) {
+                    int[] v=q.getVertices();if(v.length!=4*STRIDE)throw new IllegalStateException("unknown baked vertex layout");
+                    float[][] xyz=new float[4][3],uv=new float[4][2],rgba=new float[4][4];
+                    Vec3 offset=state.getOffset(world,pos);
+                    for(int j=0;j<4;j++) {
+                        int k=j*STRIDE;
+                        xyz[j][0]=Float.intBitsToFloat(v[k])+(float)offset.x;
+                        xyz[j][1]=Float.intBitsToFloat(v[k+1])+(float)offset.y;
+                        xyz[j][2]=Float.intBitsToFloat(v[k+2])+(float)offset.z;
+                        uv[j][0]=Float.intBitsToFloat(v[k+UV]);uv[j][1]=Float.intBitsToFloat(v[k+UV+1]);
+                        bakedColor(rgba[j],v[k+3],1f,1f,1f,1f,1f,true);
+                    }
+                    tinted|=q.isTinted();
+                    if(!writeQuad(rows,q.getSprite(),sprites,q.isShade(),q.getTintIndex(),xyz,uv,rgba,false,-1,material))
+                        throw new IllegalStateException("unresolved actual baked sprite");
+                }
+                if(rows.isEmpty())continue;
+                String content=rows.toString(),identity=java.util.HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
+                Files.createDirectories(directory);
+                Path path=directory.resolve(identity+".tsv");
+                if(!Files.exists(path))Files.writeString(path,content,StandardCharsets.UTF_8);
+                else if(!Files.readString(path).equals(content))throw new IllegalStateException("native mesh identity collision");
+                result.add(new LiveBakedBucket(material,side==null?"unculled":side.getName(),identity,quads.size(),tinted));
+            }
+        }
+        StringBuilder aliases=new StringBuilder();
+        spriteAliases.forEach((name,value)->aliases.append(name).append('\t').append(value).append('\n'));
+        if(!aliases.isEmpty())Files.writeString(directory.resolve("sprite-aliases.tsv"),aliases,StandardCharsets.UTF_8);
+        return List.copyOf(result);
+    }
+
     /** Native Ponder's real baked-buffer observer. The source provider uses
      * the original section mask and its own mesh tessellator; the capture
      * only reads emitted vertices and returns the virtual level to its

@@ -7520,6 +7520,7 @@ public final class CimSceneMod {
         }
         PonderRuntimeProbe.tick(mc);
         NativeDoorRenderProbe.tick(mc);
+        NativePlacementGeometryProbe.tick(mc);
         pinMcmetaFrameZero(mc);
         dumpAtlasContents(mc);
     }
