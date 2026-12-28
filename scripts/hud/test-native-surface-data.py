@@ -16,8 +16,8 @@ def main():
    with zipfile.ZipFile(a.crosshair_source)as src:original=src.read('assets/minecraft/textures/gui/sprites/hud/crosshair.png')
    image=Image.open(io.BytesIO(original)).convert('RGBA');mask=profile['crosshairCompensation'];assert image.size==tuple(mask['size'])==(15,15);assert hashlib.sha256(original).hexdigest()==mask['sha256']
    assert mask['rows']==[sum(1<<x for x in range(15)if image.getpixel((x,y))[3])for y in range(15)]
-   assert sum(r.bit_count()for r in mask['rows'])==17
-   shader=z.read('assets/c-imagine/shaders/post/menu_surface_crosshair.fsh').decode();assert 'uint[15]('+','.join(str(v)+'u'for v in mask['rows'])+')' in shader
+   assert sum(r.bit_count()for r in mask['rows'])==17;assert mask['guiScale']>=1;assert [math.ceil(x/mask['guiScale'])for x in mask['sourceFramebuffer']]==profile['gui']
+   shader=z.read('assets/c-imagine/shaders/post/menu_surface_crosshair.fsh').decode();assert 'uint[15]('+','.join(str(v)+'u'for v in mask['rows'])+')' in shader;assert 'const int nativeScale='+str(mask['guiScale'])+';' in shader
    assert 'assets/minecraft/textures/gui/sprites/hud/crosshair.png' not in z.namelist(), 'native normal-game crosshair was globally changed'
   width,height=profile['gui'];cols,rows=math.ceil(width/16),math.ceil(height/16)
   first=profile['states'][0]['effect'].split(':',1)[1];prefix=first.rsplit('/',1)[0].replace('/','_')

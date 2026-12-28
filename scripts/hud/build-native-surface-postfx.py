@@ -215,7 +215,12 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
     profile={'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables}
     if identity is not None:profile['nativeIdentity']=identity
     cancellation=crosshair_mask(crosshair_jar) if crosshair_jar else None
-    if cancellation:profile['crosshairCompensation']=cancellation
+    if cancellation:
+        viewport=frames[0]['nativeGuiDraws']['primitives'][0]['drawTransform']['viewport']
+        physical=viewport[2:4];scale=round(physical[1]/height)
+        if scale<1 or [math.ceil(x/scale)for x in physical]!=[width,height]:raise ValueError('native crosshair scale cannot be certified')
+        cancellation['guiScale']=scale;cancellation['sourceFramebuffer']=physical
+        profile['crosshairCompensation']=cancellation
     manifest.append(profile)
     entries['assets/cimhud/native-surfaces.json']=json.dumps(manifest,separators=(',',':')).encode()
     entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
@@ -227,9 +232,13 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
     // Pre-invert the same original mask only inside this modal effect.
     // The following native HUD invert restores the intended scene pixels.
     const uint crosshairRows[15]=uint[15](MASK);
-    ivec2 q=ivec2(floor(gui))-(ivec2(GuiSize)-ivec2(15))/2;
+    // Native HUD vertices snap to physical GUI-scale pixels, not the
+    // normalized source projection (e.g. 427 logical x 1280 physical).
+    const int nativeScale=SCALE;
+    ivec2 nativeGui=(rawSize+nativeScale-1)/nativeScale;
+    ivec2 q=ivec2(xy.x,rawSize.y-1-xy.y)/nativeScale-(nativeGui-ivec2(15))/2;
     if(q.x>=0&&q.x<15&&q.y>=0&&q.y<15&&((crosshairRows[q.y]>>uint(q.x))&1u)!=0u)result.rgb=vec3(1.0)-result.rgb;
-'''.replace('MASK',pattern)
+'''.replace('MASK',pattern).replace('SCALE',str(cancellation['guiScale']))
         assert shader.count('    fragColor=result;')==1
         shader=shader.replace('    fragColor=result;',hook+'    fragColor=result;')
     entries[f'assets/c-imagine/shaders/post/{shader_name}.fsh']=shader.encode()
