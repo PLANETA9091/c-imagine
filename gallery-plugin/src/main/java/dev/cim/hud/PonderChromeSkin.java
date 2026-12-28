@@ -71,9 +71,13 @@ final class PonderChromeSkin {
         return "native/chrome/box/"+w.width+"x"+w.height+"/"+b.get("borderOffset").getAsInt()+"/"+w.alpha+"/"+String.join("-",color);
     }
     void draw(HudFrame hud,JsonObject frame){
+        draw(hud,frame,false);
+    }
+    void draw(HudFrame hud,JsonObject frame,boolean nativePrimitives){
         for(Widget w:widgets(frame)){
             if(!w.visible())continue;
             if(w.data.has("progress")){
+                if(nativePrimitives)continue;
                 int width=w.width+4;
                 strip(hud,"track",w.x-2,w.y-2,width);
                 int filled=(int)Math.round(Math.max(0,Math.min(1,w.data.get("progress").getAsDouble()))*width);
@@ -90,7 +94,7 @@ final class PonderChromeSkin {
             // explicit coverage gap in the original runtime receipt.
             if(e==null||!e.has("nativeEnumClass")||!e.has("nativeEnum"))continue;
             JsonObject box=w.data.getAsJsonObject("box");
-            if(box!=null){
+            if(box!=null&&!nativePrimitives){
                 int margin=box.get("borderOffset").getAsInt()+2;
                 atlas.draw(hud,boxId(w,box),w.x-margin,w.y-margin);
             }

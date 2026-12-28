@@ -14,6 +14,7 @@ final class PonderDemoSession {
     private final JavaPlugin plugin;
     private int sample,last=-1,live,guiLive;
     private boolean playing,slow;
+    private final boolean nativePrimitives;
     private String chromeNotice="";
     private long noticeUntil,lastClock;
     PonderDemoSession(Player p,JavaPlugin plugin,PonderDemoData data,double fixtureFov,int initial,boolean paused){
@@ -25,6 +26,8 @@ final class PonderDemoSession {
         presentation=new ModalPresentation(p,plugin.getLogger(),true);
         sample=Math.max(0,Math.min(initial,data.timeline().size()-1));
         playing=!paused;
+        nativePrimitives=Boolean.getBoolean("cim.ponder.nativePrimitives");
+        if(nativePrimitives)effect=data.timeline().seek(sample).metadata().get("nativePrimitiveEffect").getAsString();
         // An explicitly installed, private resource-pack effect is scoped
         // to the current player and UI lifecycle. Never clear another
         // effect that may already be active for normal gameplay.
@@ -40,6 +43,8 @@ final class PonderDemoSession {
         if(sample!=last){
             live=renderer.apply(data.planner().plan(frame));last=sample;
             if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay"))guiLive=renderer.applyGui(meta);
+            if(nativePrimitives&&!presentation.activatePostEffect(meta.get("nativePrimitiveEffect").getAsString()))
+                throw new IllegalStateException("native primitive frame effect rejected");
             if(sample%20==0||sample==data.timeline().size()-1||!playing)
                 plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live+" guiDisplays="+guiLive);
         }
@@ -50,7 +55,7 @@ final class PonderDemoSession {
             // exact source panel backgrounds remain separate proof gaps.
             hud.freeShadowed(-155,-95,"Pondering about...");
             wrapped(hud,-155,-81,meta.get("title").getAsString(),150);
-            data.chrome().draw(hud,meta);
+            data.chrome().draw(hud,meta,nativePrimitives);
             if(clock<=noticeUntil&&!chromeNotice.isEmpty())
                 hud.freeShadowed(-HudText.width(chromeNotice)/2,77,chromeNotice);
         }else{

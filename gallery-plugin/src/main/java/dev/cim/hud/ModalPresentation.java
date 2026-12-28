@@ -44,11 +44,29 @@ final class ModalPresentation {
      * modal provider. No effect belonging to another system is cleared. */
     boolean activatePostEffect(String effect){
         if(effect.isEmpty()||postEffectFailed)return false;
-        if(!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe",
+        boolean frameEffect=effect.matches("c-imagine:ponder_ui/frame_[0-9]{4}");
+        if(!frameEffect&&!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe",
                 "c-imagine:menu_native_soft","c-imagine:menu_native_heavy").contains(effect))
             throw new IllegalArgumentException("unrecognized private menu post effect");
         var key=net.kyori.adventure.key.Key.key(effect);
         if(key.equals(postEffect))return true;
+        // A frame change replaces exactly our existing chain in one native
+        // ordered update. Never clear or reorder third-party effects.
+        if(frameEffect&&postEffect!=null&&ownsPostEffect){
+            var values=new java.util.ArrayList<>(player.postEffects().values());
+            int position=values.indexOf(postEffect);
+            if(position>=0&&!values.contains(key)){
+                values.set(position,key);
+                try{
+                    if(!player.postEffects().set(values))throw new IllegalStateException("native frame effect rejected");
+                    postEffect=key;player.postEffects().update();return true;
+                }catch(RuntimeException failure){
+                    releasePostEffect();postEffectFailed=true;
+                    log.warning("[cim-menu] native frame post effect unavailable: "+failure);
+                    return false;
+                }
+            }
+        }
         releasePostEffect();
         try{
             if(player.postEffects().values().contains(key)){

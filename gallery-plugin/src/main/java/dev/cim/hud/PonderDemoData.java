@@ -22,6 +22,7 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                 sectionMap==null?null:PonderSectionModels.load(Path.of(sectionMap),Path.of(meshManifest)));
         if(catalog.active()==null)throw new IOException("active source subject is not in actual index");
         Set<String> definitions=new HashSet<>();
+        Set<String> effectDefinitions=new HashSet<>();
         for(int i=0;i<timeline.size();i++){
             var plan=planner.plan(timeline.seek(i));
             if(plan.projection()==null)throw new IOException("unproven source projection at sample "+i);
@@ -37,10 +38,21 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                     definitions.add("assets/"+key[0]+"/items/"+key[1]+".json");
                 }
             }
+            if(Boolean.getBoolean("cim.ponder.nativePrimitives")){
+                var meta=timeline.seek(i).metadata();
+                if(!meta.has("nativePrimitiveEffect"))throw new IOException("missing actual native primitive state at "+i);
+                String effect=meta.get("nativePrimitiveEffect").getAsString();
+                if(!effect.matches("c-imagine:ponder_ui/frame_[0-9]{4}"))
+                    throw new IOException("invalid actual primitive effect identity");
+                effectDefinitions.add("assets/c-imagine/post_effect/"+effect.split(":",2)[1]+".json");
+            }
         }
         PonderChromeSkin chrome=null;
         try(ZipFile zip=new ZipFile(servedPack.toFile())){
             for(String def:definitions)if(zip.getEntry(def)==null)throw new IOException("served source model definition missing: "+def);
+            for(String def:effectDefinitions)if(zip.getEntry(def)==null)throw new IOException("served source primitive effect missing: "+def);
+            if(!effectDefinitions.isEmpty()&&zip.getEntry("assets/c-imagine/textures/effect/ponder_primitives.png")==null)
+                throw new IOException("missing original primitive geometry data texture");
             if(Boolean.getBoolean("cim.ponder.nativeChrome")){
                 var atlas=zip.getEntry(WidgetAtlas.MANIFEST);
                 if(atlas==null)throw new IOException("missing actual native-art atlas");
