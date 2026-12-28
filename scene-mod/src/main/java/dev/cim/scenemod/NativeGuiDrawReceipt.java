@@ -22,6 +22,8 @@ public final class NativeGuiDrawReceipt {
     private static final int LIMIT=512;
     private static boolean registered;
     private static Screen active,completed;
+    private static final boolean DEFERRED=Boolean.getBoolean("cim.nativeGui.captureDeferred");
+    private static ScreenEvent.Render.Post pendingPost;
     private static final List<Map<String,Object>> rows=new ArrayList<>();
     private record DrawnItem(ItemStack stack,BakedModel model){}
     private static final List<DrawnItem> drawnItems=new ArrayList<>();
@@ -46,19 +48,29 @@ public final class NativeGuiDrawReceipt {
         if(registered)return;
         registered=true;
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
-            active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
+            pendingPost=null;active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
             textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
-            if(active==event.getScreen()){
-                completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
-                lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();
-                partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
-            }
-            active=null;
+            if(DEFERRED&&active==event.getScreen()){
+                pendingPost=event;
+            }else complete(event);
         });
+    }
+    /** The actual final GameRenderer GuiGraphics.flush drains deferred native
+     * font buffers, notably tooltip text. No extra flush or source draw is issued. */
+    public static void afterNativeGuiFlush(){
+        if(DEFERRED&&pendingPost!=null){var event=pendingPost;pendingPost=null;complete(event);}
+    }
+    private static void complete(ScreenEvent.Render.Post event){
+        if(active==event.getScreen()){
+            completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
+            lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
+            lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();
+            partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
+        }
+        active=null;
     }
     public static void item(ItemStack stack,ItemDisplayContext context,PoseStack pose,
                             int packedLight,int overlay,BakedModel model){
@@ -174,7 +186,7 @@ public final class NativeGuiDrawReceipt {
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");
         var row=new java.util.LinkedHashMap<String,Object>();
-        row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
+        row.put("captureBoundary",DEFERRED?"native_game_renderer_final_flush":"screen_render_post");row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
         row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
         row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
         row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());return row;

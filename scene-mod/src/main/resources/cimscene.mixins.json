@@ -21,6 +21,7 @@
     "ToastSuppressMixin",
     "GuiItemDrawMixin",
     "GuiPrimitiveDrawMixin",
+    "GuiFinalFlushMixin",
     "GuiTextDrawMixin",
     "GuiFontPageMixin",
     "GuiLightTextureAccessor",

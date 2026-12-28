@@ -45,6 +45,14 @@ def batches(row):
     d=row['nativeGuiDraws'];text=d['textMeshReceipt'];tex=d['textureMeshReceipt']
     if d['overflow'] or d['primitiveOverflow'] or d['textOverflow'] or text['gaps'] or tex['gaps'] or not text['enabled'] or not tex['enabled']:
         raise ValueError('source GUI receipt contains unsupported draw gaps')
+    # Screen post occurs before the engine's final native buffer flush.
+    # Reject translated text whose actual geometry is missing; a background-only
+    # tooltip cannot masquerade as a supported state.
+    mesh_z=[v[2] for b in text['batches'] for v in b['vertices']]
+    for t in d['textDraws']:
+        z=t['matrix'][14]
+        if abs(z)>1 and any(not chr(g['codepoint']).isspace() for g in t['glyphs']) and not any(abs(m-z)<0.2 for m in mesh_z):
+            raise ValueError('native deferred text was not uploaded before capture boundary')
     result=[(0,b)for b in d['primitives']]+[(3,b)for b in text['batches']]
     result += [(1 if b['shader']=='position_tex' else 2,b)for b in tex['batches']]
     item=d.get('itemBufferReceipt',{})
