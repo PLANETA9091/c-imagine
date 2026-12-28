@@ -48,13 +48,13 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
-            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();
+            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(active==event.getScreen()){
                 completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();
+                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();
                 partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
             }
             active=null;
@@ -78,6 +78,9 @@ public final class NativeGuiDrawReceipt {
         var state=mesh.drawState();
         int order=drawOrder++;
         NativeGuiTextureMeshReceipt.observeFormat(mesh);
+        if(NativeGuiItemBufferReceipt.enabled()&&state.format().equals(DefaultVertexFormat.NEW_ENTITY)){
+            NativeGuiItemBufferReceipt.draw(mesh,order,drawTransform(),drawState());return;
+        }
         if(NativeGuiTextureMeshReceipt.enabled()&&(state.format().equals(DefaultVertexFormat.POSITION_TEX)||state.format().equals(DefaultVertexFormat.POSITION_TEX_COLOR))){
             NativeGuiTextureMeshReceipt.draw(mesh,order,drawTransform(),drawState());return;
         }
@@ -174,6 +177,6 @@ public final class NativeGuiDrawReceipt {
         row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
         row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
         row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
-        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());return row;
+        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());return row;
     }
 }

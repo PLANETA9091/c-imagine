@@ -92,7 +92,7 @@ public final class NativeGuiGlyphMeshReceipt {
                     "depthTest",GL11.glIsEnabled(GL11.GL_DEPTH_TEST)));
         }catch(Exception e){gap("font_capture_"+e.getClass().getSimpleName());}
     }
-    private static boolean allowedPack(){
+    static boolean allowedPack(){
         if(!GL.getCapabilities().OpenGL45){gap("font_capture_requires_dsa");return false;}
         if(GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING)!=0||GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH)!=0
                 ||GL11.glGetInteger(GL11.GL_PACK_SKIP_ROWS)!=0||GL11.glGetInteger(GL11.GL_PACK_SKIP_PIXELS)!=0
@@ -100,7 +100,7 @@ public final class NativeGuiGlyphMeshReceipt {
                 ||GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT)>4){gap("font_capture_nondefault_pack_state");return false;}
         return true;
     }
-    private static byte[] lightmap(){
+    static byte[] lightmap(){
         if(lightmap!=null)return lightmap;
         if(!allowedPack())return null;
         var nativeTexture=((dev.cim.scenemod.mixin.GuiLightTextureAccessor)
