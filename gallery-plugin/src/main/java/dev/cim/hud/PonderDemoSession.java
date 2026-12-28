@@ -23,9 +23,12 @@ final class PonderDemoSession {
         if(!effect.isEmpty()&&!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe").contains(effect))
             throw new IllegalArgumentException("unrecognized private Ponder post effect");
         this.data=data;this.plugin=plugin;this.renderer=new PonderDisplayRenderer(p,plugin,fixtureFov);
-        pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
-        presentation=new ModalPresentation(p,plugin.getLogger(),true);
         sample=Math.max(0,Math.min(initial,data.timeline().size()-1));
+        JsonObject profile=data.timeline().seek(sample).metadata();
+        boolean nativeScreen=profile.has("nativeScreenPostfx")&&profile.get("nativeScreenPostfx").getAsBoolean();
+        pointer=new ScreenPointer(nativeScreen?profile.get("guiWidth").getAsInt()/2-2:210,
+                nativeScreen?profile.get("guiHeight").getAsInt()/2-2:118,p.getYaw(),p.getPitch());
+        presentation=new ModalPresentation(p,plugin.getLogger(),true);
         playing=!paused;
         nativePrimitives=Boolean.getBoolean("cim.ponder.nativePrimitives");
         if(nativePrimitives)effect=data.timeline().seek(sample).metadata().get("nativePrimitiveEffect").getAsString();

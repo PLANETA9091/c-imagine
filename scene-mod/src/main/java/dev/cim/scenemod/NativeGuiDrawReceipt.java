@@ -50,7 +50,7 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             pendingPost=null;active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
-            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();NativeCachedGuiMeshReceipt.begin();
+            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();NativeGuiParticleMeshReceipt.begin();NativeCachedGuiMeshReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(DEFERRED&&active==event.getScreen()){
@@ -67,7 +67,7 @@ public final class NativeGuiDrawReceipt {
         if(active==event.getScreen()){
             completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
             lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-            lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();NativeCachedGuiMeshReceipt.end();
+            lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();NativeGuiParticleMeshReceipt.end();NativeCachedGuiMeshReceipt.end();
             partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
         }
         active=null;
@@ -91,6 +91,9 @@ public final class NativeGuiDrawReceipt {
         if(NativeCachedGuiMeshReceipt.enabled()&&state.format().equals(DefaultVertexFormat.BLOCK))return;
         int order=drawOrder++;
         NativeGuiTextureMeshReceipt.observeFormat(mesh);
+        if(NativeGuiParticleMeshReceipt.enabled()&&state.format().equals(DefaultVertexFormat.PARTICLE)){
+            NativeGuiParticleMeshReceipt.draw(mesh,order,drawTransform(),drawState());return;
+        }
         if(NativeGuiItemBufferReceipt.enabled()&&state.format().equals(DefaultVertexFormat.NEW_ENTITY)){
             NativeGuiItemBufferReceipt.draw(mesh,order,drawTransform(),drawState());return;
         }
@@ -194,6 +197,6 @@ public final class NativeGuiDrawReceipt {
         row.put("captureBoundary",DEFERRED?"native_game_renderer_final_flush":"screen_render_post");row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
         row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
         row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
-        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());row.put("cachedMeshReceipt",NativeCachedGuiMeshReceipt.snapshot());return row;
+        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());row.put("cachedMeshReceipt",NativeCachedGuiMeshReceipt.snapshot());row.put("particleMeshReceipt",NativeGuiParticleMeshReceipt.snapshot());return row;
     }
 }

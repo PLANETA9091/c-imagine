@@ -26,6 +26,9 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
         for(int i=0;i<timeline.size();i++){
             var plan=planner.plan(timeline.seek(i));
             if(plan.projection()==null)throw new IOException("unproven source projection at sample "+i);
+            var frameMeta=timeline.seek(i).metadata();
+            if(frameMeta.has("nativeScreenPostfx")&&frameMeta.get("nativeScreenPostfx").getAsBoolean()&&plan.gaps().stream().anyMatch(gap->!gap.equals("native target projection/render comparison not measured")))
+                throw new IOException("incomplete original scene at sample "+i+": "+plan.gaps());
             for(var p:plan.pieces())if(p.model()!=null){
                 String[] key=p.model().split(":",2);
                 definitions.add("assets/"+key[0]+"/items/"+key[1]+".json");
@@ -58,8 +61,19 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                 if(atlas==null)throw new IOException("missing actual native-art atlas");
                 try(var in=zip.getInputStream(atlas)){chrome=new PonderChromeSkin(WidgetAtlas.read(in.readAllBytes()));}
                 int icons=0;
-                for(int i=0;i<timeline.size();i++)icons+=chrome.requireArt(timeline.seek(i).metadata());
-                if(icons==0)throw new IOException("no actual native icon states");
+                boolean nativeScreen=timeline.seek(0).metadata().has("nativeScreenPostfx")&&timeline.seek(0).metadata().get("nativeScreenPostfx").getAsBoolean();
+                if(nativeScreen){
+                    for(String suffix:java.util.List.of("ponder_native_full_ui_geometry.png","ponder_native_full_ui_resources.png","ponder_native_scene_particles_geometry.png","ponder_native_scene_particles_resources.png"))
+                        if(zip.getEntry("assets/c-imagine/textures/effect/"+suffix)==null)throw new IOException("missing verified native screen resource: "+suffix);
+                    for(int i=0;i<timeline.size();i++){
+                        var meta=timeline.seek(i).metadata();if(!meta.has("nativeScreenPostfx")||!meta.get("nativeScreenPostfx").getAsBoolean()||!meta.has("nativeChrome"))throw new IOException("inconsistent native screen state");
+                        var key="assets/c-imagine/post_effect/"+meta.get("nativePrimitiveEffect").getAsString().split(":",2)[1]+".json";
+                        try(var in=zip.getInputStream(zip.getEntry(key))){String chain=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);if(!chain.contains("c-imagine:post/ponder_native_full_ui")||!chain.contains("c-imagine:post/ponder_native_scene_particles"))throw new IOException("incomplete native screen compositor");}
+                    }
+                }else{
+                    for(int i=0;i<timeline.size();i++)icons+=chrome.requireArt(timeline.seek(i).metadata());
+                    if(icons==0)throw new IOException("no actual native icon states");
+                }
             }
         }
         return new PonderDemoData(catalog,timeline,planner,chrome);

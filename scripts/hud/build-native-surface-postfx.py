@@ -50,17 +50,17 @@ def paint_page(source,page,kind):
     if page['internalFormat'] not in (6408,32856) or page['swizzle']!=[6403,6404,6405,6406] or page['minFilter']!=9728 or page['magFilter']!=9728:
         raise ValueError('unsupported source texture sampling')
     w,h=page['width'],page['height'];sha=page['sha256']
-    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind in (4,5,7,8,9,10) else 'native-gui-textures'
+    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind in (4,5,6,7,8,9,10) else 'native-gui-textures'
     data=source.with_name(folder).joinpath(sha+'.rgba').read_bytes()
     if len(data)!=w*h*4 or hashlib.sha256(data).hexdigest()!=sha:raise ValueError('source texture hash mismatch')
     wrap=0
-    if kind not in (3,4,5,7,8,9,10):
+    if kind not in (3,4,5,6,7,8,9,10):
         for bit,key in enumerate(('wrapS','wrapT')):
             if page[key]==10497:wrap|=1<<bit
             elif page[key]!=33071:raise ValueError('unsupported source wrap mode')
     return sha,w,h,data,wrap
 
-def batches(row):
+def batches(row, separate_draw_orders=()):
     d=row['nativeGuiDraws'];text=d['textMeshReceipt'];tex=d['textureMeshReceipt']
     if d['overflow'] or d['primitiveOverflow'] or d['textOverflow'] or text['gaps'] or tex['gaps'] or not text['enabled'] or not tex['enabled']:
         raise ValueError('source GUI receipt contains unsupported draw gaps')
@@ -86,7 +86,8 @@ def batches(row):
             raise ValueError('source item model vs buffer quad count differs')
     elif item_batches:raise ValueError('unassociated native item buffer')
     original_orders=[b['order']for _,b in result]+[b['order']for b in item_batches]
-    if len(set(original_orders))!=len(original_orders) or sum(tex['formats'].values())!=len(original_orders):
+    all_orders=original_orders+list(separate_draw_orders)
+    if len(set(all_orders))!=len(all_orders) or sum(tex['formats'].values())!=len(all_orders):
         raise ValueError('native draw order or format coverage mismatch')
     for b in item_batches:
         if (b['shader'] not in ('rendertype_entity_translucent_cull','rendertype_entity_cutout') or not b['cull'] or b['cullMode']!=1029 or b['frontFace']!=2305
@@ -133,6 +134,69 @@ def crosshair_mask(jar):
         raise ValueError('native crosshair is not a binary invert mask')
     mask=[sum(1<<x for x in range(w)if img.getpixel((x,y))[3])for y in range(h)]
     return {'size':[w,h],'rows':mask,'sha256':hashlib.sha256(raw).hexdigest(),'scope':'expected first-person native HUD, matching GUI dimensions'}
+
+def encode_draw_sequence(sequence,sources,allpages,width,height,tile_size):
+    """Shared native GPU resource geometry transport for verified draw sequences."""
+    # Pack original resource pages by shelf. Alpha is pasted without blending.
+    positions={};aw=2048;px=py=rh=0
+    for sha,(w,h,data)in sorted(allpages.items(),key=lambda kv:(-kv[1][1],-kv[1][0],kv[0])):
+        if w>aw:raise ValueError('source resource exceeds atlas width')
+        if px+w>aw:py+=rh;px=rh=0
+        positions[sha]=(px,py,w,h);px+=w;rh=max(rh,h)
+    ah=py+rh
+    if ah<1 or ah>4096:raise ValueError('source texture atlas extent')
+    atlas=Image.new('RGBA',(aw,ah))
+    for sha,(w,h,raw)in allpages.items():
+        x,y,_,_=positions[sha];atlas.paste(Image.frombytes('RGBA',(w,h),raw),(x,y))
+        assert atlas.crop((x,y,x+w,y+h)).tobytes()==raw
+    texture_png=io.BytesIO();atlas.save(texture_png,format='PNG')
+    cols,rows=math.ceil(width/tile_size),math.ceil(height/tile_size)
+    words=[];triangles={};bins={};observations=0;peak=0;tables=[]
+    def append(block):o=len(words);words.extend(block);return o
+    for row,draws in sequence:
+        tile=[[]for _ in range(cols*rows)]
+        for kind,b in draws:
+            ds=b['drawState'];flags=(int(b['depthTest']) | int(ds['depthMask'])<<1 | int(b['blend'])<<2 | int(ds['blendDstAlpha']==0)<<3 | kind<<4)
+            if b['mode'] not in ('QUADS','TRIANGLES') or len(b['vertices'])%(4 if b['mode']=='QUADS' else 3) or (b['depthTest'] and ds['depthFunc']!=515):raise ValueError('unsupported native geometry/depth')
+            if b['blend'] and (ds['blendSrcRGB'],ds['blendDstRGB'],ds['blendSrcAlpha'],ds['blendDstAlpha']) not in [(770,771,1,0),(770,771,1,771)]:raise ValueError('unsupported native blend state')
+            clip=native_clip(b['drawTransform'],ds,width,height)
+            v=project(b['vertices'],b['drawTransform'],width,height)
+            rect=(0,0,1,1);wrap=0
+            if kind not in (0,11):
+                sha,_,_,_,wrap=paint_page(sources[row['_run']],b['page'],kind);rect=positions[sha]
+            stride=4 if b['mode']=='QUADS' else 3
+            for i in range(0,len(v),stride):
+                quad=v[i:i+stride]
+                for order in ([(0,1,2),(2,3,0)] if stride==4 else [(0,1,2)]):
+                    corners=[quad[j]for j in order];payload=[u(flags)]
+                    for vert in corners:
+                        uv=vert[7:9] if kind not in (0,11) else (0.,0.)
+                        light=vert[11:15] if kind in (3,4,5,6) else (255,255,255,255)
+                        payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
+                    payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
+                    if kind in (4,5):
+                        payload.extend(f(c)for vertex in corners for c in vertex[15:18])
+                        payload.extend(f(c)for direction in b['lightDirections']for c in direction)
+                    if kind in (7,8,9,10):
+                        payload.extend(f(c)for vertex in corners for c in vertex[11:15]);payload.append(u(int(b['cull'])))
+                    key=b''.join(payload);observations+=1
+                    if key not in triangles:triangles[key]=append(payload)
+                    address=triangles[key]
+                    x1=max(0,math.floor(max(clip[0],min(v[0]for v in corners))/tile_size));x2=min(cols-1,math.floor(min(clip[2],max(v[0]for v in corners))/tile_size))
+                    y1=max(0,math.floor(max(clip[1],min(v[1]for v in corners))/tile_size));y2=min(rows-1,math.floor(min(clip[3],max(v[1]for v in corners))/tile_size))
+                    for yy in range(y1,y2+1):
+                        for xx in range(x1,x2+1):tile[yy*cols+xx].append(address)
+        table=[]
+        for hits in tile:
+            key=tuple(hits);peak=max(peak,len(hits))
+            if len(hits)>128:raise ValueError(f'native tile capacity {len(hits)} at size {tile_size} cell {len(table)}')
+            if key not in bins:bins[key]=append([u(len(hits)),*(u(i)for i in hits)])
+            table.append(bins[key])
+        tables.append(append([u(i)for i in table]))
+    if len(words)>=2**24:raise ValueError('native data texture index precision')
+    dw=1024;dh=math.ceil(len(words)/dw);raw=b''.join(words)+b'\0'*(dw*dh*4-len(words)*4);page=io.BytesIO();Image.frombytes('RGBA',(dw,dh),raw).save(page,format='PNG')
+    if Image.open(io.BytesIO(page.getvalue())).tobytes()!=raw:raise ValueError('native geometry bytes differ')
+    return dict(data=page.getvalue(),textures=texture_png.getvalue(),geometry_dimensions=[dw,dh],texture_dimensions=[aw,ah],tables=tables,cols=cols,rows=rows,observations=observations,unique_triangles=len(triangles),peak=peak)
 
 def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standalone=False,tile_size=16,native_blur_jar=None):
     if tile_size not in (2,4,8,16,32):raise ValueError("unsupported native tile size")
@@ -206,67 +270,13 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
                 sha,w,h,data,wrap=paint_page(sources[row['_run']],b['page'],kind);allpages[sha]=(w,h,data)
             counts[kind]+=1
     if not selected or -1 not in {k[0]for k in selected}:raise ValueError('no source empty pointer baseline')
-    # Pack original resource pages by shelf. Alpha is pasted without blending.
-    positions={};aw=2048;px=py=rh=0
-    for sha,(w,h,data)in sorted(allpages.items(),key=lambda kv:(-kv[1][1],-kv[1][0],kv[0])):
-        if w>aw:raise ValueError('source resource exceeds atlas width')
-        if px+w>aw:py+=rh;px=rh=0
-        positions[sha]=(px,py,w,h);px+=w;rh=max(rh,h)
-    ah=py+rh
-    if ah<1 or ah>4096:raise ValueError('source texture atlas extent')
-    atlas=Image.new('RGBA',(aw,ah))
-    for sha,(w,h,raw)in allpages.items():
-        x,y,_,_=positions[sha];atlas.paste(Image.frombytes('RGBA',(w,h),raw),(x,y))
-        assert atlas.crop((x,y,x+w,y+h)).tobytes()==raw
-    texture_png=io.BytesIO();atlas.save(texture_png,format='PNG')
-    cols,rows=math.ceil(width/tile_size),math.ceil(height/tile_size)
-    words=[];triangles={};bins={};observations=0;peak=0;tables=[]
-    def append(block):o=len(words);words.extend(block);return o
+    encoded=encode_draw_sequence(list(selected.values()),sources,allpages,width,height,tile_size)
     prefix='surface/'+hashlib.sha256(menu.encode()).hexdigest()[:16]
-    for (hover,state,carry,mouse),(row,draws) in selected.items():
-        tile=[[]for _ in range(cols*rows)]
-        for kind,b in draws:
-            ds=b['drawState'];flags=(int(b['depthTest']) | int(ds['depthMask'])<<1 | int(b['blend'])<<2 | int(ds['blendDstAlpha']==0)<<3 | kind<<4)
-            if b['mode'] not in ('QUADS','TRIANGLES') or len(b['vertices'])%(4 if b['mode']=='QUADS' else 3) or (b['depthTest'] and ds['depthFunc']!=515):raise ValueError('unsupported native geometry/depth')
-            if b['blend'] and (ds['blendSrcRGB'],ds['blendDstRGB'],ds['blendSrcAlpha'],ds['blendDstAlpha']) not in [(770,771,1,0),(770,771,1,771)]:raise ValueError('unsupported native blend state')
-            clip=native_clip(b['drawTransform'],ds,width,height)
-            v=project(b['vertices'],b['drawTransform'],width,height)
-            rect=(0,0,1,1);wrap=0
-            if kind not in (0,11):
-                sha,_,_,_,wrap=paint_page(sources[row['_run']],b['page'],kind);rect=positions[sha]
-            stride=4 if b['mode']=='QUADS' else 3
-            for i in range(0,len(v),stride):
-                quad=v[i:i+stride]
-                for order in ([(0,1,2),(2,3,0)] if stride==4 else [(0,1,2)]):
-                    corners=[quad[j]for j in order];payload=[u(flags)]
-                    for vert in corners:
-                        uv=vert[7:9] if kind not in (0,11) else (0.,0.)
-                        light=vert[11:15] if kind in (3,4,5) else (255,255,255,255)
-                        payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
-                    payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
-                    if kind in (4,5):
-                        payload.extend(f(c)for vertex in corners for c in vertex[15:18])
-                        payload.extend(f(c)for direction in b['lightDirections']for c in direction)
-                    if kind in (7,8,9,10):
-                        payload.extend(f(c)for vertex in corners for c in vertex[11:15]);payload.append(u(int(b['cull'])))
-                    key=b''.join(payload);observations+=1
-                    if key not in triangles:triangles[key]=append(payload)
-                    address=triangles[key]
-                    x1=max(0,math.floor(max(clip[0],min(v[0]for v in corners))/tile_size));x2=min(cols-1,math.floor(min(clip[2],max(v[0]for v in corners))/tile_size))
-                    y1=max(0,math.floor(max(clip[1],min(v[1]for v in corners))/tile_size));y2=min(rows-1,math.floor(min(clip[3],max(v[1]for v in corners))/tile_size))
-                    for yy in range(y1,y2+1):
-                        for xx in range(x1,x2+1):tile[yy*cols+xx].append(address)
-        table=[]
-        for hits in tile:
-            key=tuple(hits);peak=max(peak,len(hits))
-            if len(hits)>128:raise ValueError(f'native tile capacity {len(hits)} at size {tile_size} cell {len(table)}')
-            if key not in bins:bins[key]=append([u(len(hits)),*(u(i)for i in hits)])
-            table.append(bins[key])
-        frameTable=append([u(i)for i in table]);idx=len(tables);effect=f'c-imagine:{prefix}/frame_{idx:04d}'
-        tables.append({'hoveredSlot':hover,'slots':[[s[0],s[1],s[2],json.loads(s[3])]for s in state],'carried':[carry[0],carry[1],json.loads(carry[2])],'mouse':mouse,'effect':effect,'frameTable':frameTable,'sourceSample':row['sample'],'sourceRun':row['_run']})
-    if len(words)>=2**24:raise ValueError('native data texture index precision')
-    dw=1024;dh=math.ceil(len(words)/dw);raw=b''.join(words)+b'\0'*(dw*dh*4-len(words)*4);page=io.BytesIO();Image.frombytes('RGBA',(dw,dh),raw).save(page,format='PNG')
-    if Image.open(io.BytesIO(page.getvalue())).tobytes()!=raw:raise ValueError('native geometry bytes differ')
+    tables=[]
+    for idx,((hover,state,carry,mouse),(row,draws)) in enumerate(selected.items()):
+        effect=f'c-imagine:{prefix}/frame_{idx:04d}'
+        tables.append({'hoveredSlot':hover,'slots':[[s[0],s[1],s[2],json.loads(s[3])]for s in state],'carried':[carry[0],carry[1],json.loads(carry[2])],'mouse':mouse,'effect':effect,'frameTable':encoded['tables'][idx],'sourceSample':row['sample'],'sourceRun':row['_run']})
+    dw,dh=encoded['geometry_dimensions'];aw,ah=encoded['texture_dimensions'];cols,rows=encoded['cols'],encoded['rows']
     with zipfile.ZipFile(basepack)as z:entries={i.filename:z.read(i)for i in z.infolist()if not i.is_dir()}
     old=dict(entries);data_name=prefix.replace('/','_')+'_geometry';tex_name=prefix.replace('/','_')+'_resources'
     manifest_path='assets/cimhud/native-screens.json' if standalone else 'assets/cimhud/native-surfaces.json'
@@ -295,7 +305,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
 
     manifest.append(profile)
     entries[manifest_path]=json.dumps(manifest,separators=(',',':')).encode()
-    entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
+    entries[f'assets/c-imagine/textures/effect/{data_name}.png']=encoded['data'];entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=encoded['textures']
     shader_name=('menu_surface_crosshair' if cancellation else 'menu_surface')+(f'_t{tile_size}' if tile_size!=16 else '')
     shader=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_text().replace('floor(gui/16.0)',f'floor(gui/{tile_size}.0)')
     if cancellation:
@@ -333,7 +343,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
         if k not in ('assets/cimhud/native-surfaces.json','assets/cimhud/native-screens.json','assets/c-imagine/shaders/post/menu_surface.fsh','assets/c-imagine/shaders/post/menu_surface_crosshair.fsh') and entries[k]!=v:raise ValueError('base pack changed')
     with zipfile.ZipFile(outpack,'w',compression=zipfile.ZIP_DEFLATED)as z:
         for k,v in sorted(entries.items()):z.writestr(k,v)
-    result={'menu':menu,'actual_source_frames':len(frames),'observed_hover_slots':sorted(observed_hover),'gated_states':len(tables),'actual_selected_source_draws':dict(counts),'original_texture_pages':len(allpages),'native_triangle_observations':observations,'unique_triangles':len(triangles),'max_tile_triangles':peak,'geometry_dimensions':[dw,dh],'texture_dimensions':[aw,ah],'target_render_verified':False}
+    result={'menu':menu,'actual_source_frames':len(frames),'observed_hover_slots':sorted(observed_hover),'gated_states':len(tables),'actual_selected_source_draws':dict(counts),'original_texture_pages':len(allpages),'native_triangle_observations':encoded['observations'],'unique_triangles':encoded['unique_triangles'],'max_tile_triangles':encoded['peak'],'geometry_dimensions':[dw,dh],'texture_dimensions':[aw,ah],'target_render_verified':False}
     if standalone:result.update({'nativeScreenState':screen_state,'totalActualSourceFrames':observed_frame_count,'stableFrames':stable_frames})
     report.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
 
