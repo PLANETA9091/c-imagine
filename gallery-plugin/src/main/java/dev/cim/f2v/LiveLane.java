@@ -694,8 +694,10 @@ private WorldgenProbe worldgenProbe;
 
 /** The carrier rows load: once, from the walk's f2v files (the old constructor's call). */
 private boolean carriersRead;
+private boolean integrateWorldgen;
 
-void readCarriersOnce() {
+void readCarriersOnce() { readCarriersOnce(true); }
+void readCarriersOnce(boolean worldgen) {
     if (carriersRead) {
         return;
     }
@@ -704,6 +706,11 @@ void readCarriersOnce() {
         readCarriers(java.nio.file.Path.of(System.getProperty("user.dir"), "c-imagine", "f2v"));
     } catch (Exception e) {
         log.warning(LANE_PREFIX + "carrier read failed: " + e);
+    }
+    integrateWorldgen=worldgen;
+    if(!worldgen){
+        log.info(LANE_PREFIX+"live gameplay carrier ledger loaded; worldgen/recipe integration remains a separate gate");
+        return;
     }
     worldgenProbe = new WorldgenProbe(plugin, blockCarrierRows::get);
     // 15-e86 THE WORLDGEN CARRIER TABLE: the populator's carrier translation rides
@@ -1808,7 +1815,7 @@ boolean liveReady() {
         // Worldgen just placed display-family blocks (BOP leaves and friends):
         // the populator cannot spawn entities, so it queued them by position.
         // Writing the chunk PDC first lets the adopt below create the displays.
-        try {
+        if(integrateWorldgen)try {
             int queued = PaperBridge.worldgenFlushDisplays(chunk);
             if (queued > 0 && worldgenDebug()) {
                 log.info(LANE_PREFIX + "live: chunk " + chunk.getX() + "," + chunk.getZ()
