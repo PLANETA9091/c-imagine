@@ -222,19 +222,20 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         // env gate the same way the old CimPlugin net leg did.
         boolean survivalArmed = System.getenv("CIM_SURVIVAL_ITEM") != null
                 || System.getenv("CIM_WORLDGEN_PROBE") != null;
-        if (!armed && !survivalArmed) {
+        boolean gameplay=Boolean.getBoolean("cim.f2v.liveGameplay");
+        if (!armed && !survivalArmed && !gameplay) {
             return;
         }
         Path mods = Path.of(System.getProperty("user.dir"), "mods");
         LiveLane lane = new LiveLane(getLogger(), this, mods);
         lane.readCarriersOnce();
-        if (survivalArmed) {
+        if (survivalArmed || gameplay) {
             // the survival legs ride Bukkit events (the carrier guard, the chunk
             // adoption, the world save, the break path) — the old ScreenHud was a
             // Listener; the lane registers the same handlers when the smoke arms it
             getServer().getPluginManager().registerEvents(lane, this);
         }
-        lane.start();
+        if(armed||survivalArmed)lane.start();
         // 15-e87: the chunks loaded before the lane listened reconcile their
         // worldgen display-family blocks once (the old adoptLoadedDisplays).
         lane.adoptLoadedDisplays();

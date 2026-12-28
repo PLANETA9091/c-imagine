@@ -1386,8 +1386,44 @@ boolean liveReady() {
             return;
         }
         Block block = event.getClickedBlock();
+        // Let the actual gameplay event handler decide the native use once.
+        if(Boolean.getBoolean("cim.f2v.liveGameplay")&&carried(block)!=null)return;
         if (carried(block) != null || tunesOntoCarrier(block) || CarrierGuard.placedState(block) != null) {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        }
+    }
+
+    /** Gameplay events, independent of the automated survival driver.
+     * Only exact served block carriers enter this route. Ordinary vanilla
+     * interactions and cancelled/protected interactions keep their behavior. */
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void onGameplayUse(PlayerInteractEvent event){
+        if(!Boolean.getBoolean("cim.f2v.liveGameplay")||event.getAction()!=Action.RIGHT_CLICK_BLOCK
+            ||event.getHand()!=org.bukkit.inventory.EquipmentSlot.HAND)return;
+        Player player=event.getPlayer();
+        if(plugin instanceof GalleryPlugin gallery&&gallery.widgetOpen(player))return;
+        if(player.getGameMode()!=org.bukkit.GameMode.CREATIVE&&player.getGameMode()!=org.bukkit.GameMode.SURVIVAL)return;
+        Block clicked=event.getClickedBlock();
+        if(clicked==null||event.useItemInHand()==org.bukkit.event.Event.Result.DENY)return;
+        String clickedId=carried(clicked);
+        ItemStack held=player.getInventory().getItemInMainHand();
+        String id=itemId(held);
+        boolean mapped=blockCarrierRows.containsKey(id);
+        if(clickedId==null&&!mapped)return;
+        // Refuse vanilla use on the carrier before the real layer transaction.
+        event.setCancelled(true);
+        var bridge=live();
+        if(bridge==null||!LiveBridge.ready()){
+            player.sendActionBar(net.kyori.adventure.text.Component.text("Mods are still starting"));
+            return;
+        }
+        try{
+            var at=event.getClickedPosition();
+            if(!placeOrUse(player,bridge,clicked,event.getBlockFace(),clickedId,at)){
+                player.sendActionBar(net.kyori.adventure.text.Component.text("This native interaction is not supported yet"));
+            }
+        }catch(RuntimeException failure){
+            log.warning("[cim-gameplay] native interaction failed "+failure);
         }
     }
 
@@ -1675,6 +1711,10 @@ boolean liveReady() {
         // Every block the layer's use placed or removed goes into Paper's world (the layer is the authority for the
         // whole click); a refused plan leaves the world as it was and the click falls through as before.
         boolean did = !result.placements().isEmpty() && applyPlacements(player, bridge, clicked, result);
+        if(Boolean.getBoolean("cim.f2v.liveGameplay")&&!result.placements().isEmpty()&&!did){
+            log.warning("[cim-gameplay] refused placement plan; preserving actual player inventory");
+            return Use.IDLE;
+        }
         if (result.state().open()) {
             // A menu the clicked carrier's own use opened is the block's (its capture is keyed by block:);
             // any other menu is the held item's.
