@@ -46,6 +46,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
     private final Path modsDir;
     private final dev.cim.f2v.ItemText itemText;
     private LiveBridge live;
+    private NativeDoorMotion doorMotion;
     private List<LiveButtons.Button> buttons;
     /**
      * F2V's scan of every mod screen's buttons and stateful widgets: a full jar scan of every
@@ -96,6 +97,10 @@ public final class LiveLane implements org.bukkit.event.Listener {
         }
         return live;
     }
+
+    void startNativeDoors(){doorMotion=new NativeDoorMotion(plugin,this);doorMotion.start();}
+    @EventHandler public void stopNativeDoors(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin&&doorMotion!=null)doorMotion.stop();}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unloadNativeDoors(org.bukkit.event.world.ChunkUnloadEvent e){if(doorMotion!=null)doorMotion.unload(e.getChunk());}
 
     private boolean knownDisplay(String moddedId) {
         F2vPack.VisualBlock row = blockCarrierRows.get(moddedId);
@@ -1657,10 +1662,15 @@ boolean liveReady() {
             }
         }
         StringBuilder placed = new StringBuilder();
+        Map<Block,String> doorPrevious=new HashMap<>();
         for (LiveBridge.Placement p : result.placements()) {
             Block at = world.getBlockAt(p.x(), p.y(), p.z());
             String kind = placementKind(p.id());
             if (kind.equals("mod")) {
+                if(doorMotion!=null&&NativeDoorMotion.lower(p.state())&&p.id().equals(carried(at))){
+                    String old=stateAt(at);
+                    if(old!=null&&NativeDoorMotion.open(old)!=NativeDoorMotion.open(p.state()))doorPrevious.put(at,old);
+                }
                 F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
                 if (knownDisplay(row.moddedBlockId())) {
                     CarrierGuard.forget(at); // the note record dies where the note carrier does
@@ -1710,6 +1720,7 @@ boolean liveReady() {
             placed.append(p.id()).append(" at ").append(at.getX()).append(',').append(at.getY()).append(',')
                     .append(at.getZ()).append("; ");
         }
+        if(doorMotion!=null)for(var d:doorPrevious.entrySet())doorMotion.changed(d.getKey(),carried(d.getKey()),d.getValue(),stateAt(d.getKey()),player);
         log.info("[cim-screen] " + player.getName() + " placed " + placed.toString().trim());
         return true;
     }
@@ -1749,6 +1760,7 @@ boolean liveReady() {
                          String clickedId, org.bukkit.util.Vector hit, boolean sneaking) {
         // Paper's storage as the layer saw it at the click: the diff base for the layer's changes.
         ItemStack[] before = player.getInventory().getStorageContents();
+        if(doorMotion!=null)doorMotion.ensureBeforeUse(clicked,clickedId);
         LiveBridge.UseOn result = bridge.useOn(player, clicked, face, clickedId, sneaking, hit, this::carried);
         // One line per mod use, so a click that does nothing is visible in the log.
         org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
@@ -1881,12 +1893,14 @@ boolean liveReady() {
         if (chunk.isEntitiesLoaded() || plugin == null) {
             DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
             CarrierCollision.adopt(chunk); // docs/bugs.md #9: the stored collision re-adopts
+            if(doorMotion!=null)doorMotion.adopt(chunk);
             return;
         }
         org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
             if (chunk.isLoaded()) {
                 DisplayCarriers.adopt(chunk, this::knownDisplay, this::stateAt);
                 CarrierCollision.adopt(chunk);
+                if(doorMotion!=null)doorMotion.adopt(chunk);
             }
         });
     }

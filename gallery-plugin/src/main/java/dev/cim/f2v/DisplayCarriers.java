@@ -381,6 +381,18 @@ final class DisplayCarriers {
         return true;
     }
 
+    /** Preserve the original carrier identity while its native renderer's
+     * separately tracked world-space assembly owns presentation. */
+    static boolean maskNativeAssembly(Block at,String id){
+        if(!id.equals(idAt(at)))return false;
+        List<ItemDisplay> displays=displaysAt(at.getChunk(),at);
+        if(displays.isEmpty())return false;
+        for(ItemDisplay display:displays){
+            if(display.getItemStack().getType()!=Material.AIR)display.setItemStack(new ItemStack(Material.AIR));
+        }
+        return true;
+    }
+
     /** The display entity for {@code moddedId} at {@code at} in {@code state} (the block centre, FIXED billboard). */
     private static ItemDisplay spawn(Block at, String moddedId, String state) {
         BlockLooks.Look look = lookAt(at, moddedId, state);

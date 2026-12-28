@@ -46,8 +46,8 @@ def run(receipt, output):
             if m['unresolved'] or m['status'] not in ('captured', 'empty'):
                 raise ValueError(f'{block}: unresolved native geometry')
             if m['status'] == 'captured':
-                unique.setdefault(m['mesh'], None)
-        meshes = [(identity, FACTOR.read_mesh(root / f'{identity}.tsv')) for identity in unique]
+                unique.setdefault(m['mesh'], r['current'])
+        meshes = [(identity, FACTOR.read_mesh(root / f'{identity}.tsv')) for identity in sorted(unique,key=lambda k:abs(unique[k]))]
         result = FACTOR.factor(meshes)
         name = f'{block.replace(":", "_")}-{facing}-{hinge}-{"_".join(map(str,pos))}'
         result['native_state'] = {'block':block, 'facing':facing, 'hinge':hinge, 'pos':pos}

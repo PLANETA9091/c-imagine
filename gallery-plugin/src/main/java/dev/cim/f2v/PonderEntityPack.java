@@ -32,6 +32,9 @@ public final class PonderEntityPack {
         Path report=Path.of(args[3]);
         if(oldPack.toAbsolutePath().normalize().equals(newPack.toAbsolutePath().normalize()))
             throw new IllegalArgumentException("write to an independent pack");
+        String prefix=System.getProperty("cim.observedMeshPrefix","ponder_entity");
+        if(!prefix.matches("[a-z0-9_]{1,48}"))throw new IOException("invalid isolated mesh namespace");
+        boolean worldLit=Boolean.getBoolean("cim.observedMeshWorldLit");
         List<Path> assets=Arrays.stream(args).skip(4).map(Path::of).toList();
         TreeMap<String,byte[]> entries=new TreeMap<>();
         try(ZipFile zip=new ZipFile(oldPack.toFile())){
@@ -47,13 +50,13 @@ public final class PonderEntityPack {
         try(var files=Files.list(source)){
             for(Path file:files.filter(p->p.getFileName().toString().matches("[0-9a-f]{64}\\.tsv")).sorted().toList()){
                 String hash=file.getFileName().toString().replace(".tsv","");
-                String local="ponder_entity/"+hash,ref=NS+":"+local;
+                String local=prefix+"/"+hash,ref=NS+":"+local;
                 String path="assets/"+NS+"/models/"+local+".json";
                 if(entries.containsKey(path))throw new IOException("model identity collision "+hash);
                 int faces=Files.readAllLines(file).size();
                 if(faces==0)throw new IOException("empty observed appearance "+hash);
                 String actual=GalleryPack.synthesizeQuadModel(assets,hash,path,ref,entries,warnings,
-                        false,Map.of(),"c-imagine:observed_entity");
+                        worldLit,Map.of(),"c-imagine:observed_entity");
                 if(!ref.equals(actual))throw new IOException("native model synthesis failed "+hash);
                 JsonObject model=JsonParser.parseString(new String(entries.get(path),StandardCharsets.UTF_8)).getAsJsonObject();
                 // The existing native quad emitter accumulates per-face
@@ -63,7 +66,7 @@ public final class PonderEntityPack {
                 for(var entry:textures.entrySet()){
                     String sprite=entry.getValue().getAsString();
                     if(sprite.startsWith(NS+":block/objcut/sheet"))
-                        entry.setValue(new com.google.gson.JsonPrimitive(sprite.replace(":block/objcut/",":block/ponder_entity/")));
+                        entry.setValue(new com.google.gson.JsonPrimitive(sprite.replace(":block/objcut/",":block/"+prefix+"/")));
                 }
                 // Vanilla requires a particle binding even for models that
                 // only ever ride ItemDisplay. Use the first genuine source
@@ -90,12 +93,12 @@ public final class PonderEntityPack {
         TreeMap<String,byte[]> sheets=new TreeMap<>();
         ObjMesh.flushBaker(NS,sheets);
         for(var e:sheets.entrySet()){
-            String key=e.getKey().replace("/block/objcut/","/block/ponder_entity/");
+            String key=e.getKey().replace("/block/objcut/","/block/"+prefix+"/");
             if(entries.putIfAbsent(key,e.getValue())!=null)throw new IOException("native entity sheet collides: "+key);
         }
         // Validate every bound texture, not just model files or face counts.
         for(var e:models.entrySet()){
-            String path="assets/"+NS+"/models/ponder_entity/"+e.getKey()+".json";
+            String path="assets/"+NS+"/models/"+prefix+"/"+e.getKey()+".json";
             JsonObject model=JsonParser.parseString(new String(entries.get(path),StandardCharsets.UTF_8)).getAsJsonObject();
             for(var sprite:model.getAsJsonObject("textures").entrySet()){
                 String[] id=sprite.getValue().getAsString().split(":",2);

@@ -488,6 +488,42 @@ final class LiveBridge {
     }
 
     /** What a right click with a mod item on a block did: a menu, and/or a block it placed. */
+    /** Re-adopt only a missing native cell, preserving its actual saved state
+     * and block-entity data. Needed for cold-loaded native door interactions. */
+    void ensureDoorTracked(org.bukkit.block.Block at,String id){
+        if(isTracked(at.getWorld().getName(),at.getX(),at.getY(),at.getZ())&&java.util.Objects.equals(placedState(at),blockAt(at)))return;
+        String kept=at.getChunk().getPersistentDataContainer().get(blockKey(at,id),PersistentDataType.STRING);
+        track(at,id,kept);
+    }
+
+    record DoorStep(float progress,boolean settled,List<Placement> cells,State feedback){}
+    DoorStep doorStep(org.bukkit.block.Block lower,String id,boolean advance){
+        String answer=call("door-step\t"+lower.getX()+"\t"+lower.getY()+"\t"+lower.getZ()+"\t"+id+"\t"+(advance?"1":"0"));
+        String[] lines=answer.split("\n");
+        if(lines.length==0||!lines[0].startsWith("door-pose\t")){
+            plugin.getLogger().info("[cim-door] native step refused "+answer.strip());return null;
+        }
+        try{
+            String[] header=lines[0].split("\t");float progress=Float.parseFloat(header[1]);
+            if(!Float.isFinite(progress)||progress<0||progress>1)return null;
+            List<Placement> cells=new ArrayList<>();
+            for(String line:lines){
+                String[] row=line.split("\t",7);
+                switch(row[0]){
+                    case "placed" -> cells.add(new Placement(row[1],Integer.parseInt(row[2]),Integer.parseInt(row[3]),Integer.parseInt(row[4]),row[5],null,new ArrayList<>()));
+                    case "placedbox","placedselect" -> {
+                        var box=new org.bukkit.util.BoundingBox(Double.parseDouble(row[1]),Double.parseDouble(row[2]),Double.parseDouble(row[3]),Double.parseDouble(row[4]),Double.parseDouble(row[5]),Double.parseDouble(row[6]));
+                        (row[0].equals("placedbox")?cells.getLast().collision():cells.getLast().selection()).add(box);
+                    }
+                    case "placededge" -> cells.getLast().edges().add(new NativeSelectionOutline.Edge(Double.parseDouble(row[1]),Double.parseDouble(row[2]),Double.parseDouble(row[3]),Double.parseDouble(row[4]),Double.parseDouble(row[5]),Double.parseDouble(row[6])));
+                    default -> {}
+                }
+            }
+            if(cells.size()!=2)return null;
+            return new DoorStep(progress,Boolean.parseBoolean(header[2]),List.copyOf(cells),parse(answer));
+        }catch(RuntimeException malformed){plugin.getLogger().warning("[cim-door] invalid native pose receipt "+malformed);return null;}
+    }
+
     String doorOutline(String nativeState) {
         return call("door-outline\t" + nativeState);
     }
