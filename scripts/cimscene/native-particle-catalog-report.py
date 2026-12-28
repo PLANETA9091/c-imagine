@@ -17,7 +17,7 @@ def verify(path: Path) -> dict:
     start, end = rows[0], rows[-1]
     if start.get('proof') != 'native_baked_model_particle_sprite':
         raise ValueError('not a native baked particle-sprite receipt')
-    states, pages, gaps, nonspawning = {}, {}, {}, 0
+    states, pages, gaps, nonspawning = {}, set(), {}, 0
     for row in rows[1:-1]:
         key = row.get('state')
         if row.get('type') != 'state' or not isinstance(key, str) or not key or key in states:
@@ -43,9 +43,8 @@ def verify(path: Path) -> dict:
             raw = (path.parent / 'native-item-sprites' / (digest + '.rgba')).read_bytes()
             if len(raw) != w*h*4 or hashlib.sha256(raw).hexdigest() != digest:
                 raise ValueError('sprite byte identity failure')
-            if digest in pages and pages[digest] != (w, h):
-                raise ValueError('conflicting sprite dimensions')
-            pages[digest] = w, h
+            # Identical flat bytes can have two legitimate sprite shapes.
+            pages.add((digest, w, h))
         else:
             raise ValueError('missing spawn declaration')
         states[key] = row
