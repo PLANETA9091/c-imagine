@@ -88,9 +88,9 @@ public final class NativeCachedGuiMeshReceipt {
             for(int i=0;i<elements;i+=3){
                 int[] offsets=new int[3];float minU=Float.POSITIVE_INFINITY,maxU=Float.NEGATIVE_INFINITY,minV=minU,maxV=maxU;
                 for(int j=0;j<3;j++){int idx=indexType==VertexFormat.IndexType.SHORT?ib.getShort((i+j)*2)&65535:ib.getInt((i+j)*4);if(idx<0||idx>=size/stride)throw new IllegalStateException("cached index outside vertex buffer");int o=idx*stride;offsets[j]=o;float u=vb.getFloat(o+uv),v=vb.getFloat(o+uv+4);minU=Math.min(minU,u);maxU=Math.max(maxU,u);minV=Math.min(minV,v);maxV=Math.max(maxV,v);}
-                TextureAtlasSprite sprite=null;for(var s:atlas.getTextures().values())if(minU>=s.getU0()-1e-7f&&maxU<=s.getU1()+1e-7f&&minV>=s.getV0()-1e-7f&&maxV<=s.getV1()+1e-7f){if(sprite!=null&&sprite!=s)throw new IllegalStateException("ambiguous cached sprite");sprite=s;}
-                if(sprite==null)throw new IllegalStateException("unresolved cached sprite");var page=NativeGuiItemBufferReceipt.spritePage(id,sprite);if(page==null)throw new IllegalStateException("cached sprite missing");
-                var vs=new ArrayList<List<Number>>(3);for(int o:offsets){float x=vb.getFloat(o+p)+chunk[0],y=vb.getFloat(o+p+4)+chunk[1],z=vb.getFloat(o+p+8)+chunk[2];float u=(vb.getFloat(o+uv)-sprite.getU0())/(sprite.getU1()-sprite.getU0()),v=(vb.getFloat(o+uv+4)-sprite.getV0())/(sprite.getV1()-sprite.getV0());int lu=vb.getShort(o+l)&65535,lv=vb.getShort(o+l+2)&65535;float[] lf=light(light,lu,lv,filter);
+                var sample=NativeGuiItemBufferReceipt.resolveSample(id,atlas,minU,maxU,minV,maxV);
+                if(sample==null)throw new IllegalStateException("unresolved cached sprite");var page=sample.page();
+                var vs=new ArrayList<List<Number>>(3);for(int o:offsets){float x=vb.getFloat(o+p)+chunk[0],y=vb.getFloat(o+p+4)+chunk[1],z=vb.getFloat(o+p+8)+chunk[2];float u=sample.u(vb.getFloat(o+uv)),v=sample.v(vb.getFloat(o+uv+4));int lu=vb.getShort(o+l)&65535,lv=vb.getShort(o+l+2)&65535;float[] lf=light(light,lu,lv,filter);
                     if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(u)||!Float.isFinite(v))throw new IllegalStateException("nonfinite cached vertex");
                     vs.add(List.of(x,y,z,vb.get(o+c)&255,vb.get(o+c+1)&255,vb.get(o+c+2)&255,vb.get(o+c+3)&255,u,v,lu,lv,lf[0],lf[1],lf[2],lf[3]));}
                 nativeTriangles.add(Map.of("page",page,"vertices",List.copyOf(vs)));
