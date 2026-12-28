@@ -20,7 +20,8 @@ final class NativeSelectionOutline {
     record Edge(double x1,double y1,double z1,double x2,double y2,double z2){}
     record Shape(List<BoundingBox> boxes,List<Edge> edges){}
     record Key(UUID world,int x,int y,int z){}
-    private record Visible(Key key,List<ItemDisplay> lines,float width,List<Edge> edges){}
+    private record Visible(Key key,Location anchor,List<ItemDisplay> lines,float width,List<Edge> edges){}
+    private static NativeOutlinePackets packets;
     private record Selected(Key key,Shape shape,double distance2){}
     private static NativeVanillaOutline vanilla;
     private static boolean unified;
@@ -32,6 +33,7 @@ final class NativeSelectionOutline {
     private static Key key(Block b){return new Key(b.getWorld().getUID(),b.getX(),b.getY(),b.getZ());}
     static void start(JavaPlugin owner){
         plugin=owner;
+        try{packets=new NativeOutlinePackets();}catch(ReflectiveOperationException e){plugin.getLogger().warning("[cim-selection] atomic outline transport unavailable: "+e);return;}
         if(Boolean.getBoolean("cim.f2v.unifiedOutlines")){
             try(var z=new java.util.zip.ZipFile(java.nio.file.Path.of(System.getProperty("user.dir"),"c-imagine","f2v","pack.zip").toFile())){
                 if(z.getEntry("assets/cimhud/unified-outlines.json")==null)throw new IllegalStateException("pack lacks normal-outline replacement marker");
@@ -40,7 +42,7 @@ final class NativeSelectionOutline {
         }
         Bukkit.getScheduler().runTaskTimer(owner,NativeSelectionOutline::tick,1,1);
     }
-    static void stop(){for(var row:VISIBLE.values())row.lines().forEach(ItemDisplay::remove);VISIBLE.clear();SHAPES.clear();}
+    static void stop(){for(UUID id:List.copyOf(VISIBLE.keySet()))clear(id);SHAPES.clear();}
     static void remove(Block at){
         Key k=key(at);SHAPES.remove(k);at.getChunk().getPersistentDataContainer().remove(pdc(at));
         for(UUID id:List.copyOf(VISIBLE.keySet()))if(VISIBLE.get(id).key().equals(k))clear(id);
@@ -86,7 +88,12 @@ final class NativeSelectionOutline {
         if(k==null||!k.world().equals(p.getWorld().getUID())||!p.getWorld().isChunkLoaded(k.x()>>4,k.z()>>4))return null;
         return p.getWorld().getBlockAt(k.x(),k.y(),k.z());
     }
-    private static void clear(UUID id){Visible old=VISIBLE.remove(id);if(old!=null)old.lines().forEach(ItemDisplay::remove);}
+    private static void clear(UUID id){
+        Visible old=VISIBLE.remove(id);Player p=Bukkit.getPlayer(id);
+        if(old==null||p==null||packets==null)return;
+        try{var out=new ArrayList<Object>();packets.remove(out,old.lines());packets.send(p,out);}
+        catch(ReflectiveOperationException|RuntimeException e){plugin.getLogger().warning("[cim-selection] outline clear failed: "+e);}
+    }
     private static Selected select(Player p){
         Location eye=p.getEyeLocation();Vector a=eye.toVector(),dir=eye.getDirection();
         double maximum=p.getGameMode()==GameMode.CREATIVE?5.0:4.5;
@@ -125,8 +132,11 @@ final class NativeSelectionOutline {
         double dist=p.getEyeLocation().toVector().distance(new Vector(k.x()+.5,k.y()+.5,k.z()+.5));
         return (float)(Math.round(Math.max(.0015,Math.min(.012,dist*.0022))*2000)/2000.0);
     }
-    private static Transformation transform(Edge e,float t){
-        return new Transformation(new Vector3f(),new Quaternionf(),
+    private static Transformation transform(Edge e,float t,Key k,Location anchor){
+        return new Transformation(new Vector3f(
+            (float)(k.x()+(e.x1()+e.x2())/2-anchor.getX()),
+            (float)(k.y()+(e.y1()+e.y2())/2-anchor.getY()),
+            (float)(k.z()+(e.z1()+e.z2())/2-anchor.getZ())),new Quaternionf(),
             new Vector3f((float)Math.max(t,Math.abs(e.x2()-e.x1())+t),(float)Math.max(t,Math.abs(e.y2()-e.y1())+t),(float)Math.max(t,Math.abs(e.z2()-e.z1())+t)),new Quaternionf());
     }
     private static void tick(){
@@ -135,37 +145,43 @@ final class NativeSelectionOutline {
             if(p.isInsideVehicle()||p.getGameMode()==GameMode.SPECTATOR){clear(p.getUniqueId());continue;}
             var choice=select(p);Visible old=VISIBLE.get(p.getUniqueId());
             if(choice==null){clear(p.getUniqueId());continue;}
-            Key selected=choice.key();Shape s=choice.shape();
-            float t=thickness(p,selected);
-            if(old!=null&&old.key().equals(selected)&&old.edges().equals(s.edges())){
-                if(old.width()!=t){
-                    for(int i=0;i<old.lines().size();i++)old.lines().get(i).setTransformation(transform(s.edges().get(i),t));
-                    VISIBLE.put(p.getUniqueId(),new Visible(selected,old.lines(),t,s.edges()));
+            Key selected=choice.key();Shape s=choice.shape();float t=thickness(p,selected);
+            if(old!=null&&old.key().equals(selected)&&old.edges().equals(s.edges())&&old.width()==t)continue;
+            var center=new Location(p.getWorld(),selected.x()+.5,selected.y()+.5,selected.z()+.5);
+            // Maintain an anchor within eight blocks. No position packet for
+            // nearby target transitions; even width/position changes are a
+            // single metadata record, then one batch for the whole outline.
+            boolean reuse=old!=null&&old.anchor().getWorld().equals(p.getWorld())&&old.anchor().distanceSquared(center)<=64;
+            Location anchor=reuse?old.anchor():center;
+            var prior=reuse?old.lines():List.<ItemDisplay>of();
+            var out=new ArrayList<Object>();var lines=new ArrayList<ItemDisplay>();
+            try{
+                if(old!=null&&!reuse)packets.remove(out,old.lines());
+                int i=0;
+                for(Edge e:s.edges()){
+                    ItemDisplay line;
+                    if(i<prior.size()){
+                        line=prior.get(i);line.setTransformation(transform(e,t,selected,anchor));packets.change(out,line);
+                    }else{
+                        // createEntity allocates a native id without tracking or
+                        // adding a physical entity to the server world.
+                        line=p.getWorld().createEntity(anchor,ItemDisplay.class);
+                        line.setPersistent(false);line.setBrightness(new ItemDisplay.Brightness(15,15));
+                        line.setTeleportDuration(0);line.setInterpolationDuration(0);line.setInterpolationDelay(0);
+                        line.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);line.setItemStack(lineItem());
+                        line.setTransformation(transform(e,t,selected,anchor));
+                        packets.spawn(out,line,anchor);
+                    }
+                    lines.add(line);i++;
                 }
-                continue;
+                if(i<prior.size())packets.remove(out,prior.subList(i,prior.size()));
+                packets.send(p,out);
+                VISIBLE.put(p.getUniqueId(),new Visible(selected,anchor,List.copyOf(lines),t,s.edges()));
+                if(Boolean.getBoolean("cim.f2v.outlineAudit"))plugin.getLogger().info("[cim-selection] atomic selected="+selected.x()+","+selected.y()+","+selected.z()+" edges="+lines.size()+" reused="+Math.min(prior.size(),lines.size())+" packets="+out.size());
+            }catch(ReflectiveOperationException|RuntimeException e){
+                clear(p.getUniqueId());
+                plugin.getLogger().warning("[cim-selection] atomic outline transition failed: "+e);
             }
-            // Reuse per-view line displays across target changes; normal
-            // vanilla block hover must not spawn/despawn twelve entities per cell.
-            var lines=new ArrayList<ItemDisplay>();
-            var prior=old!=null&&old.key().world().equals(selected.world())?old.lines():List.<ItemDisplay>of();
-            if(old!=null&&prior.isEmpty())clear(p.getUniqueId());
-            int i=0;
-            for(Edge e:s.edges()){
-                var center=new Location(p.getWorld(),selected.x()+(e.x1()+e.x2())/2,selected.y()+(e.y1()+e.y2())/2,selected.z()+(e.z1()+e.z2())/2);
-                ItemDisplay line;
-                if(i<prior.size()&&prior.get(i).isValid()){
-                    line=prior.get(i);line.teleport(center);line.setTransformation(transform(e,t));
-                }else{
-                    line=p.getWorld().spawn(center,ItemDisplay.class,d->{
-                        d.setPersistent(false);d.setVisibleByDefault(false);d.setBrightness(new ItemDisplay.Brightness(15,15));
-                        d.setTeleportDuration(0);d.setInterpolationDuration(0);
-                        d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);d.setItemStack(lineItem());d.setTransformation(transform(e,t));
-                    });p.showEntity(plugin,line);
-                }
-                lines.add(line);i++;
-            }
-            for(;i<prior.size();i++)prior.get(i).remove();
-            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines),t,s.edges()));
         }
     }
 }
