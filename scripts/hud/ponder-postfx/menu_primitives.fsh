@@ -61,6 +61,7 @@ void main() {
     vec4 blurred=texelFetch(BlurredSampler,p,0);
     vec4 outColor=board?raw:vec4(blurred.rgb*BackgroundGain,blurred.a);
     float testDepth=board?worldDepth:0.0;
+    float shadowDepth=1.0;
     vec2 gui=vec2(texCoord.x,1.0-texCoord.y)*GuiSize;
     ivec2 tile=clamp(ivec2(floor(gui/16.0)),ivec2(0),ivec2(int(TileCols)-1,int(TileRows)-1));
     int table=int(FrameTable)+tile.y*int(TileCols)+tile.x;
@@ -68,7 +69,10 @@ void main() {
     int count=int(number(list));
     for(int i=0;i<count && i<128;++i) {
         int base=int(number(list+1+i));
-        bool depthTest=number(base)!=0u;
+        uint flags=number(base);
+        bool depthTest=(flags&1u)!=0u;
+        bool shadow=(flags&2u)!=0u;
+        if(shadow&&board)continue;
         vec3 a=vertex(base+1),b=vertex(base+5),c=vertex(base+9);
         vec4 ca=word(base+4),cb=word(base+8),cc=word(base+12);
         float area=edge(a.xy,b.xy,c.xy);
@@ -78,12 +82,14 @@ void main() {
         if(!inside(ea,b.xy,c.xy) || !inside(eb,c.xy,a.xy) || !inside(ec,a.xy,b.xy))continue;
         vec3 w=vec3(ea,eb,ec)/area;
         float z=dot(w,vec3(a.z,b.z,c.z));
-        float depth=reverseDepth(z);
-        if(depthTest&&depth+0.000002<testDepth)continue;
+        float depth=shadow?z:reverseDepth(z);
+        if(shadow){if(depth>shadowDepth)continue;}
+        else if(depthTest&&depth+0.000002<testDepth)continue;
         vec4 color=ca*w.x+cb*w.y+cc*w.z;
         outColor.rgb=mix(outColor.rgb,color.rgb,color.a);
         outColor.a=color.a+outColor.a*(1.0-color.a);
-        if(depthTest)testDepth=max(testDepth,depth);
+        if(shadow)shadowDepth=depth;
+        else if(depthTest)testDepth=max(testDepth,depth);
     }
     fragColor=outColor;
 }

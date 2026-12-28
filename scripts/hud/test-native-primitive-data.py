@@ -14,6 +14,7 @@ from PIL import Image
 def main():
     parser=argparse.ArgumentParser()
     for name in ["source","receipt","pack"]:parser.add_argument(name,type=Path)
+    parser.add_argument("--native-shadow",action="store_true")
     args=parser.parse_args()
     original={r['sample']:r for l in args.source.read_text().splitlines() if (r:=json.loads(l))['type']=='frame'}
     merged={r['sample']:r for l in args.receipt.read_text().splitlines() if (r:=json.loads(l))['type']=='frame'}
@@ -30,11 +31,21 @@ def main():
             expected=[[] for _ in range(cols*rows)]
             for b in source["nativeGuiDraws"]["primitives"]:
                 verts=b["vertices"]
-                if min(v[2] for v in verts)<300:continue
+                flags=int(b["depthTest"])
+                min_z=min(v[2] for v in verts)
+                if args.native_shadow and min_z<0:
+                    import numpy as np
+                    dm=b['drawTransform'];matrix=np.array(dm['projection']).reshape(4,4,order='F') @ np.array(dm['modelView']).reshape(4,4,order='F')
+                    projected=[]
+                    for x,y,depth,*rgba in verts:
+                        q=matrix@np.array([x,y,depth,1.]);assert abs(q[3]-1)<1e-6
+                        projected.append([(q[0]+1)*source['guiWidth']/2,(1-q[1])*source['guiHeight']/2,q[2],*rgba])
+                    verts=projected;flags|=2
+                elif min_z<300:continue
                 for i in range(0,len(verts),4):
                     for sequence in [(0,1,2),(2,3,0)]:
                         corners=[verts[i+j] for j in sequence]
-                        t=(int(b["depthTest"]),tuple((*[struct.unpack("<f",struct.pack("<f",v))[0]for v in c[:3]],*c[3:])for c in corners))
+                        t=(flags,tuple((*[struct.unpack("<f",struct.pack("<f",v))[0]for v in c[:3]],*c[3:])for c in corners))
                         x1=max(0,math.floor(min(v[0]for v in corners)/16));x2=min(cols-1,math.floor(max(v[0]for v in corners)/16))
                         y1=max(0,math.floor(min(v[1]for v in corners)/16));y2=min(rows-1,math.floor(max(v[1]for v in corners)/16))
                         for y in range(y1,y2+1):

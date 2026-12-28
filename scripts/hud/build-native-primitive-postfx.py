@@ -5,7 +5,7 @@ The pack transports Float32 geometry, RGBA attributes and tile draw indices,
 not a screenshot/image of the source GUI. Each source render snapshot gets
 a chain referencing the shared geometry atlas. The packet supplies the
 frame index by switching chain ID. Only actually observed positive-Z GUI
-primitives are included; 3D shadow and other render lanes stay explicit gaps.
+primitives are included by default; opt-in native shadow needs actual draw matrices.
 """
 import argparse
 import collections
@@ -32,12 +32,25 @@ def source_rows(path):
     return [json.loads(x) for x in path.read_text().splitlines()]
 
 
-def build(source,basepack,merged_receipt,output_pack,output_receipt,report,far):
+def projected_shadow(vertices, transform, width, height):
+    """Project real source positions using the observed native matrices (column major).
+    Keep native NDC Z for the original LEQUAL depth ordering of background surfaces."""
+    def mul(m,v):return [sum(m[j*4+i]*v[j] for j in range(4)) for i in range(4)]
+    out=[]
+    for x,y,z,*rgba in vertices:
+        q=mul(transform['projection'],mul(transform['modelView'],[x,y,z,1.]))
+        if not all(math.isfinite(n) for n in q) or abs(q[3]-1)>1e-6:
+            raise ValueError('native shadow projection not affine')
+        out.append([(q[0]+1)*width/2,(1-q[1])*height/2,q[2],*rgba])
+    return out
+
+
+def build(source,basepack,merged_receipt,output_pack,output_receipt,report,far,native_shadow=False):
     source_frames={r["sample"]:r for r in source_rows(source) if r["type"]=="frame"}
     primary=source_rows(merged_receipt)
     words=[];triangles={};bins={};tables={}
     observations=vertex_obs=0
-    max_tile=0;pos_batches=0
+    max_tile=0;pos_batches=0;shadow_batches=0
     dims=None
     def append(block):
         offset=len(words);words.extend(block);return offset
@@ -56,16 +69,28 @@ def build(source,basepack,merged_receipt,output_pack,output_receipt,report,far):
         tile=[[] for _ in range(cols*rows)]
         for batch in native["primitives"]:
             v=batch["vertices"]
-            if not v or min(x[2] for x in v)<300:continue
+            if not v:continue
+            flags=int(batch['depthTest'])
+            z=min(x[2] for x in v)
+            if z<0 and native_shadow:
+                draw=batch.get('drawState',{})
+                if (max(x[2] for x in v)>=0 or not batch['depthTest'] or not draw.get('depthMask')
+                    or draw.get('depthFunc')!=515 or draw.get('blendSrcRGB')!=770 or draw.get('blendDstRGB')!=771
+                    or draw.get('blendSrcAlpha')!=1 or draw.get('blendDstAlpha')!=771):
+                    raise ValueError('unhandled background primitive depth/blend state')
+                v=projected_shadow(v,batch['drawTransform'],width,height)
+                flags|=2;shadow_batches+=1
+            elif z<300:continue
+            else:pos_batches+=1
             if batch["mode"]!="QUADS" or len(v)%4 or not batch["blend"] or batch["shaderColor"]!=[1.0]*4:
                 raise ValueError("unhandled native GUI primitive material")
-            pos_batches+=1;vertex_obs+=len(v)
+            vertex_obs+=len(v)
             for i in range(0,len(v),4):
                 quad=v[i:i+4]
                 for idx in [(0,1,2),(2,3,0)]:
                     corners=[quad[j] for j in idx]
                     observations+=1
-                    payload=[dataword(int(batch["depthTest"]))]
+                    payload=[dataword(flags)]
                     for vertex in corners:
                         x,y,z,*rgba=vertex
                         if not all(math.isfinite(t) for t in (x,y,z)) or any(not 0<=c<=255 or int(c)!=c for c in rgba):
@@ -125,7 +150,7 @@ def build(source,basepack,merged_receipt,output_pack,output_receipt,report,far):
     with zipfile.ZipFile(output_pack,"w",compression=zipfile.ZIP_DEFLATED) as z:
         for path,v in sorted(entries.items()):z.writestr(path,v)
     output_receipt.write_text("".join(json.dumps(r,separators=(",",":"))+"\n" for r in primary))
-    result={"actual_primitive_batches":pos_batches,"actual_vertices":vertex_obs,
+    result={"actual_primitive_batches":pos_batches,"actual_shadow_batches":shadow_batches,"actual_vertices":vertex_obs,
             "actual_triangle_observations":observations,"unique_triangles":len(triangles),
             "unique_tile_lists":len(bins),"unique_frame_tables":len(tables),"max_tile_triangles":max_tile,
             "geometry_texture_dimensions":[width,height],"geometry_texture_bytes":len(png.getvalue()),
@@ -137,4 +162,5 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for n in ["source","basepack","merged_receipt","output_pack","output_receipt","report"]:p.add_argument(n,type=Path)
     p.add_argument("--far",type=float,default=2048.)
-    a=p.parse_args();build(a.source,a.basepack,a.merged_receipt,a.output_pack,a.output_receipt,a.report,a.far)
+    p.add_argument("--native-shadow",action="store_true")
+    a=p.parse_args();build(a.source,a.basepack,a.merged_receipt,a.output_pack,a.output_receipt,a.report,a.far,a.native_shadow)
