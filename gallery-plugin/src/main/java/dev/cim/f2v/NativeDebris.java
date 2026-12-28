@@ -43,6 +43,28 @@ final class NativeDebris {
             java.util.logging.Logger.getLogger("cim.native-feedback").warning("Debris catalog unavailable: "+invalid);
         }
     }
+    /** Native hit feedback is actor-local like the source client; the same
+     * source atlas sprite is resolved through the stock ITEM provider.
+     * Its independent velocity jitter and unscaled .5 quad remain gaps
+     * relative to the source scaled .3 hit quad. */
+    static void hit(org.bukkit.entity.Player actor,org.bukkit.block.Block block,String state,org.bukkit.block.BlockFace face){
+        var model=models.get(state);
+        if(model==null||face==null)return;
+        var boxes=NativeSelectionOutline.boxes(block);
+        if(boxes.isEmpty())return;
+        double[] b={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};
+        for(var box:boxes){
+            b[0]=Math.min(b[0],box.getMinX());b[1]=Math.min(b[1],box.getMinY());b[2]=Math.min(b[2],box.getMinZ());
+            b[3]=Math.max(b[3],box.getMaxX());b[4]=Math.max(b[4],box.getMaxY());b[5]=Math.max(b[5],box.getMaxZ());
+        }
+        try{
+            var sample=NativeDebrisRecipe.hit(b,face.name(),ThreadLocalRandom.current());
+            ItemStack item=new ItemStack(Material.PAPER);item.editMeta(m->m.setItemModel(model));
+            actor.spawnParticle(Particle.ITEM,block.getLocation().add(sample.x(),sample.y(),sample.z()),0,
+                    sample.vx(),sample.vy()-.01,sample.vz(),1,item);
+        }catch(IllegalArgumentException invalid){/* unavailable contextual hit shape, no substitute */}
+    }
     static void emit(World world,JsonObject receipt,java.util.logging.Logger log){
         String state=receipt.get("state").getAsString();
         if(receipt.has("gap")){log.info("[cim-feedback] native debris source gap "+state);return;}

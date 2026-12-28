@@ -18,15 +18,18 @@ final class NativeMining implements Listener {
     private final GalleryPlugin plugin;
     private final LiveLane lane;
     private final Map<UUID,Mining> active=new HashMap<>();
+    private final NativeCrack cracks;
+    private final Map<UUID,Long> cooldowns=new HashMap<>();
+    private long clock;
     private static final class Mining {
         final Block block; final String state,id; final ItemStack tool; final int slot;
-        final LiveBridge.NativeMine source; float progress; int ticks,stage=-1;
-        Mining(Block block,String state,String id,Player p,LiveBridge.NativeMine source){
-            this.block=block;this.state=state;this.id=id;this.source=source;
+        final LiveBridge.NativeMine source; final UUID carrier; final long notBefore; float progress; int ticks,stage=-1;
+        Mining(Block block,String state,String id,Player p,LiveBridge.NativeMine source,UUID carrier,long notBefore){
+            this.block=block;this.state=state;this.id=id;this.source=source;this.carrier=carrier;this.notBefore=notBefore;
             tool=p.getInventory().getItemInMainHand().clone();slot=p.getInventory().getHeldItemSlot();
         }
     }
-    NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;}
+    NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;this.cracks=new NativeCrack(plugin);}
     void start(){
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
@@ -42,6 +45,11 @@ final class NativeMining implements Listener {
             &&attr(p,Attribute.BLOCK_BREAK_SPEED,1)&&attr(p,Attribute.MINING_EFFICIENCY,0)
             &&!plugin.widgetOpen(p)&&p.getInventory().getItemInMainHand().getEnchantments().isEmpty();
     }
+    static NativeMiningPermit.Key permit(Player p,Block block,String sourceState){
+        UUID identity=DisplayCarriers.miningIdentity(block);
+        if(sourceState==null||identity==null)return null;
+        return new NativeMiningPermit.Key(p.getUniqueId(),block.getWorld().getUID(),block.getX(),block.getY(),block.getZ(),sourceState,identity);
+    }
     private void stop(Player p,String reason){
         var m=active.remove(p.getUniqueId());if(m==null)return;
         if(p.isOnline()&&p.getWorld().equals(m.block.getWorld()))p.sendBlockDamage(m.block.getLocation(),0,-p.getEntityId());
@@ -54,45 +62,64 @@ final class NativeMining implements Listener {
         String id=lane.carried(b);if(id==null)return;
         event.setCancelled(true); // the vanilla barrier has no legitimate progress
         String state=lane.stateAt(b);
+        UUID identity=DisplayCarriers.miningIdentity(b);
         var bridge=lane.live();
-        if(!context(p)||lane.sourceShapeHit(p,b)==null||state==null||bridge==null||!LiveBridge.ready()){
+        if(!context(p)||lane.sourceShapeHit(p,b)==null||state==null||identity==null||!(state.equals(id)||state.startsWith(id+"["))||bridge==null||!LiveBridge.ready()){
             log("refused unverified context "+id);return;
         }
         var result=bridge.miningProgress(p,b,state);
         if(result==null||result.progress()<=0)return;
-        active.put(p.getUniqueId(),new Mining(b,state,id,p,result));
-        log("START "+id+" progressPerTick="+result.progress()+" harvest="+result.harvest()+" sound="+result.hitSound());
+        long allowed=cooldowns.getOrDefault(p.getUniqueId(),0L);
+        active.put(p.getUniqueId(),new Mining(b,state,id,p,result,identity,allowed));
+        log("START "+id+" progressPerTick="+result.progress()+" harvest="+result.harvest()+" sound="+result.hitSound()+" cooldownTicks="+Math.max(0,allowed-clock));
     }
-    @EventHandler public void abort(BlockDamageAbortEvent e){stop(e.getPlayer(),"ABORT");}
+    @EventHandler public void abort(BlockDamageAbortEvent e){var m=active.get(e.getPlayer().getUniqueId());if(m!=null&&m.block.equals(e.getBlock()))stop(e.getPlayer(),"ABORT");}
     @EventHandler public void slot(PlayerItemHeldEvent e){stop(e.getPlayer(),"held slot");}
-    @EventHandler public void quit(PlayerQuitEvent e){stop(e.getPlayer(),"quit");}
+    @EventHandler public void quit(PlayerQuitEvent e){stop(e.getPlayer(),"quit");cooldowns.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void teleport(PlayerTeleportEvent e){stop(e.getPlayer(),"teleport");}
     @EventHandler public void mode(PlayerGameModeChangeEvent e){stop(e.getPlayer(),"mode");}
     @EventHandler public void menu(InventoryOpenEvent e){if(e.getPlayer() instanceof Player p)stop(p,"menu");}
+    @EventHandler public void disable(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin)cracks.clear();}
     private void tick(){
+        clock++;cooldowns.entrySet().removeIf(e->e.getValue()<=clock);
         for(var id:List.copyOf(active.keySet())){
             Player p=Bukkit.getPlayer(id);var m=active.get(id);if(m==null)continue;
             if(p==null){active.remove(id);continue;}
             if(!context(p)||!p.getWorld().equals(m.block.getWorld())
                     ||!m.block.getWorld().isChunkLoaded(m.block.getX()>>4,m.block.getZ()>>4)
                     ||!m.id.equals(lane.carried(m.block))||!m.state.equals(lane.stateAt(m.block))
-                    ||p.getInventory().getHeldItemSlot()!=m.slot||!m.tool.equals(p.getInventory().getItemInMainHand())
-                    ||lane.sourceShapeHit(p,m.block)==null){stop(p,"context changed");continue;}
+                    ||!m.carrier.equals(DisplayCarriers.miningIdentity(m.block))
+                    ||p.getInventory().getHeldItemSlot()!=m.slot||!m.tool.equals(p.getInventory().getItemInMainHand())){
+                stop(p,"context changed");continue;
+            }
+            var hit=lane.sourceShapeHit(p,m.block);
+            if(hit==null){stop(p,"look changed");continue;}
+            if(clock<=m.notBefore&&m.notBefore>0)continue;
             m.progress+=m.source.progress();
+            NativeDebris.hit(p,m.block,m.state,hit.getHitBlockFace());
             if(m.ticks++%4==0)NativeFeedback.miningHit(p,m.block.getLocation(),m.source);
             if(m.progress>=1){
                 stop(p,"COMPLETE");
-                boolean removed=p.breakBlock(m.block);
+                var key=permit(p,m.block,m.state);
+                if(key==null||!key.carrier().equals(m.carrier))continue;
+                boolean removed;
+                NativeMiningPermit.arm(key);
+                try{removed=p.breakBlock(m.block);}finally{NativeMiningPermit.clear();}
+                if(removed)cooldowns.put(p.getUniqueId(),clock+5);
                 log("Bukkit native transaction result="+removed+" at "+m.block.getLocation());
                 continue;
             }
             int stage=Math.min(9,(int)(m.progress*10));
             if(stage!=m.stage){
                 m.stage=stage;
-                // Stock crack packet; actual crack geometry on the invisible
-                // carrier is not yet a demonstrated visual match.
+                // Stock crack packets remain the baseline for clients; the
+                // source-model material lane overrides only eligible displays.
                 p.sendBlockDamage(m.block.getLocation(),stage==0?.01f:stage/9f,-p.getEntityId());
             }
         }
+        // Native LevelRenderer chooses the maximum stage for a cell.
+        Map<Block,Integer> stages=new HashMap<>();
+        for(var m:active.values())if(m.stage>=0)stages.merge(m.block,m.stage,Math::max);
+        cracks.refresh(stages);
     }
 }

@@ -32,6 +32,8 @@
     "GuiTextureManagerAccessor",
     "GuiTextureIdAccessor",
     "GuiAtlasAnimationAccessor",
-    "NativeTerrainDebrisMixin"
+    "NativeTerrainDebrisMixin",
+    "NativeMiningStageMixin",
+    "NativeTerrainHitMixin"
   ]
 }

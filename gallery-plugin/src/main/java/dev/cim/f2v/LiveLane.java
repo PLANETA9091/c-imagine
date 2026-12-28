@@ -1549,6 +1549,13 @@ boolean liveReady() {
         if (modded == null) {
             return;
         }
+        if(Boolean.getBoolean("cim.f2v.liveGameplay")&&event.getPlayer().getGameMode()==org.bukkit.GameMode.SURVIVAL
+                &&DisplayCarriers.isDisplayCarrier(block.getType())
+                &&!NativeMiningPermit.claim(NativeMining.permit(event.getPlayer(),block,stateAt(block)))){
+            event.setCancelled(true);
+            log.info("[cim-mining] rejected unvalidated survival break "+modded+" at "+block.getLocation());
+            return;
+        }
         if (modded.equals(projectedDoor(block))) {
             namedVisualCut("a projected door broke — the outline trace and the panels"
                     + " are the cut surface; the carrier path takes the break");

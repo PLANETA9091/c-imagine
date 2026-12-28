@@ -265,6 +265,25 @@ final class DisplayCarriers {
      * for the display), so the particles render the modded block's own look. The first display
      * standing at the block carries it; null when none does.
      */
+    /** The persistent original mesh, only for single non-multipart displays. */
+    /** Original carrier's saved display identity changes when an identical
+     * block is replaced. Includes multipart displays' canonical first UUID. */
+    static UUID miningIdentity(Block block) {
+        if(block==null||!isDisplayCarrier(block.getType()))return null;
+        String value=block.getChunk().getPersistentDataContainer().get(slot(block),PersistentDataType.STRING);
+        if(value==null||value.indexOf('|')<0)return null;
+        try{return UUID.fromString(value.substring(value.indexOf('|')+1));}
+        catch(IllegalArgumentException invalid){return null;}
+    }
+
+    static ItemDisplay miningDisplay(Block block) {
+        if(block==null||block.getType()!=Material.BARRIER||!block.getWorld().isChunkLoaded(block.getX()>>4,block.getZ()>>4))return null;
+        String id=idAt(block);
+        if(id==null||isMultipart(id))return null;
+        var displays=displaysAt(block.getChunk(),block);
+        return displays.size()==1?displays.getFirst():null;
+    }
+
     static ItemStack particleStack(Block block) {
         if (block == null || !isDisplayCarrier(block.getType())) {
             return null;
