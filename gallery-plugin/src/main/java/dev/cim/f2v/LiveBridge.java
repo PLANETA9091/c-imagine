@@ -846,8 +846,12 @@ final class LiveBridge {
         if (!schema.type().equals(state.menuType()) || !schema.menuClass().equals(state.menuClass().replace('.', '/')))
             throw new IllegalStateException("native menu identity changed");
         var stateIndices=state.slots().stream().map(Slot::menuIndex).collect(java.util.stream.Collectors.toSet());
-        var schemaIndices=schema.slots().stream().map(dev.cim.hud.DeclarativeMenuLayout.NativeSlot::index)
-                .collect(java.util.stream.Collectors.toSet());
+        var schemaIndices=schema.rawSlots().isEmpty()?schema.slots().stream().map(dev.cim.hud.DeclarativeMenuLayout.NativeSlot::index)
+                .collect(java.util.stream.Collectors.toSet()):schema.rawSlots().stream().map(dev.cim.hud.DeclarativeMenuLayout.RawSlot::index).collect(java.util.stream.Collectors.toSet());
+        for(var raw:schema.rawSlots()){
+            var actual=state.slots().stream().filter(slot->slot.menuIndex()==raw.index()).findFirst().orElseThrow();
+            if(actual.containerSlot()!=raw.containerSlot()||actual.player()!=raw.owner().equals("player"))throw new IllegalStateException("native slot identity changed");
+        }
         if (!schemaIndices.equals(stateIndices)) throw new IllegalStateException("native menu slot schema incomplete");
         return schema;
     }

@@ -14,9 +14,9 @@ import java.util.UUID;
  * actual native open/click/close paths, never a fake menu state. */
 final class NativeContainerHudProbe implements Listener {
     static final String FLAG="cim.f2v.nativeContainerHudProbe";
-    static final String BLOCK="ae2:drive";
-    static final String ITEM="ae2:item_storage_cell_1k";
-    private static final String CELL="c-imagine:native_menu_fixture/cell",MODEL="c-imagine:native_menu_fixture/drive";
+    static final String BLOCK=System.getProperty("cim.nativeContainerFixture.block","ae2:drive");
+    static final String ITEM=System.getProperty("cim.nativeContainerFixture.item","ae2:item_storage_cell_1k");
+    private static final String CELL="c-imagine:native_menu_fixture/cell",MODEL=System.getProperty("cim.nativeContainerFixture.model","c-imagine:native_menu_fixture/drive");
     private final GalleryPlugin plugin;
     private LiveBridge bridge;
     private ItemDisplay display;
@@ -42,7 +42,7 @@ final class NativeContainerHudProbe implements Listener {
         var world=p.getWorld();block=world.getBlockAt(38,-57,9);
         if(!block.getType().isAir())throw new IllegalStateException("occupied fixture cell");
         bridge=new LiveBridge(plugin,this::item,this::itemId);
-        p.getInventory().clear();p.getInventory().setItem(9,bridge.stackOf(ITEM,1));
+        p.getInventory().clear();if(!ITEM.isBlank())p.getInventory().setItem(9,bridge.stackOf(ITEM,1));
         ItemStack paper=new ItemStack(Material.PAPER);paper.editMeta(m->m.setItemModel(NamespacedKey.fromString(MODEL)));
         display=world.spawn(block.getLocation().add(.5,.5,.5),ItemDisplay.class,it->{
             it.setItemStack(paper);it.setBillboard(Display.Billboard.FIXED);it.setBrightness(new Display.Brightness(0,15));
@@ -82,7 +82,7 @@ final class NativeContainerHudProbe implements Listener {
         if(p!=null)p.getInventory().clear();
         // Clear only the private reserved fixture PDC, not the owner's worlds.
         var chunk=block.getChunk().getPersistentDataContainer();
-        chunk.remove(new NamespacedKey(plugin,"be_"+block.getX()+"_"+block.getY()+"_"+block.getZ()+"_ae2_drive"));
+        chunk.remove(new NamespacedKey(plugin,"be_"+block.getX()+"_"+block.getY()+"_"+block.getZ()+"_"+BLOCK.replace(':','_')));
         String release=LiveBridge.entry().apply("release\t"+block.getX()+"\t"+block.getY()+"\t"+block.getZ()+"\tgone");
         target.remove();display.remove();target=null;display=null;block=null;
         return release;

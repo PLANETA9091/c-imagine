@@ -31,11 +31,11 @@ def paint_page(source,page,kind):
     if page['internalFormat'] not in (6408,32856) or page['swizzle']!=[6403,6404,6405,6406] or page['minFilter']!=9728 or page['magFilter']!=9728:
         raise ValueError('unsupported source texture sampling')
     w,h=page['width'],page['height'];sha=page['sha256']
-    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind==4 else 'native-gui-textures'
+    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind in (4,5) else 'native-gui-textures'
     data=source.with_name(folder).joinpath(sha+'.rgba').read_bytes()
     if len(data)!=w*h*4 or hashlib.sha256(data).hexdigest()!=sha:raise ValueError('source texture hash mismatch')
     wrap=0
-    if kind not in (3,4):
+    if kind not in (3,4,5):
         for bit,key in enumerate(('wrapS','wrapT')):
             if page[key]==10497:wrap|=1<<bit
             elif page[key]!=33071:raise ValueError('unsupported source wrap mode')
@@ -70,12 +70,17 @@ def batches(row):
     if len(set(original_orders))!=len(original_orders) or sum(tex['formats'].values())!=len(original_orders):
         raise ValueError('native draw order or format coverage mismatch')
     for b in item_batches:
-        if (b['shader']!='rendertype_entity_translucent_cull' or not b['cull'] or b['cullMode']!=1029 or b['frontFace']!=2305
+        if (b['shader'] not in ('rendertype_entity_translucent_cull','rendertype_entity_cutout') or not b['cull'] or b['cullMode']!=1029 or b['frontFace']!=2305
             or not math.isfinite(float(b['fogStart'])) and float(b['fogStart'])!=float('inf')):
             raise ValueError('unsupported native item shader state')
         if any(math.sqrt(sum(v[i]*v[i] for i in range(3)))>float(b['fogStart'])for q in b['quads']for v in q['vertices']):
             raise ValueError('native item fog must be translated')
-        for sub,q in enumerate(b['quads']):result.append((4,{**b,'subOrder':sub,'page':q['page'],'vertices':q['vertices']}))
+        kind=5 if b['shader']=='rendertype_entity_cutout' else 4
+        # Native 1.21.1 OverlayTexture constructor sets white row V=10,
+        # U=0, alpha=255 (NO_OVERLAY). Only that actual source UV1 is
+        # currently translated; other overlays remain explicit gaps.
+        if kind==5 and any(v[18:20]!=[0,10]for q in b['quads']for v in q['vertices']):raise ValueError('nonidentity native cutout overlay')
+        for sub,q in enumerate(b['quads']):result.append((kind,{**b,'subOrder':sub,'page':q['page'],'vertices':q['vertices']}))
     result.sort(key=lambda t:(t[1]['order'],t[1].get('subOrder',0)))
     return result
 
@@ -92,6 +97,16 @@ def build(source,basepack,outpack,report,additional=()):
     if not menu or not screen:raise ValueError('source menu identity missing')
     def slotmap(row):return [(s['index'],s['x'],s['y'],s['active'])for s in row['slots']]
     slots=slotmap(frames[0]);byidx={s[0]:s for s in slots}
+    # The source live menu identity is distinct from a mod-specific layout API.
+    # Old receipts retain their declarative fallback; new source profiles can
+    # be matched directly against verified authority-side native slot identity.
+    def raw_identity(row):
+        if 'menuClass' not in row or not all('slotClass' in x and 'owner' in x for x in row['slots']):return None
+        return {'menuClass':row['menuClass'],'slots':[[x['index'],x['slot'],x['owner'],x['slotClass']]for x in row['slots']if x['active']]}
+    identity=raw_identity(frames[0])
+    if identity is not None and (len(identity['slots'])!=len(slots) or any(raw_identity(r)!=identity for r in frames)):
+        raise ValueError('native source identity changed or inactive slots require a separate profile')
+
     selected={};allpages={};counts=collections.Counter();observed_hover=set()
     for row in frames:
         if row['menu']!=menu or row['screen']!=screen or [row['guiWidth'],row['guiHeight']]!=[width,height] or row['guiOrigin']!=origin or slotmap(row)!=slots:
@@ -159,10 +174,10 @@ def build(source,basepack,outpack,report,additional=()):
                     corners=[quad[j]for j in order];payload=[u(flags)]
                     for vert in corners:
                         uv=vert[7:9] if kind else (0.,0.)
-                        light=vert[11:15] if kind in (3,4) else (255,255,255,255)
+                        light=vert[11:15] if kind in (3,4,5) else (255,255,255,255)
                         payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
                     payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
-                    if kind==4:
+                    if kind in (4,5):
                         payload.extend(f(c)for vertex in corners for c in vertex[15:18])
                         payload.extend(f(c)for direction in b['lightDirections']for c in direction)
                     key=b''.join(payload);observations+=1
@@ -189,7 +204,9 @@ def build(source,basepack,outpack,report,additional=()):
     except KeyError:manifest=[]
     if any(p['menu']==menu for p in manifest):raise ValueError('surface registered twice')
     widgets=[w['bounds'] for w in frames[0]['nativeChrome']['widgets'] if w.get('visible') and w.get('active')]
-    manifest.append({'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables})
+    profile={'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables}
+    if identity is not None:profile['nativeIdentity']=identity
+    manifest.append(profile)
     entries['assets/cimhud/native-surfaces.json']=json.dumps(manifest,separators=(',',':')).encode()
     entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
     entries['assets/c-imagine/shaders/post/menu_surface.fsh']=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_bytes()

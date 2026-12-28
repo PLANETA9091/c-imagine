@@ -21,10 +21,11 @@ import java.util.zip.ZipFile;
  */
 public final class DeclarativeMenuLayout {
     public record NativeSlot(int index, String semantic, int order, boolean fixed) {}
+    public record RawSlot(int index,int containerSlot,String owner,String slotClass) {}
     public record NativeIcon(String sprite,float opacity,boolean withItem,boolean enabled) {}
-    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps,Map<Integer,NativeIcon> icons,long epoch) {
+    public record Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps,Map<Integer,NativeIcon> icons,long epoch,List<RawSlot> rawSlots) {
         public Native(String type,String menuClass,Set<String> fields,List<NativeSlot> slots,List<String> gaps){
-            this(type,menuClass,fields,slots,gaps,Map.of(),-1);
+            this(type,menuClass,fields,slots,gaps,Map.of(),-1,List.of());
         }
         public static Native parse(String receipt) {
             String type=null,menuClass=null;long epoch=-1;
@@ -33,12 +34,19 @@ public final class DeclarativeMenuLayout {
             List<String> gaps=new ArrayList<>();
             Set<Integer> indexes=new HashSet<>();
             Map<Integer,NativeIcon> icons=new HashMap<>();
+            List<RawSlot> rawSlots=new ArrayList<>();Set<Integer> rawIndexes=new HashSet<>();
             for(String line:receipt.split("\n")){
                 String[] f=line.split("\t",-1);
                 switch(f[0]){
                     case "menu-layout" -> {if(f.length!=3||type!=null)throw new IllegalArgumentException("bad menu header");type=f[1];menuClass=f[2].replace('.','/');}
                     case "menu-epoch" -> {if(f.length!=2||epoch!=-1)throw new IllegalArgumentException("bad menu epoch");epoch=Long.parseLong(f[1]);}
                     case "menu-field" -> {if(f.length!=2)throw new IllegalArgumentException("bad field");fields.add(f[1]);}
+                    case "slot-native" -> {
+                        if(f.length!=5||(!f[3].equals("player")&&!f[3].equals("menu")))throw new IllegalArgumentException("bad raw native slot");
+                        int index=Integer.parseInt(f[1]),container=Integer.parseInt(f[2]);
+                        if(index<0||container<0||!rawIndexes.add(index)||f[4].isBlank())throw new IllegalArgumentException("invalid raw native slot");
+                        rawSlots.add(new RawSlot(index,container,f[3],sourceClass(f[4])));
+                    }
                     case "slot-semantic" -> {
                         if(f.length!=5||(!f[4].equals("fixed")&&!f[4].equals("resizable")))throw new IllegalArgumentException("bad semantic");
                         int idx=Integer.parseInt(f[1]),order=Integer.parseInt(f[3]);
@@ -55,11 +63,12 @@ public final class DeclarativeMenuLayout {
                     default -> {if(!line.isBlank())throw new IllegalArgumentException("unexpected native schema "+f[0]);}
                 }
             }
-            if(type==null||fields.isEmpty())throw new IllegalArgumentException("no proven native menu field");
+            if(type==null||(fields.isEmpty()&&rawSlots.isEmpty()))throw new IllegalArgumentException("no proven native menu identity");
             if(!indexes.containsAll(icons.keySet()))throw new IllegalArgumentException("icon for unknown native slot");
-            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps),Map.copyOf(icons),epoch);
+            return new Native(type,menuClass,Set.copyOf(fields),List.copyOf(slots),List.copyOf(gaps),Map.copyOf(icons),epoch,List.copyOf(rawSlots));
         }
     }
+    static String sourceClass(String name){return name.replace('.','/').replaceFirst("^cim/shadow/mc1211/","");}
     public record Slot(int menuIndex,int x,int y,String semantic) {}
     public record NumberButton(int x,int y,int width,int height,int delta,int alternate){}
     public record Numeric(String key,String getter,String action,String payloadClass,String artPrefix,int inputX,int inputY,int inputWidth,int inputHeight,int normalWash,int hoverWash,List<NumberButton> buttons){}

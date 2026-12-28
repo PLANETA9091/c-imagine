@@ -157,14 +157,24 @@ public final class ValueWidgetHost implements Listener {
         hud.show(p);
         plugin.getLogger().info("[cim-widget] open provider="+event.control().provider()+" board="+board);
     }
+    /** A source-observed raw menu is not required to expose AE2-style semantic APIs. */
+    private DeclarativeMenuLayout.Resolved resolveContainer(NativeContainerOpenEvent.View view){
+        try{return containerRenderer.resolve(view);}
+        catch(RuntimeException unsupported){
+            if(nativeSurfaces!=null&&nativeSurfaces.supports(null,view))return null;
+            throw unsupported;
+        }
+    }
     @EventHandler
     public void onContainer(NativeContainerOpenEvent event){
         Player p=event.player();
         if(containerRenderer==null||open(p))return;
         DeclarativeMenuLayout.Resolved layout;
-        try{layout=containerRenderer.resolve(event.view());}
+        try{layout=resolveContainer(event.view());}
         catch(RuntimeException unsupported){plugin.getLogger().warning("[cim-container] "+unsupported.getMessage());return;}
         var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
+        // Source-only profile must know the initial live state before it owns input.
+        if(layout==null&&nativeSurfaces.effect(null,event.view(),pointer)==null)return;
         camera.engage(p,"screen",()->close(p));
         if(!camera.locked(p))return;
         boolean sourceSurface=nativeSurfaces!=null&&nativeSurfaces.supports(layout,event.view());
@@ -176,10 +186,11 @@ public final class ValueWidgetHost implements Listener {
         try{loadNumbers(session,layout);}
         catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] native numeric read failed "+failure);close(p);return;}
         hud.show(p);
-        plugin.getLogger().info("[cim-container] native open "+layout.source()+" slots="+layout.slots().size()+"; dynamic widgets/item tint/blur parity pending");
+        plugin.getLogger().info("[cim-container] native open "+(layout==null?event.view().schema().type()+" (source-observed raw layout)":layout.source())+" slots="+event.view().slots().size()+"; dynamic widgets/item tint/blur parity pending");
     }
     private void loadNumbers(ContainerSession s,DeclarativeMenuLayout.Resolved layout){
         s.numbers.clear();
+        if(layout==null)return;
         for(var n:layout.numbers())s.numbers.put(n.key(),s.open.number(n,null));
     }
     private void selectNumericInput(Player p,ContainerSession session,DeclarativeMenuLayout.Numeric n,String hint){
@@ -205,16 +216,22 @@ public final class ValueWidgetHost implements Listener {
         if(clock<s.earliestClick)return;
         s.pointer.look(p.getYaw(),p.getPitch());
         try{
-            var layout=containerRenderer.resolve(s.open.view());
+            var layout=resolveContainer(s.open.view());
+            if(layout==null){
+                if(nativeSurfaces.effect(null,s.open.view(),s.pointer)==null)return;
+                Integer index=nativeSurfaces.hitSlot(null,s.open.view(),s.pointer);
+                if(index!=null){if(!s.open.click(index,button)){close(p);return;}plugin.getLogger().info("[cim-container] real native click slot="+index+" button="+button+" source-observed raw layout");}
+                return;
+            }
             var input=layout.inputAt(s.pointer.rawX(),s.pointer.rawY());
             if(input!=null&&button==0){selectNumericInput(p,s,input,"T to type  |  Enter to apply");return;}
             chatInput.cancel(p);s.focus.clear();
             var widget=layout.widgetAt(s.pointer.rawX(),s.pointer.rawY());
             if(widget!=null&&button==0){
                 if(!s.open.navigate(widget)){close(p);return;}
-                var next=containerRenderer.resolve(s.open.view());
+                var next=resolveContainer(s.open.view());
                 loadNumbers(s,next);
-                plugin.getLogger().info("[cim-container] real native navigation "+widget.key()+" -> "+next.source()+" epoch="+s.open.view().schema().epoch());
+                plugin.getLogger().info("[cim-container] real native navigation "+widget.key()+" -> "+(next==null?s.open.view().schema().type():next.source())+" epoch="+s.open.view().schema().epoch());
                 return;
             }
             var num=layout.numberAt(s.pointer.rawX(),s.pointer.rawY());
@@ -253,13 +270,14 @@ public final class ValueWidgetHost implements Listener {
         if(c!=null){
             try{
                 c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
-                var layout=containerRenderer.resolve(c.open.view());
+                var layout=resolveContainer(c.open.view());
                 String nativeEffect=nativeSurfaces==null?null:nativeSurfaces.effect(layout,c.open.view(),c.pointer);
                 if(nativeEffect!=null&&c.presentation.activatePostEffect(nativeEffect)){
                     frame.free(c.pointer.x(),c.pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
                 }else{
                     c.presentation.drawBackdrop(frame,ModalPresentation.Dim.NATIVE_HEAVY);
-                    containerRenderer.draw(frame,layout,c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
+                    if(layout!=null)containerRenderer.draw(frame,layout,c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
+                    else {String hint="Native menu state not yet captured";int width=HudText.width(hint);frame.freeRun(-width/2,0,hint,width);frame.free(c.pointer.x(),c.pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);}
                 }
             }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] draw failed "+failure);close(p);}
             return;

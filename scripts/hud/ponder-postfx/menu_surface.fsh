@@ -43,7 +43,8 @@ void main(){
         vec3 a=vertex(base+1),b=vertex(base+8),c=vertex(base+15);
         vec2 ua=uv(base+1),ub=uv(base+8),uc=uv(base+15);
         vec4 ca=color(base+1),cb=color(base+8),cc=color(base+15);
-        if(kind==4){
+        if(kind==4||kind==5){
+            if(kind==5){ca=word(base+4);cb=word(base+11);cc=word(base+18);}
             // Actual source shader mixes two observed native directional lights
             // before per-vertex lightmap multiplication. Source normal floats
             // came from the normalized native NEW_ENTITY byte attribute.
@@ -55,8 +56,9 @@ void main(){
         }
         float area=edge(a.xy,b.xy,c.xy);if(abs(area)<1e-8)continue;
         // Source front face CCW in window coordinates (GUI Y is inverted).
-        if(kind==4&&area>=0.0)continue;
-        if(area<0.0){vec3 t=b;b=c;c=t;vec2 tu=ub;ub=uc;uc=tu;vec4 tc=cb;cb=cc;cc=tc;area=-area;}
+        if((kind==4||kind==5)&&area>=0.0)continue;
+        vec4 la=word(base+7),lb=word(base+14),lc=word(base+21);
+        if(area<0.0){vec4 tl=lb;lb=lc;lc=tl;vec3 t=b;b=c;c=t;vec2 tu=ub;ub=uc;uc=tu;vec4 tc=cb;cb=cc;cc=tc;area=-area;}
         float ea=edge(b.xy,c.xy,gui),eb=edge(c.xy,a.xy,gui),ec=edge(a.xy,b.xy,gui);
         if(!inside(ea,b.xy,c.xy)||!inside(eb,c.xy,a.xy)||!inside(ec,a.xy,b.xy))continue;
         vec3 w=vec3(ea,eb,ec)/area;
@@ -70,11 +72,13 @@ void main(){
             if((wrap&1u)!=0u)t.x=fract(t.x);if((wrap&2u)!=0u)t.y=fract(t.y);
             ivec2 at=clamp(ivec2(floor(t*vec2(size))),ivec2(0),size-1);
             vec4 texel=texelFetch(ResourceSampler,origin+at,0);
+            if(kind==5&&texel.a<0.1)continue;
             if(kind==1)src=texel;else src*=texel;
         }
         vec4 modulate=vec4(real(base+31),real(base+32),real(base+33),real(base+34));
         if(kind>=3)src*=modulate;
-        if(kind<=1?src.a==0.0:src.a<0.1)continue;
+        if(kind==5)src*=la*w.x+lb*w.y+lc*w.z;
+        if(kind!=5&&(kind<=1?src.a==0.0:src.a<0.1))continue;
         if(kind<3)src*=modulate;
         if((flags&4u)!=0u){
             result.rgb=mix(result.rgb,src.rgb,src.a);

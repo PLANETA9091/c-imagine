@@ -21,7 +21,8 @@ final class NativeContainerBridge {
             var liveSchema=bridge.nativeMenuLayout(p,current[0]);
             if(liveSchema.epoch()!=visible[0].schema().epoch()||
                     !liveSchema.fields().equals(visible[0].schema().fields())||
-                    !liveSchema.slots().equals(visible[0].schema().slots()))return null;
+                    !liveSchema.slots().equals(visible[0].schema().slots())||
+                    !liveSchema.rawSlots().equals(visible[0].schema().rawSlots()))return null;
             var next=bridge.guardedClick(p,liveSchema.epoch(),slot,button);
             var view=view(bridge,p,next);
             if(view.schema().epoch()!=liveSchema.epoch())return null;

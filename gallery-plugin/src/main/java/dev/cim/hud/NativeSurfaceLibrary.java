@@ -23,7 +23,7 @@ final class NativeSurfaceLibrary {
         boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     private record Surface(String menu,String screen,int width,int height,int originX,int originY,
-                           List<Slot> slots,List<Bounds> widgets,List<State> states){}
+                           List<Slot> slots,List<Bounds> widgets,List<State> states,String menuClass,List<DeclarativeMenuLayout.RawSlot> rawSlots){}
     private final Map<String,Surface> byMenu;
     private NativeSurfaceLibrary(Map<String,Surface> byMenu){this.byMenu=Map.copyOf(byMenu);}
     static NativeSurfaceLibrary load(Path pack)throws IOException{
@@ -54,7 +54,17 @@ final class NativeSurfaceLibrary {
                     states.add(new State(hover,List.copyOf(stacks),carried,mouseX,mouseY,effect));
                 }
                 int width=gui.get(0).getAsInt(),height=gui.get(1).getAsInt();if(width<1||height<1||states.isEmpty())throw new IOException("invalid native surface dimensions or states");
-                var surface=new Surface(menu,screen,width,height,origin.get(0).getAsInt(),origin.get(1).getAsInt(),List.copyOf(slots),List.copyOf(widgets),List.copyOf(states));
+                String menuClass=null;List<DeclarativeMenuLayout.RawSlot> rawSlots=new ArrayList<>();
+                if(r.has("nativeIdentity")){
+                    var identity=r.getAsJsonObject("nativeIdentity");menuClass=DeclarativeMenuLayout.sourceClass(identity.get("menuClass").getAsString());var rawIds=new java.util.HashSet<Integer>();
+                    for(var raw:identity.getAsJsonArray("slots")){
+                        var a=raw.getAsJsonArray();int index=a.get(0).getAsInt(),container=a.get(1).getAsInt();String owner=a.get(2).getAsString();
+                        if(container<0||!rawIds.add(index)||!ids.contains(index)||(!owner.equals("player")&&!owner.equals("menu")))throw new IOException("invalid source native raw slot");
+                        rawSlots.add(new DeclarativeMenuLayout.RawSlot(index,container,owner,DeclarativeMenuLayout.sourceClass(a.get(3).getAsString())));
+                    }
+                    if(!rawIds.equals(ids)||menuClass.isBlank())throw new IOException("incomplete source native identity");
+                }
+                var surface=new Surface(menu,screen,width,height,origin.get(0).getAsInt(),origin.get(1).getAsInt(),List.copyOf(slots),List.copyOf(widgets),List.copyOf(states),menuClass,List.copyOf(rawSlots));
                 if(profiles.put(menu,surface)!=null)throw new IOException("duplicate native surface profile");
             }
             return new NativeSurfaceLibrary(profiles);
@@ -62,7 +72,13 @@ final class NativeSurfaceLibrary {
     }
     private Surface verified(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view){
         Surface s=byMenu.get(view.schema().type());
-        if(s==null||!s.screen.replace('.','/').equals(layout.screenClass().replace('.','/'))||s.slots.size()!=layout.slots().size())return null;
+        if(s==null)return null;
+        if(s.menuClass!=null){
+            if(!s.menuClass.equals(DeclarativeMenuLayout.sourceClass(view.schema().menuClass()))||
+               !s.rawSlots.equals(view.schema().rawSlots())||s.slots.size()!=view.slots().size())return null;
+            if(layout==null)return s; // original source screen and raw native identity, no semantic family required
+        }
+        if(layout==null||!s.screen.replace('.','/').equals(layout.screenClass().replace('.','/'))||s.slots.size()!=layout.slots().size())return null;
         for(var slot:s.slots){
             if(!slot.active)return null; // no hidden custom slot semantics yet
             var target=layout.slots().stream().filter(x->x.menuIndex()==slot.index).findFirst().orElse(null);
@@ -79,7 +95,7 @@ final class NativeSurfaceLibrary {
         return -1;
     }
     Integer hitSlot(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer pointer){
-        Surface s=verified(layout,view);if(s==null)return null;int hovered=hovered(s,pointer);return hovered<0?null:hovered;
+        Surface s=verified(layout,view);if(s==null)return null;double px=x(s,pointer),py=y(s,pointer);if(s.widgets.stream().anyMatch(w->w.contains(px,py)))return null;int hovered=hovered(s,pointer);return hovered<0?null:hovered;
     }
     String effect(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer p){
         Surface s=verified(layout,view);if(s==null)return null;
