@@ -188,6 +188,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         f2vInit();
         bootPhase("f2v-init");
         f2vAutoOfferInit();
+        NativeFeedback.load(Path.of(System.getProperty("user.dir"),"c-imagine","f2v","pack.zip"));
         commands=new GalleryCommandBridge(this);
         bootPhase("f2v-offer");
         liveLaneInit();

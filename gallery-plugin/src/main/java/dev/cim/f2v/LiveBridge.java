@@ -36,7 +36,7 @@ final class LiveBridge {
 
     /** What the layer's menu holds after a command. */
     record State(String menuType, String menuClass, List<Slot> slots, String carried, String[] inventory,
-                 List<String> dropped, String pressed, String blockEntity, String error) {
+                 List<String> dropped, String pressed, String blockEntity, String error, List<String> feedback) {
         boolean open() {
             return menuType != null;
         }
@@ -1152,6 +1152,7 @@ final class LiveBridge {
         String carried = "-";
         List<Slot> slots = new ArrayList<>();
         List<String> dropped = new ArrayList<>();
+        List<String> feedback = new ArrayList<>();
         String[] inventory = new String[41];
         java.util.Arrays.fill(inventory, "-");
         for (String line : answer.split("\n")) {
@@ -1181,12 +1182,13 @@ final class LiveBridge {
                     }
                 }
                 case "drop" -> dropped.add(p[1]);
+                case "sound","particle","block-break","level-event" -> feedback.add(line);
                 case "error" -> error = line;
                 default -> {
                 }
             }
         }
-        return new State(type, menuClass, slots, carried, inventory, dropped, pressed, blockEntity, error);
+        return new State(type, menuClass, slots, carried, inventory, dropped, pressed, blockEntity, error,List.copyOf(feedback));
     }
 
     /** A Paper stack for a mod item, as {@link #toPaper} makes it. */

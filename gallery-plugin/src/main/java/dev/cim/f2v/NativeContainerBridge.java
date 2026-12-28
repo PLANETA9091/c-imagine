@@ -26,7 +26,7 @@ final class NativeContainerBridge {
             var next=bridge.guardedClick(p,liveSchema.epoch(),slot,button);
             var view=view(bridge,p,next);
             if(view.schema().epoch()!=liveSchema.epoch())return null;
-            current[0]=next;visible[0]=view;return view;
+            NativeFeedback.emit(p,next,p.getServer().getLogger());current[0]=next;visible[0]=view;return view;
         },widget->{
             var liveSchema=bridge.nativeMenuLayout(p,current[0]);
             if(liveSchema.epoch()!=visible[0].schema().epoch())return null;
@@ -34,7 +34,7 @@ final class NativeContainerBridge {
             if(next.pressed()==null||!next.pressed().startsWith("handled "))return null;
             var view=view(bridge,p,next);
             if(view.schema().epoch()==liveSchema.epoch())return null;
-            current[0]=next;visible[0]=view;return view;
+            NativeFeedback.emit(p,next,p.getServer().getLogger());current[0]=next;visible[0]=view;return view;
         },(numeric,write)->bridge.number(p,visible[0].schema().epoch(),numeric,write),()->{
             var closed=bridge.close(p);
             if(closed.error()!=null)throw new IllegalStateException("native close failed "+closed.error());

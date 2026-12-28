@@ -1586,6 +1586,7 @@ boolean liveReady() {
             log.info("[cim-screen] break " + modded + " carrier=" + block.getType() + " layer=error spilled=0");
             return;
         }
+        NativeFeedback.emit(event.getPlayer(),broken.state(),log);
         if (display) {
             DisplayCarriers.remove(block);
         }
@@ -1761,6 +1762,7 @@ boolean liveReady() {
             log.warning("[cim-gameplay] refused placement plan; preserving actual player inventory");
             return Use.IDLE;
         }
+        if(did||result.blockActed()||result.state().open())NativeFeedback.emit(player,result.state(),log);
         if (result.state().open()) {
             // A menu the clicked carrier's own use opened is the block's (its capture is keyed by block:);
             // any other menu is the held item's.
