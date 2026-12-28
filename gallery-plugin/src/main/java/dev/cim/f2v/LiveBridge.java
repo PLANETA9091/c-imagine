@@ -462,6 +462,7 @@ final class LiveBridge {
     }
 
     private void appendInventory(StringBuilder in, Player player, boolean heldFirst) {
+        in.append("\nmode\t").append(player.getGameMode()==org.bukkit.GameMode.CREATIVE?"creative":"survival");
         ItemStack[] contents = player.getInventory().getStorageContents();
         int held = player.getInventory().getHeldItemSlot();
         for (int i = 0; i < contents.length; i++) {

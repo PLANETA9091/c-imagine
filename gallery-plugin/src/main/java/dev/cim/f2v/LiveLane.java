@@ -1425,13 +1425,52 @@ boolean liveReady() {
             return;
         }
         try{
-            var at=event.getClickedPosition();
+            var relative=event.getClickedPosition(); var at=relative==null?null:relative.add(clicked.getLocation().toVector());
             if(!placeOrUse(player,bridge,clicked,event.getBlockFace(),clickedId,at)){
                 player.sendActionBar(net.kyori.adventure.text.Component.text("This native interaction is not supported yet"));
             }
         }catch(RuntimeException failure){
             log.warning("[cim-gameplay] native interaction failed "+failure);
         }
+    }
+
+    /** Partial collision uses non-targetable vanilla light holders; actual
+     * source shape boxes own private interaction targets instead. */
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void onCarrierTargetUse(org.bukkit.event.player.PlayerInteractEntityEvent event){
+        if(!Boolean.getBoolean("cim.f2v.liveGameplay")||event.getHand()!=org.bukkit.inventory.EquipmentSlot.HAND)return;
+        Block at=CarrierCollision.ownerOf(event.getRightClicked());if(at==null)return;
+        event.setCancelled(true);Player player=event.getPlayer();
+        if(plugin instanceof GalleryPlugin gallery&&gallery.widgetOpen(player))return;
+        var hit=sourceShapeHit(player,at);if(hit==null)return;
+        var bridge=live();if(bridge==null||!LiveBridge.ready())return;
+        placeOrUse(player,bridge,at,hit.getHitBlockFace(),carried(at),hit.getHitPosition());
+    }
+    private org.bukkit.util.RayTraceResult sourceShapeHit(Player player,Block at){
+        var eye=player.getEyeLocation();var origin=eye.toVector();var dir=eye.getDirection();
+        var boxes=CarrierCollision.stored(at);if(boxes==null)return null;
+        org.bukkit.util.RayTraceResult best=null;double dist=Double.POSITIVE_INFINITY;
+        for(var box:boxes){
+            var hit=box.clone().shift(at.getLocation()).rayTrace(origin,dir,player.getGameMode()==org.bukkit.GameMode.CREATIVE?5.0:4.5);
+            if(hit==null)continue;double d=hit.getHitPosition().distanceSquared(origin);
+            if(d<dist){dist=d;best=hit;}
+        }
+        if(best==null)return null;
+        // Never select through an unrelated actual block.
+        var blockHit=player.getWorld().rayTraceBlocks(eye,dir,Math.sqrt(dist==Double.POSITIVE_INFINITY?0:dist),org.bukkit.FluidCollisionMode.NEVER,true);
+        if(blockHit!=null&&blockHit.getHitPosition().distanceSquared(origin)+1e-6<dist)return null;
+        return best;
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void onCarrierTargetAttack(org.bukkit.event.player.PlayerAnimationEvent event){
+        if(!Boolean.getBoolean("cim.f2v.liveGameplay"))return;
+        Player player=event.getPlayer();
+        if(player.getGameMode()!=org.bukkit.GameMode.CREATIVE||plugin instanceof GalleryPlugin gallery&&gallery.widgetOpen(player))return;
+        var eye=player.getEyeLocation();
+        var hit=player.getWorld().rayTraceEntities(eye,eye.getDirection(),5.0,0,e->CarrierCollision.ownerOf(e)!=null);
+        if(hit==null||hit.getHitEntity()==null)return;
+        Block at=CarrierCollision.ownerOf(hit.getHitEntity());if(at==null||sourceShapeHit(player,at)==null)return;
+        event.setCancelled(true);player.breakBlock(at);
     }
 
     /** True when one vanilla right-click (note + 1, wrapping at 24 to 0) would land a plain note block on a carrier. */

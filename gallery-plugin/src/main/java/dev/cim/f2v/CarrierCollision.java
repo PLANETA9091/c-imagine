@@ -48,6 +48,31 @@ final class CarrierCollision {
 
     /** The live proxies per block position (the DoorCollision route's handles). */
     private static final Map<Block, List<DoorCollision.Proxy>> PROXIES = new HashMap<>();
+    private static final Map<Block,List<org.bukkit.entity.Interaction>> TARGETS=new HashMap<>();
+    private static final Map<java.util.UUID,Block> OWNER=new HashMap<>();
+    static Block ownerOf(org.bukkit.entity.Entity entity){return OWNER.get(entity.getUniqueId());}
+    private static void forgetTargets(Block at){
+        var old=TARGETS.remove(at);if(old!=null)for(var target:old){OWNER.remove(target.getUniqueId());target.remove();}
+    }
+    private static void spawnTargets(Block at,List<BoundingBox> boxes){
+        if(!Boolean.getBoolean("cim.f2v.liveGameplay"))return;
+        forgetTargets(at);
+        var targets=new ArrayList<org.bukkit.entity.Interaction>();
+        try{
+            for(var box:boxes){
+                var cubes=Math.abs(box.getWidthX()-box.getWidthZ())<1e-6?java.util.List.of(box):DoorCollision.cubes(box);
+                for(var cube:cubes){
+                    var center=at.getLocation().add(cube.getCenterX(),cube.getMinY(),cube.getCenterZ());
+                    var target=at.getWorld().spawn(center,org.bukkit.entity.Interaction.class,e->{
+                        e.setPersistent(false);e.setInteractionWidth((float)cube.getWidthX());e.setInteractionHeight((float)cube.getHeight());e.setResponsive(true);
+                    });
+                    targets.add(target);OWNER.put(target.getUniqueId(),at);
+                }
+            }
+            TARGETS.put(at,List.copyOf(targets));
+        }catch(RuntimeException failure){for(var t:targets){OWNER.remove(t.getUniqueId());t.remove();}throw failure;}
+    }
+
 
     private CarrierCollision() {
     }
@@ -98,6 +123,7 @@ final class CarrierCollision {
 
     /** The carrier at {@code at} goes: the proxies and the stored boxes with it. */
     static void remove(Block at) {
+        forgetTargets(at);
         List<DoorCollision.Proxy> proxies = PROXIES.remove(at);
         if (proxies != null) {
             for (DoorCollision.Proxy proxy : proxies) {
@@ -109,11 +135,13 @@ final class CarrierCollision {
 
     /** A chunk unloads: its proxies vanish with it; the map forgets (the PDC keys stay). */
     static void chunkUnloaded(Chunk chunk) {
+        for(Block at:List.copyOf(TARGETS.keySet()))if(sameChunk(at,chunk))forgetTargets(at);
         PROXIES.keySet().removeIf(at -> sameChunk(at, chunk));
     }
 
     /** The plugin disables: every proxy goes (the PDC keys stay for the next boot's adopt). */
     static void removeAll() {
+        for(Block at:List.copyOf(TARGETS.keySet()))forgetTargets(at);
         for (List<DoorCollision.Proxy> proxies : PROXIES.values()) {
             for (DoorCollision.Proxy proxy : proxies) {
                 proxy.remove();
@@ -203,6 +231,7 @@ final class CarrierCollision {
         }
         try {
             PROXIES.put(at, DoorCollision.spawn(at, boxes));
+            spawnTargets(at,boxes);
         } catch (RuntimeException failure) {
             // the shape is beyond the shulker route (thinner than 1/16, over the budget):
             // the barrier's own collision stands, the gap is named in the log
@@ -214,6 +243,7 @@ final class CarrierCollision {
     }
 
     private static void forget(Block at) {
+        forgetTargets(at);
         List<DoorCollision.Proxy> proxies = PROXIES.remove(at);
         if (proxies != null) {
             for (DoorCollision.Proxy proxy : proxies) {
