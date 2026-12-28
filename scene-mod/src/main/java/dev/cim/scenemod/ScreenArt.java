@@ -61,6 +61,7 @@ public final class ScreenArt {
     public static void init() {
         NativeGuiSurfaceProbe.init();
         NativeKeyInputProbe.init();
+        NativeParticleCatalog.init();
         if (System.getProperty("cim.screenart") != null) {
             NeoForge.EVENT_BUS.addListener(ScreenArt::onRender);
             NeoForge.EVENT_BUS.addListener(ScreenArt::onTick);
