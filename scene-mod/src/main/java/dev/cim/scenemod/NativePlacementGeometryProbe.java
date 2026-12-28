@@ -68,7 +68,17 @@ final class NativePlacementGeometryProbe {
                 try{
                     row.put("selection",state.getShape(level,pos,CollisionContext.empty()).toAabbs().stream().map(b->List.of(b.minX,b.minY,b.minZ,b.maxX,b.maxY,b.maxZ)).toList());
                     row.put("collision",state.getCollisionShape(level,pos).toAabbs().stream().map(b->List.of(b.minX,b.minY,b.minZ,b.maxX,b.maxY,b.maxZ)).toList());
-                    row.put("buckets",QuadDump.captureLiveBaked(level,pos,state,out.getParent().resolve("meshes")));
+                    Path meshDir=out.getParent().resolve("meshes");
+                    var nativeBuckets=QuadDump.captureLiveBaked(level,pos,state,meshDir);
+                    row.put("buckets",nativeBuckets);
+                    if(Boolean.getBoolean("cim.nativePlacementGeometryTrace")){
+                        var trace=new NativeWorldReadTrace(level,pos);
+                        try{
+                            var traced=QuadDump.captureLiveBaked(trace.view(),pos,state,meshDir);
+                            row.put("traceMatchesDirect",nativeBuckets.equals(traced));
+                        }catch(Exception e){row.put("traceGap",e.toString());}
+                        row.put("worldReadTrace",trace.receipt());
+                    }
                 }catch(Exception e){row.put("gap",e.toString());}
                 Files.writeString(out,JSON.toJson(row)+"\n",StandardOpenOption.APPEND);
                 observed.put(pos,key);rows++;
