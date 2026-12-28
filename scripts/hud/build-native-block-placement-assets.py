@@ -6,7 +6,7 @@ No screenshot textures or invented block geometry."""
 import argparse,collections,copy,hashlib,json,re,zipfile
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('base',type=Path);p.add_argument('out',type=Path);p.add_argument('ledger',type=Path);p.add_argument('looks',type=Path);p.add_argument('report',type=Path);p.add_argument('sources',nargs='+',type=Path)
+p.add_argument('base',type=Path);p.add_argument('out',type=Path);p.add_argument('ledger',type=Path);p.add_argument('looks',type=Path);p.add_argument('report',type=Path);p.add_argument('sources',nargs='+',type=Path);p.add_argument('--namespace',action='append',default=[],help='optional fixture scope; default is every non-vanilla namespace with actual packed items')
 a=p.parse_args()
 zips=[zipfile.ZipFile(s) for s in a.sources]
 base=zipfile.ZipFile(a.base);B=set(base.namelist());files={};owners={}
@@ -81,9 +81,10 @@ def resource(ref,kind,stage,stack=()):
  return remap(ref,kind)
 accepted={};rejected={};rows=[];looks=[]
 for k in sorted(owners):
- m=re.fullmatch(r'assets/(create|ae2)/blockstates/(.+)\.json',k)
+ m=re.fullmatch(r'assets/([a-z0-9_.-]+)/blockstates/(.+)\.json',k)
  if not m:continue
  ns,path=m.groups();bid=f'{ns}:{path}'
+ if ns=='minecraft' or a.namespace and ns not in a.namespace:continue
  if f'assets/c-imagine/items/{ns}/{path}.json' not in B:
   rejected[bid]='no matching served item definition';continue
  try:

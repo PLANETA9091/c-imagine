@@ -3,7 +3,7 @@
 import argparse,json,zipfile,re
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('base',type=Path);p.add_argument('out',type=Path);p.add_argument('report',type=Path);p.add_argument('sources',nargs='+',type=Path);a=p.parse_args()
+p.add_argument('base',type=Path);p.add_argument('out',type=Path);p.add_argument('report',type=Path);p.add_argument('sources',nargs='+',type=Path);p.add_argument('--namespace',action='append',default=[]);a=p.parse_args()
 zips=[zipfile.ZipFile(s)for s in a.sources];owners={}
 for z in zips:
  for k in z.namelist():
@@ -11,9 +11,11 @@ for z in zips:
 skip=re.compile(r'(^|[./_:-])(music|record|records|song|songs|soundtrack)([./_:-]|$)',re.I)
 events={};rejected={};files={}
 for k,z in owners.items():
- m=re.fullmatch(r'assets/(create|ae2|guideme)/sounds\.json',k)
+ m=re.fullmatch(r'assets/([a-z0-9_.-]+)/sounds\.json',k)
  if not m:continue
- ns=m.group(1);data=json.loads(z.read(k));accepted={}
+ ns=m.group(1)
+ if ns=='minecraft' or a.namespace and ns not in a.namespace:continue
+ data=json.loads(z.read(k));accepted={}
  for event,defn in data.items():
   eid=ns+':'+event
   if skip.search(eid):rejected[eid]='music/record category excluded';continue
