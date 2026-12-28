@@ -20,7 +20,10 @@ final class NativeSelectionOutline {
     record Edge(double x1,double y1,double z1,double x2,double y2,double z2){}
     record Shape(List<BoundingBox> boxes,List<Edge> edges){}
     record Key(UUID world,int x,int y,int z){}
-    private record Visible(Key key,List<ItemDisplay> lines,float width){}
+    private record Visible(Key key,List<ItemDisplay> lines,float width,List<Edge> edges){}
+    private record Selected(Key key,Shape shape,double distance2){}
+    private static NativeVanillaOutline vanilla;
+    private static boolean unified;
     private static final Map<Key,Shape> SHAPES=new HashMap<>();
     private static final Map<UUID,Visible> VISIBLE=new HashMap<>();
     private static JavaPlugin plugin;
@@ -29,6 +32,12 @@ final class NativeSelectionOutline {
     private static Key key(Block b){return new Key(b.getWorld().getUID(),b.getX(),b.getY(),b.getZ());}
     static void start(JavaPlugin owner){
         plugin=owner;
+        if(Boolean.getBoolean("cim.f2v.unifiedOutlines")){
+            try(var z=new java.util.zip.ZipFile(java.nio.file.Path.of(System.getProperty("user.dir"),"c-imagine","f2v","pack.zip").toFile())){
+                if(z.getEntry("assets/cimhud/unified-outlines.json")==null)throw new IllegalStateException("pack lacks normal-outline replacement marker");
+                vanilla=new NativeVanillaOutline();unified=true;plugin.getLogger().info("[cim-selection] unified native source and vanilla outline enabled");
+            }catch(Exception e){plugin.getLogger().warning("[cim-selection] unified outlines refused: "+e);}
+        }
         Bukkit.getScheduler().runTaskTimer(owner,NativeSelectionOutline::tick,1,1);
     }
     static void stop(){for(var row:VISIBLE.values())row.lines().forEach(ItemDisplay::remove);VISIBLE.clear();SHAPES.clear();}
@@ -78,7 +87,7 @@ final class NativeSelectionOutline {
         return p.getWorld().getBlockAt(k.x(),k.y(),k.z());
     }
     private static void clear(UUID id){Visible old=VISIBLE.remove(id);if(old!=null)old.lines().forEach(ItemDisplay::remove);}
-    private static Key select(Player p){
+    private static Selected select(Player p){
         Location eye=p.getEyeLocation();Vector a=eye.toVector(),dir=eye.getDirection();
         double maximum=p.getGameMode()==GameMode.CREATIVE?5.0:4.5;
         var obstruction=p.getWorld().rayTraceBlocks(eye,dir,maximum,FluidCollisionMode.NEVER,true);
@@ -98,7 +107,14 @@ final class NativeSelectionOutline {
                 }
             }
         }
-        return result;
+        Selected source=result==null?null:new Selected(result,SHAPES.get(result),best);
+        if(!unified)return source;
+        try{
+            var hit=vanilla.select(p,maximum,b->!SHAPES.containsKey(key(b)));
+            if(hit==null||source!=null&&source.distance2()<=hit.distance2())return source;
+            if(hit.edges().isEmpty()||hit.edges().size()>256)return null;
+            return new Selected(key(hit.block()),new Shape(List.of(),hit.edges()),hit.distance2());
+        }catch(Exception e){plugin.getLogger().warning("[cim-selection] native outline query failed: "+e);return source;}
     }
     private static ItemStack lineItem(){
         ItemStack item=new ItemStack(Material.PAPER);
@@ -117,26 +133,39 @@ final class NativeSelectionOutline {
         for(UUID id:List.copyOf(VISIBLE.keySet()))if(Bukkit.getPlayer(id)==null)clear(id);
         for(Player p:Bukkit.getOnlinePlayers()){
             if(p.isInsideVehicle()||p.getGameMode()==GameMode.SPECTATOR){clear(p.getUniqueId());continue;}
-            Key selected=select(p);Visible old=VISIBLE.get(p.getUniqueId());
-            if(selected==null){clear(p.getUniqueId());continue;}
-            Shape s=SHAPES.get(selected);if(s==null)continue;
+            var choice=select(p);Visible old=VISIBLE.get(p.getUniqueId());
+            if(choice==null){clear(p.getUniqueId());continue;}
+            Key selected=choice.key();Shape s=choice.shape();
             float t=thickness(p,selected);
-            if(old!=null&&old.key().equals(selected)&&old.lines().size()==s.edges().size()){
+            if(old!=null&&old.key().equals(selected)&&old.edges().equals(s.edges())){
                 if(old.width()!=t){
                     for(int i=0;i<old.lines().size();i++)old.lines().get(i).setTransformation(transform(s.edges().get(i),t));
-                    VISIBLE.put(p.getUniqueId(),new Visible(selected,old.lines(),t));
+                    VISIBLE.put(p.getUniqueId(),new Visible(selected,old.lines(),t,s.edges()));
                 }
                 continue;
             }
-            clear(p.getUniqueId());var lines=new ArrayList<ItemDisplay>();
+            // Reuse per-view line displays across target changes; normal
+            // vanilla block hover must not spawn/despawn twelve entities per cell.
+            var lines=new ArrayList<ItemDisplay>();
+            var prior=old!=null&&old.key().world().equals(selected.world())?old.lines():List.<ItemDisplay>of();
+            if(old!=null&&prior.isEmpty())clear(p.getUniqueId());
+            int i=0;
             for(Edge e:s.edges()){
                 var center=new Location(p.getWorld(),selected.x()+(e.x1()+e.x2())/2,selected.y()+(e.y1()+e.y2())/2,selected.z()+(e.z1()+e.z2())/2);
-                var line=p.getWorld().spawn(center,ItemDisplay.class,d->{
-                    d.setPersistent(false);d.setVisibleByDefault(false);d.setBrightness(new ItemDisplay.Brightness(15,15));
-                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);d.setItemStack(lineItem());d.setTransformation(transform(e,t));
-                });p.showEntity(plugin,line);lines.add(line);
+                ItemDisplay line;
+                if(i<prior.size()&&prior.get(i).isValid()){
+                    line=prior.get(i);line.teleport(center);line.setTransformation(transform(e,t));
+                }else{
+                    line=p.getWorld().spawn(center,ItemDisplay.class,d->{
+                        d.setPersistent(false);d.setVisibleByDefault(false);d.setBrightness(new ItemDisplay.Brightness(15,15));
+                        d.setTeleportDuration(0);d.setInterpolationDuration(0);
+                        d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);d.setItemStack(lineItem());d.setTransformation(transform(e,t));
+                    });p.showEntity(plugin,line);
+                }
+                lines.add(line);i++;
             }
-            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines),t));
+            for(;i<prior.size();i++)prior.get(i).remove();
+            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines),t,s.edges()));
         }
     }
 }
