@@ -705,8 +705,21 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 url = visualPack.localUrl();
             }
         }
-        player.setResourcePack(url,
-                java.util.HexFormat.of().parseHex(visualPack.sha1()), required);
+        var path = Path.of(System.getProperty("user.dir"),"c-imagine","f2v","pack.zip");
+        boolean carrierAudio;
+        try(var zip=new java.util.zip.ZipFile(path.toFile())){
+            carrierAudio=zip.getEntry("assets/cimhud/native-carrier-audio.json")!=null;
+        }catch(java.io.IOException unavailable){throw new IllegalStateException("pack contract unavailable",unavailable);}
+        byte[] hash=java.util.HexFormat.of().parseHex(visualPack.sha1());
+        if(carrierAudio){
+            var id=java.util.UUID.nameUUIDFromBytes(("cim-audio:"+visualPack.sha1()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            // Never distribute the hit-event reservation without the exact
+            // server restoration bridge initialized for these pack bytes.
+            if(!id.toString().equals(System.getProperty("cim.nativeCarrierAudio.ready"))
+                    ||!"ready".equals(System.getProperty("cim.nativeCarrierAudio.channel."+player.getUniqueId())))
+                throw new IllegalStateException("native carrier audio restoration not ready");
+            player.setResourcePack(id,url,hash,(net.kyori.adventure.text.Component)null,required);
+        }else player.setResourcePack(url,hash,required);
         log().info(LOG_PREFIX + "f2v pack: offered " + player.getName() + " url=" + url);
     }
 
