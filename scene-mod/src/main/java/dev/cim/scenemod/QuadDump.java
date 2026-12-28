@@ -185,7 +185,13 @@ final class QuadDump {
      * selection and custom renderer output. Coordinates are normalized
      * model-space, not an icon screenshot. No GPU state changes required. */
     static SourceGuiItem captureGuiItem(ItemStack stack,Path directory)throws Exception{
-        if(stack.isEmpty())throw new IllegalArgumentException("empty GUI item");
+        var model=Minecraft.getInstance().getItemRenderer().getModel(stack,null,null,0);
+        return captureGuiItem(stack,model,directory);
+    }
+    /** For real GUI calls use the actual observed BakedModel instance, including
+     * context-sensitive native overrides; never reselect with a guessed seed. */
+    static SourceGuiItem captureGuiItem(ItemStack stack,net.minecraft.client.resources.model.BakedModel model,Path directory)throws Exception{
+        if(stack.isEmpty()||model==null)throw new IllegalArgumentException("empty GUI item or native model");
         if(System.getProperty("cim.quaddump")!=null)throw new IllegalStateException("isolated GUI observer");
         Path textures=directory.resolve("textures");
         if(!textures.equals(capturedTextures)){
@@ -195,7 +201,6 @@ final class QuadDump {
         var client=Minecraft.getInstance();
         var atlas=client.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
         var renderer=client.getItemRenderer();
-        var model=renderer.getModel(stack,null,null,0);
         ItemCapture buffer=new ItemCapture(new ArrayList<>(atlas.getTextures().values()),.5f);
         renderer.render(stack,ItemDisplayContext.GUI,false,new PoseStack(),buffer,
                 LightTexture.FULL_BRIGHT,OverlayTexture.NO_OVERLAY,model);

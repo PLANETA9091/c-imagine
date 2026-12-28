@@ -22,7 +22,7 @@ import java.util.Map;
 final class NativeGuiSurfaceProbe {
     private static final Gson JSON=new Gson();
     private static Path output;
-    private static String filter;
+    private static String filter,pageFilter;
     private static int maximum,frames;
     private static long lastSequence=-1;
     private static Screen lastScreen;
@@ -30,7 +30,7 @@ final class NativeGuiSurfaceProbe {
     static void init(){
         String path=System.getProperty("cim.nativeGui.proof");if(path==null||output!=null)return;
         if(System.getProperty("cim.ponder.proof")!=null)throw new IllegalArgumentException("select one native GUI proof scope");
-        output=Path.of(path).toAbsolutePath();filter=System.getProperty("cim.nativeGui.menu","");
+        output=Path.of(path).toAbsolutePath();filter=System.getProperty("cim.nativeGui.menu","");pageFilter=System.getProperty("cim.nativeGui.page","");
         maximum=Math.max(1,Math.min(384,Integer.getInteger("cim.nativeGui.frames",40)));
         NativeGuiDrawReceipt.register();
         NeoForge.EVENT_BUS.addListener(NativeGuiSurfaceProbe::tick);
@@ -45,6 +45,7 @@ final class NativeGuiSurfaceProbe {
             catch(UnsupportedOperationException noType){/* named screen class remains usable */}
         }
         if(!filter.isEmpty()&&!filter.equals(menu)&&!filter.equals(provider))return;
+        var state=NativeScreenState.observe(screen);if(!pageFilter.isEmpty()&&!pageFilter.equals(state.get("page")))return;
         var draw=NativeGuiDrawReceipt.snapshot(screen);
         if(!"observed".equals(draw.get("status")))return;
         long sequence=((Number)draw.get("sequence")).longValue();
@@ -55,7 +56,7 @@ final class NativeGuiSurfaceProbe {
             if(frames==0)Files.writeString(output,JSON.toJson(Map.of("type","open","menu",menu,"screen",provider,"mode","native_draw_receipts_only"))+"\n",StandardOpenOption.CREATE_NEW);
             var row=new LinkedHashMap<String,Object>();row.put("type","frame");row.put("sample",++frames);
             row.put("menu",menu);row.put("screen",provider);row.put("guiWidth",mc.getWindow().getGuiScaledWidth());row.put("guiHeight",mc.getWindow().getGuiScaledHeight());
-            row.put("nativeGuiDraws",draw);row.put("nativeChrome",NativeScreenChrome.observe(screen));
+            row.put("nativeScreenState",state);row.put("nativeGuiDraws",draw);row.put("nativeChrome",NativeScreenChrome.observe(screen));
             if(Boolean.getBoolean("cim.nativeGui.captureItemMeshes"))row.put("nativeGuiItemMeshes",NativeGuiDrawReceipt.itemMeshes(screen,output.getParent().resolve("native-item-meshes")));
             if(screen instanceof AbstractContainerScreen<?> container){
                 row.put("menuClass",container.getMenu().getClass().getName());row.put("containerId",container.getMenu().containerId);row.put("guiOrigin",List.of(container.getGuiLeft(),container.getGuiTop()));

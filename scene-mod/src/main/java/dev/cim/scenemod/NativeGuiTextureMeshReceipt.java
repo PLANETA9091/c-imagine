@@ -57,7 +57,7 @@ final class NativeGuiTextureMeshReceipt {
         boolean colored=f.equals(DefaultVertexFormat.POSITION_TEX_COLOR);
         if(!colored&&!f.equals(DefaultVertexFormat.POSITION_TEX))return;
         var shader=RenderSystem.getShader();String name=shader==null?"":shader.getName();
-        if(!name.equals("position_tex")&&!name.equals("position_tex_color")){gap("unsupported_textured_shader:"+name);return;}
+        if(!name.equals("position_tex")&&!name.equals("position_tex_color")&&!name.equals("rendertype_glint")){gap("unsupported_textured_shader:"+name);return;}
         int id=RenderSystem.getShaderTexture(0),count=state.vertexCount();
         if(count<1||count>32768-vertices||draws.size()>=256){gap("texture_mesh_limit");return;}
         var textures=((GuiTextureManagerAccessor)Minecraft.getInstance().getTextureManager()).cimscene$registeredTextures();
@@ -85,9 +85,15 @@ final class NativeGuiTextureMeshReceipt {
                         colored?bytes.get(o+c+2)&255:255,colored?bytes.get(o+c+3)&255:255,s,t));
             }
             vertices+=count;
-            draws.add(Map.of("order",order,"shader",name,"mode",state.mode().name(),"page",page,"vertices",List.copyOf(data),
-                    "drawTransform",transform,"drawState",drawState,"shaderColor",RenderSystem.getShaderColor().clone(),
-                    "blend",GL11.glIsEnabled(GL11.GL_BLEND),"depthTest",GL11.glIsEnabled(GL11.GL_DEPTH_TEST)));
+            var row=new java.util.LinkedHashMap<String,Object>();row.put("order",order);row.put("shader",name);row.put("mode",state.mode().name());row.put("page",page);row.put("vertices",List.copyOf(data));
+            row.put("drawTransform",transform);row.put("drawState",drawState);row.put("shaderColor",RenderSystem.getShaderColor().clone());
+            row.put("blend",GL11.glIsEnabled(GL11.GL_BLEND));row.put("depthTest",GL11.glIsEnabled(GL11.GL_DEPTH_TEST));
+            if(name.equals("rendertype_glint")){
+                row.put("textureMatrix",RenderSystem.getTextureMatrix().get(new float[16]));row.put("glintAlpha",RenderSystem.getShaderGlintAlpha());
+                row.put("fogStart",Float.toString(RenderSystem.getShaderFogStart()));row.put("fogEnd",Float.toString(RenderSystem.getShaderFogEnd()));row.put("fogShape",RenderSystem.getShaderFogShape().name());
+                row.put("cull",GL11.glIsEnabled(GL11.GL_CULL_FACE));row.put("cullMode",GL11.glGetInteger(GL11.GL_CULL_FACE_MODE));row.put("frontFace",GL11.glGetInteger(GL11.GL_FRONT_FACE));
+            }
+            draws.add(Map.copyOf(row));
         }catch(Exception e){gap("texture_resource_capture_"+e.getClass().getSimpleName());}
     }
     private static Map<String,Object> page(AbstractTexture texture,ResourceLocation resource,int id,boolean animated)throws Exception{

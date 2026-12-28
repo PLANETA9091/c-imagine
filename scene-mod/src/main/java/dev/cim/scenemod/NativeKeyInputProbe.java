@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Opt-in isolated source-client input proof. Resolve an actual registered
@@ -91,7 +92,25 @@ public final class NativeKeyInputProbe {
         if(!screen(mc).equals(current)){write(Map.of("type","rejected","sequence",seq,"reason","screen changed during hover"));return;}
         write(Map.of("type","widget_press","sequence",seq,"tick",tick,"screen",current,"widget",actual));
         mouse.cimscene$nativePress(window,0,1,0);mouse.cimscene$nativePress(window,0,0,0);
-        write(Map.of("type","widget_release","sequence",seq,"tick",tick,"screen",screen(mc)));
+        write(Map.of("type","widget_release","sequence",seq,"tick",tick,"screen",screen(mc),"state",NativeScreenState.observe(mc.screen)));
+    }
+    /** Document links, lists, and custom client widgets can use the native
+     * pointer path even when they are not AbstractWidget instances. */
+    private static void pointer(Minecraft mc,com.google.gson.JsonObject request,long seq,boolean scroll)throws java.io.IOException{
+        var w=mc.getWindow();var dimensions=request.getAsJsonArray("gui");
+        double x=request.get("x").getAsDouble(),y=request.get("y").getAsDouble();
+        if(dimensions.size()!=2||dimensions.get(0).getAsInt()!=w.getGuiScaledWidth()||dimensions.get(1).getAsInt()!=w.getGuiScaledHeight()||
+            !Double.isFinite(x)||!Double.isFinite(y)||x<0||y<0||x>=w.getGuiScaledWidth()||y>=w.getGuiScaledHeight()){
+            write(Map.of("type","rejected","sequence",seq,"reason","pointer geometry mismatch"));return;
+        }
+        int button=scroll?0:request.get("button").getAsInt();double wheel=scroll?request.get("wheel").getAsDouble():0;
+        if(button<0||button>1||!Double.isFinite(wheel)||Math.abs(wheel)>3){write(Map.of("type","rejected","sequence",seq,"reason","unsupported pointer action"));return;}
+        var mouse=(dev.cim.scenemod.mixin.NativeMouseInvoker)(Object)mc.mouseHandler;long window=w.getWindow();String before=screen(mc);
+        var beforeState=NativeScreenState.observe(mc.screen);
+        mouse.cimscene$nativeMove(window,x*w.getScreenWidth()/w.getGuiScaledWidth(),y*w.getScreenHeight()/w.getGuiScaledHeight());
+        if(!screen(mc).equals(before)){write(Map.of("type","rejected","sequence",seq,"reason","screen changed during hover"));return;}
+        if(scroll)mouse.cimscene$nativeScroll(window,0,wheel);else {mouse.cimscene$nativePress(window,button,1,0);mouse.cimscene$nativePress(window,button,0,0);}
+        write(Map.of("type",scroll?"scroll":"pointer_click","sequence",seq,"tick",tick,"before",beforeState,"after",NativeScreenState.observe(mc.screen),"xy",List.of(x,y),"wheel",wheel));
     }
     private static void tick(ClientTickEvent.Post ignored){
         var mc=Minecraft.getInstance();tick++;
@@ -100,7 +119,7 @@ public final class NativeKeyInputProbe {
             String current=screen(mc);
             if(!census){write(Map.of("type","bindings","tick",tick,"bindings",Arrays.stream(mc.options.keyMappings).map(NativeKeyInputProbe::info).toList()));census=true;}
             if(!lastScreen.equals(current)){
-                write(Map.of("type","screen","tick",tick,"before",lastScreen,"after",current));lastScreen=current;
+                write(Map.of("type","screen","tick",tick,"before",lastScreen,"after",current,"state",NativeScreenState.observe(mc.screen)));lastScreen=current;
                 if(mc.screen!=null)try{write(Map.of("type","widgets","tick",tick,"screen",current,"tree",NativeScreenChrome.observe(mc.screen)));}
                 catch(RuntimeException gap){write(Map.of("type","widget_gap","tick",tick,"screen",current,"error",gap.toString()));}
             }
@@ -108,8 +127,9 @@ public final class NativeKeyInputProbe {
             if(!Files.isRegularFile(command))return;
             var req=JsonParser.parseString(Files.readString(command)).getAsJsonObject();long seq=req.get("sequence").getAsLong();
             if(seq<=sequence)return;sequence=seq;
-            String expected=req.get("screen").getAsString();boolean click=req.has("kind")&&req.get("kind").getAsString().equals("widget");
-            int duration=click?1:req.get("holdTicks").getAsInt();
+            String expected=req.get("screen").getAsString(),kind=req.has("kind")?req.get("kind").getAsString():"binding";
+            boolean click=kind.equals("widget"),point=kind.equals("pointer"),scroll=kind.equals("scroll");
+            int duration=click||point||scroll?1:req.get("holdTicks").getAsInt();
             if(held>=0||duration<1||duration>40||current.isEmpty()||!current.equals(expected)){
                 write(Map.of("type","rejected","sequence",seq,"reason","scope or hold duration","screen",current));return;}
             var ctx=context(mc);
@@ -120,6 +140,7 @@ public final class NativeKeyInputProbe {
                 }
             }
             if(click){widget(mc,req,seq);return;}
+            if(point||scroll){pointer(mc,req,seq,scroll);return;}
             String want=req.get("binding").getAsString();
             var matches=Arrays.stream(mc.options.keyMappings).filter(k->k.getName().equals(want)).toList();
             if(matches.size()!=1){write(Map.of("type","rejected","sequence",seq,"reason","missing or ambiguous native registration"));return;}

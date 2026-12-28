@@ -167,15 +167,13 @@ public final class NativeGuiDrawReceipt {
         if(!ITEM_MESHES||completed!=screen)return List.of();
         if(lastDrawnItems.size()!=last.size())throw new IllegalStateException("native item draw association lost");
         var out=new ArrayList<Map<String,Object>>();
-        var renderer=net.minecraft.client.Minecraft.getInstance().getItemRenderer();
         for(int ordinal=0;ordinal<lastDrawnItems.size();ordinal++){
             var actual=lastDrawnItems.get(ordinal);
             try{
-                if(renderer.getModel(actual.stack(),null,null,0)!=actual.model())throw new IllegalStateException("native item model selection differs");
                 var prior=capturedItems.stream().filter(x->x.model()==actual.model()&&ItemStack.matches(x.stack(),actual.stack())).findFirst().orElse(null);
                 if(prior==null){
                     if(capturedItems.size()>=256)throw new IllegalStateException("item appearance capture bound");
-                    var receipt=QuadDump.captureGuiItem(actual.stack(),directory);
+                    var receipt=QuadDump.captureGuiItem(actual.stack(),actual.model(),directory);
                     prior=new CapturedItem(actual.stack().copy(),actual.model(),receipt);capturedItems.add(prior);
                 }
                 out.add(Map.of("ordinal",ordinal,"actual",prior.receipt()));

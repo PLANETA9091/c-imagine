@@ -19,11 +19,12 @@ final class NativeSurfaceLibrary {
     private record Slot(int index,int x,int y,boolean active){}
     private record Stack(int index,String id,int count,com.google.gson.JsonObject components){}
     private record State(int hovered,List<Stack> stacks,Stack carried,Integer mouseX,Integer mouseY,String effect){}
-    private record Bounds(int x,int y,int w,int h){
+    record WidgetIdentity(int ordinal,String widgetClass,Bounds bounds){}
+    record Bounds(int x,int y,int w,int h){
         boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     private record Surface(String menu,String screen,int width,int height,int originX,int originY,
-                           List<Slot> slots,List<Bounds> widgets,List<State> states,String menuClass,List<DeclarativeMenuLayout.RawSlot> rawSlots){}
+                           List<Slot> slots,List<Bounds> widgets,List<WidgetIdentity> identities,List<State> states,String menuClass,List<DeclarativeMenuLayout.RawSlot> rawSlots){}
     private final Map<String,Surface> byMenu;
     private NativeSurfaceLibrary(Map<String,Surface> byMenu){this.byMenu=Map.copyOf(byMenu);}
     static NativeSurfaceLibrary load(Path pack)throws IOException{
@@ -38,6 +39,12 @@ final class NativeSurfaceLibrary {
                 for(var s:r.getAsJsonArray("slots")){var a=s.getAsJsonArray();int idx=a.get(0).getAsInt();
                     if(!ids.add(idx))throw new IOException("duplicate native surface slot");slots.add(new Slot(idx,a.get(1).getAsInt(),a.get(2).getAsInt(),a.get(3).getAsBoolean()));}
                 List<Bounds> widgets=new ArrayList<>();for(var w:r.getAsJsonArray("widgets")){var a=w.getAsJsonArray();widgets.add(new Bounds(a.get(0).getAsInt(),a.get(1).getAsInt(),a.get(2).getAsInt(),a.get(3).getAsInt()));}
+                List<WidgetIdentity> identities=new ArrayList<>();
+                if(r.has("widgetIdentities"))for(var entry0:r.getAsJsonArray("widgetIdentities")){
+                    var a=entry0.getAsJsonObject();var b=a.getAsJsonArray("bounds");var bounds=new Bounds(b.get(0).getAsInt(),b.get(1).getAsInt(),b.get(2).getAsInt(),b.get(3).getAsInt());
+                    if(!widgets.contains(bounds))throw new IOException("widget identity not in observed bounds");
+                    identities.add(new WidgetIdentity(a.get("ordinal").getAsInt(),a.get("class").getAsString(),bounds));
+                }
                 List<State> states=new ArrayList<>();
                 for(var x:r.getAsJsonArray("states")){var a=x.getAsJsonObject();String effect=a.get("effect").getAsString();
                     if(!effect.matches("c-imagine:surface/[0-9a-f]{16}/frame_[0-9]{4}")||zip.getEntry("assets/c-imagine/post_effect/"+effect.split(":",2)[1]+".json")==null)
@@ -64,7 +71,7 @@ final class NativeSurfaceLibrary {
                     }
                     if(!rawIds.equals(ids)||menuClass.isBlank())throw new IOException("incomplete source native identity");
                 }
-                var surface=new Surface(menu,screen,width,height,origin.get(0).getAsInt(),origin.get(1).getAsInt(),List.copyOf(slots),List.copyOf(widgets),List.copyOf(states),menuClass,List.copyOf(rawSlots));
+                var surface=new Surface(menu,screen,width,height,origin.get(0).getAsInt(),origin.get(1).getAsInt(),List.copyOf(slots),List.copyOf(widgets),List.copyOf(identities),List.copyOf(states),menuClass,List.copyOf(rawSlots));
                 if(profiles.put(menu,surface)!=null)throw new IOException("duplicate native surface profile");
             }
             return new NativeSurfaceLibrary(profiles);
@@ -93,6 +100,11 @@ final class NativeSurfaceLibrary {
         double x=x(s,p)-s.originX,y=y(s,p)-s.originY;
         for(var slot:s.slots)if(slot.active&&x>=slot.x-1&&x<slot.x+17&&y>=slot.y-1&&y<slot.y+17)return slot.index;
         return -1;
+    }
+    String screenClass(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view){var s=verified(layout,view);return s==null?null:s.screen;}
+    WidgetIdentity widgetAt(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer p){
+        var s=verified(layout,view);if(s==null)return null;double px=x(s,p),py=y(s,p);
+        var candidates=s.identities.stream().filter(w->w.bounds.contains(px,py)).toList();return candidates.size()==1?candidates.getFirst():null;
     }
     Integer hitSlot(DeclarativeMenuLayout.Resolved layout,NativeContainerOpenEvent.View view,ScreenPointer pointer){
         Surface s=verified(layout,view);if(s==null)return null;double px=x(s,pointer),py=y(s,pointer);if(s.widgets.stream().anyMatch(w->w.contains(px,py)))return null;int hovered=hovered(s,pointer);return hovered<0?null:hovered;

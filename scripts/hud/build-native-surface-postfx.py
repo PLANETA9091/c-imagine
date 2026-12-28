@@ -73,7 +73,7 @@ def batches(row):
         if (b['shader'] not in ('rendertype_entity_translucent_cull','rendertype_entity_cutout') or not b['cull'] or b['cullMode']!=1029 or b['frontFace']!=2305
             or not math.isfinite(float(b['fogStart'])) and float(b['fogStart'])!=float('inf')):
             raise ValueError('unsupported native item shader state')
-        if any(math.sqrt(sum(v[i]*v[i] for i in range(3)))>float(b['fogStart'])for q in b['quads']for v in q['vertices']):
+        if float(b['fogColor'][3])!=0.0 and any(math.sqrt(sum(v[i]*v[i] for i in range(3)))>float(b['fogStart'])for q in b['quads']for v in q['vertices']):
             raise ValueError('native item fog must be translated')
         kind=5 if b['shader']=='rendertype_entity_cutout' else 4
         # Native 1.21.1 OverlayTexture constructor sets white row V=10,
@@ -92,7 +92,8 @@ def crosshair_mask(jar):
     mask=[sum(1<<x for x in range(w)if img.getpixel((x,y))[3])for y in range(h)]
     return {'size':[w,h],'rows':mask,'sha256':hashlib.sha256(raw).hexdigest(),'scope':'expected first-person native HUD, matching GUI dimensions'}
 
-def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
+def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standalone=False,tile_size=16):
+    if tile_size not in (2,4,8,16,32):raise ValueError("unsupported native tile size")
     frames=[];sources=[source,*additional];menu=screen=None
     for run,path in enumerate(sources):
         rows=[json.loads(line)for line in path.read_text().splitlines()]
@@ -101,6 +102,24 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
         if menu is None:menu=op['menu'];screen=op['screen']
         elif (menu,screen)!=(op['menu'],op['screen']):raise ValueError('source menu identity changed')
         for f0 in observed:f0['_run']=run;frames.append(f0)
+    screen_state=None;observed_frame_count=len(frames);stable_frames=None
+    if standalone:
+        if menu or not screen or additional:raise ValueError('standalone source must be a single real noncontainer screen')
+        screen_state=frames[0].get('nativeScreenState');
+        if not screen_state or 'providerGap'in screen_state or any(f.get('nativeScreenState')!=screen_state for f in frames):raise ValueError('standalone native state identity changed')
+        # A stable document view is a state, not a fabricated still. Require
+        # repeated identical actual geometry/resource batches before serving;
+        # alternate observed frames remain outside this first static profile.
+        signatures=collections.Counter();indexed=[]
+        for f0 in frames:
+            bs=batches(f0);signature=hashlib.sha256(json.dumps(bs,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+            signatures[signature]+=1;indexed.append((signature,f0))
+        sig,stable_frames=signatures.most_common(1)[0]
+        if stable_frames<3:raise ValueError('native screen is not stable; requires animated transport')
+        frames=[f0 for h,f0 in indexed if h==sig]
+        menu='screen:'+hashlib.sha256(json.dumps(screen_state,sort_keys=True,separators=(',',':')).encode()).hexdigest()[:24]
+        for f0 in frames:
+            f0['menu']=menu;f0['slots']=[];f0['guiOrigin']=[0,0];f0['hoveredSlot']=-1
     width,height=frames[0]['guiWidth'],frames[0]['guiHeight'];origin=frames[0]['guiOrigin']
     if not menu or not screen:raise ValueError('source menu identity missing')
     def slotmap(row):return [(s['index'],s['x'],s['y'],s['active'])for s in row['slots']]
@@ -134,7 +153,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
         sensitive=carry[1]!=0 or any(s[0]==hovered and s[2]>0 for s in state)
         mouse=tuple(row['nativeGuiDraws']['mouse']) if sensitive else None
         widgets=row.get('nativeChrome',{}).get('widgets',[])
-        if any(w.get('hovered') for w in widgets):continue
+        if not standalone and any(w.get('hovered') for w in widgets):continue
         try:draws=batches(row)
         except ValueError:continue
         candidate=(hovered,state,carry,mouse)
@@ -158,7 +177,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
         x,y,_,_=positions[sha];atlas.paste(Image.frombytes('RGBA',(w,h),raw),(x,y))
         assert atlas.crop((x,y,x+w,y+h)).tobytes()==raw
     texture_png=io.BytesIO();atlas.save(texture_png,format='PNG')
-    cols,rows=math.ceil(width/16),math.ceil(height/16)
+    cols,rows=math.ceil(width/tile_size),math.ceil(height/tile_size)
     words=[];triangles={};bins={};observations=0;peak=0;tables=[]
     def append(block):o=len(words);words.extend(block);return o
     prefix='surface/'+hashlib.sha256(menu.encode()).hexdigest()[:16]
@@ -191,14 +210,14 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
                     key=b''.join(payload);observations+=1
                     if key not in triangles:triangles[key]=append(payload)
                     address=triangles[key]
-                    x1=max(0,math.floor(max(clip[0],min(v[0]for v in corners))/16));x2=min(cols-1,math.floor(min(clip[2],max(v[0]for v in corners))/16))
-                    y1=max(0,math.floor(max(clip[1],min(v[1]for v in corners))/16));y2=min(rows-1,math.floor(min(clip[3],max(v[1]for v in corners))/16))
+                    x1=max(0,math.floor(max(clip[0],min(v[0]for v in corners))/tile_size));x2=min(cols-1,math.floor(min(clip[2],max(v[0]for v in corners))/tile_size))
+                    y1=max(0,math.floor(max(clip[1],min(v[1]for v in corners))/tile_size));y2=min(rows-1,math.floor(min(clip[3],max(v[1]for v in corners))/tile_size))
                     for yy in range(y1,y2+1):
                         for xx in range(x1,x2+1):tile[yy*cols+xx].append(address)
         table=[]
         for hits in tile:
             key=tuple(hits);peak=max(peak,len(hits))
-            if len(hits)>128:raise ValueError('native tile capacity')
+            if len(hits)>128:raise ValueError(f'native tile capacity {len(hits)} at size {tile_size} cell {len(table)}')
             if key not in bins:bins[key]=append([u(len(hits)),*(u(i)for i in hits)])
             table.append(bins[key])
         frameTable=append([u(i)for i in table]);idx=len(tables);effect=f'c-imagine:{prefix}/frame_{idx:04d}'
@@ -208,12 +227,15 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
     if Image.open(io.BytesIO(page.getvalue())).tobytes()!=raw:raise ValueError('native geometry bytes differ')
     with zipfile.ZipFile(basepack)as z:entries={i.filename:z.read(i)for i in z.infolist()if not i.is_dir()}
     old=dict(entries);data_name=prefix.replace('/','_')+'_geometry';tex_name=prefix.replace('/','_')+'_resources'
-    try:manifest=json.loads(entries['assets/cimhud/native-surfaces.json'])
+    manifest_path='assets/cimhud/native-screens.json' if standalone else 'assets/cimhud/native-surfaces.json'
+    try:manifest=json.loads(entries[manifest_path])
     except KeyError:manifest=[]
     if any(p['menu']==menu for p in manifest):raise ValueError('surface registered twice')
-    widgets=[w['bounds'] for w in frames[0]['nativeChrome']['widgets'] if w.get('visible') and w.get('active')]
-    profile={'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables}
+    observed_widgets=[w for w in frames[0]['nativeChrome']['widgets'] if w.get('visible') and w.get('active')]
+    widgets=[w['bounds'] for w in observed_widgets]
+    profile={'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'widgetIdentities':[{k:w[k]for k in ('ordinal','class','bounds')}for w in observed_widgets],'states':tables,'tileSize':tile_size}
     if identity is not None:profile['nativeIdentity']=identity
+    if standalone:profile['nativeScreenState']=screen_state;profile['observedFrames']=observed_frame_count;profile['stableFrames']=stable_frames;profile['sourceMouse']=frames[0]['nativeGuiDraws']['mouse']
     cancellation=crosshair_mask(crosshair_jar) if crosshair_jar else None
     if cancellation:
         viewport=frames[0]['nativeGuiDraws']['primitives'][0]['drawTransform']['viewport']
@@ -222,10 +244,10 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
         cancellation['guiScale']=scale;cancellation['sourceFramebuffer']=physical
         profile['crosshairCompensation']=cancellation
     manifest.append(profile)
-    entries['assets/cimhud/native-surfaces.json']=json.dumps(manifest,separators=(',',':')).encode()
+    entries[manifest_path]=json.dumps(manifest,separators=(',',':')).encode()
     entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
-    shader_name='menu_surface_crosshair' if cancellation else 'menu_surface'
-    shader=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_text()
+    shader_name=('menu_surface_crosshair' if cancellation else 'menu_surface')+(f'_t{tile_size}' if tile_size!=16 else '')
+    shader=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_text().replace('floor(gui/16.0)',f'floor(gui/{tile_size}.0)')
     if cancellation:
         pattern=','.join(str(v)+'u'for v in cancellation['rows'])
         hook='''    // Stock native crosshair is an opaque binary-white INVERT sprite.
@@ -257,14 +279,15 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
         if key in entries:raise ValueError('surface effect collision')
         entries[key]=json.dumps(chain,separators=(',',':')).encode()
     for k,v in old.items():
-        if k not in ('assets/cimhud/native-surfaces.json','assets/c-imagine/shaders/post/menu_surface.fsh','assets/c-imagine/shaders/post/menu_surface_crosshair.fsh') and entries[k]!=v:raise ValueError('base pack changed')
+        if k not in ('assets/cimhud/native-surfaces.json','assets/cimhud/native-screens.json','assets/c-imagine/shaders/post/menu_surface.fsh','assets/c-imagine/shaders/post/menu_surface_crosshair.fsh') and entries[k]!=v:raise ValueError('base pack changed')
     with zipfile.ZipFile(outpack,'w',compression=zipfile.ZIP_DEFLATED)as z:
         for k,v in sorted(entries.items()):z.writestr(k,v)
     result={'menu':menu,'actual_source_frames':len(frames),'observed_hover_slots':sorted(observed_hover),'gated_states':len(tables),'actual_selected_source_draws':dict(counts),'original_texture_pages':len(allpages),'native_triangle_observations':observations,'unique_triangles':len(triangles),'max_tile_triangles':peak,'geometry_dimensions':[dw,dh],'texture_dimensions':[aw,ah],'target_render_verified':False}
+    if standalone:result.update({'nativeScreenState':screen_state,'totalActualSourceFrames':observed_frame_count,'stableFrames':stable_frames})
     report.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--cancel-crosshair-from',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[])
+    p.add_argument('--standalone-screen',action='store_true');p.add_argument('--tile-size',type=int,default=16);p.add_argument('--cancel-crosshair-from',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[])
     for n in ('source','basepack','outpack','report'):p.add_argument(n,type=Path)
-    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source,a.cancel_crosshair_from)
+    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source,a.cancel_crosshair_from,a.standalone_screen,a.tile_size)

@@ -9,5 +9,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(MouseHandler.class)
 public interface NativeMouseInvoker {
     @Invoker("onMove") void cimscene$nativeMove(long window,double x,double y);
+    @Invoker("onScroll") void cimscene$nativeScroll(long window,double x,double y);
     @Invoker("onPress") void cimscene$nativePress(long window,int button,int action,int mods);
 }

@@ -8,18 +8,22 @@ from PIL import Image
 def fp(x):return struct.unpack('<f',struct.pack('<f',x))[0]
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('pack',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[]);p.add_argument('--crosshair-source',type=Path);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('pack',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[]);p.add_argument('--standalone-screen',action='store_true');p.add_argument('--crosshair-source',type=Path);a=p.parse_args()
  paths=[a.source,*a.additional_source];frames=[{r['sample']:r for l in path.open()if(r:=json.loads(l))['type']=='frame'}for path in paths];menu=next(iter(frames[0].values()))['menu']
  with zipfile.ZipFile(a.pack)as z:
-  profile=next(x for x in json.loads(z.read('assets/cimhud/native-surfaces.json'))if x['menu']==menu)
+  if a.standalone_screen:
+   state=next(iter(frames[0].values()))['nativeScreenState'];profile=next(x for x in json.loads(z.read('assets/cimhud/native-screens.json'))if x['nativeScreenState']==state)
+   assert profile['observedFrames']==len(frames[0]) and profile['stableFrames']>=3
+   for row in frames[0].values():row['hoveredSlot']=-1;row['slots']=[]
+  else:profile=next(x for x in json.loads(z.read('assets/cimhud/native-surfaces.json'))if x['menu']==menu)
   if a.crosshair_source:
    with zipfile.ZipFile(a.crosshair_source)as src:original=src.read('assets/minecraft/textures/gui/sprites/hud/crosshair.png')
    image=Image.open(io.BytesIO(original)).convert('RGBA');mask=profile['crosshairCompensation'];assert image.size==tuple(mask['size'])==(15,15);assert hashlib.sha256(original).hexdigest()==mask['sha256']
    assert mask['rows']==[sum(1<<x for x in range(15)if image.getpixel((x,y))[3])for y in range(15)]
    assert sum(r.bit_count()for r in mask['rows'])==17;assert mask['guiScale']>=1;assert [math.ceil(x/mask['guiScale'])for x in mask['sourceFramebuffer']]==profile['gui']
-   shader=z.read('assets/c-imagine/shaders/post/menu_surface_crosshair.fsh').decode();assert 'uint[15]('+','.join(str(v)+'u'for v in mask['rows'])+')' in shader;assert 'const int nativeScale='+str(mask['guiScale'])+';' in shader
+   chain=json.loads(z.read('assets/c-imagine/post_effect/'+profile['states'][0]['effect'].split(':',1)[1]+'.json'));shader_name=chain['passes'][1]['fragment_shader'].split(':',1)[1];shader=z.read('assets/c-imagine/shaders/'+shader_name+'.fsh').decode();assert 'uint[15]('+','.join(str(v)+'u'for v in mask['rows'])+')' in shader;assert 'const int nativeScale='+str(mask['guiScale'])+';' in shader
    assert 'assets/minecraft/textures/gui/sprites/hud/crosshair.png' not in z.namelist(), 'native normal-game crosshair was globally changed'
-  width,height=profile['gui'];cols,rows=math.ceil(width/16),math.ceil(height/16)
+  width,height=profile['gui'];tile_size=profile.get('tileSize',16);cols,rows=math.ceil(width/tile_size),math.ceil(height/tile_size)
   first=profile['states'][0]['effect'].split(':',1)[1];prefix=first.rsplit('/',1)[0].replace('/','_')
   raw=Image.open(io.BytesIO(z.read('assets/c-imagine/textures/effect/'+prefix+'_geometry.png'))).convert('RGBA').tobytes()
   atlas=Image.open(io.BytesIO(z.read('assets/c-imagine/textures/effect/'+prefix+'_resources.png'))).convert('RGBA')
@@ -62,8 +66,8 @@ def main():
      for order in [(0,1,2),(2,3,0)]:
       corners=[v[i+k]for k in order];canon=tuple((fp(k[0]),fp(k[1]),fp(k[2]),k[3],fp(k[4]),fp(k[5]),k[6])for k in corners);t=(flags,canon,tuple(fp(x)for x in clip),sha,wrap,tuple(fp(x)for x in b['shaderColor']));
       if kind in (4,5):t+=(tuple(fp(x)for k in corners for x in k[7])+tuple(fp(x)for d0 in b['lightDirections']for x in d0),)
-      for yy in range(max(0,math.floor(max(clip[1],min(k[1]for k in corners))/16)),min(rows-1,math.floor(min(clip[3],max(k[1]for k in corners))/16))+1):
-       for xx in range(max(0,math.floor(max(clip[0],min(k[0]for k in corners))/16)),min(cols-1,math.floor(min(clip[2],max(k[0]for k in corners))/16))+1):expected[yy*cols+xx].append(t)
+      for yy in range(max(0,math.floor(max(clip[1],min(k[1]for k in corners))/tile_size)),min(rows-1,math.floor(min(clip[3],max(k[1]for k in corners))/tile_size))+1):
+       for xx in range(max(0,math.floor(max(clip[0],min(k[0]for k in corners))/tile_size)),min(cols-1,math.floor(min(clip[2],max(k[0]for k in corners))/tile_size))+1):expected[yy*cols+xx].append(t)
    effect=json.loads(z.read('assets/c-imagine/post_effect/'+state['effect'].split(':',1)[1]+'.json'));assert effect['passes'][1]['uniforms']['SurfaceConfig'][1]['value']==state['frameTable']
    for cell,draws in enumerate(expected):
     ptr=n(state['frameTable']+cell);actual=[triangle(n(ptr+1+i))for i in range(n(ptr))];assert actual==draws, (state['hoveredSlot'],cell);count+=1

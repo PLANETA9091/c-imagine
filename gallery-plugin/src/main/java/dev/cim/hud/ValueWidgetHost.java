@@ -32,6 +32,8 @@ public final class ValueWidgetHost implements Listener {
     private final Map<UUID,ContainerSession> containers=new HashMap<>();
     private final NativeContainerRenderer containerRenderer;
     private final NativeSurfaceLibrary nativeSurfaces;
+    private final NativeClientScreenLibrary clientScreens;
+    private final Map<UUID,NativeClientScreenLibrary.Screen> clientScreenSessions=new HashMap<>();
     private final ChatInputCapture chatInput;
     private final ModMenuHub modHub;
     private final PonderDemoData ponderDemo;
@@ -72,6 +74,7 @@ public final class ValueWidgetHost implements Listener {
         if(Boolean.getBoolean("cim.f2v.containerHost"))renderer=new NativeContainerRenderer(plugin,actualPack,atlas);
         containerRenderer=renderer;
         nativeSurfaces=Boolean.getBoolean("cim.hud.nativeSurfaceProof")?NativeSurfaceLibrary.load(actualPack):null;
+        clientScreens=nativeSurfaces==null?null:NativeClientScreenLibrary.load(actualPack);
         chatInput=new ChatInputCapture(plugin);
         modHub=Boolean.getBoolean("cim.f2v.modHub")?new ModMenuHub(Path.of(System.getProperty("user.dir"),"mods")):null;
         PonderDemoData proof=null;
@@ -217,6 +220,14 @@ public final class ValueWidgetHost implements Listener {
         s.pointer.look(p.getYaw(),p.getPitch());
         try{
             var layout=resolveContainer(s.open.view());
+            if(button==0&&clientScreens!=null){
+                var widget=nativeSurfaces.widgetAt(layout,s.open.view(),s.pointer);
+                var destination=clientScreens.destination(nativeSurfaces.screenClass(layout,s.open.view()),widget);
+                if(destination!=null){
+                    clientScreenSessions.put(p.getUniqueId(),destination);
+                    plugin.getLogger().info("[cim-client-screen] source-observed widget transition -> "+destination.state());return;
+                }
+            }
             if(layout==null){
                 if(nativeSurfaces.effect(null,s.open.view(),s.pointer)==null)return;
                 Integer index=nativeSurfaces.hitSlot(null,s.open.view(),s.pointer);
@@ -270,6 +281,11 @@ public final class ValueWidgetHost implements Listener {
         if(c!=null){
             try{
                 c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
+                var clientScreen=clientScreenSessions.get(p.getUniqueId());
+                if(clientScreen!=null){
+                    if(!c.presentation.activatePostEffect(clientScreen.effect())){clientScreenSessions.remove(p.getUniqueId());return;}
+                    frame.free(c.pointer.x(),c.pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);return;
+                }
                 var layout=resolveContainer(c.open.view());
                 String nativeEffect=nativeSurfaces==null?null:nativeSurfaces.effect(layout,c.open.view(),c.pointer);
                 if(nativeEffect!=null&&c.presentation.activatePostEffect(nativeEffect)){
@@ -294,6 +310,7 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onSwing(PlayerAnimationEvent event){
         Player p=event.getPlayer();
+        if(clientScreenSessions.containsKey(p.getUniqueId())){event.setCancelled(true);return;}
         PonderDemoSession ponder=ponderSessions.get(p.getUniqueId());
         if(ponder!=null){event.setCancelled(true);if(ponder.click(p))close(p);return;}
         HubSession hub=hubs.get(p.getUniqueId());
@@ -322,6 +339,7 @@ public final class ValueWidgetHost implements Listener {
         Player p=event.getPlayer();
         var c=containers.get(p.getUniqueId());
         if(open(p))event.setCancelled(true);
+        if(clientScreenSessions.containsKey(p.getUniqueId()))return;
         if(c!=null&&event.getHand()==org.bukkit.inventory.EquipmentSlot.HAND&&
             (event.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_AIR||event.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK))
             containerClick(p,c,1);
@@ -333,7 +351,7 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
-        chatInput.cancel(p);
+        clientScreenSessions.remove(p.getUniqueId());chatInput.cancel(p);
         PonderDemoSession ponder=ponderSessions.remove(p.getUniqueId());
         if(ponder!=null){ponder.close();hud.hide(p);camera.release(p,"screen");return;}
         HubSession hub=hubs.remove(p.getUniqueId());
