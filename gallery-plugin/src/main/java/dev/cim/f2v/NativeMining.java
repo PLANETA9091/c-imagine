@@ -11,14 +11,15 @@ import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 
-/** Native targetable full-cell carriers receive genuine START/ABORT
- * (Paper BlockDamage events). Never infer a hold from an attack on a
- * nontargetable LIGHT/interaction entity: that client has no release packet. */
+/** Genuine START/ABORT (Paper BlockDamage events) for full-cell carriers
+ * and certified partial-input transports. Never infer a hold from an
+ * attack on a nontargetable LIGHT/interaction entity. */
 final class NativeMining implements Listener {
     private final GalleryPlugin plugin;
     private final LiveLane lane;
     private final Map<UUID,Mining> active=new HashMap<>();
     private final NativeCrack cracks;
+    private final PartialMiningTarget partial;
     private final Map<UUID,Long> cooldowns=new HashMap<>();
     private long clock;
     private static final int MAX_LOOK_SETTLE_TICKS=3;
@@ -30,7 +31,7 @@ final class NativeMining implements Listener {
             tool=p.getInventory().getItemInMainHand().clone();slot=p.getInventory().getHeldItemSlot();grounded=p.isOnGround();
         }
     }
-    NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;this.cracks=new NativeCrack(plugin);}
+    NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;this.cracks=new NativeCrack(plugin);this.partial=new PartialMiningTarget(plugin,lane);}
     void start(){
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
@@ -63,7 +64,7 @@ final class NativeMining implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void begin(BlockDamageEvent event){
         Player p=event.getPlayer();Block b=event.getBlock();stop(p,"replaced");
-        if(p.getGameMode()!=GameMode.SURVIVAL||b.getType()!=Material.BARRIER)return;
+        if(p.getGameMode()!=GameMode.SURVIVAL||!(b.getType()==Material.BARRIER||b.getType()==Material.LIGHT&&partial.matches(p,b)))return;
         String id=lane.carried(b);if(id==null)return;
         event.setCancelled(true); // the vanilla barrier has no legitimate progress
         String state=lane.stateAt(b);
@@ -95,20 +96,22 @@ final class NativeMining implements Listener {
         return true;
     }
     @EventHandler public void abort(BlockDamageAbortEvent e){var m=active.get(e.getPlayer().getUniqueId());if(m!=null&&m.block.equals(e.getBlock()))stop(e.getPlayer(),"ABORT");}
-    @EventHandler public void slot(PlayerItemHeldEvent e){stop(e.getPlayer(),"held slot");}
-    @EventHandler public void quit(PlayerQuitEvent e){stop(e.getPlayer(),"quit");cooldowns.remove(e.getPlayer().getUniqueId());}
-    @EventHandler public void teleport(PlayerTeleportEvent e){stop(e.getPlayer(),"teleport");}
-    @EventHandler public void mode(PlayerGameModeChangeEvent e){stop(e.getPlayer(),"mode");}
-    @EventHandler public void menu(InventoryOpenEvent e){if(e.getPlayer() instanceof Player p)stop(p,"menu");}
-    @EventHandler public void disable(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin)cracks.clear();}
+    @EventHandler public void slot(PlayerItemHeldEvent e){stop(e.getPlayer(),"held slot");partial.clear(e.getPlayer());}
+    @EventHandler public void quit(PlayerQuitEvent e){stop(e.getPlayer(),"quit");partial.clear(e.getPlayer());cooldowns.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void teleport(PlayerTeleportEvent e){stop(e.getPlayer(),"teleport");partial.clear(e.getPlayer());}
+    @EventHandler public void mode(PlayerGameModeChangeEvent e){stop(e.getPlayer(),"mode");partial.clear(e.getPlayer());}
+    @EventHandler public void menu(InventoryOpenEvent e){if(e.getPlayer() instanceof Player p){stop(p,"menu");partial.clear(p);}}
+    @EventHandler public void disable(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin){partial.clearAll();cracks.clear();}}
     private void tick(){
         clock++;cooldowns.entrySet().removeIf(e->e.getValue()<=clock);
+        for(Player p:Bukkit.getOnlinePlayers())partial.refresh(p,contextGap(p)==null);
         for(var id:List.copyOf(active.keySet())){
             Player p=Bukkit.getPlayer(id);var m=active.get(id);if(m==null)continue;
             if(p==null){active.remove(id);continue;}
             String gap=contextGap(p);
             if(gap!=null||!p.getWorld().equals(m.block.getWorld())
                     ||!m.block.getWorld().isChunkLoaded(m.block.getX()>>4,m.block.getZ()>>4)
+                    ||m.block.getType()==Material.LIGHT&&!partial.matches(p,m.block)
                     ||!m.id.equals(lane.carried(m.block))||!m.state.equals(lane.stateAt(m.block))
                     ||!m.carrier.equals(DisplayCarriers.miningIdentity(m.block))
                     ||p.getInventory().getHeldItemSlot()!=m.slot||!m.tool.equals(p.getInventory().getItemInMainHand())){
@@ -144,7 +147,7 @@ final class NativeMining implements Listener {
                 boolean removed;
                 NativeMiningPermit.arm(key);
                 try{removed=p.breakBlock(m.block);}finally{NativeMiningPermit.clear();}
-                if(removed)cooldowns.put(p.getUniqueId(),clock+5);
+                if(removed){partial.clear(p);cooldowns.put(p.getUniqueId(),clock+5);}
                 log("Bukkit native transaction result="+removed+" at "+m.block.getLocation());
                 continue;
             }

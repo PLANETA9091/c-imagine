@@ -1433,7 +1433,12 @@ boolean liveReady() {
         }
         try{
             var relative=event.getClickedPosition(); var at=relative==null?null:relative.add(clicked.getLocation().toVector());
-            if(!placeOrUse(player,bridge,clicked,event.getBlockFace(),clickedId,at)){
+            var face=event.getBlockFace();
+            if(clickedId!=null&&clicked.getType()==Material.LIGHT){
+                var actual=sourceShapeHit(player,clicked);if(actual==null)return;
+                at=actual.getHitPosition();face=actual.getHitBlockFace();
+            }
+            if(!placeOrUse(player,bridge,clicked,face,clickedId,at)){
                 player.sendActionBar(net.kyori.adventure.text.Component.text("This native interaction is not supported yet"));
             }
         }catch(RuntimeException failure){

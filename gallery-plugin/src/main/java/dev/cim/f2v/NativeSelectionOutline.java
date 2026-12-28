@@ -71,6 +71,12 @@ final class NativeSelectionOutline {
     static void unload(Chunk c){
         SHAPES.keySet().removeIf(k->k.world().equals(c.getWorld().getUID())&&(k.x()>>4)==c.getX()&&(k.z()>>4)==c.getZ());
     }
+    /** The nearest source shape selected this tick, not its collision holder. */
+    static Block selected(Player p){
+        Visible v=VISIBLE.get(p.getUniqueId());Key k=v==null?null:v.key();
+        if(k==null||!k.world().equals(p.getWorld().getUID())||!p.getWorld().isChunkLoaded(k.x()>>4,k.z()>>4))return null;
+        return p.getWorld().getBlockAt(k.x(),k.y(),k.z());
+    }
     private static void clear(UUID id){Visible old=VISIBLE.remove(id);if(old!=null)old.lines().forEach(ItemDisplay::remove);}
     private static Key select(Player p){
         Location eye=p.getEyeLocation();Vector a=eye.toVector(),dir=eye.getDirection();
