@@ -230,6 +230,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         Path mods = Path.of(System.getProperty("user.dir"), "mods");
         LiveLane lane = new LiveLane(getLogger(), this, mods);
         lane.readCarriersOnce(armed||survivalArmed);
+        if(gameplay)NativeSelectionOutline.start(this);
         if (survivalArmed || gameplay) {
             // the survival legs ride Bukkit events (the carrier guard, the chunk
             // adoption, the world save, the break path) — the old ScreenHud was a
@@ -753,6 +754,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     private NativeKineticLayerProbe kineticLayerProbe;
     @Override
     public void onDisable() {
+        NativeSelectionOutline.stop();
         if(containerHudProbe!=null)containerHudProbe.stop();
         if(widgetHost!=null)widgetHost.stop();
         if (kineticProbe != null) kineticProbe.stop();

@@ -502,7 +502,10 @@ final class LiveBridge {
     }
 
     record Placement(String id, int x, int y, int z, String state, String blockEntity,
-                     List<org.bukkit.util.BoundingBox> collision) {
+                     List<org.bukkit.util.BoundingBox> collision,List<org.bukkit.util.BoundingBox> selection,List<NativeSelectionOutline.Edge> edges) {
+        Placement(String id,int x,int y,int z,String state,String blockEntity,List<org.bukkit.util.BoundingBox> collision){
+            this(id,x,y,z,state,blockEntity,collision,new java.util.ArrayList<>(),new java.util.ArrayList<>());
+        }
     }
 
     /**
@@ -630,10 +633,16 @@ final class LiveBridge {
                 placements.getLast().collision().add(new org.bukkit.util.BoundingBox(
                         Double.parseDouble(p[1]), Double.parseDouble(p[2]), Double.parseDouble(p[3]),
                         Double.parseDouble(p[4]), Double.parseDouble(p[5]), Double.parseDouble(p[6])));
+            } else if (line.startsWith("placedselect\t")&&!placements.isEmpty()) {
+                String[] p=line.split("\t",7);
+                placements.getLast().selection().add(new org.bukkit.util.BoundingBox(Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),Double.parseDouble(p[4]),Double.parseDouble(p[5]),Double.parseDouble(p[6])));
+            } else if (line.startsWith("placededge\t")&&!placements.isEmpty()) {
+                String[] p=line.split("\t",7);
+                placements.getLast().edges().add(new NativeSelectionOutline.Edge(Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),Double.parseDouble(p[4]),Double.parseDouble(p[5]),Double.parseDouble(p[6])));
             } else if (line.startsWith("placedbe\t") && !placements.isEmpty()) {
                 Placement last = placements.removeLast();
                 placements.add(new Placement(last.id(), last.x(), last.y(), last.z(), last.state(),
-                        line.substring(9), last.collision()));
+                        line.substring(9), last.collision(),last.selection(),last.edges()));
             }
         }
         State state = parse(answer);
@@ -648,7 +657,7 @@ final class LiveBridge {
             }
         }
         return new UseOn(state, placements.stream().map(p -> new Placement(
-                p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()))).toList(), blockActed,
+                p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()),List.copyOf(p.selection()),List.copyOf(p.edges()))).toList(), blockActed,
                 neighbourCentres(clicked, face));
     }
 

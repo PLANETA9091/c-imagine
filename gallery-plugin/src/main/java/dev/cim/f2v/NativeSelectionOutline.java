@@ -1,0 +1,130 @@
+package dev.cim.f2v;
+
+import java.util.*;
+import org.bukkit.*;
+import org.bukkit.block.Block;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/** Source selection geometry, distinct from physical collision. Private
+ * world-space line rendering; not a claim of exact source screen-space AA. */
+final class NativeSelectionOutline {
+    record Edge(double x1,double y1,double z1,double x2,double y2,double z2){}
+    record Shape(List<BoundingBox> boxes,List<Edge> edges){}
+    record Key(UUID world,int x,int y,int z){}
+    private record Visible(Key key,List<ItemDisplay> lines){}
+    private static final Map<Key,Shape> SHAPES=new HashMap<>();
+    private static final Map<UUID,Visible> VISIBLE=new HashMap<>();
+    private static JavaPlugin plugin;
+    private static final java.util.regex.Pattern PDC=java.util.regex.Pattern.compile("sel_(-?\\d+)_(-?\\d+)_(-?\\d+)");
+    private static NamespacedKey pdc(Block b){return new NamespacedKey("cim","sel_"+b.getX()+"_"+b.getY()+"_"+b.getZ());}
+    private static Key key(Block b){return new Key(b.getWorld().getUID(),b.getX(),b.getY(),b.getZ());}
+    static void start(JavaPlugin owner){
+        plugin=owner;
+        Bukkit.getScheduler().runTaskTimer(owner,NativeSelectionOutline::tick,1,1);
+    }
+    static void stop(){for(var row:VISIBLE.values())row.lines().forEach(ItemDisplay::remove);VISIBLE.clear();SHAPES.clear();}
+    static void remove(Block at){
+        Key k=key(at);SHAPES.remove(k);at.getChunk().getPersistentDataContainer().remove(pdc(at));
+        for(UUID id:List.copyOf(VISIBLE.keySet()))if(VISIBLE.get(id).key().equals(k))clear(id);
+    }
+    static List<BoundingBox> boxes(Block at){Shape s=SHAPES.get(key(at));return s==null?List.of():s.boxes();}
+    static void put(Block at,List<BoundingBox> boxes,List<Edge> edges){
+        if(boxes.isEmpty()||edges.isEmpty()||boxes.size()>256||edges.size()>256)return;
+        Shape s=new Shape(List.copyOf(boxes),List.copyOf(edges));SHAPES.put(key(at),s);
+        StringBuilder text=new StringBuilder();
+        for(BoundingBox b:boxes)text.append("b,").append(b.getMinX()).append(',').append(b.getMinY()).append(',').append(b.getMinZ()).append(',').append(b.getMaxX()).append(',').append(b.getMaxY()).append(',').append(b.getMaxZ()).append(';');
+        for(Edge e:edges)text.append("e,").append(e.x1()).append(',').append(e.y1()).append(',').append(e.z1()).append(',').append(e.x2()).append(',').append(e.y2()).append(',').append(e.z2()).append(';');
+        at.getChunk().getPersistentDataContainer().set(pdc(at),PersistentDataType.STRING,text.toString());
+    }
+    static void adopt(Chunk c){
+        var p=c.getPersistentDataContainer();
+        for(var k:p.getKeys()){
+            if(!k.getNamespace().equals("cim"))continue;
+            var m=PDC.matcher(k.getKey());if(!m.matches())continue;
+            Block b=c.getWorld().getBlockAt(Integer.parseInt(m.group(1)),Integer.parseInt(m.group(2)),Integer.parseInt(m.group(3)));
+            if(!DisplayCarriers.isDisplayCarrier(b.getType())){p.remove(k);continue;}
+            List<BoundingBox> boxes=new ArrayList<>();List<Edge> edges=new ArrayList<>();
+            String data=p.get(k,PersistentDataType.STRING);if(data==null)continue;
+            try{
+                for(String r:data.split(";")){
+                    String[] v=r.split(",");if(v.length!=7)continue;
+                    double[] a=Arrays.stream(v).skip(1).mapToDouble(Double::parseDouble).toArray();
+                    if(v[0].equals("b"))boxes.add(new BoundingBox(a[0],a[1],a[2],a[3],a[4],a[5]));
+                    else if(v[0].equals("e"))edges.add(new Edge(a[0],a[1],a[2],a[3],a[4],a[5]));
+                }
+                if(!boxes.isEmpty()&&!edges.isEmpty())SHAPES.put(key(b),new Shape(List.copyOf(boxes),List.copyOf(edges)));
+            }catch(RuntimeException malformed){plugin.getLogger().warning("Invalid persisted native outline "+k);}
+        }
+    }
+    static void unload(Chunk c){
+        SHAPES.keySet().removeIf(k->k.world().equals(c.getWorld().getUID())&&(k.x()>>4)==c.getX()&&(k.z()>>4)==c.getZ());
+    }
+    private static void clear(UUID id){Visible old=VISIBLE.remove(id);if(old!=null)old.lines().forEach(ItemDisplay::remove);}
+    private static Key select(Player p){
+        Location eye=p.getEyeLocation();Vector a=eye.toVector(),dir=eye.getDirection();
+        double maximum=p.getGameMode()==GameMode.CREATIVE?5.0:4.5;
+        var obstruction=p.getWorld().rayTraceBlocks(eye,dir,maximum,FluidCollisionMode.NEVER,true);
+        double best=obstruction==null?maximum*maximum:obstruction.getHitPosition().distanceSquared(a)+1e-6;
+        Key result=null;Set<Key> visited=new HashSet<>();
+        UUID w=p.getWorld().getUID();
+        for(double d=0;d<=maximum;d+=.5){
+            Vector point=a.clone().add(dir.clone().multiply(d));
+            int x=point.getBlockX(),y=point.getBlockY(),z=point.getBlockZ();
+            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
+                Key key=new Key(w,x+i,y+j,z+k);
+                if(!visited.add(key))continue;Shape shape=SHAPES.get(key);if(shape==null)continue;
+                for(BoundingBox box:shape.boxes()){
+                    var hit=box.clone().shift(key.x(),key.y(),key.z()).rayTrace(a,dir,maximum);
+                    if(hit==null)continue;double dist=hit.getHitPosition().distanceSquared(a);
+                    if(dist<best){best=dist;result=key;}
+                }
+            }
+        }
+        return result;
+    }
+    private static ItemStack lineItem(){
+        ItemStack item=new ItemStack(Material.PAPER);
+        item.editMeta(m->m.setItemModel(NamespacedKey.fromString("cim-native-placed:selection_line")));
+        return item;
+    }
+    private static float thickness(Player p,Key k){
+        double dist=p.getEyeLocation().toVector().distance(new Vector(k.x()+.5,k.y()+.5,k.z()+.5));
+        return (float)Math.max(.0015,Math.min(.012,dist*.0022));
+    }
+    private static Transformation transform(Edge e,float t){
+        return new Transformation(new Vector3f(),new Quaternionf(),
+            new Vector3f((float)Math.max(t,Math.abs(e.x2()-e.x1())+t),(float)Math.max(t,Math.abs(e.y2()-e.y1())+t),(float)Math.max(t,Math.abs(e.z2()-e.z1())+t)),new Quaternionf());
+    }
+    private static void tick(){
+        for(UUID id:List.copyOf(VISIBLE.keySet()))if(Bukkit.getPlayer(id)==null)clear(id);
+        for(Player p:Bukkit.getOnlinePlayers()){
+            if(p.isInsideVehicle()||p.getGameMode()==GameMode.SPECTATOR){clear(p.getUniqueId());continue;}
+            Key selected=select(p);Visible old=VISIBLE.get(p.getUniqueId());
+            if(selected==null){clear(p.getUniqueId());continue;}
+            Shape s=SHAPES.get(selected);if(s==null)continue;
+            float t=thickness(p,selected);
+            if(old!=null&&old.key().equals(selected)&&old.lines().size()==s.edges().size()){
+                for(int i=0;i<old.lines().size();i++)old.lines().get(i).setTransformation(transform(s.edges().get(i),t));
+                continue;
+            }
+            clear(p.getUniqueId());var lines=new ArrayList<ItemDisplay>();
+            for(Edge e:s.edges()){
+                var center=new Location(p.getWorld(),selected.x()+(e.x1()+e.x2())/2,selected.y()+(e.y1()+e.y2())/2,selected.z()+(e.z1()+e.z2())/2);
+                var line=p.getWorld().spawn(center,ItemDisplay.class,d->{
+                    d.setPersistent(false);d.setVisibleByDefault(false);d.setBrightness(new ItemDisplay.Brightness(15,15));
+                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);d.setItemStack(lineItem());d.setTransformation(transform(e,t));
+                });p.showEntity(plugin,line);lines.add(line);
+            }
+            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines)));
+        }
+    }
+}

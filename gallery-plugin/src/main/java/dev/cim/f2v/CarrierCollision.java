@@ -50,7 +50,11 @@ final class CarrierCollision {
     private static final Map<Block, List<DoorCollision.Proxy>> PROXIES = new HashMap<>();
     private static final Map<Block,List<org.bukkit.entity.Interaction>> TARGETS=new HashMap<>();
     private static final Map<java.util.UUID,Block> OWNER=new HashMap<>();
-    static Block ownerOf(org.bukkit.entity.Entity entity){return OWNER.get(entity.getUniqueId());}
+    static Block ownerOf(org.bukkit.entity.Entity entity){
+        Block direct=OWNER.get(entity.getUniqueId());if(direct!=null)return direct;
+        for(var entry:PROXIES.entrySet())for(var proxy:entry.getValue())if(proxy.shell().equals(entity)||proxy.mount().equals(entity))return entry.getKey();
+        return null;
+    }
     private static void forgetTargets(Block at){
         var old=TARGETS.remove(at);if(old!=null)for(var target:old){OWNER.remove(target.getUniqueId());target.remove();}
     }
@@ -135,6 +139,7 @@ final class CarrierCollision {
 
     /** A chunk unloads: its proxies vanish with it; the map forgets (the PDC keys stay). */
     static void chunkUnloaded(Chunk chunk) {
+        NativeSelectionOutline.unload(chunk);
         for(Block at:List.copyOf(TARGETS.keySet()))if(sameChunk(at,chunk))forgetTargets(at);
         PROXIES.keySet().removeIf(at -> sameChunk(at, chunk));
     }
@@ -231,7 +236,8 @@ final class CarrierCollision {
         }
         try {
             PROXIES.put(at, DoorCollision.spawn(at, boxes));
-            spawnTargets(at,boxes);
+            var selection=NativeSelectionOutline.boxes(at);
+            spawnTargets(at,selection.isEmpty()?boxes:selection);
         } catch (RuntimeException failure) {
             // the shape is beyond the shulker route (thinner than 1/16, over the budget):
             // the barrier's own collision stands, the gap is named in the log

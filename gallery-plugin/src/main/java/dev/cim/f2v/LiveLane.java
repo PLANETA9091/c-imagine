@@ -1448,7 +1448,7 @@ boolean liveReady() {
     }
     private org.bukkit.util.RayTraceResult sourceShapeHit(Player player,Block at){
         var eye=player.getEyeLocation();var origin=eye.toVector();var dir=eye.getDirection();
-        var boxes=CarrierCollision.stored(at);if(boxes==null)return null;
+        var boxes=NativeSelectionOutline.boxes(at);if(boxes.isEmpty())boxes=CarrierCollision.stored(at);if(boxes==null)return null;
         org.bukkit.util.RayTraceResult best=null;double dist=Double.POSITIVE_INFINITY;
         for(var box:boxes){
             var hit=box.clone().shift(at.getLocation()).rayTrace(origin,dir,player.getGameMode()==org.bukkit.GameMode.CREATIVE?5.0:4.5);
@@ -1587,6 +1587,7 @@ boolean liveReady() {
             return;
         }
         NativeFeedback.emit(event.getPlayer(),broken.state(),log);
+        NativeSelectionOutline.remove(block);
         if (display) {
             DisplayCarriers.remove(block);
         }
@@ -1659,6 +1660,7 @@ boolean liveReady() {
                     // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
                     // DoorCollision proxies carry the block's own shape (empty = keep-existing);
                     // the yield law swaps a non-full-cell shape's holder (14-e350)
+                    NativeSelectionOutline.put(at,p.selection(),p.edges());
                     CarrierCollision.place(at, p.collision());
                 } else {
                     if (DisplayCarriers.isDisplayCarrier(at.getType())) {
@@ -1887,6 +1889,7 @@ boolean liveReady() {
     public void adoptLoadedDisplays() {
         for (org.bukkit.World world : org.bukkit.Bukkit.getWorlds()) {
             for (org.bukkit.Chunk chunk : world.getLoadedChunks()) {
+                NativeSelectionOutline.adopt(chunk);
                 adoptDisplays(chunk);
             }
         }
@@ -1900,6 +1903,7 @@ boolean liveReady() {
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
     public void onChunkLoad(org.bukkit.event.world.ChunkLoadEvent event) {
         adoptDisplays(event.getChunk());
+        NativeSelectionOutline.adopt(event.getChunk());
         if (!LiveBridge.available()) {
             return;
         }
