@@ -64,7 +64,8 @@ def stage(proof,buckets,out,manifest):
                 "opaqueReads":trace["opaqueReads"],"visibleMesh":mesh,"visibleFaces":count,
                 "visibleBuckets":[h for h,_ in chosen],"hiddenBuckets":hidden,
                 "nativeLayer":next(iter(layers),None),"selection":row["selection"],"collision":row["collision"],
-                "gaps":row["gaps"],"observedOnly":True}
+                "gaps":row["gaps"],"observedOnly":True,"sourceModelClass":row.get("sourceModelClass"),
+                "alternativeSeedTrials":row.get("alternativeSeedTrials"),"allSeedsProven":False}
         previous=records.setdefault(key,result)
         if previous!=result:raise ValueError("identical exact source context emitted inconsistent result")
         gaps.update(row["gaps"])

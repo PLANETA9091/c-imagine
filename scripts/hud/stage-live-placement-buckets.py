@@ -79,7 +79,8 @@ def stage(receipt,meshes,output,manifest):
            "neighbors":neighbors,"recordedContextRadius":row.get("contextRadius"),"selection":row["selection"],"collision":row["collision"],
            "buckets":buckets,"gaps":blockers,"completePlacementLook":False,
            "traceMatchesDirect":row.get("traceMatchesDirect"),"traceGap":row.get("traceGap"),
-           "worldReadTrace":row.get("worldReadTrace")})
+           "worldReadTrace":row.get("worldReadTrace"),"sourceModelClass":row.get("sourceModelClass"),
+           "alternativeSeedTrials":row.get("alternativeSeedTrials"),"allSeedsProven":False})
     if not observations:raise ValueError("no actual native observations")
     shutil.copytree(meshes/"textures",output/"textures",dirs_exist_ok=True)
     (output/"sprite-aliases.tsv").write_text("".join(k+"\t"+v+"\n" for k,v in sorted(sprites.items())))

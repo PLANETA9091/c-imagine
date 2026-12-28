@@ -283,6 +283,13 @@ final class QuadDump {
                            boolean tinted, boolean visibleInObservedWorld) {}
     static List<LiveBakedBucket> captureLiveBaked(BlockAndTintGetter world, BlockPos pos,
                                                   BlockState state, Path directory) throws Exception {
+        return captureLiveBakedSeed(world,pos,state,directory,state.getSeed(pos));
+    }
+
+    /** Test original model provider under an explicitly recorded alternative
+     * source-native RNG seed. This is coverage, not a proof of all seeds. */
+    static List<LiveBakedBucket> captureLiveBakedSeed(BlockAndTintGetter world, BlockPos pos,
+                                             BlockState state, Path directory,long seed) throws Exception {
         if (System.getProperty("cim.quaddump") != null)
             throw new IllegalStateException("isolated live baked observer");
         if (state.getRenderShape()!=net.minecraft.world.level.block.RenderShape.MODEL)
@@ -296,7 +303,6 @@ final class QuadDump {
         var sprites=new ArrayList<>(atlas.getTextures().values());
         var model=Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
         ModelData data=captureModelData(model,world,pos,state);
-        long seed=state.getSeed(pos);
         RandomSource random=RandomSource.create(seed);
         var result=new ArrayList<LiveBakedBucket>();
         var directions=new ArrayList<Direction>();

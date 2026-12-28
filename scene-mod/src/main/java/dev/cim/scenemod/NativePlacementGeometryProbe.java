@@ -44,7 +44,9 @@ final class NativePlacementGeometryProbe {
                 var level=mc.level;
                 if(!level.hasChunkAt(pos))continue;
                 var state=level.getBlockState(pos);
-                if(state.isAir()||BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft"))continue;
+                if(state.isAir()||BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft")){
+                    observed.remove(pos);continue;
+                }
                 List<String> context=new ArrayList<>(27);boolean loaded=true;
                 for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
                     var p=pos.offset(dx,dy,dz);
@@ -71,6 +73,19 @@ final class NativePlacementGeometryProbe {
                     Path meshDir=out.getParent().resolve("meshes");
                     var nativeBuckets=QuadDump.captureLiveBaked(level,pos,state,meshDir);
                     row.put("buckets",nativeBuckets);
+                    row.put("sourceModelClass",mc.getBlockRenderer().getBlockModel(state).getClass().getName());
+                    if(Boolean.getBoolean("cim.nativePlacementGeometrySeedProof")){
+                        List<Map<String,Object>> samples=new ArrayList<>();
+                        for(int[] offset:new int[][]{{17,0,31},{-29,3,7},{63,-5,-47}}){
+                            BlockPos seedPos=pos.offset(offset[0],offset[1],offset[2]);
+                            long alternative=state.getSeed(seedPos);
+                            var trial=QuadDump.captureLiveBakedSeed(level,pos,state,meshDir,alternative);
+                            samples.add(Map.of("seed",alternative,"sourceSeedPosition",List.of(seedPos.getX(),seedPos.getY(),seedPos.getZ()),
+                                    "matchesObserved",nativeBuckets.equals(trial)));
+                        }
+                        row.put("alternativeSeedTrials",samples);
+                        row.put("allSeedsProven",false);
+                    }
                     if(Boolean.getBoolean("cim.nativePlacementGeometryTrace")){
                         var trace=new NativeWorldReadTrace(level,pos);
                         try{

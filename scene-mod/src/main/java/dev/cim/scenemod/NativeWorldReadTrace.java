@@ -48,6 +48,8 @@ final class NativeWorldReadTrace {
         else if(value instanceof FluidState s)row.put("fluid",s.toString());
         else if(value instanceof Number||value instanceof Boolean||value instanceof String)row.put("value",value);
         else if(value==null)row.put("null",true);
+        else if(value instanceof net.neoforged.neoforge.client.model.data.ModelData data
+                &&data.getProperties().isEmpty())row.put("emptyModelData",true);
         else {
             // Light engines, ModelData, block entities etc. may expose other
             // data outside this interface. Never certify a closed read set.
