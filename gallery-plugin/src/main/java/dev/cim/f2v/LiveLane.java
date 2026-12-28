@@ -452,8 +452,10 @@ public final class LiveLane implements org.bukkit.event.Listener {
                 }
                 continue;
             }
-            if (knownDisplay(row.moddedBlockId()) && DisplayCarriers.idAt(at) != null) {
-                DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+            String existing=DisplayCarriers.idAt(at);
+            if (knownDisplay(row.moddedBlockId()) && existing != null) {
+                if(!existing.equals(row.moddedBlockId())||!DisplayCarriers.updateState(at,existing,p.state()))
+                    DisplayCarriers.place(at,row.moddedBlockId(),p.state());
             }
             bridge.keepPlacedState(at, p.state());
         }
@@ -1662,13 +1664,23 @@ boolean liveReady() {
                 F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
                 if (knownDisplay(row.moddedBlockId())) {
                     CarrierGuard.forget(at); // the note record dies where the note carrier does
-                    at.setType(Material.BARRIER, false);
-                    DisplayCarriers.place(at, row.moddedBlockId(), p.state());
+                    String existing=DisplayCarriers.idAt(at);
+                    boolean same=DisplayCarriers.isDisplayCarrier(at.getType())&&row.moddedBlockId().equals(existing);
+                    if(!same){
+                        CarrierCollision.remove(at);
+                        NativeSelectionOutline.remove(at);
+                        at.setType(Material.BARRIER,false);
+                        DisplayCarriers.place(at,row.moddedBlockId(),p.state());
+                    }else if(!DisplayCarriers.updateState(at,existing,p.state())){
+                        // Heal a genuinely missing display, not a normal neighbor state change.
+                        DisplayCarriers.place(at,existing,p.state());
+                    }
                     // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
                     // DoorCollision proxies carry the block's own shape (empty = keep-existing);
                     // the yield law swaps a non-full-cell shape's holder (14-e350)
+                    boolean selectionChanged=!p.selection().isEmpty()&&!NativeSelectionOutline.boxes(at).equals(p.selection());
                     NativeSelectionOutline.put(at,p.selection(),p.edges());
-                    CarrierCollision.place(at, p.collision());
+                    CarrierCollision.place(at,p.collision(),selectionChanged);
                 } else {
                     if (DisplayCarriers.isDisplayCarrier(at.getType())) {
                         DisplayCarriers.remove(at);
@@ -1750,16 +1762,8 @@ boolean liveReady() {
             log.warning("[cim-screen] live use-on failed: " + result.state().error());
             return Use.IDLE;
         }
-        // S3a: a display block the use changed (the placement carries its new state) shows that state's look
-        for (LiveBridge.Placement changed : result.placements()) {
-            Block at = clicked.getWorld().getBlockAt(changed.x(), changed.y(), changed.z());
-            String id = DisplayCarriers.idAt(at);
-            // A carrier the use replaces with another block (a strip) is re-placed below, not re-looked.
-            if (id != null && knownDisplay(id) && (!at.equals(clicked) || changed.id().equals(id))) {
-                DisplayCarriers.updateState(at, id, changed.state());
-                bridge.keepPlacedState(at, changed.state());
-            }
-        }
+        // A state changes only after the whole authoritative placement plan is
+        // accepted; the visual/collision lifecycle is handled once below.
         if (result.placements().size() == 2) {
             namedVisualCut("a two-placement (multipart/door) use — the projected outline "
                     + "is the cut surface; the placements apply through the normal path");

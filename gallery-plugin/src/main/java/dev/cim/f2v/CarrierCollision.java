@@ -88,12 +88,23 @@ final class CarrierCollision {
      * protocol's changed cells carry no boxes — a shape the layer did not re-report must
      * keep the collision it was placed with).
      */
-    static void place(Block at, List<BoundingBox> boxes) {
+    static void place(Block at,List<BoundingBox> boxes){place(at,boxes,false);}
+    static void place(Block at, List<BoundingBox> boxes,boolean selectionChanged) {
         if (boxes == null || boxes.isEmpty()) {
             return;
         }
-        remove(at);
         boolean partial = !fullCell(boxes);
+        // A real source state may change without changing its shape. Do not
+        // pulse the vanilla holder or despawn/recreate the collision entities.
+        if(partial&&at.getType()==Material.LIGHT&&boxes.equals(stored(at))&&PROXIES.containsKey(at)){
+            if(selectionChanged||Boolean.getBoolean("cim.f2v.liveGameplay")&&!TARGETS.containsKey(at)){
+                var selection=NativeSelectionOutline.boxes(at);
+                spawnTargets(at,selection.isEmpty()?boxes:selection);
+            }
+            return;
+        }
+        if(!partial&&at.getType()==Material.BARRIER&&!PROXIES.containsKey(at)&&!TARGETS.containsKey(at))return;
+        remove(at);
         yieldHolder(at, partial); // the yield law: the carrier steps aside for a non-full-cell shape
         if (!partial) {
             return; // the barrier's own collision is the shape: no proxies, no key

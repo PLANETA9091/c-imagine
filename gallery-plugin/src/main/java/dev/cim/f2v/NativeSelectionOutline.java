@@ -39,7 +39,9 @@ final class NativeSelectionOutline {
     static List<BoundingBox> boxes(Block at){Shape s=SHAPES.get(key(at));return s==null?List.of():s.boxes();}
     static void put(Block at,List<BoundingBox> boxes,List<Edge> edges){
         if(boxes.isEmpty()||edges.isEmpty()||boxes.size()>256||edges.size()>256)return;
-        Shape s=new Shape(List.copyOf(boxes),List.copyOf(edges));Key k=key(at);SHAPES.put(k,s);
+        Shape s=new Shape(List.copyOf(boxes),List.copyOf(edges));Key k=key(at);
+        if(s.equals(SHAPES.get(k)))return;
+        SHAPES.put(k,s);
         for(UUID id:List.copyOf(VISIBLE.keySet()))if(VISIBLE.get(id).key().equals(k))clear(id);
         StringBuilder text=new StringBuilder();
         for(BoundingBox b:boxes)text.append("b,").append(b.getMinX()).append(',').append(b.getMinY()).append(',').append(b.getMinZ()).append(',').append(b.getMaxX()).append(',').append(b.getMaxY()).append(',').append(b.getMaxZ()).append(';');

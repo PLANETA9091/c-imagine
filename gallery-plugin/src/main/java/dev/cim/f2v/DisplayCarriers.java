@@ -328,9 +328,11 @@ final class DisplayCarriers {
     private static void apply(ItemDisplay display, Block at, String moddedId, String state) {
         BlockLooks.Look look = lookAt(at, moddedId, state);
         debugLook(at, moddedId, state, look);
-        display.setItemStack(stack(moddedId, look == null ? null : look.itemModel(), LiveBiomeTint.tintAt(at, moddedId)));
-        display.setTransformation(rig(look == null ? new Quaternionf()
-                : BlockLooks.rotation(look.rotX(), look.rotY())));
+        ItemStack next=stack(moddedId, look == null ? null : look.itemModel(), LiveBiomeTint.tintAt(at, moddedId));
+        if(!next.equals(display.getItemStack()))display.setItemStack(next);
+        Transformation transform=rig(look == null ? new Quaternionf()
+                : BlockLooks.rotation(look.rotX(), look.rotY()));
+        if(!transform.equals(display.getTransformation()))display.setTransformation(transform);
     }
 
     /**
