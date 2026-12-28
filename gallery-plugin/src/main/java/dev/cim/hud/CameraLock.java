@@ -100,7 +100,10 @@ public final class CameraLock implements Listener {
             @Override public void run(){
                 if(locks.get(player.getUniqueId())!=made){cancel();return;}
                 if(made.camera.isTrackedBy(player)&&made.seat.isTrackedBy(player)){
-                    if(setCamera(player,made.camera))made.ready=true;
+                    if(setCamera(player,made.camera)){
+                        made.ready=true;
+                        if(made.owners.contains("screen"))player.sendActionBar(net.kyori.adventure.text.Component.empty());
+                    }
                     else for(Runnable callback:java.util.List.copyOf(made.onExit.values()))callback.run();
                     cancel();return;
                 }
