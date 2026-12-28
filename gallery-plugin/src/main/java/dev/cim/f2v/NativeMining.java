@@ -21,9 +21,10 @@ final class NativeMining implements Listener {
     private final NativeCrack cracks;
     private final Map<UUID,Long> cooldowns=new HashMap<>();
     private long clock;
+    private static final int MAX_LOOK_SETTLE_TICKS=3;
     private static final class Mining {
         final Block block; final String state,id; final ItemStack tool; final int slot;
-        LiveBridge.NativeMine source; boolean grounded; final UUID carrier; final long notBefore; float progress; int ticks,stage=-1;
+        LiveBridge.NativeMine source; boolean grounded; final UUID carrier; final long notBefore; float progress; int ticks,stage=-1,lookMisses;
         Mining(Block block,String state,String id,Player p,LiveBridge.NativeMine source,UUID carrier,long notBefore){
             this.block=block;this.state=state;this.id=id;this.source=source;this.carrier=carrier;this.notBefore=notBefore;
             tool=p.getInventory().getItemInMainHand().clone();slot=p.getInventory().getHeldItemSlot();grounded=p.isOnGround();
@@ -69,16 +70,29 @@ final class NativeMining implements Listener {
         UUID identity=DisplayCarriers.miningIdentity(b);
         var bridge=lane.live();
         String gap=contextGap(p);
-        if(gap==null&&lane.sourceShapeHit(p,b)==null)gap="source-shape-miss";
         if(gap==null&&(state==null||!(state.equals(id)||state.startsWith(id+"["))))gap="persisted-state-missing";
         if(gap==null&&identity==null)gap="display-identity-missing";
         if(gap==null&&(bridge==null||!LiveBridge.ready()))gap="source-offline";
         if(gap!=null){log("refused unverified context "+id+" reason="+gap);return;}
-        var result=bridge.miningProgress(p,b,state,lane::carried);
-        if(result==null||result.progress()<=0)return;
         long allowed=cooldowns.getOrDefault(p.getUniqueId(),0L);
-        active.put(p.getUniqueId(),new Mining(b,state,id,p,result,identity,allowed));
-        log("START "+id+" progressPerTick="+result.progress()+" harvest="+result.harvest()+" sound="+result.hitSound()+" cooldownTicks="+Math.max(0,allowed-clock));
+        var mining=new Mining(b,state,id,p,null,identity,allowed);
+        // A genuine START can precede the corresponding rotation packet.
+        // Keep only that exact target pending; no progress/particles until
+        // the authoritative ray confirms it, and real ABORT always wins.
+        if(lane.sourceShapeHit(p,b)!=null){
+            if(!resolveSource(p,mining))return;
+        }else{
+            log("DEFER "+id+" source-shape-miss at "+b.getX()+","+b.getY()+","+b.getZ()+" shapes="+NativeSelectionOutline.boxes(b).size());
+        }
+        active.put(p.getUniqueId(),mining);
+    }
+    private boolean resolveSource(Player p,Mining m){
+        var bridge=lane.live();
+        var result=bridge==null?null:bridge.miningProgress(p,m.block,m.state,lane::carried);
+        if(result==null||result.progress()<=0)return false;
+        m.source=result;m.grounded=p.isOnGround();
+        log("START "+m.id+" progressPerTick="+result.progress()+" harvest="+result.harvest()+" sound="+result.hitSound()+" cooldownTicks="+Math.max(0,m.notBefore-clock));
+        return true;
     }
     @EventHandler public void abort(BlockDamageAbortEvent e){var m=active.get(e.getPlayer().getUniqueId());if(m!=null&&m.block.equals(e.getBlock()))stop(e.getPlayer(),"ABORT");}
     @EventHandler public void slot(PlayerItemHeldEvent e){stop(e.getPlayer(),"held slot");}
@@ -101,7 +115,16 @@ final class NativeMining implements Listener {
                 stop(p,"context changed"+(gap==null?"":" "+gap));continue;
             }
             var hit=lane.sourceShapeHit(p,m.block);
-            if(hit==null){stop(p,"look changed");continue;}
+            if(hit==null){
+                // No work accrues while the ray misses. Do not lose a real
+                // held input merely because a motion packet arrived late.
+                if(++m.lookMisses>MAX_LOOK_SETTLE_TICKS)stop(p,"look changed (not confirmed)");
+                continue;
+            }
+            if(m.lookMisses>0){log("CONFIRMED "+m.id+" after "+m.lookMisses+" missed look ticks");m.lookMisses=0;}
+            if(m.source==null){
+                if(!resolveSource(p,m)){stop(p,"native source refused");continue;}
+            }
             if(clock<=m.notBefore&&m.notBefore>0)continue;
             // Vanilla 1.21.1 reduces dig speed by five while airborne. Re-query
             // the actual source on the transition, preserving accrued work.
