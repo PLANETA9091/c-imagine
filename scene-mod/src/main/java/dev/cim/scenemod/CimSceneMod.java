@@ -7519,6 +7519,7 @@ public final class CimSceneMod {
             }
         }
         PonderRuntimeProbe.tick(mc);
+        NativeDoorRenderProbe.tick(mc);
         pinMcmetaFrameZero(mc);
         dumpAtlasContents(mc);
     }
