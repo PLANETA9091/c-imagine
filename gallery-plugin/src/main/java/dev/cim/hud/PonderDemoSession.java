@@ -14,14 +14,36 @@ final class PonderDemoSession {
     private final JavaPlugin plugin;
     private int sample,last=-1,live;
     private boolean playing,slow;
+    private final Player player;
+    private final net.kyori.adventure.key.Key ownedPostEffect;
     private String chromeNotice="";
     private long noticeUntil,lastClock;
     PonderDemoSession(Player p,JavaPlugin plugin,PonderDemoData data,double fixtureFov,int initial,boolean paused){
+        String effect=System.getProperty("cim.ponder.postEffect","");
+        if(!effect.isEmpty()&&!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe").contains(effect))
+            throw new IllegalArgumentException("unrecognized private Ponder post effect");
         this.data=data;this.plugin=plugin;this.renderer=new PonderDisplayRenderer(p,plugin,fixtureFov);
+        this.player=p;
         pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
         presentation=new ModalPresentation(p,plugin.getLogger(),true);
         sample=Math.max(0,Math.min(initial,data.timeline().size()-1));
         playing=!paused;
+        // An explicitly installed, private resource-pack effect is scoped
+        // to the current player and UI lifecycle. Never clear another
+        // effect that may already be active for normal gameplay.
+        if(!effect.isEmpty()){
+            var key=net.kyori.adventure.key.Key.key(effect);
+            boolean already=p.postEffects().values().contains(key);
+            if(already)ownedPostEffect=null;
+            else if(p.postEffects().add(key)){
+                ownedPostEffect=key;
+                p.postEffects().update();
+                plugin.getLogger().info("[cim-ponder] private native post effect added: "+key);
+            }else{
+                renderer.close();presentation.close();
+                throw new IllegalStateException("private Ponder post effect could not be added");
+            }
+        }else ownedPostEffect=null;
     }
     void draw(Player p,HudFrame hud,long clock){
         lastClock=clock;pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
@@ -110,5 +132,17 @@ final class PonderDemoSession {
         }
         if(!line.isEmpty())hud.freeShadowed(x,y+row*10,line.toString());
     }
-    void close(){renderer.close();presentation.close();plugin.getLogger().info("[cim-ponder] proof scene displays released");}
+    void close(){
+        try{renderer.close();}
+        finally{
+            try{
+                if(ownedPostEffect!=null){
+                    boolean removed=player.postEffects().remove(ownedPostEffect);
+                    player.postEffects().update();
+                    plugin.getLogger().info("[cim-ponder] private native post effect removed="+removed+": "+ownedPostEffect);
+                }
+            }finally{presentation.close();}
+        }
+        plugin.getLogger().info("[cim-ponder] proof scene displays released");
+    }
 }

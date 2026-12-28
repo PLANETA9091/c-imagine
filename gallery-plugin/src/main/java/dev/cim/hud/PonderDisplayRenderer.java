@@ -31,13 +31,13 @@ import org.joml.Vector3d;
  * No global shader changes; ordinary players never see the scene entities.
  */
 final class PonderDisplayRenderer implements AutoCloseable {
-    private static final double DISTANCE=4.0,DEFAULT_DEPTH_COMPRESSION=0.00006;
+    private static final double LEGACY_DISTANCE=4.0,DEFAULT_DEPTH_COMPRESSION=0.00006;
     private static final int MAX_DISPLAY_PIECES=2048;
     private final Player player;
     private final JavaPlugin plugin;
     private final Location anchor;
     private final Vector forward,right,up;
-    private final double halfY,depthCompression;
+    private final double distance,halfY,depthCompression;
     private final Set<String> transformReceipts=new HashSet<>();
     private record Key(int section,PonderTimeline.Position pos,int part){}
     private record Rendered(Display display,String model,String state,double[] transform,int light){}
@@ -50,11 +50,21 @@ final class PonderDisplayRenderer implements AutoCloseable {
         right=forward.clone().crossProduct(new Vector(0,1,0)).normalize();
         up=right.clone().crossProduct(forward).normalize();
         anchor=eye.clone();anchor.setYaw(0);anchor.setPitch(0);
-        halfY=DISTANCE*Math.tan(Math.toRadians(fixtureFov/2));
-        depthCompression=Double.parseDouble(System.getProperty("cim.ponder.depthCompression",
+        // A world-sized GUI plane can intersect the actual floor. Scale
+        // distance, lateral extent and native depth together, preserving
+        // their exact projection ratios while moving the whole tutorial
+        // in front of nearby world geometry. Legacy distance stays default
+        // until near-plane compatibility is tested on actual clients.
+        distance=Double.parseDouble(System.getProperty("cim.ponder.distance",
+                String.valueOf(LEGACY_DISTANCE)));
+        if(!Double.isFinite(distance)||distance<.20||distance>LEGACY_DISTANCE)
+            throw new IllegalArgumentException("fixture private plane distance");
+        halfY=distance*Math.tan(Math.toRadians(fixtureFov/2));
+        double legacyDepth=Double.parseDouble(System.getProperty("cim.ponder.depthCompression",
                 String.valueOf(DEFAULT_DEPTH_COMPRESSION)));
-        if(!Double.isFinite(depthCompression)||depthCompression<0.00002||depthCompression>0.002)
+        if(!Double.isFinite(legacyDepth)||legacyDepth<0.00002||legacyDepth>0.002)
             throw new IllegalArgumentException("fixture depth compression range");
+        depthCompression=legacyDepth*distance/LEGACY_DISTANCE;
     }
     private Vector point(PonderProjection source,PonderRenderPlan.Piece piece,double x,double y,double z){
         var section=piece.transform().nativeMatrix();
@@ -62,7 +72,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
         double nx=2*q.x()/source.width()-1,ny=1-2*q.y()/source.height();
         double halfX=halfY*source.width()/source.height();
         // Keep native depth ordering; exact orthographic target remains a separate gate.
-        double depth=DISTANCE-(q.nativeZ()-200)*depthCompression;
+        double depth=distance-(q.nativeZ()-200)*depthCompression;
         return right.clone().multiply(nx*halfX).add(up.clone().multiply(ny*halfY)).add(forward.clone().multiply(depth));
     }
     private static double[] localPoint(PonderRenderPlan.Piece piece,double x,double y,double z){
