@@ -33,6 +33,7 @@ public final class NativeGuiDrawReceipt {
     private static int overflow,lastOverflow;
     private static int primitiveVertices,primitiveOverflow,lastPrimitiveOverflow;
     private static long sequence;
+    private static int drawOrder;
     private NativeGuiDrawReceipt(){}
     static void register(){
         if(registered)return;
@@ -40,13 +41,13 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             active=event.getScreen();rows.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
-            textDraws.clear();textCharacters=0;textOverflow=0;
+            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(active==event.getScreen()){
                 completed=active;last=List.copyOf(rows);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;
+                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();
                 partialTick=event.getPartialTick();sequence++;
             }
             active=null;
@@ -67,6 +68,10 @@ public final class NativeGuiDrawReceipt {
     public static void primitive(MeshData mesh){
         if(!registered||active==null||!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())return;
         var state=mesh.drawState();
+        int order=drawOrder++;
+        if(state.format().equals(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)){
+            if(NativeGuiGlyphMeshReceipt.enabled())NativeGuiGlyphMeshReceipt.draw(mesh,order,drawTransform(),drawState());return;
+        }
         if(!state.format().equals(DefaultVertexFormat.POSITION_COLOR))return;
         int count=state.vertexCount();
         if(count<1||count>8192-primitiveVertices||primitives.size()>=256){primitiveOverflow++;return;}
@@ -86,19 +91,19 @@ public final class NativeGuiDrawReceipt {
                 "shaderColor",com.mojang.blaze3d.systems.RenderSystem.getShaderColor().clone(),
                 "depthTest",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST),
                 "blend",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND),
-                // The native Ponder shadow temporarily changes projection. Record the
-                // actual draw-time matrices rather than guessing from vertex Z.
-                "drawTransform",Map.of(
-                        "projection",com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().get(new float[16]),
-                        "modelView",com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().get(new float[16]),
-                        "viewport",viewport()),
-                "drawState",Map.of(
-                        "depthFunc",org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC),
-                        "depthMask",org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK),
-                        "blendSrcRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_RGB),
-                        "blendDstRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_RGB),
-                        "blendSrcAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_ALPHA),
-                        "blendDstAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_ALPHA))));
+                "order",order,"drawTransform",drawTransform(),"drawState",drawState()));
+    }
+    private static Map<String,Object> drawTransform(){
+        return Map.of("projection",com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().get(new float[16]),
+                "modelView",com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().get(new float[16]),"viewport",viewport());
+    }
+    private static Map<String,Object> drawState(){
+        return Map.of("depthFunc",org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC),
+                "depthMask",org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK),
+                "blendSrcRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_RGB),
+                "blendDstRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_RGB),
+                "blendSrcAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_ALPHA),
+                "blendDstAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_ALPHA));
     }
     /** Actual native Font.renderText pass, retaining position, pose, color and
      * resolved visual order. Only active opt-in screen capture records text. */
@@ -131,6 +136,6 @@ public final class NativeGuiDrawReceipt {
         if(completed!=screen)return Map.of("status","no_completed_native_render");
         return Map.of("status","observed","sequence",sequence,"partialTick",partialTick,
                 "draws",last,"overflow",lastOverflow,"primitives",lastPrimitives,
-                "primitiveOverflow",lastPrimitiveOverflow,"textDraws",lastTextDraws,"textOverflow",lastTextOverflow);
+                "primitiveOverflow",lastPrimitiveOverflow,"textDraws",lastTextDraws,"textOverflow",lastTextOverflow,"textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
     }
 }

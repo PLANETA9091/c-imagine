@@ -21,6 +21,7 @@
     "ToastSuppressMixin",
     "GuiItemDrawMixin",
     "GuiPrimitiveDrawMixin",
-    "GuiTextDrawMixin"
+    "GuiTextDrawMixin",
+    "GuiFontPageMixin"
   ]
 }
