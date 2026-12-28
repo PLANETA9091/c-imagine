@@ -98,7 +98,7 @@ final class NativeGuiItemBufferReceipt {
             row.put("fogColor",RenderSystem.getShaderFogColor().clone());batches.add(row);
         }catch(Exception e){gap("item_buffer_"+e.getClass().getSimpleName());}
     }
-    private static Map<String,Object> spritePage(int id,TextureAtlasSprite s)throws Exception{
+    static Map<String,Object> spritePage(int id,TextureAtlasSprite s)throws Exception{
         if(framePages.containsKey(s))return framePages.get(s);
         if(!NativeGuiGlyphMeshReceipt.allowedPack()){gap("item_sprite_readback_state");return null;}
         int w=s.contents().width(),h=s.contents().height();if(w<1||h<1||w>512||h>512){gap("item_sprite_size_bound");return null;}

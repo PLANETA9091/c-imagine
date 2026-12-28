@@ -21,6 +21,8 @@
     "ToastSuppressMixin",
     "GuiItemDrawMixin",
     "GuiPrimitiveDrawMixin",
+    "GuiCachedVertexBufferMixin",
+    "GuiDepthClearMixin",
     "GuiFinalFlushMixin",
     "NativeKeyPollMixin",
     "NativeMouseInvoker",

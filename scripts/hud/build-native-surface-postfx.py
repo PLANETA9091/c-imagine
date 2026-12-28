@@ -17,7 +17,26 @@ import zipfile
 from PIL import Image
 from importlib.machinery import SourceFileLoader
 
-project=SourceFileLoader('native_draw_projection',str(Path(__file__).with_name('build-native-primitive-postfx.py'))).load_module().projected_shadow
+native_project=SourceFileLoader('native_draw_projection',str(Path(__file__).with_name('build-native-primitive-postfx.py'))).load_module().projected_shadow
+
+def project(vertices,transform,width,height):
+    projected=native_project(vertices,transform,width,height)
+    if 'framebuffer' not in transform:return projected
+    fw,fh=transform['framebuffer'];x,y,w,h=transform['viewport']
+    return [[(x+v[0]*w/width)*width/fw,(fh-y-h+v[1]*h/height)*height/fh,*v[2:]]for v in projected]
+
+def native_clip(transform,state,width,height):
+    vx,vy,vw,vh=transform['viewport'];fw,fh=transform.get('framebuffer',[vw,vh]);
+    clip=[vx*width/fw,(fh-vy-vh)*height/fh,(vx+vw)*width/fw,(fh-vy)*height/fh] if 'framebuffer'in transform else [0.,0.,float(width),float(height)]
+    if state['scissor']:
+        x,y,w,h=state['scissorBox']
+        region=[x*width/fw,(fh-y-h)*height/fh,(x+w)*width/fw,(fh-y)*height/fh] if 'framebuffer'in transform else [(x-vx)*width/vw,(vy+vh-y-h)*height/vh,(x+w-vx)*width/vw,(vy+vh-y)*height/vh]
+        clip=[max(clip[0],region[0]),max(clip[1],region[1]),min(clip[2],region[2]),min(clip[3],region[3])]
+    return clip
+
+def clear_batch(clear):
+    x,y,w,h=clear['box'];fw,fh=clear['framebuffer'];top=fh-y-h;z=2*clear['depth']-1
+    return {'order':clear['order'],'mode':'QUADS','vertices':[[x,top,z,0,0,0,0],[x,top+h,z,0,0,0,0],[x+w,top+h,z,0,0,0,0],[x+w,top,z,0,0,0,0]],'drawTransform':{'modelView':[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],'projection':[2/fw,0,0,0,0,-2/fh,0,0,0,0,1,0,-1,1,0,1],'viewport':[0,0,fw,fh],'framebuffer':[fw,fh]},'drawState':{'scissor':False,'depthMask':True,'depthFunc':515,'blendDstAlpha':0},'shaderColor':[1,1,1,1],'blend':False,'depthTest':False}
 
 def u(n):return struct.pack('<I',n)
 def f(n):
@@ -31,11 +50,11 @@ def paint_page(source,page,kind):
     if page['internalFormat'] not in (6408,32856) or page['swizzle']!=[6403,6404,6405,6406] or page['minFilter']!=9728 or page['magFilter']!=9728:
         raise ValueError('unsupported source texture sampling')
     w,h=page['width'],page['height'];sha=page['sha256']
-    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind in (4,5) else 'native-gui-textures'
+    folder='native-font-pages' if kind==3 else 'native-item-sprites' if kind in (4,5,7,8,9,10) else 'native-gui-textures'
     data=source.with_name(folder).joinpath(sha+'.rgba').read_bytes()
     if len(data)!=w*h*4 or hashlib.sha256(data).hexdigest()!=sha:raise ValueError('source texture hash mismatch')
     wrap=0
-    if kind not in (3,4,5):
+    if kind not in (3,4,5,7,8,9,10):
         for bit,key in enumerate(('wrapS','wrapT')):
             if page[key]==10497:wrap|=1<<bit
             elif page[key]!=33071:raise ValueError('unsupported source wrap mode')
@@ -81,6 +100,29 @@ def batches(row):
         # currently translated; other overlays remain explicit gaps.
         if kind==5 and any(v[18:20]!=[0,10]for q in b['quads']for v in q['vertices']):raise ValueError('nonidentity native cutout overlay')
         for sub,q in enumerate(b['quads']):result.append((kind,{**b,'subOrder':sub,'page':q['page'],'vertices':q['vertices']}))
+    cached=d.get('cachedMeshReceipt',{})
+    if cached.get('enabled'):
+        if cached['gaps'] or cached['draws']!=len(cached['batches']) or cached['triangles']!=sum(len(b['triangles'])for b in cached['batches']):raise ValueError('native cached draw receipt incomplete')
+        cached_orders=[x['order']for x in cached['batches']]+[x['order']for x in cached['clears']]
+        if len(set(original_orders+cached_orders))!=len(original_orders+cached_orders):raise ValueError('native cached draw order overlap')
+        for b in cached['batches']:
+            kind={'rendertype_solid':7,'rendertype_cutout':8,'rendertype_cutout_mipped':9,'rendertype_translucent':10}.get(b['shader'])
+            if kind is None or b['samplerMin']!=9728 or b['samplerMag']!=9728 or b['fogColor'][3]!=0 or (b['cull'] and (b['cullMode']!=1029 or b['frontFace']!=2305)):
+                raise ValueError('unsupported native cached material')
+            light=bytes.fromhex(b['lightmapRGBA']);filter0=b['lightmapFilter']
+            if len(light)!=1024 or filter0 not in (9728,9729):raise ValueError('unsupported cached native lightmap')
+            def sampled(u,v):
+                x=min(15.5,max(.5,u/16))-.5;y=min(15.5,max(.5,v/16))-.5;a=math.floor(x);bb=math.floor(y);fx=x-a;fy=y-bb
+                if filter0==9728:return [light[(min(15,math.floor(y+.5))*16+min(15,math.floor(x+.5)))*4+c]/255 for c in range(4)]
+                def at(xx,yy,c):return light[(min(15,yy)*16+min(15,xx))*4+c]/255
+                return [(at(a,bb,c)*(1-fx)+at(a+1,bb,c)*fx)*(1-fy)+(at(a,bb+1,c)*(1-fx)+at(a+1,bb+1,c)*fx)*fy for c in range(4)]
+            for i,t in enumerate(b['triangles']):
+                if any(max(abs(x-y)for x,y in zip(sampled(v[9],v[10]),v[11:15]))>1e-6 for v in t['vertices']):raise ValueError('cached scene lightmap sample differs from native texture')
+                # Preserve exact raw source texture in receipt; unused lightmap
+                # texels may animate without changing any sampled vertex.
+                effective={k:v for k,v in b.items() if k not in ('lightmapRGBA','triangles')}
+                result.append((kind,{**effective,'subOrder':i,'page':t['page'],'vertices':t['vertices'],'mode':'TRIANGLES'}))
+        for clear in cached['clears']:result.append((11,clear_batch(clear)))
     result.sort(key=lambda t:(t[1]['order'],t[1].get('subOrder',0)))
     return result
 
@@ -92,7 +134,7 @@ def crosshair_mask(jar):
     mask=[sum(1<<x for x in range(w)if img.getpixel((x,y))[3])for y in range(h)]
     return {'size':[w,h],'rows':mask,'sha256':hashlib.sha256(raw).hexdigest(),'scope':'expected first-person native HUD, matching GUI dimensions'}
 
-def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standalone=False,tile_size=16):
+def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standalone=False,tile_size=16,native_blur_jar=None):
     if tile_size not in (2,4,8,16,32):raise ValueError("unsupported native tile size")
     frames=[];sources=[source,*additional];menu=screen=None
     for run,path in enumerate(sources):
@@ -160,7 +202,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
         if candidate in selected:continue
         selected[candidate]=(row,draws)
         for kind,b in draws:
-            if kind:
+            if kind not in (0,11):
                 sha,w,h,data,wrap=paint_page(sources[row['_run']],b['page'],kind);allpages[sha]=(w,h,data)
             counts[kind]+=1
     if not selected or -1 not in {k[0]for k in selected}:raise ValueError('no source empty pointer baseline')
@@ -185,28 +227,28 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
         tile=[[]for _ in range(cols*rows)]
         for kind,b in draws:
             ds=b['drawState'];flags=(int(b['depthTest']) | int(ds['depthMask'])<<1 | int(b['blend'])<<2 | int(ds['blendDstAlpha']==0)<<3 | kind<<4)
-            if b['mode']!='QUADS' or len(b['vertices'])%4 or (b['depthTest'] and ds['depthFunc']!=515):raise ValueError('unsupported native geometry/depth')
+            if b['mode'] not in ('QUADS','TRIANGLES') or len(b['vertices'])%(4 if b['mode']=='QUADS' else 3) or (b['depthTest'] and ds['depthFunc']!=515):raise ValueError('unsupported native geometry/depth')
             if b['blend'] and (ds['blendSrcRGB'],ds['blendDstRGB'],ds['blendSrcAlpha'],ds['blendDstAlpha']) not in [(770,771,1,0),(770,771,1,771)]:raise ValueError('unsupported native blend state')
-            clip=[0.,0.,float(width),float(height)]
-            if ds['scissor']:
-                x,y,w,h=ds['scissorBox'];vx,vy,vw,vh=b['drawTransform']['viewport']
-                clip=[(x-vx)*width/vw,(vy+vh-y-h)*height/vh,(x+w-vx)*width/vw,(vy+vh-y)*height/vh]
+            clip=native_clip(b['drawTransform'],ds,width,height)
             v=project(b['vertices'],b['drawTransform'],width,height)
             rect=(0,0,1,1);wrap=0
-            if kind:
+            if kind not in (0,11):
                 sha,_,_,_,wrap=paint_page(sources[row['_run']],b['page'],kind);rect=positions[sha]
-            for i in range(0,len(v),4):
-                quad=v[i:i+4]
-                for order in [(0,1,2),(2,3,0)]:
+            stride=4 if b['mode']=='QUADS' else 3
+            for i in range(0,len(v),stride):
+                quad=v[i:i+stride]
+                for order in ([(0,1,2),(2,3,0)] if stride==4 else [(0,1,2)]):
                     corners=[quad[j]for j in order];payload=[u(flags)]
                     for vert in corners:
-                        uv=vert[7:9] if kind else (0.,0.)
+                        uv=vert[7:9] if kind not in (0,11) else (0.,0.)
                         light=vert[11:15] if kind in (3,4,5) else (255,255,255,255)
                         payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
                     payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
                     if kind in (4,5):
                         payload.extend(f(c)for vertex in corners for c in vertex[15:18])
                         payload.extend(f(c)for direction in b['lightDirections']for c in direction)
+                    if kind in (7,8,9,10):
+                        payload.extend(f(c)for vertex in corners for c in vertex[11:15]);payload.append(u(int(b['cull'])))
                     key=b''.join(payload);observations+=1
                     if key not in triangles:triangles[key]=append(payload)
                     address=triangles[key]
@@ -243,6 +285,14 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
         if scale<1 or [math.ceil(x/scale)for x in physical]!=[width,height]:raise ValueError('native crosshair scale cannot be certified')
         cancellation['guiScale']=scale;cancellation['sourceFramebuffer']=physical
         profile['crosshairCompensation']=cancellation
+    blur_chain=None
+    if native_blur_jar:
+        if not standalone:raise ValueError('native background blur must be source-screen scoped')
+        with zipfile.ZipFile(native_blur_jar)as z:blur_bytes=z.read('assets/minecraft/post_effect/blur.json')
+        blur_chain=json.loads(blur_bytes)
+        if not blur_chain['passes'] or any(p['fragment_shader']!='minecraft:post/box_blur'for p in blur_chain['passes']):raise ValueError('unexpected native blur chain')
+        profile['nativeBackgroundBlur']={'source':'original vanilla target blur chain','sha256':hashlib.sha256(blur_bytes).hexdigest(),'passes':len(blur_chain['passes'])}
+
     manifest.append(profile)
     entries[manifest_path]=json.dumps(manifest,separators=(',',':')).encode()
     entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
@@ -275,6 +325,7 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
                  {'sampler_name':'Resource','location':'c-imagine:'+tex_name,'width':aw,'height':ah}],'output':'minecraft:main',
                  'uniforms':{'SurfaceConfig':[uni('GuiSize','vec2',[float(width),float(height)]),uni('FrameTable','float',float(frame['frameTable'])),uni('TileCols','float',float(cols)),uni('TileRows','float',float(rows))]}}
         chain={'targets':{'surface_raw':{}},'passes':[copy,pass2]}
+        if blur_chain:chain={'targets':{**blur_chain['targets'],**chain['targets']},'passes':[*blur_chain['passes'],*chain['passes']]}
         key='assets/c-imagine/post_effect/'+frame['effect'].split(':',1)[1]+'.json'
         if key in entries:raise ValueError('surface effect collision')
         entries[key]=json.dumps(chain,separators=(',',':')).encode()
@@ -288,6 +339,6 @@ def build(source,basepack,outpack,report,additional=(),crosshair_jar=None,standa
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--standalone-screen',action='store_true');p.add_argument('--tile-size',type=int,default=16);p.add_argument('--cancel-crosshair-from',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[])
+    p.add_argument('--standalone-screen',action='store_true');p.add_argument('--native-background-blur-from',type=Path);p.add_argument('--tile-size',type=int,default=16);p.add_argument('--cancel-crosshair-from',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[])
     for n in ('source','basepack','outpack','report'):p.add_argument(n,type=Path)
-    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source,a.cancel_crosshair_from,a.standalone_screen,a.tile_size)
+    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source,a.cancel_crosshair_from,a.standalone_screen,a.tile_size,a.native_background_blur_from)

@@ -54,15 +54,21 @@ void main(){
             cb.rgb*=min(1.0,(max(0.0,dot(l0,n1))+max(0.0,dot(l1,n1)))*0.6+0.4);
             cc.rgb*=min(1.0,(max(0.0,dot(l0,n2))+max(0.0,dot(l1,n2)))*0.6+0.4);
         }
+        bool cached=(kind>=7&&kind<=10);
+        if(cached){
+            ca=word(base+4)*vec4(real(base+35),real(base+36),real(base+37),real(base+38));
+            cb=word(base+11)*vec4(real(base+39),real(base+40),real(base+41),real(base+42));
+            cc=word(base+18)*vec4(real(base+43),real(base+44),real(base+45),real(base+46));
+        }
         float area=edge(a.xy,b.xy,c.xy);if(abs(area)<1e-8)continue;
         // Source front face CCW in window coordinates (GUI Y is inverted).
-        if((kind==4||kind==5)&&area>=0.0)continue;
+        if(((kind==4||kind==5)||(cached&&number(base+47)!=0u))&&area>=0.0)continue;
         vec4 la=word(base+7),lb=word(base+14),lc=word(base+21);
         if(area<0.0){vec4 tl=lb;lb=lc;lc=tl;vec3 t=b;b=c;c=t;vec2 tu=ub;ub=uc;uc=tu;vec4 tc=cb;cb=cc;cc=tc;area=-area;}
         float ea=edge(b.xy,c.xy,gui),eb=edge(c.xy,a.xy,gui),ec=edge(a.xy,b.xy,gui);
         if(!inside(ea,b.xy,c.xy)||!inside(eb,c.xy,a.xy)||!inside(ec,a.xy,b.xy))continue;
         vec3 w=vec3(ea,eb,ec)/area;
-        float z=dot(w,vec3(a.z,b.z,c.z));bool depthTest=(flags&1u)!=0u;
+        float z=dot(w,vec3(a.z,b.z,c.z));if(kind==11){depth=z;continue;}bool depthTest=(flags&1u)!=0u;
         if(depthTest&&z>depth+1e-7)continue;
         vec4 src=ca*w.x+cb*w.y+cc*w.z;
         if(kind!=0){
@@ -78,7 +84,8 @@ void main(){
         vec4 modulate=vec4(real(base+31),real(base+32),real(base+33),real(base+34));
         if(kind>=3)src*=modulate;
         if(kind==5)src*=la*w.x+lb*w.y+lc*w.z;
-        if(kind!=5&&(kind<=1?src.a==0.0:src.a<0.1))continue;
+        if(!cached&&kind!=5&&(kind<=1?src.a==0.0:src.a<0.1))continue;
+        if(kind==8&&src.a<0.1||kind==9&&src.a<0.5)continue;
         if(kind<3)src*=modulate;
         if((flags&4u)!=0u){
             result.rgb=mix(result.rgb,src.rgb,src.a);

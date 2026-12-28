@@ -50,7 +50,7 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             pendingPost=null;active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
-            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();
+            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();NativeGuiItemBufferReceipt.begin();NativeCachedGuiMeshReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(DEFERRED&&active==event.getScreen()){
@@ -67,7 +67,7 @@ public final class NativeGuiDrawReceipt {
         if(active==event.getScreen()){
             completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
             lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-            lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();
+            lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();NativeGuiItemBufferReceipt.end();NativeCachedGuiMeshReceipt.end();
             partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
         }
         active=null;
@@ -88,6 +88,7 @@ public final class NativeGuiDrawReceipt {
     public static void primitive(MeshData mesh){
         if(!registered||active==null||!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())return;
         var state=mesh.drawState();
+        if(NativeCachedGuiMeshReceipt.enabled()&&state.format().equals(DefaultVertexFormat.BLOCK))return;
         int order=drawOrder++;
         NativeGuiTextureMeshReceipt.observeFormat(mesh);
         if(NativeGuiItemBufferReceipt.enabled()&&state.format().equals(DefaultVertexFormat.NEW_ENTITY)){
@@ -120,9 +121,15 @@ public final class NativeGuiDrawReceipt {
                 "blend",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND),
                 "order",order,"drawTransform",drawTransform(),"drawState",drawState()));
     }
+    public static void cachedDraw(int vbo,int count,com.mojang.blaze3d.vertex.VertexFormat format,com.mojang.blaze3d.vertex.VertexFormat.IndexType index,net.minecraft.client.renderer.ShaderInstance shader,org.joml.Matrix4f mv,org.joml.Matrix4f p){
+        if(active==null||!NativeCachedGuiMeshReceipt.enabled()||!DefaultVertexFormat.BLOCK.equals(format))return;
+        var w=net.minecraft.client.Minecraft.getInstance().getWindow();
+        NativeCachedGuiMeshReceipt.draw(drawOrder++,vbo,count,format,index,shader,Map.of("modelView",mv.get(new float[16]),"projection",p.get(new float[16]),"viewport",viewport(),"framebuffer",List.of(w.getWidth(),w.getHeight())),drawState());
+    }
+    public static void cachedClear(int mask){if(active!=null&&NativeCachedGuiMeshReceipt.enabled()&&(mask&256)!=0)NativeCachedGuiMeshReceipt.depthClear(drawOrder++,mask);}
     private static Map<String,Object> drawTransform(){
         return Map.of("projection",com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().get(new float[16]),
-                "modelView",com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().get(new float[16]),"viewport",viewport());
+                "modelView",com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().get(new float[16]),"viewport",viewport(),"framebuffer",List.of(net.minecraft.client.Minecraft.getInstance().getWindow().getWidth(),net.minecraft.client.Minecraft.getInstance().getWindow().getHeight()));
     }
     private static Map<String,Object> drawState(){
         return Map.of("depthFunc",org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC),
@@ -187,6 +194,6 @@ public final class NativeGuiDrawReceipt {
         row.put("captureBoundary",DEFERRED?"native_game_renderer_final_flush":"screen_render_post");row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
         row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
         row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
-        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());return row;
+        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());row.put("itemBufferReceipt",NativeGuiItemBufferReceipt.snapshot());row.put("cachedMeshReceipt",NativeCachedGuiMeshReceipt.snapshot());return row;
     }
 }
