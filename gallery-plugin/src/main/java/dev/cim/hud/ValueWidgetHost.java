@@ -31,6 +31,7 @@ public final class ValueWidgetHost implements Listener {
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Map<UUID,ContainerSession> containers=new HashMap<>();
     private final NativeContainerRenderer containerRenderer;
+    private final NativeSurfaceLibrary nativeSurfaces;
     private final ChatInputCapture chatInput;
     private final ModMenuHub modHub;
     private final PonderDemoData ponderDemo;
@@ -70,6 +71,7 @@ public final class ValueWidgetHost implements Listener {
         NativeContainerRenderer renderer=null;
         if(Boolean.getBoolean("cim.f2v.containerHost"))renderer=new NativeContainerRenderer(plugin,actualPack,atlas);
         containerRenderer=renderer;
+        nativeSurfaces=Boolean.getBoolean("cim.hud.nativeSurfaceProof")?NativeSurfaceLibrary.load(actualPack):null;
         chatInput=new ChatInputCapture(plugin);
         modHub=Boolean.getBoolean("cim.f2v.modHub")?new ModMenuHub(Path.of(System.getProperty("user.dir"),"mods")):null;
         PonderDemoData proof=null;
@@ -165,7 +167,8 @@ public final class ValueWidgetHost implements Listener {
         var pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
         camera.engage(p,"screen",()->close(p));
         if(!camera.locked(p))return;
-        var presentation=new ModalPresentation(p,plugin.getLogger(),true);
+        boolean sourceSurface=nativeSurfaces!=null&&nativeSurfaces.supports(layout,event.view());
+        var presentation=new ModalPresentation(p,plugin.getLogger(),!sourceSurface);
         presentation.refresh(clock);
         ContainerSession session=new ContainerSession(event,pointer,presentation,clock+12,new HashMap<>(),new FieldFocus());
         containers.put(p.getUniqueId(),session);
@@ -224,10 +227,12 @@ public final class ValueWidgetHost implements Listener {
                 plugin.getLogger().info("[cim-container] real native numeric "+num.numeric().key()+" "+before+" -> "+after);
                 return;
             }
+            Integer sourceSlot=nativeSurfaces==null?null:nativeSurfaces.hitSlot(layout,s.open.view(),s.pointer);
             var at=layout.at(s.pointer.rawX(),s.pointer.rawY());
-            if(at!=null){
-                if(!s.open.click(at.menuIndex(),button)){close(p);return;}
-                plugin.getLogger().info("[cim-container] real native click slot="+at.menuIndex()+" button="+button+" pointer="+s.pointer.x()+","+s.pointer.y());
+            Integer index=sourceSlot!=null?sourceSlot:at==null?null:at.menuIndex();
+            if(index!=null){
+                if(!s.open.click(index,button)){close(p);return;}
+                plugin.getLogger().info("[cim-container] real native click slot="+index+" button="+button+" pointer="+s.pointer.x()+","+s.pointer.y());
             }
         }catch(RuntimeException failure){
             plugin.getLogger().warning("[cim-container] native click failed "+failure);close(p);
@@ -248,8 +253,14 @@ public final class ValueWidgetHost implements Listener {
         if(c!=null){
             try{
                 c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
-                c.presentation.drawBackdrop(frame,ModalPresentation.Dim.NATIVE_HEAVY);
-                containerRenderer.draw(frame,containerRenderer.resolve(c.open.view()),c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
+                var layout=containerRenderer.resolve(c.open.view());
+                String nativeEffect=nativeSurfaces==null?null:nativeSurfaces.effect(layout,c.open.view(),c.pointer);
+                if(nativeEffect!=null&&c.presentation.activatePostEffect(nativeEffect)){
+                    frame.free(c.pointer.x(),c.pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
+                }else{
+                    c.presentation.drawBackdrop(frame,ModalPresentation.Dim.NATIVE_HEAVY);
+                    containerRenderer.draw(frame,layout,c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
+                }
             }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] draw failed "+failure);close(p);}
             return;
         }

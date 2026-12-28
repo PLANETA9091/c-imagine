@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Translate observed native GUI resource triangles for an arbitrary menu.
+
+The manifest is an explicit proof gate: only matching captured live menu
+identity, slot geometry, inventory state and hovered slot may select an effect.
+No rendered screenshot or generated UI image is an input.
+"""
+import argparse
+import collections
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+import struct
+import zipfile
+from PIL import Image
+from importlib.machinery import SourceFileLoader
+
+project=SourceFileLoader('native_draw_projection',str(Path(__file__).with_name('build-native-primitive-postfx.py'))).load_module().projected_shadow
+
+def u(n):return struct.pack('<I',n)
+def f(n):
+    if not math.isfinite(n):raise ValueError('invalid native scalar')
+    return struct.pack('<f',n)
+def rgba(n):
+    if len(n)!=4 or any(int(v)!=v or not 0<=v<=255 for v in n):raise ValueError('invalid source RGBA')
+    return bytes(int(v) for v in n)
+
+def paint_page(source,page,kind):
+    if page['internalFormat'] not in (6408,32856) or page['swizzle']!=[6403,6404,6405,6406] or page['minFilter']!=9728 or page['magFilter']!=9728:
+        raise ValueError('unsupported source texture sampling')
+    w,h=page['width'],page['height'];sha=page['sha256']
+    folder='native-font-pages' if kind==3 else 'native-gui-textures'
+    data=source.with_name(folder).joinpath(sha+'.rgba').read_bytes()
+    if len(data)!=w*h*4 or hashlib.sha256(data).hexdigest()!=sha:raise ValueError('source texture hash mismatch')
+    wrap=0
+    if kind!=3:
+        for bit,key in enumerate(('wrapS','wrapT')):
+            if page[key]==10497:wrap|=1<<bit
+            elif page[key]!=33071:raise ValueError('unsupported source wrap mode')
+    return sha,w,h,data,wrap
+
+def batches(row):
+    d=row['nativeGuiDraws'];text=d['textMeshReceipt'];tex=d['textureMeshReceipt']
+    if d['overflow'] or d['primitiveOverflow'] or d['textOverflow'] or text['gaps'] or tex['gaps'] or not text['enabled'] or not tex['enabled']:
+        raise ValueError('source GUI receipt contains unsupported draw gaps')
+    if d['draws']:raise ValueError('source state has native item draws; separate item presentation required')
+    result=[(0,b)for b in d['primitives']]+[(3,b)for b in text['batches']]
+    result += [(1 if b['shader']=='position_tex' else 2,b)for b in tex['batches']]
+    result.sort(key=lambda t:t[1]['order'])
+    if len({b['order']for _,b in result})!=len(result):raise ValueError('source draw order collision')
+    if sum(tex['formats'].values())!=len(result):raise ValueError('untranslated actual vertex-buffer draw format')
+    return result
+
+def build(source,basepack,outpack,report):
+    rows=[json.loads(line)for line in source.read_text().splitlines()]
+    frames=[r for r in rows if r['type']=='frame'];op=rows[0];end=rows[-1]
+    if not frames or op['type']!='open' or end.get('frames')!=len(frames):raise ValueError('source coverage incomplete')
+    menu=op['menu'];screen=op['screen'];width,height=frames[0]['guiWidth'],frames[0]['guiHeight'];origin=frames[0]['guiOrigin']
+    if not menu or not screen:raise ValueError('source menu identity missing')
+    def slotmap(row):return [(s['index'],s['x'],s['y'],s['active'])for s in row['slots']]
+    slots=slotmap(frames[0]);byidx={s[0]:s for s in slots}
+    selected={};allpages={};counts=collections.Counter();observed_hover=set()
+    for row in frames:
+        if row['menu']!=menu or row['screen']!=screen or [row['guiWidth'],row['guiHeight']]!=[width,height] or row['guiOrigin']!=origin or slotmap(row)!=slots:
+            raise ValueError('native layout changed; separate profiles required')
+        if 'hoveredSlot' not in row:raise ValueError('actual native hover receipt absent')
+        hovered=row['hoveredSlot'];observed_hover.add(hovered)
+        state=tuple((s['index'],s['item'],s['count'])for s in row['slots'])
+        # Never replay an item-carrying or widget-tooltip state as a clean empty-slot surface.
+        if any(s[2]!=0 for s in state) or hovered!=-1 and hovered not in byidx:continue
+        widgets=row.get('nativeChrome',{}).get('widgets',[])
+        if any(w.get('hovered') for w in widgets):continue
+        try:draws=batches(row)
+        except ValueError:continue
+        candidate=(hovered,state)
+        if candidate in selected:continue
+        selected[candidate]=(row,draws)
+        for kind,b in draws:
+            if kind:
+                sha,w,h,data,wrap=paint_page(source,b['page'],kind);allpages[sha]=(w,h,data)
+            counts[kind]+=1
+    if not selected or -1 not in {k[0]for k in selected}:raise ValueError('no source empty pointer baseline')
+    # Pack original resource pages by shelf. Alpha is pasted without blending.
+    positions={};aw=2048;px=py=rh=0
+    for sha,(w,h,data)in sorted(allpages.items(),key=lambda kv:(-kv[1][1],-kv[1][0],kv[0])):
+        if w>aw:raise ValueError('source resource exceeds atlas width')
+        if px+w>aw:py+=rh;px=rh=0
+        positions[sha]=(px,py,w,h);px+=w;rh=max(rh,h)
+    ah=py+rh
+    if ah<1 or ah>4096:raise ValueError('source texture atlas extent')
+    atlas=Image.new('RGBA',(aw,ah))
+    for sha,(w,h,raw)in allpages.items():
+        x,y,_,_=positions[sha];atlas.paste(Image.frombytes('RGBA',(w,h),raw),(x,y))
+        assert atlas.crop((x,y,x+w,y+h)).tobytes()==raw
+    texture_png=io.BytesIO();atlas.save(texture_png,format='PNG')
+    cols,rows=math.ceil(width/16),math.ceil(height/16)
+    words=[];triangles={};bins={};observations=0;peak=0;tables=[]
+    def append(block):o=len(words);words.extend(block);return o
+    prefix='surface/'+hashlib.sha256(menu.encode()).hexdigest()[:16]
+    for (hover,state),(row,draws) in selected.items():
+        tile=[[]for _ in range(cols*rows)]
+        for kind,b in draws:
+            ds=b['drawState'];flags=(int(b['depthTest']) | int(ds['depthMask'])<<1 | int(b['blend'])<<2 | int(ds['blendDstAlpha']==0)<<3 | kind<<4)
+            if b['mode']!='QUADS' or len(b['vertices'])%4 or (b['depthTest'] and ds['depthFunc']!=515):raise ValueError('unsupported native geometry/depth')
+            if b['blend'] and (ds['blendSrcRGB'],ds['blendDstRGB'],ds['blendSrcAlpha'],ds['blendDstAlpha']) not in [(770,771,1,0),(770,771,1,771)]:raise ValueError('unsupported native blend state')
+            clip=[0.,0.,float(width),float(height)]
+            if ds['scissor']:
+                x,y,w,h=ds['scissorBox'];vx,vy,vw,vh=b['drawTransform']['viewport']
+                clip=[(x-vx)*width/vw,(vy+vh-y-h)*height/vh,(x+w-vx)*width/vw,(vy+vh-y)*height/vh]
+            v=project(b['vertices'],b['drawTransform'],width,height)
+            rect=(0,0,1,1);wrap=0
+            if kind:
+                sha,_,_,_,wrap=paint_page(source,b['page'],kind);rect=positions[sha]
+            for i in range(0,len(v),4):
+                quad=v[i:i+4]
+                for order in [(0,1,2),(2,3,0)]:
+                    corners=[quad[j]for j in order];payload=[u(flags)]
+                    for vert in corners:
+                        uv=vert[7:9] if kind else (0.,0.)
+                        light=vert[11:15] if kind==3 else (255,255,255,255)
+                        payload.extend([f(vert[0]),f(vert[1]),f(vert[2]),rgba(vert[3:7]),f(uv[0]),f(uv[1]),rgba(light)])
+                    payload.extend(f(c)for c in clip);payload.extend(u(c)for c in rect);payload.append(u(wrap));payload.extend(f(c)for c in b['shaderColor'])
+                    key=b''.join(payload);observations+=1
+                    if key not in triangles:triangles[key]=append(payload)
+                    address=triangles[key]
+                    x1=max(0,math.floor(max(clip[0],min(v[0]for v in corners))/16));x2=min(cols-1,math.floor(min(clip[2],max(v[0]for v in corners))/16))
+                    y1=max(0,math.floor(max(clip[1],min(v[1]for v in corners))/16));y2=min(rows-1,math.floor(min(clip[3],max(v[1]for v in corners))/16))
+                    for yy in range(y1,y2+1):
+                        for xx in range(x1,x2+1):tile[yy*cols+xx].append(address)
+        table=[]
+        for hits in tile:
+            key=tuple(hits);peak=max(peak,len(hits))
+            if len(hits)>128:raise ValueError('native tile capacity')
+            if key not in bins:bins[key]=append([u(len(hits)),*(u(i)for i in hits)])
+            table.append(bins[key])
+        frameTable=append([u(i)for i in table]);idx=len(tables);effect=f'c-imagine:{prefix}/frame_{idx:04d}'
+        tables.append({'hoveredSlot':hover,'slots':[list(s)for s in state],'effect':effect,'frameTable':frameTable,'sourceSample':row['sample']})
+    if len(words)>=2**24:raise ValueError('native data texture index precision')
+    dw=1024;dh=math.ceil(len(words)/dw);raw=b''.join(words)+b'\0'*(dw*dh*4-len(words)*4);page=io.BytesIO();Image.frombytes('RGBA',(dw,dh),raw).save(page,format='PNG')
+    if Image.open(io.BytesIO(page.getvalue())).tobytes()!=raw:raise ValueError('native geometry bytes differ')
+    with zipfile.ZipFile(basepack)as z:entries={i.filename:z.read(i)for i in z.infolist()if not i.is_dir()}
+    old=dict(entries);data_name=prefix.replace('/','_')+'_geometry';tex_name=prefix.replace('/','_')+'_resources'
+    try:manifest=json.loads(entries['assets/cimhud/native-surfaces.json'])
+    except KeyError:manifest=[]
+    if any(p['menu']==menu for p in manifest):raise ValueError('surface registered twice')
+    widgets=[w['bounds'] for w in frames[0]['nativeChrome']['widgets'] if w.get('visible') and w.get('active')]
+    manifest.append({'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables})
+    entries['assets/cimhud/native-surfaces.json']=json.dumps(manifest,separators=(',',':')).encode()
+    entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
+    entries['assets/c-imagine/shaders/post/menu_surface.fsh']=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_bytes()
+    # A single main color copy and the source-specific primitive/texture raster pass.
+    # Keep vanilla main target and do not touch global shader or texture assets.
+    template=json.loads(entries['assets/c-imagine/post_effect/ponder_menu.json'])
+    copy=json.loads(json.dumps(template['passes'][-1]));copy['inputs'][0]['target']='minecraft:main';copy['output']='surface_raw'
+    def uni(n,k,v):return {'name':n,'type':k,'value':v}
+    for frame in tables:
+        pass2={'vertex_shader':'minecraft:core/screenquad','fragment_shader':'c-imagine:post/menu_surface','inputs':[{'sampler_name':'Raw','target':'surface_raw'},
+                 {'sampler_name':'Geometry','location':'c-imagine:'+data_name,'width':dw,'height':dh},
+                 {'sampler_name':'Resource','location':'c-imagine:'+tex_name,'width':aw,'height':ah}],'output':'minecraft:main',
+                 'uniforms':{'SurfaceConfig':[uni('GuiSize','vec2',[float(width),float(height)]),uni('FrameTable','float',float(frame['frameTable'])),uni('TileCols','float',float(cols)),uni('TileRows','float',float(rows))]}}
+        chain={'targets':{'surface_raw':{}},'passes':[copy,pass2]}
+        key='assets/c-imagine/post_effect/'+frame['effect'].split(':',1)[1]+'.json'
+        if key in entries:raise ValueError('surface effect collision')
+        entries[key]=json.dumps(chain,separators=(',',':')).encode()
+    for k,v in old.items():
+        if k not in ('assets/cimhud/native-surfaces.json','assets/c-imagine/shaders/post/menu_surface.fsh') and entries[k]!=v:raise ValueError('base pack changed')
+    with zipfile.ZipFile(outpack,'w',compression=zipfile.ZIP_DEFLATED)as z:
+        for k,v in sorted(entries.items()):z.writestr(k,v)
+    result={'menu':menu,'actual_source_frames':len(frames),'observed_hover_slots':sorted(observed_hover),'gated_states':len(tables),'actual_selected_source_draws':dict(counts),'original_texture_pages':len(allpages),'native_triangle_observations':observations,'unique_triangles':len(triangles),'max_tile_triangles':peak,'geometry_dimensions':[dw,dh],'texture_dimensions':[aw,ah],'target_render_verified':False}
+    report.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    for n in ('source','basepack','outpack','report'):p.add_argument(n,type=Path)
+    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report)
