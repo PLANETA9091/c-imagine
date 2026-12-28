@@ -20,7 +20,7 @@ final class NativeSelectionOutline {
     record Edge(double x1,double y1,double z1,double x2,double y2,double z2){}
     record Shape(List<BoundingBox> boxes,List<Edge> edges){}
     record Key(UUID world,int x,int y,int z){}
-    private record Visible(Key key,List<ItemDisplay> lines){}
+    private record Visible(Key key,List<ItemDisplay> lines,float width){}
     private static final Map<Key,Shape> SHAPES=new HashMap<>();
     private static final Map<UUID,Visible> VISIBLE=new HashMap<>();
     private static JavaPlugin plugin;
@@ -39,7 +39,8 @@ final class NativeSelectionOutline {
     static List<BoundingBox> boxes(Block at){Shape s=SHAPES.get(key(at));return s==null?List.of():s.boxes();}
     static void put(Block at,List<BoundingBox> boxes,List<Edge> edges){
         if(boxes.isEmpty()||edges.isEmpty()||boxes.size()>256||edges.size()>256)return;
-        Shape s=new Shape(List.copyOf(boxes),List.copyOf(edges));SHAPES.put(key(at),s);
+        Shape s=new Shape(List.copyOf(boxes),List.copyOf(edges));Key k=key(at);SHAPES.put(k,s);
+        for(UUID id:List.copyOf(VISIBLE.keySet()))if(VISIBLE.get(id).key().equals(k))clear(id);
         StringBuilder text=new StringBuilder();
         for(BoundingBox b:boxes)text.append("b,").append(b.getMinX()).append(',').append(b.getMinY()).append(',').append(b.getMinZ()).append(',').append(b.getMaxX()).append(',').append(b.getMaxY()).append(',').append(b.getMaxZ()).append(';');
         for(Edge e:edges)text.append("e,").append(e.x1()).append(',').append(e.y1()).append(',').append(e.z1()).append(',').append(e.x2()).append(',').append(e.y2()).append(',').append(e.z2()).append(';');
@@ -98,7 +99,7 @@ final class NativeSelectionOutline {
     }
     private static float thickness(Player p,Key k){
         double dist=p.getEyeLocation().toVector().distance(new Vector(k.x()+.5,k.y()+.5,k.z()+.5));
-        return (float)Math.max(.0015,Math.min(.012,dist*.0022));
+        return (float)(Math.round(Math.max(.0015,Math.min(.012,dist*.0022))*2000)/2000.0);
     }
     private static Transformation transform(Edge e,float t){
         return new Transformation(new Vector3f(),new Quaternionf(),
@@ -113,7 +114,10 @@ final class NativeSelectionOutline {
             Shape s=SHAPES.get(selected);if(s==null)continue;
             float t=thickness(p,selected);
             if(old!=null&&old.key().equals(selected)&&old.lines().size()==s.edges().size()){
-                for(int i=0;i<old.lines().size();i++)old.lines().get(i).setTransformation(transform(s.edges().get(i),t));
+                if(old.width()!=t){
+                    for(int i=0;i<old.lines().size();i++)old.lines().get(i).setTransformation(transform(s.edges().get(i),t));
+                    VISIBLE.put(p.getUniqueId(),new Visible(selected,old.lines(),t));
+                }
                 continue;
             }
             clear(p.getUniqueId());var lines=new ArrayList<ItemDisplay>();
@@ -124,7 +128,7 @@ final class NativeSelectionOutline {
                     d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);d.setItemStack(lineItem());d.setTransformation(transform(e,t));
                 });p.showEntity(plugin,line);lines.add(line);
             }
-            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines)));
+            VISIBLE.put(p.getUniqueId(),new Visible(selected,List.copyOf(lines),t));
         }
     }
 }
