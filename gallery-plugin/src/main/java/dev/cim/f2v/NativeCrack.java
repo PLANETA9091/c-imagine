@@ -75,7 +75,7 @@ final class NativeCrack {
                 Block b=entry.getKey();int stage=entry.getValue();
                 ItemDisplay d=DisplayCarriers.miningDisplay(b);
                 var old=visible.get(b);
-                // Only exact orientation and certified original one-cube models.
+                // Only exact orientation and certified original source models.
                 if(d==null||!d.isValid()||d.getItemDisplayTransform()!=ItemDisplay.ItemDisplayTransform.NONE
                         ||d.getBillboard()!=Display.Billboard.FIXED
                         ||Math.abs(d.getTransformation().getRightRotation().w())<.99999f){

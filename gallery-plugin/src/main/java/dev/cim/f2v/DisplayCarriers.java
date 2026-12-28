@@ -277,7 +277,7 @@ final class DisplayCarriers {
     }
 
     static ItemDisplay miningDisplay(Block block) {
-        if(block==null||block.getType()!=Material.BARRIER||!block.getWorld().isChunkLoaded(block.getX()>>4,block.getZ()>>4))return null;
+        if(block==null||!isDisplayCarrier(block.getType())||!block.getWorld().isChunkLoaded(block.getX()>>4,block.getZ()>>4))return null;
         String id=idAt(block);
         if(id==null||isMultipart(id))return null;
         var displays=displaysAt(block.getChunk(),block);

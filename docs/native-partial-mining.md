@@ -17,3 +17,7 @@ Actual unmodified vanilla 26.3 + NeoForge Create 6.0.10 private instance, 2026-1
 * Create depot: actual top interaction transfers/returns original diamond, then original 8-tick survival break returns its drop.
 * 18,806 prior pack entries verified byte-identical; only 4 additions.
 * Current limitation: stock client highlights the reserved state's full selection extent, not the exact partial shape. This is purely visual; no full collision. Original source crack overlays for arbitrary partial meshes, exact client-side hit audio, empty-collision shape coverage, and the complete mod/state census remain unverified/unimplemented. This is a functional opt-in milestone, not complete visual parity.
+
+## Partial crack material milestone
+
+`native-partial-crack-pack.py` extends the existing source-native material shader to the subset of original partial faces whose UVs exactly equal native block-coordinate projection. It retains source geometry, UV margins, textures, material shader, and previous mappings. The real vanilla test verified hold stage 0–4, visible source texture cracks and particle feedback; an interior 250×80 pixel ROI changed 3,452 pixels during hold, then returned byte-exact on release. Wrong-tool abort left the block; a real iron pickaxe then broke it in 8 source ticks with one durability cost. Generator found 169 additional native item looks, for 501 total; only the tested slab is runtime-proven here. The full stock outline remains oversized and broader independent UV / animated / dynamic geometry is still pending.
