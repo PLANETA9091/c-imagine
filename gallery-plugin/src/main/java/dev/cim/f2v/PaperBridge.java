@@ -39,8 +39,9 @@ public final class PaperBridge {
      * measured value. If the owner ever reintroduces command items, the
      * lane rides them again across this boundary — the method is the seam.
      */
+    // The gallery now owns the served pack ledger. Packless tests still see the empty map.
     public static java.util.Map<String, String> commandItems(org.bukkit.plugin.Plugin self) {
-        return java.util.Map.of();
+        return self instanceof GalleryPlugin gallery ? gallery.commandItems() : java.util.Map.of();
     }
 
     /**
@@ -51,7 +52,7 @@ public final class PaperBridge {
      * answers exactly that measured value.
      */
     public static boolean usesBlockDisplay(org.bukkit.plugin.Plugin self, String id) {
-        return false;
+        return self instanceof GalleryPlugin gallery && gallery.usesBlockDisplay(id);
     }
 
     /**

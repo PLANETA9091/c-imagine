@@ -69,6 +69,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     private volatile boolean worldReady;
     /** CIM Render visual pipeline state (M5.2). */
     private F2vState f2v;
+    private GalleryCommandBridge commands;
     private dev.cim.f2v.PackHttp visualPack;
     /** cim.f2v.autoOffer resolved AND server.properties does not pin a resource-pack. */
     private Map<String, String> commandItems = Map.of();
@@ -187,6 +188,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         f2vInit();
         bootPhase("f2v-init");
         f2vAutoOfferInit();
+        commands=new GalleryCommandBridge(this);
         bootPhase("f2v-offer");
         liveLaneInit();
         bootPhase("live-lane");
@@ -4697,7 +4699,15 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     // ---- command surface ------------------------------------------------------
 
     @Override
+    public java.util.List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        return commands==null?java.util.List.of():commands.complete(sender,args);
+    }
+
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if(args.length>=1&&args[0].equalsIgnoreCase("give")){
+            if(args.length<3||args.length>4){sender.sendMessage("Usage: /cim give <player> <mod:item> [count]");return true;}
+            return commands!=null&&commands.give(sender,args[1],args[2],args.length==4?args[3]:"1",false);
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("gallerykinetic-layer")) {
             if (!Boolean.getBoolean(NativeKineticLayerProbe.FLAG) || !sender.isOp()
                     || sender instanceof org.bukkit.entity.Player) {
