@@ -40,6 +40,16 @@ public final class HudFrame {
         return this;
     }
 
+    /** Pointer in a native screen's reference coordinates; the actual client
+     * projection places it at the matching normalized framebuffer position. */
+    public HudFrame normalizedCursor(double x,double y,int sourceWidth,int sourceHeight){
+        parts.add(Component.text(String.valueOf(HudPack.CURSOR)+move(-HudPack.CURSOR_ADVANCE))
+                .font(font(HudLayout.normalizedId()))
+                .color(TextColor.color(HudLayout.normalizedColor(x,y,sourceWidth,sourceHeight)))
+                .shadowColor(ShadowColor.none()));
+        return this;
+    }
+
     /** ASCII at a pixel. It draws white: the colour channel is holding the position. */
     public HudFrame freeText(int x, int y, String raw) {
         String s = HudText.sanitize(raw);

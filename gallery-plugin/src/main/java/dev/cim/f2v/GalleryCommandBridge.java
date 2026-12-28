@@ -60,7 +60,8 @@ final class GalleryCommandBridge implements Listener {
     }
     List<String> complete(CommandSender sender,String[] args){
         if(args.length==0)return List.of();
-        if(args.length==1)return prefix(sender.isOp()?List.of("help","give","pack","guiclose","gallerypage","galleryisopage","gallerypage-entity","gallerypage-item","gallerypage-particle","gallerypage-fluid","gallerypage-sound","gallerypage-gui","gallerypage-biome","gallerypage-held","gallerypage-inv","galleryclear","gallerypin","lightpoke"):List.of("help","guiclose"),args[0]);
+        if(args.length==1)return prefix(sender.isOp()?List.of("help","viewport","give","pack","guiclose","gallerypage","galleryisopage","gallerypage-entity","gallerypage-item","gallerypage-particle","gallerypage-fluid","gallerypage-sound","gallerypage-gui","gallerypage-biome","gallerypage-held","gallerypage-inv","galleryclear","gallerypin","lightpoke"):List.of("help","viewport","guiclose"),args[0]);
+        if(args[0].equalsIgnoreCase("viewport")&&args.length==2)return prefix(List.of("auto","1","2","3","4","5","6","7","8"),args[1]);
         if(!sender.isOp())return List.of();
         if(args[0].equalsIgnoreCase("give")){
             if(args.length==2){var targets=new ArrayList<String>();targets.add("@s");Bukkit.getOnlinePlayers().forEach(p->targets.add(p.getName()));return prefix(targets,args[1]);}

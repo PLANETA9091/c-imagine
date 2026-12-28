@@ -4708,6 +4708,13 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if(args.length>=1&&args[0].equalsIgnoreCase("viewport")){
+            if(!(sender instanceof org.bukkit.entity.Player viewer))return true;
+            if(args.length==2)try{dev.cim.hud.NativeViewport.set(viewer.getUniqueId(),args[1]);}
+            catch(IllegalArgumentException invalid){viewer.sendActionBar(net.kyori.adventure.text.Component.text(invalid.getMessage()));return true;}
+            viewer.sendActionBar(net.kyori.adventure.text.Component.text("CIM GUI scale: "+dev.cim.hud.NativeViewport.label(dev.cim.hud.NativeViewport.scale(viewer.getUniqueId()))));
+            return true;
+        }
         if(args.length>=1&&args[0].equalsIgnoreCase("give")){
             if(args.length<3||args.length>4){sender.sendMessage("Usage: /cim give <player> <mod:item> [count]");return true;}
             return commands!=null&&commands.give(sender,args[1],args[2],args.length==4?args[3]:"1",false);

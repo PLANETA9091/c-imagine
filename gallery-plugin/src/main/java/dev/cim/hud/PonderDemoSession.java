@@ -12,7 +12,7 @@ final class PonderDemoSession {
     final ScreenPointer pointer;
     final ModalPresentation presentation;
     private final JavaPlugin plugin;
-    private int sample,last=-1,live,guiLive;
+    private int sample,last=-1,lastScale=-1,live,guiLive;
     private boolean playing,slow;
     private final boolean nativePrimitives;
     private final String initialEffect;
@@ -39,12 +39,16 @@ final class PonderDemoSession {
         lastClock=clock;pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
         var frame=data.timeline().seek(sample);
         JsonObject meta=frame.metadata();
-        if(sample!=last){
+        boolean nativeScreen=meta.has("nativeScreenPostfx")&&meta.get("nativeScreenPostfx").getAsBoolean();
+        int scale=nativeScreen?NativeViewport.scale(p.getUniqueId()):0;
+        if(sample!=last||scale!=lastScale){
             if(last<0&&!nativePrimitives&&!initialEffect.isEmpty()&&!presentation.activatePostEffect(initialEffect))
                 throw new IllegalStateException("private Ponder post effect could not be added");
-            live=renderer.apply(data.planner().plan(frame));last=sample;
-            if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay"))guiLive=renderer.applyGui(meta);
-            if(nativePrimitives&&!presentation.activatePostEffect(meta.get("nativePrimitiveEffect").getAsString()))
+            if(sample!=last){live=renderer.apply(data.planner().plan(frame));last=sample;
+                if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay"))guiLive=renderer.applyGui(meta);}
+            lastScale=scale;
+            String base=nativePrimitives?meta.get("nativePrimitiveEffect").getAsString():"";
+            if(nativePrimitives&&!presentation.activatePostEffect(nativeScreen?NativeViewport.effect(base,scale):base))
                 throw new IllegalStateException("native primitive frame effect rejected");
             if(sample%20==0||sample==data.timeline().size()-1||!playing)
                 plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live+" guiDisplays="+guiLive);
@@ -86,7 +90,9 @@ final class PonderDemoSession {
             x=Math.max(-195,Math.min(48,x));y=Math.max(-78,Math.min(64,y));
             wrapped(hud,x,y,e.get("text").getAsString(),145);
         }
-        hud.free(pointer.x(),pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
+        if(meta.has("nativeScreenPostfx")&&meta.get("nativeScreenPostfx").getAsBoolean())
+            hud.normalizedCursor(pointer.rawX(),pointer.rawY(),meta.get("guiWidth").getAsInt(),meta.get("guiHeight").getAsInt());
+        else hud.free(pointer.x(),pointer.y(),String.valueOf(HudPack.CURSOR),HudPack.CURSOR_ADVANCE);
         if(playing&&sample+1<data.timeline().size()&&(!slow||clock%3==0))sample++;
         else if(sample+1>=data.timeline().size())playing=false;
     }

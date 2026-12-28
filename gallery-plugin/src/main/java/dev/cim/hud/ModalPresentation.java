@@ -44,7 +44,7 @@ final class ModalPresentation {
      * modal provider. No effect belonging to another system is cleared. */
     boolean activatePostEffect(String effect){
         if(effect.isEmpty()||postEffectFailed)return false;
-        boolean frameEffect=effect.matches("c-imagine:ponder_ui/frame_[0-9]{4}")||effect.matches("c-imagine:surface/[0-9a-f]{16}/frame_[0-9]{4}");
+        boolean frameEffect=effect.matches("c-imagine:ponder_ui/frame_[0-9]{4}(_g[1-8])?")||effect.matches("c-imagine:surface/[0-9a-f]{16}/frame_[0-9]{4}");
         if(!frameEffect&&!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe",
                 "c-imagine:menu_native_soft","c-imagine:menu_native_heavy").contains(effect))
             throw new IllegalArgumentException("unrecognized private menu post effect");

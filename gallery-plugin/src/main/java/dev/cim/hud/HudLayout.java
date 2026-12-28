@@ -95,6 +95,19 @@ public final class HudLayout {
         return Anchor.FREE.ordinal() << ROW_BITS;
     }
 
+    /** Unused row 1 in the FREE anchor, preserving all established IDs. */
+    public static int normalizedId() { return freeId()+1; }
+
+    /** Source logical coordinates converted to a normalized viewport position.
+     * The client shader knows its actual GUI projection, even when the server
+     * cannot know the user's monitor resolution or manually selected scale. */
+    public static int normalizedColor(double x,double y,int width,int height) {
+        if(width<1||height<1||!Double.isFinite(x)||!Double.isFinite(y))throw new IllegalArgumentException("invalid source viewport coordinate");
+        int px=(int)Math.round(4095*Math.max(0,Math.min(1,(x+width/2)/width)));
+        int py=(int)Math.round(4095*Math.max(0,Math.min(1,(y+height/2)/height)));
+        return (px<<12)|py;
+    }
+
     /**
      * Colour that tells the shader where to put a glyph, in GUI pixels from the
      * screen centre. Fixed rows would need a font per y; this needs one font,
@@ -271,8 +284,14 @@ public final class HudLayout {
                             || anchor == FREE_WASH_ANCHOR || anchor == FREE_WASH_TEXT_ANCHOR || anchor == FREE_WASH_SHADOW_ANCHOR) {
                         ivec3 c = ivec3(round(Color.rgb * 255.0));
                         // Drawn shadows carry a quarter of this colour, so runs turn them off.
-                        pos.x += float((c.r << 4) | (c.g >> 4)) - FREE_ORIGIN;
-                        pos.y += 0.5 * ui.y + float(((c.g & 15) << 8) | c.b) - FREE_ORIGIN + FREE_Y;
+                        if (anchor == FREE_ANCHOR && row == 1) {
+                            vec2 normalized = vec2(float((c.r << 4) | (c.g >> 4)), float(((c.g & 15) << 8) | c.b)) / 4095.0;
+                            pos.x += normalized.x * ui.x - floor(0.5 * ui.x);
+                            pos.y += normalized.y * ui.y + FREE_Y;
+                        } else {
+                            pos.x += float((c.r << 4) | (c.g >> 4)) - FREE_ORIGIN;
+                            pos.y += 0.5 * ui.y + float(((c.g & 15) << 8) | c.b) - FREE_ORIGIN + FREE_Y;
+                        }
                         float shade = anchor == FREE_DARK_ANCHOR ? 0.25
                                 : anchor == FREE_TEXT_ANCHOR || anchor == FREE_WASH_TEXT_ANCHOR ? 252.0 / 255.0
                                 : anchor == FREE_SHADOW_ANCHOR || anchor == FREE_WASH_SHADOW_ANCHOR ? 62.0 / 255.0 : 1.0;

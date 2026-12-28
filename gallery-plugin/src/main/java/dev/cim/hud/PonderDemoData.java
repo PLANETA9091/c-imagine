@@ -63,12 +63,14 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                 int icons=0;
                 boolean nativeScreen=timeline.seek(0).metadata().has("nativeScreenPostfx")&&timeline.seek(0).metadata().get("nativeScreenPostfx").getAsBoolean();
                 if(nativeScreen){
+                    if(zip.getEntry("assets/cimhud/font/"+HudLayout.fontName(HudLayout.normalizedId())+".json")==null)throw new IOException("missing normalized native cursor font");
                     for(String suffix:java.util.List.of("ponder_native_full_ui_geometry.png","ponder_native_full_ui_resources.png","ponder_native_scene_particles_geometry.png","ponder_native_scene_particles_resources.png"))
                         if(zip.getEntry("assets/c-imagine/textures/effect/"+suffix)==null)throw new IOException("missing verified native screen resource: "+suffix);
                     for(int i=0;i<timeline.size();i++){
                         var meta=timeline.seek(i).metadata();if(!meta.has("nativeScreenPostfx")||!meta.get("nativeScreenPostfx").getAsBoolean()||!meta.has("nativeChrome"))throw new IOException("inconsistent native screen state");
                         var key="assets/c-imagine/post_effect/"+meta.get("nativePrimitiveEffect").getAsString().split(":",2)[1]+".json";
                         try(var in=zip.getInputStream(zip.getEntry(key))){String chain=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);if(!chain.contains("c-imagine:post/ponder_native_full_ui")||!chain.contains("c-imagine:post/ponder_native_scene_particles"))throw new IOException("incomplete native screen compositor");}
+                        for(int scale=1;scale<=8;scale++)if(zip.getEntry(key.substring(0,key.length()-5)+"_g"+scale+".json")==null)throw new IOException("missing explicit GUI scale chain: "+scale);
                     }
                 }else{
                     for(int i=0;i<timeline.size();i++)icons+=chrome.requireArt(timeline.seek(i).metadata());

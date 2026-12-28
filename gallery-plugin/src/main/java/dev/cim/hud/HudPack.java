@@ -71,6 +71,8 @@ public final class HudPack {
         }
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeId()) + ".json",
                 freeFont(new JsonArray()).toString().getBytes(StandardCharsets.UTF_8));
+        entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.normalizedId()) + ".json",
+                normalizedCursorFont().toString().getBytes(StandardCharsets.UTF_8));
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeDarkId()) + ".json",
                 font(HudLayout.freeDarkId()).toString().getBytes(StandardCharsets.UTF_8));
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeTextId()) + ".json",
@@ -84,6 +86,14 @@ public final class HudPack {
                         font(id).toString().getBytes(StandardCharsets.UTF_8));
             }
         }
+    }
+
+    static JsonObject normalizedCursorFont(){
+        JsonObject font=font(HudLayout.normalizedId());
+        JsonObject cursor=bitmap(NS+":font/cursor.png",CURSOR_HEIGHT,HudLayout.ascent(HudLayout.normalizedId()));
+        JsonArray chars=new JsonArray();chars.add(String.valueOf(CURSOR));cursor.add("chars",chars);
+        font.getAsJsonArray("providers").add(cursor);
+        return font;
     }
 
     /** The free font, plus the given extra bitmap providers (one per scanned screen). */
@@ -371,6 +381,8 @@ public final class HudPack {
         int bad = 0;
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeId()) + ".json",
                 freeFont(new JsonArray()).toString().getBytes(StandardCharsets.UTF_8));
+        entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.normalizedId()) + ".json",
+                normalizedCursorFont().toString().getBytes(StandardCharsets.UTF_8));
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeDarkId()) + ".json",
                 font(HudLayout.freeDarkId()).toString().getBytes(StandardCharsets.UTF_8));
         entries.put("assets/" + NS + "/font/" + HudLayout.fontName(HudLayout.freeTextId()) + ".json",
