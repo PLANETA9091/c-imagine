@@ -89,7 +89,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
     // D3 (audited cut): startLiveTick + the adoptChunk walk + logTicking —
     // the lane drives no layer tick loop; the CI flight's flat world carries
     // no carriers. The engage log line and the guard stay verbatim.
-    private LiveBridge live() {
+    LiveBridge live() {
         if (live == null && plugin != null && LiveBridge.available()) {
             live = new LiveBridge(plugin, this::carrier, this::itemId);
             log.info("[cim-screen] live menus: the layer's cimlive answers, mod menus run their own code");
@@ -104,7 +104,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
     }
 
     /** The old ScreenHud.stateAt: the kept state text a placed block carries ({@code bs_x_y_z}). */
-    private String stateAt(org.bukkit.block.Block block) {
+    String stateAt(org.bukkit.block.Block block) {
         return plugin == null ? null : LiveBridge.placedState(plugin, block);
     }
 
@@ -465,7 +465,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
                 || type == Material.BARRIER || type == Material.LIGHT;
     }
 
-    private String carried(Block block) {
+    String carried(Block block) {
         if (block == null || blockCarriers.isEmpty()) {
             return null;
         }
@@ -1446,7 +1446,7 @@ boolean liveReady() {
         var bridge=live();if(bridge==null||!LiveBridge.ready())return;
         placeOrUse(player,bridge,at,hit.getHitBlockFace(),carried(at),hit.getHitPosition());
     }
-    private org.bukkit.util.RayTraceResult sourceShapeHit(Player player,Block at){
+    org.bukkit.util.RayTraceResult sourceShapeHit(Player player,Block at){
         var eye=player.getEyeLocation();var origin=eye.toVector();var dir=eye.getDirection();
         var boxes=NativeSelectionOutline.boxes(at);if(boxes.isEmpty())boxes=CarrierCollision.stored(at);if(boxes==null)return null;
         org.bukkit.util.RayTraceResult best=null;double dist=Double.POSITIVE_INFINITY;
@@ -1542,7 +1542,7 @@ boolean liveReady() {
 
     // ---- 15-e85 THE SURVIVAL LANE: onBreak, line-exact from ScreenHud.java/CimPlugin.java/ModWorldgen.java at 43ca41b^ ----
 
-    @EventHandler
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void onBreak(org.bukkit.event.block.BlockBreakEvent event) {
         Block block = event.getBlock();
         String modded = carried(block);
@@ -1579,7 +1579,7 @@ boolean liveReady() {
         }
         ItemStack heldBefore = event.getPlayer().getInventory().getItemInMainHand().clone();
         LiveBridge.Broken broken = bridge.breakBlock(event.getPlayer(), block, modded, this::carried);
-        if (broken.state().error() != null) {
+        if (broken.state().error() != null || !broken.removed()) {
             // The layer still holds the block: Paper keeps it too (no drop, no display removal), so the two agree.
             event.setCancelled(true);
             log.warning("[cim-screen] live break failed, block kept: " + broken.state().error());

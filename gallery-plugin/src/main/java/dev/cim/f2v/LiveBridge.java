@@ -713,6 +713,29 @@ final class LiveBridge {
      * The player breaks a mod block of Paper's world by the block's own code, with the data
      * Paper kept for it; the kept data goes with the block.
      */
+    record NativeMine(float progress,boolean harvest,String hitSound,float volume,float pitch){}
+    NativeMine miningProgress(Player player,org.bukkit.block.Block block,String sourceState){
+        if(sourceState==null)return null;
+        var at=player.getLocation();
+        StringBuilder in=new StringBuilder("mine-progress\t").append(player.getUniqueId()).append('\t')
+                .append(player.getName()).append('\t').append(sourceState).append('\t')
+                .append(block.getX()).append('\t').append(block.getY()).append('\t').append(block.getZ())
+                .append('\t').append(at.getX()).append('\t').append(at.getY()).append('\t').append(at.getZ())
+                .append('\t').append(player.isOnGround());
+        appendInventory(in,player,true);
+        String answer=call(in.toString());
+        String[] f=answer.strip().split("\\t");
+        if(f.length!=6||!f[0].equals("mine-progress")){
+            plugin.getLogger().info("[cim-mining] source query gap "+answer.strip());
+            return null;
+        }
+        try{
+            float delta=Float.parseFloat(f[1]),volume=Float.parseFloat(f[4]),pitch=Float.parseFloat(f[5]);
+            if(!Float.isFinite(delta)||delta<0||!Float.isFinite(volume)||!Float.isFinite(pitch))return null;
+            return new NativeMine(delta,Boolean.parseBoolean(f[2]),f[3],volume,pitch);
+        }catch(NumberFormatException e){return null;}
+    }
+
     Broken breakBlock(Player player, org.bukkit.block.Block block, String blockId,
                       java.util.function.Function<org.bukkit.block.Block, String> moddedAt) {
         saveFresh(block, blockId);

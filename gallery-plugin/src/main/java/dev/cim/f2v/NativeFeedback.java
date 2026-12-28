@@ -34,6 +34,12 @@ final class NativeFeedback {
         return key!=null&&(packSounds.contains(id)||key.getNamespace().equals("minecraft")&&Registry.SOUND_EVENT.get(key)!=null);
     }
     private static double number(String text){double v=Double.parseDouble(text);if(!Double.isFinite(v))throw new IllegalArgumentException("nonfinite effect");return v;}
+    /** Native MultiPlayerGameMode's recipe for the local mining hit sound. */
+    static void miningHit(Player actor,Location at,LiveBridge.NativeMine source){
+        if(soundSupported(source.hitSound()))
+            actor.playSound(at.clone().add(.5,.5,.5),source.hitSound(),SoundCategory.BLOCKS,
+                    (source.volume()+1)/8,source.pitch()*.5f);
+    }
     static void emit(Player actor,LiveBridge.State state,java.util.logging.Logger log){
         if(state==null||state.error()!=null)return;
         var world=actor.getWorld();
