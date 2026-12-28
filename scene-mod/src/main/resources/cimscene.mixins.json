@@ -23,6 +23,9 @@
     "GuiPrimitiveDrawMixin",
     "GuiTextDrawMixin",
     "GuiFontPageMixin",
-    "GuiLightTextureAccessor"
+    "GuiLightTextureAccessor",
+    "GuiTextureManagerAccessor",
+    "GuiTextureIdAccessor",
+    "GuiAtlasAnimationAccessor"
   ]
 }

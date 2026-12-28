@@ -41,13 +41,13 @@ public final class NativeGuiDrawReceipt {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
             active=event.getScreen();rows.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
-            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();
+            textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(active==event.getScreen()){
                 completed=active;last=List.copyOf(rows);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
-                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();
+                lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();
                 partialTick=event.getPartialTick();sequence++;
             }
             active=null;
@@ -69,6 +69,10 @@ public final class NativeGuiDrawReceipt {
         if(!registered||active==null||!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())return;
         var state=mesh.drawState();
         int order=drawOrder++;
+        NativeGuiTextureMeshReceipt.observeFormat(mesh);
+        if(NativeGuiTextureMeshReceipt.enabled()&&(state.format().equals(DefaultVertexFormat.POSITION_TEX)||state.format().equals(DefaultVertexFormat.POSITION_TEX_COLOR))){
+            NativeGuiTextureMeshReceipt.draw(mesh,order,drawTransform(),drawState());return;
+        }
         if(state.format().equals(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)){
             if(NativeGuiGlyphMeshReceipt.enabled())NativeGuiGlyphMeshReceipt.draw(mesh,order,drawTransform(),drawState());return;
         }
@@ -135,8 +139,10 @@ public final class NativeGuiDrawReceipt {
     }
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");
-        return Map.of("status","observed","sequence",sequence,"partialTick",partialTick,
-                "draws",last,"overflow",lastOverflow,"primitives",lastPrimitives,
-                "primitiveOverflow",lastPrimitiveOverflow,"textDraws",lastTextDraws,"textOverflow",lastTextOverflow,"textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
+        var row=new java.util.LinkedHashMap<String,Object>();
+        row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);
+        row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
+        row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
+        row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());return row;
     }
 }

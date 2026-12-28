@@ -27,7 +27,7 @@ import java.util.Map;
 /** Opt-in observer of the native text vertex buffer and actual FontTexture
  * resources, never a world/screen framebuffer or a replacement renderer. */
 public final class NativeGuiGlyphMeshReceipt {
-    private static final boolean ENABLED=Boolean.getBoolean("cim.ponder.nativeTextMeshes");
+    private static final boolean ENABLED=Boolean.getBoolean("cim.ponder.nativeTextMeshes")||Boolean.getBoolean("cim.nativeGui.captureTextMeshes");
     private static final Map<FontTexture,Page> fonts=new IdentityHashMap<>();
     private static final Map<Integer,Page> byId=new HashMap<>();
     private static final List<Map<String,Object>> batches=new ArrayList<>();
@@ -114,7 +114,7 @@ public final class NativeGuiGlyphMeshReceipt {
     }
     private static Map<String,Object> page(Page p)throws Exception{
         if(p.version==p.capturedVersion)return p.capture;
-        String proof=System.getProperty("cim.ponder.proof","");
+        String proof=System.getProperty("cim.nativeGui.proof",System.getProperty("cim.ponder.proof",""));
         if(proof.isEmpty()){gap("font_capture_output_missing");return null;}
         // Read a verified font resource via DSA, never bind/change an active GL texture.
         // Do not change pixel pack state or risk a partial read with non-default packing.
