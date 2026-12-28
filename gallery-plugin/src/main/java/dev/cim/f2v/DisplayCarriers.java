@@ -326,7 +326,10 @@ final class DisplayCarriers {
 
     /** Sets a display to the look of {@code state} at {@code at} (item_model, right rotation, live tint). */
     private static void apply(ItemDisplay display, Block at, String moddedId, String state) {
-        BlockLooks.Look look = lookAt(at, moddedId, state);
+        apply(display,at,moddedId,state,null);
+    }
+    private static void apply(ItemDisplay display, Block at, String moddedId, String state, BlockLooks.Look prepared) {
+        BlockLooks.Look look = prepared==null?lookAt(at,moddedId,state):prepared;
         debugLook(at, moddedId, state, look);
         ItemStack next=stack(moddedId, look == null ? null : look.itemModel(), LiveBiomeTint.tintAt(at, moddedId));
         if(!next.equals(display.getItemStack()))display.setItemStack(next);
@@ -340,13 +343,19 @@ final class DisplayCarriers {
      * none): the barrier, its display entity and the chunk's key.
      */
     static void place(Block at, String moddedId, String state) {
+        place(at,moddedId,state,null);
+    }
+
+    /** Explicit preflight model for isolated observed-context trials. */
+    static void place(Block at, String moddedId, String state, BlockLooks.Look prepared) {
         remove(at); // a stale display at this position goes first
         if (isMultipart(moddedId)) {
+            if(prepared!=null)throw new IllegalArgumentException("prepared context conflicts with multipart table");
             List<ItemDisplay> now = syncParts(at, moddedId, state, List.of());
             keyTo(at, moddedId, now.getFirst());
             return;
         }
-        ItemDisplay display = spawn(at, moddedId, state);
+        ItemDisplay display = prepared==null?spawn(at,moddedId,state):spawnWith(at,moddedId,prepared,null);
         at.getChunk().getPersistentDataContainer().set(slot(at), PersistentDataType.STRING,
                 moddedId + "|" + display.getUniqueId());
     }
@@ -357,8 +366,12 @@ final class DisplayCarriers {
      * block has no display entity to update (the chunk reconcile then gives it one with the state).
      */
     static boolean updateState(Block at, String moddedId, String state) {
+        return updateState(at,moddedId,state,null);
+    }
+    static boolean updateState(Block at, String moddedId, String state, BlockLooks.Look prepared) {
         Chunk chunk = at.getChunk();
         if (isMultipart(moddedId)) {
+            if(prepared!=null)throw new IllegalArgumentException("prepared context conflicts with multipart table");
             List<ItemDisplay> here = displaysAt(chunk, at);
             if (here.isEmpty()) {
                 return false;
@@ -377,7 +390,7 @@ final class DisplayCarriers {
         if (display == null) {
             return false;
         }
-        apply(display, at, moddedId, state);
+        apply(display, at, moddedId, state, prepared);
         return true;
     }
 

@@ -47,6 +47,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
     private final dev.cim.f2v.ItemText itemText;
     private LiveBridge live;
     private NativeDoorMotion doorMotion;
+    private NativeContextLookIndex privateObservedContext;
     private NativeMining nativeMining;
     void bindNativeMining(NativeMining mining){this.nativeMining=mining;}
 
@@ -1313,6 +1314,17 @@ boolean liveReady() {
             blockCarrierRows.put(row.moddedBlockId(), row);
             displayFamily |= row.isDisplay();
         }
+        // A deliberately isolated server port/explicit opt-in; production
+        // cannot use finite source observations as a placement certificate.
+        if(Boolean.getBoolean("cim.f2v.privateObservedContextTrial")){
+            if(plugin==null||plugin.getServer().getPort()!=25587)
+                throw new IOException("native observed context trial requires private fixture port 25587");
+            try{
+                privateObservedContext=NativeContextLookIndex.load(f2v.resolve("native-context-proof.json"),
+                    f2v.resolve("native-context-pack-report.json"));
+                log.info("[cim-context-trial] isolated observed source lookup loaded; no production certificate");
+            }catch(Exception e){throw new IOException("private native context proof invalid",e);}
+        }
         // S3a: the per-state looks of the multi-look blocks (absent before the S2 pack: no looks)
         DisplayCarriers.setLooks(dev.cim.f2v.BlockLooks.load(f2v));
         // S5: the multipart parts (one display per active part); absent before the S5 pack: no parts
@@ -1690,8 +1702,31 @@ boolean liveReady() {
                 default -> { }
             }
         }
+        NativeContextVisualTransaction.Plan trialPlan=null;
+        if(Boolean.getBoolean("cim.f2v.privateObservedContextTrial")&&privateObservedContext==null){
+            log.warning("[cim-context-trial] source proof unavailable; refusing placement");
+            return false;
+        }
+        if(privateObservedContext!=null){
+            Map<NativeContextVisualTransaction.Cell,String> overlay=new HashMap<>();
+            for(var p:result.placements())overlay.put(new NativeContextVisualTransaction.Cell(p.x(),p.y(),p.z()),p.state());
+            String dimension=world.getEnvironment()==org.bukkit.World.Environment.NORMAL?"minecraft:overworld":null;
+            if(dimension!=null){
+                trialPlan=NativeContextVisualTransaction.preflight(privateObservedContext,dimension,cell->{
+                    if(!world.isChunkLoaded(cell.x()>>4,cell.z()>>4)||cell.y()<world.getMinHeight()||cell.y()>=world.getMaxHeight())return null;
+                    Block b=world.getBlockAt(cell.x(),cell.y(),cell.z());
+                    if(carried(b)!=null)return stateAt(b);
+                    return b.getBlockData().getAsString();
+                },overlay);
+            }
+            if(trialPlan==null||!trialPlan.accepted()){
+                log.info("[cim-context-trial] refused preflight: "+(trialPlan==null?"unsupported dimension":trialPlan.reason()));
+                return false;
+            }
+        }
         StringBuilder placed = new StringBuilder();
         Map<Block,String> doorPrevious=new HashMap<>();
+        java.util.Set<NativeContextVisualTransaction.Cell> appliedContextCells=new java.util.HashSet<>();
         for (LiveBridge.Placement p : result.placements()) {
             Block at = world.getBlockAt(p.x(), p.y(), p.z());
             String kind = placementKind(p.id());
@@ -1702,6 +1737,10 @@ boolean liveReady() {
                 }
                 F2vPack.VisualBlock row = blockCarrierRows.get(p.id());
                 if (knownDisplay(row.moddedBlockId())) {
+                    var contextCell=new NativeContextVisualTransaction.Cell(p.x(),p.y(),p.z());
+                    var originalLook=trialPlan==null?null:trialPlan.desired().get(contextCell);
+                    BlockLooks.Look prepared=originalLook==null?null:new BlockLooks.Look("native_context_trial",1,originalLook.model(),0,0,false);
+                    if(prepared!=null)appliedContextCells.add(contextCell);
                     CarrierGuard.forget(at); // the note record dies where the note carrier does
                     String existing=DisplayCarriers.idAt(at);
                     boolean same=DisplayCarriers.isDisplayCarrier(at.getType())&&row.moddedBlockId().equals(existing);
@@ -1709,10 +1748,10 @@ boolean liveReady() {
                         CarrierCollision.remove(at);
                         NativeSelectionOutline.remove(at);
                         at.setType(Material.BARRIER,false);
-                        DisplayCarriers.place(at,row.moddedBlockId(),p.state());
-                    }else if(!DisplayCarriers.updateState(at,existing,p.state())){
+                        DisplayCarriers.place(at,row.moddedBlockId(),p.state(),prepared);
+                    }else if(!DisplayCarriers.updateState(at,existing,p.state(),prepared)){
                         // Heal a genuinely missing display, not a normal neighbor state change.
-                        DisplayCarriers.place(at,existing,p.state());
+                        DisplayCarriers.place(at,existing,p.state(),prepared);
                     }
                     // docs/bugs.md #9: the layer's placedbox spans ride the placement — the
                     // DoorCollision proxies carry the block's own shape (empty = keep-existing);
@@ -1749,6 +1788,17 @@ boolean liveReady() {
             placed.append(p.id()).append(" at ").append(at.getX()).append(',').append(at.getY()).append(',')
                     .append(at.getZ()).append("; ");
         }
+        // Includes same-state neighbor geometry changes omitted by the
+        // source block mutation list. Do not remove/recreate an existing display.
+        if(trialPlan!=null)for(var e:trialPlan.retune().entrySet()){
+            if(appliedContextCells.contains(e.getKey()))continue;
+            var cell=e.getKey();Block at=world.getBlockAt(cell.x(),cell.y(),cell.z());
+            String id=DisplayCarriers.idAt(at);
+            if(id!=null)DisplayCarriers.updateState(at,id,stateAt(at),
+                new BlockLooks.Look("native_context_trial",1,e.getValue().model(),0,0,false));
+        }
+        if(trialPlan!=null&&!trialPlan.desired().isEmpty())
+            log.info("[cim-context-trial] applied "+trialPlan.desired().size()+" observed look(s), changed="+trialPlan.retune().size());
         if(doorMotion!=null)for(var d:doorPrevious.entrySet())doorMotion.changed(d.getKey(),carried(d.getKey()),d.getValue(),stateAt(d.getKey()),player);
         log.info("[cim-screen] " + player.getName() + " placed " + placed.toString().trim());
         return true;
