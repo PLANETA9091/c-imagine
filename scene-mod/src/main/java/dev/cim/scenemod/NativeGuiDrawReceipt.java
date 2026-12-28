@@ -103,7 +103,9 @@ public final class NativeGuiDrawReceipt {
                 "blendSrcRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_RGB),
                 "blendDstRGB",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_RGB),
                 "blendSrcAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_SRC_ALPHA),
-                "blendDstAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_ALPHA));
+                "blendDstAlpha",org.lwjgl.opengl.GL14.glGetInteger(org.lwjgl.opengl.GL14.GL_BLEND_DST_ALPHA),
+                "scissor",org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST),
+                "scissorBox",box(org.lwjgl.opengl.GL11.GL_SCISSOR_BOX));
     }
     /** Actual native Font.renderText pass, retaining position, pose, color and
      * resolved visual order. Only active opt-in screen capture records text. */
@@ -127,10 +129,9 @@ public final class NativeGuiDrawReceipt {
         textDraws.add(Map.of("glyphs",List.copyOf(glyphs),"x",x,"y",y,"color",color,"shadow",shadow,
                 "matrix",matrix.get(new float[16]),"displayMode",mode.name(),"background",background,"light",light));
     }
-    private static int[] viewport(){
-        int[] values=new int[4];
-        org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT,values);
-        return values;
+    private static int[] viewport(){return box(org.lwjgl.opengl.GL11.GL_VIEWPORT);}
+    private static int[] box(int key){
+        int[] values=new int[4];org.lwjgl.opengl.GL11.glGetIntegerv(key,values);return values;
     }
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");
