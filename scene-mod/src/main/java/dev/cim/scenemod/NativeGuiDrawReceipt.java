@@ -23,6 +23,12 @@ public final class NativeGuiDrawReceipt {
     private static boolean registered;
     private static Screen active,completed;
     private static final List<Map<String,Object>> rows=new ArrayList<>();
+    private record DrawnItem(ItemStack stack,BakedModel model){}
+    private static final List<DrawnItem> drawnItems=new ArrayList<>();
+    private static List<DrawnItem> lastDrawnItems=List.of();
+    private record CapturedItem(ItemStack stack,BakedModel model,QuadDump.SourceGuiItem receipt){}
+    private static final List<CapturedItem> capturedItems=new ArrayList<>();
+    private static final boolean ITEM_MESHES=Boolean.getBoolean("cim.nativeGui.captureItemMeshes");
     private static List<Map<String,Object>> last=List.of();
     private static final List<Map<String,Object>> primitives=new ArrayList<>();
     private static List<Map<String,Object>> lastPrimitives=List.of();
@@ -40,13 +46,13 @@ public final class NativeGuiDrawReceipt {
         if(registered)return;
         registered=true;
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre event)->{
-            active=event.getScreen();rows.clear();overflow=0;
+            active=event.getScreen();rows.clear();drawnItems.clear();overflow=0;
             primitives.clear();primitiveVertices=0;primitiveOverflow=0;
             textDraws.clear();textCharacters=0;textOverflow=0;drawOrder=0;NativeGuiGlyphMeshReceipt.begin();NativeGuiTextureMeshReceipt.begin();
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event)->{
             if(active==event.getScreen()){
-                completed=active;last=List.copyOf(rows);lastOverflow=overflow;
+                completed=active;last=List.copyOf(rows);lastDrawnItems=List.copyOf(drawnItems);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
                 lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();
                 partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
@@ -58,6 +64,7 @@ public final class NativeGuiDrawReceipt {
                             int packedLight,int overlay,BakedModel model){
         if(!registered||active==null||stack.isEmpty()||context!=ItemDisplayContext.GUI)return;
         if(rows.size()>=LIMIT){overflow++;return;}
+        if(ITEM_MESHES)drawnItems.add(new DrawnItem(stack.copy(),model));
         rows.add(Map.of("item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
                 "count",stack.getCount(),"sourceModel",model.getClass().getName(),
                 "matrix",pose.last().pose().get(new float[16]),"usesBlockLight",model.usesBlockLight(),
@@ -137,6 +144,29 @@ public final class NativeGuiDrawReceipt {
     private static int[] viewport(){return box(org.lwjgl.opengl.GL11.GL_VIEWPORT);}
     private static int[] box(int key){
         int[] values=new int[4];org.lwjgl.opengl.GL11.glGetIntegerv(key,values);return values;
+    }
+    /** Capture only the actual GUI stacks/model instances previously observed
+     * in the completed native render, outside that render. Model divergence
+     * or custom-renderer gaps are explicit; no substitute item/icon. */
+    static List<Map<String,Object>> itemMeshes(Screen screen,java.nio.file.Path directory){
+        if(!ITEM_MESHES||completed!=screen)return List.of();
+        if(lastDrawnItems.size()!=last.size())throw new IllegalStateException("native item draw association lost");
+        var out=new ArrayList<Map<String,Object>>();
+        var renderer=net.minecraft.client.Minecraft.getInstance().getItemRenderer();
+        for(int ordinal=0;ordinal<lastDrawnItems.size();ordinal++){
+            var actual=lastDrawnItems.get(ordinal);
+            try{
+                if(renderer.getModel(actual.stack(),null,null,0)!=actual.model())throw new IllegalStateException("native item model selection differs");
+                var prior=capturedItems.stream().filter(x->x.model()==actual.model()&&ItemStack.matches(x.stack(),actual.stack())).findFirst().orElse(null);
+                if(prior==null){
+                    if(capturedItems.size()>=256)throw new IllegalStateException("item appearance capture bound");
+                    var receipt=QuadDump.captureGuiItem(actual.stack(),directory);
+                    prior=new CapturedItem(actual.stack().copy(),actual.model(),receipt);capturedItems.add(prior);
+                }
+                out.add(Map.of("ordinal",ordinal,"actual",prior.receipt()));
+            }catch(Exception failure){out.add(Map.of("ordinal",ordinal,"gap",failure.toString()));}
+        }
+        return List.copyOf(out);
     }
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");

@@ -56,6 +56,7 @@ final class NativeGuiSurfaceProbe {
             var row=new LinkedHashMap<String,Object>();row.put("type","frame");row.put("sample",++frames);
             row.put("menu",menu);row.put("screen",provider);row.put("guiWidth",mc.getWindow().getGuiScaledWidth());row.put("guiHeight",mc.getWindow().getGuiScaledHeight());
             row.put("nativeGuiDraws",draw);row.put("nativeChrome",NativeScreenChrome.observe(screen));
+            if(Boolean.getBoolean("cim.nativeGui.captureItemMeshes"))row.put("nativeGuiItemMeshes",NativeGuiDrawReceipt.itemMeshes(screen,output.getParent().resolve("native-item-meshes")));
             if(screen instanceof AbstractContainerScreen<?> container){
                 row.put("containerId",container.getMenu().containerId);row.put("guiOrigin",List.of(container.getGuiLeft(),container.getGuiTop()));
                 var hovered=container.getSlotUnderMouse();row.put("hoveredSlot",hovered==null?-1:hovered.index);
@@ -63,6 +64,7 @@ final class NativeGuiSurfaceProbe {
                 for(var slot:container.getMenu().slots){var stack=slot.getItem();slots.add(Map.of("index",slot.index,"slot",slot.getContainerSlot(),
                         "x",slot.x,"y",slot.y,"active",slot.isActive(),"item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),"count",stack.getCount()));}
                 row.put("slots",slots);
+                var carried=container.getMenu().getCarried();row.put("carried",Map.of("item",BuiltInRegistries.ITEM.getKey(carried.getItem()).toString(),"count",carried.getCount()));
             }
             Files.writeString(output,JSON.toJson(row)+"\n",StandardOpenOption.APPEND);
             if(frames>=maximum)Files.writeString(output,JSON.toJson(Map.of("type","end","frames",frames))+"\n",StandardOpenOption.APPEND);
