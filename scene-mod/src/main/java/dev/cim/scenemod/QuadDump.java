@@ -180,6 +180,49 @@ final class QuadDump {
     /** Receipt for the actual virtual-world renderer, in block-local coordinates.
      * The caller observes the native entity and light, never creates a substitute BE. */
     record SourceEntityMesh(String renderer, String mesh, int quads, long unresolved, String status) {}
+    record SourceGuiItem(String item,boolean gui3d,boolean usesBlockLight,SourceEntityMesh geometry) {}
+    /** Capture the original GUI model context, including native item model
+     * selection and custom renderer output. Coordinates are normalized
+     * model-space, not an icon screenshot. No GPU state changes required. */
+    static SourceGuiItem captureGuiItem(ItemStack stack,Path directory)throws Exception{
+        if(stack.isEmpty())throw new IllegalArgumentException("empty GUI item");
+        if(System.getProperty("cim.quaddump")!=null)throw new IllegalStateException("isolated GUI observer");
+        Path textures=directory.resolve("textures");
+        if(!textures.equals(capturedTextures)){
+            capturedTextures=textures;
+            capturedSpriteNames.clear();capturedTextureNames.clear();spriteAliases.clear();
+        }
+        var client=Minecraft.getInstance();
+        var atlas=client.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        var renderer=client.getItemRenderer();
+        var model=renderer.getModel(stack,null,null,0);
+        ItemCapture buffer=new ItemCapture(new ArrayList<>(atlas.getTextures().values()),.5f);
+        renderer.render(stack,ItemDisplayContext.GUI,false,new PoseStack(),buffer,
+                LightTexture.FULL_BRIGHT,OverlayTexture.NO_OVERLAY,model);
+        buffer.flush();
+        String content=buffer.out.toString(),identity="";
+        if(!content.isEmpty()){
+            identity=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8)));
+            Files.createDirectories(directory);
+            Path output=directory.resolve(identity+".tsv");
+            if(!Files.exists(output))Files.writeString(output,content,StandardCharsets.UTF_8);
+            else if(!Files.readString(output).equals(content))throw new IllegalStateException("source GUI mesh identity collision");
+        }
+        if(!spriteAliases.isEmpty()){
+            StringBuilder aliases=new StringBuilder();
+            spriteAliases.forEach((name,value)->aliases.append(name).append('\t').append(value).append('\n'));
+            Files.createDirectories(directory);
+            Path index=directory.resolve("sprite-aliases.tsv");
+            if(!Files.exists(index)||!Files.readString(index).contentEquals(aliases))
+                Files.writeString(index,aliases,StandardCharsets.UTF_8);
+        }
+        int count=(int)content.lines().count();
+        return new SourceGuiItem(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                model.isGui3d(),model.usesBlockLight(),
+                new SourceEntityMesh(renderer.getClass().getName(),identity,count,buffer.foreign,
+                        buffer.foreign!=0?"unresolved_quads":count==0?"empty":"captured"));
+    }
     static SourceEntityMesh captureSourceEntity(BlockEntity entity, BlockAndTintGetter world,
                                                  Path directory, float partialTick) throws Exception {
         Minecraft client = Minecraft.getInstance();

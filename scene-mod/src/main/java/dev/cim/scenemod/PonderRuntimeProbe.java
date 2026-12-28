@@ -41,6 +41,7 @@ final class PonderRuntimeProbe {
         Path file=Path.of(output).toAbsolutePath();
         try{
             if(!initialized){
+                if(Boolean.getBoolean("cim.ponder.nativeGuiItems"))NativeGuiDrawReceipt.register();
                 var index=Class.forName(PONDER+"foundation.PonderIndex");
                 Object access=index.getMethod("getSceneAccess").invoke(null);
                 Class<?> registry=Class.forName(PONDER+"api.registration.SceneRegistryAccess");
@@ -80,6 +81,10 @@ final class PonderRuntimeProbe {
                             var stack=new ItemStack(actual);
                             row.put("nativeItem",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
                             row.put("localizedTitle",stack.getHoverName().getString());
+                            if(Boolean.getBoolean("cim.ponder.nativeGuiItems")){
+                                try{row.put("nativeGuiItem",QuadDump.captureGuiItem(stack,file.getParent().resolve("native-entity-meshes")));}
+                                catch(Exception failure){row.put("nativeGuiItemError",failure.toString());}
+                            }
                         }
                         subjects.add(row);
                     }
@@ -95,7 +100,10 @@ final class PonderRuntimeProbe {
                     result.put("type","index");result.put("orderedNativeSubjects",subjects);result.put("visibleWidgets",widgets);
                     result.put("guiWidth",mc.getWindow().getGuiScaledWidth());result.put("guiHeight",mc.getWindow().getGuiScaledHeight());
                     for(String key:List.of("maxItemRows","maxItemsPerRow","maxItemsPerPage"))result.put(key,field(indexUi,key));
-                    if(Boolean.getBoolean("cim.ponder.nativeChrome"))result.put("nativeChrome",NativeScreenChrome.observe((Screen)indexUi));
+                    if(Boolean.getBoolean("cim.ponder.nativeChrome"))result.put("nativeChrome",NativeScreenChrome.observe((Screen)indexUi,
+                            Boolean.getBoolean("cim.ponder.nativeGuiItems")?file.getParent().resolve("native-entity-meshes"):null));
+                    if(Boolean.getBoolean("cim.ponder.nativeGuiItems"))
+                        result.put("nativeGuiDraws",NativeGuiDrawReceipt.snapshot((Screen)indexUi));
                     line(file,result);
                 }
                 // Long enough to inspect the actual source index independently.
@@ -119,7 +127,16 @@ final class PonderRuntimeProbe {
             frame.put("keyframes",keyframes);
             frame.put("guiWidth",mc.getWindow().getGuiScaledWidth());
             frame.put("guiHeight",mc.getWindow().getGuiScaledHeight());
-            if(Boolean.getBoolean("cim.ponder.nativeChrome"))frame.put("nativeChrome",NativeScreenChrome.observe((Screen)ui));
+            if(Boolean.getBoolean("cim.ponder.nativeChrome"))frame.put("nativeChrome",NativeScreenChrome.observe((Screen)ui,
+                    Boolean.getBoolean("cim.ponder.nativeGuiItems")?file.getParent().resolve("native-entity-meshes"):null));
+            if(Boolean.getBoolean("cim.ponder.nativeGuiItems")){
+                frame.put("nativeGuiDraws",NativeGuiDrawReceipt.snapshot((Screen)ui));
+                try{
+                    if(!(invoke(ui,"getSubject") instanceof ItemStack item)||item.isEmpty())
+                        throw new IllegalStateException("native screen subject missing");
+                    frame.put("nativeSubjectItem",QuadDump.captureGuiItem(item,file.getParent().resolve("native-entity-meshes")));
+                }catch(Exception failure){frame.put("nativeSubjectItemError",failure.toString());}
+            }
             Object transform=invoke(scene,"getTransform");
             Method project=transform.getClass().getMethod("sceneToScreen",Vec3.class,float.class);
             List<List<Float>> basis=new ArrayList<>();

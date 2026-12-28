@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -27,6 +28,9 @@ final class NativeScreenChrome {
     private static final String CATNIP="net.createmod.catnip.gui.";
     private NativeScreenChrome(){}
     static Map<String,Object> observe(Screen screen){
+        return observe(screen,null);
+    }
+    static Map<String,Object> observe(Screen screen,Path meshDirectory){
         List<Map<String,Object>> widgets=new ArrayList<>();
         List<String> unresolved=new ArrayList<>();
         IdentityHashMap<Object,List<String>> roles=new IdentityHashMap<>();
@@ -40,12 +44,12 @@ final class NativeScreenChrome {
                 }catch(ReflectiveOperationException e){unresolved.add("screen role "+f.getName());}
             }
         }
-        observeChildren(screen.children(),0,roles,new IdentityHashMap<>(),widgets,unresolved);
+        observeChildren(screen.children(),0,roles,new IdentityHashMap<>(),widgets,unresolved,meshDirectory);
         return Map.of("screen",screen.getClass().getName(),"widgets",widgets,"unresolved",unresolved);
     }
     private static void observeChildren(List<? extends GuiEventListener> children,int depth,
             IdentityHashMap<Object,List<String>> roles,IdentityHashMap<Object,Boolean> seen,
-            List<Map<String,Object>> out,List<String> unresolved){
+            List<Map<String,Object>> out,List<String> unresolved,Path meshDirectory){
         if(depth>MAX_DEPTH){unresolved.add("nested widget tree bound");return;}
         for(GuiEventListener child:children){
             if(seen.put(child,true)!=null)continue;
@@ -60,21 +64,21 @@ final class NativeScreenChrome {
                 w.put("focused",button.isFocused());w.put("hovered",button.isHovered());
                 w.put("message",button.getMessage().getString());
                 if(isFamily(button,CATNIP+"widget.AbstractSimiWidget")){
-                    try{catnip(button,w,unresolved);}catch(ReflectiveOperationException|RuntimeException e){
+                    try{catnip(button,w,unresolved,meshDirectory);}catch(ReflectiveOperationException|RuntimeException e){
                         unresolved.add(button.getClass().getName()+": "+e.getClass().getSimpleName());
                     }
                 }else unresolved.add("native visual provider required: "+child.getClass().getName());
             }else unresolved.add("custom event listener: "+child.getClass().getName());
             out.add(w);
             if(child instanceof ContainerEventHandler inner)
-                observeChildren(inner.children(),depth+1,roles,seen,out,unresolved);
+                observeChildren(inner.children(),depth+1,roles,seen,out,unresolved,meshDirectory);
         }
     }
     private static boolean isFamily(Object value,String base){
         for(Class<?> c=value.getClass();c!=null;c=c.getSuperclass())if(c.getName().equals(base))return true;
         return false;
     }
-    private static void catnip(AbstractWidget widget,Map<String,Object> out,List<String> unresolved)
+    private static void catnip(AbstractWidget widget,Map<String,Object> out,List<String> unresolved,Path meshDirectory)
             throws ReflectiveOperationException{
         Object tip=call(widget,"getToolTip");
         if(tip instanceof List<?> list)out.put("tooltip",list.stream().filter(Component.class::isInstance)
@@ -104,7 +108,31 @@ final class NativeScreenChrome {
                             art.put("rect",List.of(call(source,"getStartX"),call(source,"getStartY"),
                                     call(source,"getWidth"),call(source,"getHeight")));
                         }catch(NoSuchMethodException unavailable){unresolved.add("source texture segment "+source.name());}
+                    }else if(meshDirectory!=null&&original!=null&&original.getClass().getName().equals("net.createmod.ponder.foundation.PonderTag")){
+                        try{
+                            art.put("nativeTag",call(original,"getId").toString());
+                            Object resource=field(original,"textureIconLocation");
+                            if(resource!=null)art.put("nativeTagTexture",resource.toString());
+                            else if(field(original,"itemIcon") instanceof ItemStack stack&&!stack.isEmpty())
+                                art.put("nativeGuiItem",QuadDump.captureGuiItem(stack,meshDirectory));
+                            else unresolved.add("native tag has no art: "+art.get("nativeTag"));
+                        }catch(Exception failure){unresolved.add("native tag capture "+failure);}
                     }else unresolved.add("custom source renderable "+(original==null?"null":original.getClass().getName()));
+                }else if(meshDirectory!=null&&isFamily(renderable,CATNIP+"element.GuiGameElement$GuiItemRenderBuilder")){
+                    try{
+                        if(!(field(renderable,"stack") instanceof ItemStack stack)||stack.isEmpty())
+                            throw new IllegalStateException("native element has no stack");
+                        art.put("nativeGuiItem",QuadDump.captureGuiItem(stack,meshDirectory));
+                        Class<?> builder=Class.forName(CATNIP+"element.GuiGameElement$GuiRenderBuilder");
+                        var transform=builder.getDeclaredMethod("transformMatrix",com.mojang.blaze3d.vertex.PoseStack.class);
+                        if(!transform.trySetAccessible())throw new IllegalStateException("native GUI transform unavailable");
+                        var pose=new com.mojang.blaze3d.vertex.PoseStack();
+                        // Only the native pure pose transform: do not invoke
+                        // prepareMatrix(), which would mutate GL state.
+                        transform.invoke(renderable,pose);
+                        art.put("nativeGuiMatrix",pose.last().pose().get(new float[16]));
+                        art.put("nativeCustomLighting",field(renderable,"customLighting")!=null);
+                    }catch(Exception failure){unresolved.add("native GUI item capture "+failure);}
                 }else if(!renderable.getClass().getName().equals(CATNIP+"element.AbstractRenderElement$1"))
                     unresolved.add("source element adapter required: "+renderable.getClass().getName());
                 out.put("element",art);

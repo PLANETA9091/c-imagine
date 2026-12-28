@@ -18,6 +18,7 @@
     "SlotRenderMixin",
     "PayloadSendMixin",
     "DisplayAoLightMixin",
-    "ToastSuppressMixin"
+    "ToastSuppressMixin",
+    "GuiItemDrawMixin"
   ]
 }
