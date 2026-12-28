@@ -55,5 +55,30 @@ class NativeSectionContract(unittest.TestCase):
     def test_digest_mismatch_refused(self):
         with self.assertRaises(ValueError):self.stage_sample([face("solid",0)],bad_hash=True)
 
+    def test_native_post_shade_pair(self):
+        root=Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree,root)
+        actual=root/"source";actual.mkdir()
+        def persist(raw):
+            data=raw.encode();key=hashlib.sha256(data).hexdigest()
+            (actual/(key+".tsv")).write_bytes(data)
+            return {"status":"captured","mesh":key,"quads":1,"unresolved":0}
+        before=face("solid",0)
+        f=before.rstrip("\n").split("\t")
+        f[1]="0";f[23:35]=["0.7"]*12
+        after="\t".join(f)+"\n"
+        row={"nativeSectionMesh":persist(before),"nativeShadedSectionMesh":persist(after),
+             "nativeMeshOrigin":[0,0,0]}
+        receipt=root/"receipt.jsonl";report=root/"report.json"
+        receipt.write_text(json.dumps({"elements":[row]})+"\n")
+        stage.stage(receipt,actual,root/"out",report,True)
+        self.assertEqual(json.loads(report.read_text())["validated_geometry_pairs"],1)
+        # A reversed winding is not equivalent to a cyclic vertex start.
+        f[3:23]=sum([f[3+i*5:8+i*5] for i in [0,3,2,1]],[])
+        row["nativeShadedSectionMesh"]=persist("\t".join(f)+"\n")
+        receipt.write_text(json.dumps({"elements":[row]})+"\n")
+        with self.assertRaisesRegex(ValueError,"winding"):
+            stage.stage(receipt,actual,root/"out",report,True)
+
 if __name__=="__main__":
     unittest.main()

@@ -243,6 +243,96 @@ final class QuadDump {
         if(positions.isEmpty()||positions.size()>8192)throw new IllegalArgumentException("native section position bound");
         return capturePonderBakedBuffers(world,selection,positions,origin,directory);
     }
+
+    /**
+     * Observe the native section's second, diffuse-shading stage rather than
+     * independently guessing the source shader. Positions stay in section
+     * model space; only the normal matrix uses the native scene viewpoint.
+     * This is a separate, opt-in receipt, not a replacement for raw geometry.
+     */
+    static SourceEntityMesh capturePonderShadedSection(net.minecraft.world.level.Level world,
+            Object element,Object sceneTransform,BlockPos origin,int packedLight,Path directory)throws Exception{
+        if(System.getProperty("cim.quaddump")!=null)throw new IllegalStateException("isolated source observer");
+        Path textures=directory.resolve("textures");
+        if(!textures.equals(capturedTextures)){
+            capturedTextures=textures;
+            capturedSpriteNames.clear();capturedTextureNames.clear();spriteAliases.clear();
+        }
+        var atlas=Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        ItemCapture capture=new ItemCapture(new ArrayList<>(atlas.getTextures().values()),
+                new Vec3(-origin.getX(),-origin.getY(),-origin.getZ()),true);
+        Class<?> levelApi=Class.forName("net.createmod.ponder.api.level.PonderLevel");
+        Class<?> selectApi=Class.forName("net.createmod.ponder.api.scene.Selection");
+        Class<?> impl=Class.forName("net.createmod.ponder.foundation.element.WorldSectionElementImpl");
+        Class<?> bufferApi=Class.forName("net.createmod.catnip.render.SuperByteBuffer");
+        Class<?> ui=Class.forName("net.createmod.ponder.foundation.ui.PonderUI");
+        Class<?> accessor=Class.forName("net.createmod.ponder.mixin.client.accessor.RenderSystemAccessor");
+        var maskField=levelApi.getDeclaredField("mask");
+        var lightField=levelApi.getDeclaredField("overrideLight");
+        var builder=impl.getDeclaredMethod("buildStructureBuffer",levelApi,RenderType.class);
+        var light0=ui.getDeclaredField("DIFFUSE_LIGHT_0");
+        var light1=ui.getDeclaredField("DIFFUSE_LIGHT_1");
+        for(var f:List.of(maskField,lightField,light0,light1))
+            if(!f.trySetAccessible())throw new IllegalStateException("source renderer field unavailable");
+        if(!builder.trySetAccessible())throw new IllegalStateException("source section builder unavailable");
+        Object priorMask=maskField.get(world);
+        int priorLight=lightField.getInt(world);
+        var directions=(Vector3f[])accessor.getMethod("catnip$getShaderLightDirections").invoke(null);
+        Vector3f original0=directions[0],original1=directions[1];
+        PoseStack view=new PoseStack();
+        sceneTransform.getClass().getMethod("apply",PoseStack.class,float.class)
+                .invoke(sceneTransform,view,1f);
+        impl.getMethod("transformMS",PoseStack.class,float.class).invoke(element,view,1f);
+        // The native normal transform is retained, independently of position.
+        // Never project the output geometry into screen pixels.
+        view.last().pose().identity();
+        try{
+            com.mojang.blaze3d.systems.RenderSystem.setupLevelDiffuseLighting(
+                    new Vector3f((Vector3f)light0.get(null)),new Vector3f((Vector3f)light1.get(null)));
+            for(RenderType type:RenderType.chunkBufferLayers()){
+                Object buffer=builder.invoke(element,world,type);
+                try{
+                    if(!(Boolean)bufferApi.getMethod("isEmpty").invoke(buffer)){
+                        bufferApi.getMethod("light",int.class).invoke(buffer,packedLight);
+                        bufferApi.getMethod("renderInto",PoseStack.class,VertexConsumer.class)
+                                .invoke(buffer,view,capture.getBuffer(type));
+                    }
+                }finally{bufferApi.getMethod("delete").invoke(buffer);}
+            }
+        }finally{
+            try{
+                com.mojang.blaze3d.systems.RenderSystem.setShaderLights(original0,original1);
+            }finally{
+                if(priorLight==-1)levelApi.getMethod("popLight").invoke(world);
+                else levelApi.getMethod("pushFakeLight",int.class).invoke(world,priorLight);
+                if(priorMask==null)levelApi.getMethod("clearMask").invoke(world);
+                else levelApi.getMethod("setMask",selectApi).invoke(world,priorMask);
+            }
+        }
+        if(maskField.get(world)!=priorMask||lightField.getInt(world)!=priorLight)
+            throw new IllegalStateException("native shaded context failed to restore");
+        capture.flush();
+        String content=capture.out.toString(),identity="";
+        if(!content.isEmpty()){
+            identity=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8)));
+            Files.createDirectories(directory);
+            Path output=directory.resolve(identity+".tsv");
+            if(!Files.exists(output))Files.writeString(output,content,StandardCharsets.UTF_8);
+            else if(!Files.readString(output).equals(content))throw new IllegalStateException("shaded mesh identity collision");
+        }
+        if(!spriteAliases.isEmpty()){
+            StringBuilder aliases=new StringBuilder();
+            spriteAliases.forEach((name,value)->aliases.append(name).append('\t').append(value).append('\n'));
+            Files.createDirectories(directory);
+            Path index=directory.resolve("sprite-aliases.tsv");
+            if(!Files.exists(index)||!Files.readString(index).contentEquals(aliases))
+                Files.writeString(index,aliases,StandardCharsets.UTF_8);
+        }
+        int count=(int)content.lines().count();
+        return new SourceEntityMesh("native:SuperByteBuffer.renderInto",identity,count,capture.foreign,
+                capture.foreign!=0?"unresolved_quads":count==0?"empty":"captured");
+    }
     private static SourceEntityMesh capturePonderBakedBuffers(net.minecraft.world.level.Level world,Object selection,
                                                              List<BlockPos> positions,BlockPos pos,Path directory)throws Exception{
         if (System.getProperty("cim.quaddump") != null)

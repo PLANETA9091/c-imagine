@@ -19,7 +19,7 @@ public final class PonderSectionProof {
             var frame=data.timeline().seek(i);var plan=data.planner().plan(frame);
             int want=0;
             for(var e:frame.elements().values()){
-                var source=e.data().getAsJsonObject("nativeSectionMesh");
+                var source=e.data().getAsJsonObject(sections.sourceField());
                 if(source==null||!source.get("status").getAsString().equals("captured"))continue;
                 observations++;
                 var parts=sections.forMesh(source.get("mesh").getAsString());

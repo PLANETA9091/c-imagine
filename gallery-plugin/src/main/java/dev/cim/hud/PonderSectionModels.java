@@ -23,9 +23,13 @@ final class PonderSectionModels {
         }
     }
     private final Map<String,List<Part>> sections;
-    private PonderSectionModels(Map<String,List<Part>> sections){this.sections=Map.copyOf(sections);}
+    private final String sourceField;
+    private PonderSectionModels(Map<String,List<Part>> sections,String sourceField){this.sections=Map.copyOf(sections);this.sourceField=sourceField;}
     static PonderSectionModels load(Path source,Path packManifest)throws IOException{
         JsonObject receipt=JsonParser.parseString(Files.readString(source)).getAsJsonObject();
+        String sourceField=receipt.has("sourceField")?receipt.get("sourceField").getAsString():"nativeSectionMesh";
+        if(!List.of("nativeSectionMesh","nativeShadedSectionMesh").contains(sourceField))
+            throw new IOException("unknown native section source field");
         JsonObject models=JsonParser.parseString(Files.readString(packManifest)).getAsJsonObject().getAsJsonObject("models");
         Map<String,List<Part>> result=new LinkedHashMap<>();
         for(var e:receipt.getAsJsonObject("sections").entrySet()){
@@ -52,7 +56,8 @@ final class PonderSectionModels {
             result.put(identity,List.copyOf(parts));
         }
         if(result.isEmpty())throw new IOException("empty native source section catalog");
-        return new PonderSectionModels(result);
+        return new PonderSectionModels(result,sourceField);
     }
+    String sourceField(){return sourceField;}
     List<Part> forMesh(String hash){return sections.getOrDefault(hash,List.of());}
 }

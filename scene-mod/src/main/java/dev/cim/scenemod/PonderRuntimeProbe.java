@@ -206,6 +206,22 @@ final class PonderRuntimeProbe {
                                     e.put("nativeMeshOrigin",List.of(minX,minY,minZ));
                                     if(!captured.status().equals("captured")&&!captured.status().equals("empty"))
                                         gaps.add("native section geometry "+captured.status());
+                                    if(Boolean.getBoolean("cim.ponder.nativePostShade")){
+                                        try{
+                                            if(!(e.get("nativeSectionLight") instanceof List<?> light)||light.size()!=2)
+                                                throw new IllegalStateException("native actual fade light required");
+                                            int packed=net.minecraft.client.renderer.LightTexture.pack(
+                                                    ((Number)light.get(0)).intValue(),((Number)light.get(1)).intValue());
+                                            var shaded=QuadDump.capturePonderShadedSection(level,element,transform,origin,packed,
+                                                    file.getParent().resolve("native-entity-meshes"));
+                                            e.put("nativeShadedSectionMesh",shaded);
+                                            if(shaded.unresolved()!=0||shaded.quads()!=captured.quads())
+                                                gaps.add("native post-shade face coverage differs");
+                                        }catch(Exception failure){
+                                            e.put("nativeShadedSectionMeshError",failure.toString());
+                                            gaps.add("native post-shade source exception");
+                                        }
+                                    }
                                 }else gaps.add("native section empty selection");
                             }catch(Exception failure){
                                 e.put("nativeSectionMeshError",failure.toString());

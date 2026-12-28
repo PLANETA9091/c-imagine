@@ -145,9 +145,11 @@ public final class PonderRenderPlan {
             var transform=new SectionTransform(offset,rotation,pivot,fade,matrix,blockLight,skyLight);
             boolean sectionCaptured=data.has("nativeSectionMesh")||data.has("nativeSectionMeshError");
             if(sectionCaptured){
-                if(data.has("nativeSectionMeshError"))gaps.add("native section geometry failure "+section);
+                String sourceField=sectionModels==null?"nativeSectionMesh":sectionModels.sourceField();
+                if(data.has("nativeSectionMeshError")||data.has(sourceField+"Error")||!data.has(sourceField))
+                    gaps.add("native section geometry failure "+section);
                 else{
-                    JsonObject mesh=data.getAsJsonObject("nativeSectionMesh");
+                    JsonObject mesh=data.getAsJsonObject(sourceField);
                     String status=mesh.get("status").getAsString();
                     if(status.equals("captured")){
                         var parts=sectionModels==null?List.<PonderSectionModels.Part>of():sectionModels.forMesh(mesh.get("mesh").getAsString());
