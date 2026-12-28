@@ -29,6 +29,14 @@ record PonderDemoData(PonderNativeCatalog catalog,PonderTimeline timeline,Ponder
                 String[] key=p.model().split(":",2);
                 definitions.add("assets/"+key[0]+"/items/"+key[1]+".json");
             }
+            if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay")){
+                var meta=timeline.seek(i).metadata();
+                if(!meta.has("nativeGuiOverlay"))throw new IOException("missing actual native GUI draw plan at "+i);
+                for(var draw:PonderGuiDrawPlan.from(meta)){
+                    String[] key=draw.model().split(":",2);
+                    definitions.add("assets/"+key[0]+"/items/"+key[1]+".json");
+                }
+            }
         }
         PonderChromeSkin chrome=null;
         try(ZipFile zip=new ZipFile(servedPack.toFile())){

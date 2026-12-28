@@ -12,10 +12,8 @@ final class PonderDemoSession {
     final ScreenPointer pointer;
     final ModalPresentation presentation;
     private final JavaPlugin plugin;
-    private int sample,last=-1,live;
+    private int sample,last=-1,live,guiLive;
     private boolean playing,slow;
-    private final Player player;
-    private final net.kyori.adventure.key.Key ownedPostEffect;
     private String chromeNotice="";
     private long noticeUntil,lastClock;
     PonderDemoSession(Player p,JavaPlugin plugin,PonderDemoData data,double fixtureFov,int initial,boolean paused){
@@ -23,7 +21,6 @@ final class PonderDemoSession {
         if(!effect.isEmpty()&&!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe").contains(effect))
             throw new IllegalArgumentException("unrecognized private Ponder post effect");
         this.data=data;this.plugin=plugin;this.renderer=new PonderDisplayRenderer(p,plugin,fixtureFov);
-        this.player=p;
         pointer=new ScreenPointer(210,118,p.getYaw(),p.getPitch());
         presentation=new ModalPresentation(p,plugin.getLogger(),true);
         sample=Math.max(0,Math.min(initial,data.timeline().size()-1));
@@ -31,33 +28,26 @@ final class PonderDemoSession {
         // An explicitly installed, private resource-pack effect is scoped
         // to the current player and UI lifecycle. Never clear another
         // effect that may already be active for normal gameplay.
-        if(!effect.isEmpty()){
-            var key=net.kyori.adventure.key.Key.key(effect);
-            boolean already=p.postEffects().values().contains(key);
-            if(already)ownedPostEffect=null;
-            else if(p.postEffects().add(key)){
-                ownedPostEffect=key;
-                p.postEffects().update();
-                plugin.getLogger().info("[cim-ponder] private native post effect added: "+key);
-            }else{
-                renderer.close();presentation.close();
-                throw new IllegalStateException("private Ponder post effect could not be added");
-            }
-        }else ownedPostEffect=null;
+        if(!effect.isEmpty()&&!presentation.activatePostEffect(effect)){
+            renderer.close();presentation.close();
+            throw new IllegalStateException("private Ponder post effect could not be added");
+        }
     }
     void draw(Player p,HudFrame hud,long clock){
         lastClock=clock;pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
         var frame=data.timeline().seek(sample);
+        JsonObject meta=frame.metadata();
         if(sample!=last){
             live=renderer.apply(data.planner().plan(frame));last=sample;
+            if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay"))guiLive=renderer.applyGui(meta);
             if(sample%20==0||sample==data.timeline().size()-1||!playing)
-                plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live);
+                plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live+" guiDisplays="+guiLive);
         }
-        JsonObject meta=frame.metadata();
         boolean nativeChrome=data.chrome()!=null&&meta.has("nativeChrome");
         if(nativeChrome){
-            // Source title relative to the native menu GUI centre; original
-            // item/tag header and background blur remain separate proof gaps.
+            // Source title relative to the native menu GUI centre. The
+            // optional GUI draw lane replays original item model geometry;
+            // exact source panel backgrounds remain separate proof gaps.
             hud.freeShadowed(-155,-95,"Pondering about...");
             wrapped(hud,-155,-81,meta.get("title").getAsString(),150);
             data.chrome().draw(hud,meta);
@@ -134,15 +124,7 @@ final class PonderDemoSession {
     }
     void close(){
         try{renderer.close();}
-        finally{
-            try{
-                if(ownedPostEffect!=null){
-                    boolean removed=player.postEffects().remove(ownedPostEffect);
-                    player.postEffects().update();
-                    plugin.getLogger().info("[cim-ponder] private native post effect removed="+removed+": "+ownedPostEffect);
-                }
-            }finally{presentation.close();}
-        }
+        finally{presentation.close();}
         plugin.getLogger().info("[cim-ponder] proof scene displays released");
     }
 }

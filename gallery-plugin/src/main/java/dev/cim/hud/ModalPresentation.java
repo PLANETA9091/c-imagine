@@ -22,6 +22,11 @@ final class ModalPresentation {
             if(glyph!=null)frame.free(-HudPack.BACKDROP_W/2,-HudPack.BACKDROP_H/2,
                     String.valueOf(glyph),HudPack.BACKDROP_W+1);
         }
+        String effect(){return switch(this){
+            case NONE->"";
+            case NATIVE_SOFT->"c-imagine:menu_native_soft";
+            case NATIVE_HEAVY->"c-imagine:menu_native_heavy";
+        };}
     }
 
     private final Player player;
@@ -29,9 +34,52 @@ final class ModalPresentation {
     private final boolean hideEmptyHands;
     private boolean applied,failed;
     private long nextRefresh;
+    private net.kyori.adventure.key.Key postEffect;
+    private boolean ownsPostEffect,postEffectFailed;
 
     ModalPresentation(Player player,Logger log,boolean hideEmptyHands){
         this.player=player;this.log=log;this.hideEmptyHands=hideEmptyHands;
+    }
+    /** One shared player-scoped compositor lifecycle for every supported
+     * modal provider. No effect belonging to another system is cleared. */
+    boolean activatePostEffect(String effect){
+        if(effect.isEmpty()||postEffectFailed)return false;
+        if(!java.util.Set.of("c-imagine:ponder_menu","c-imagine:ponder_menu_depth_probe",
+                "c-imagine:menu_native_soft","c-imagine:menu_native_heavy").contains(effect))
+            throw new IllegalArgumentException("unrecognized private menu post effect");
+        var key=net.kyori.adventure.key.Key.key(effect);
+        if(key.equals(postEffect))return true;
+        releasePostEffect();
+        try{
+            if(player.postEffects().values().contains(key)){
+                postEffect=key;ownsPostEffect=false;return true;
+            }
+            if(!player.postEffects().add(key))throw new IllegalStateException("native post effect rejected");
+            postEffect=key;ownsPostEffect=true;
+            player.postEffects().update();
+            log.info("[cim-menu] private native post effect added: "+key);
+            return true;
+        }catch(RuntimeException failure){
+            releasePostEffect();postEffectFailed=true;
+            log.warning("[cim-menu] native post effect unavailable: "+failure);
+            return false;
+        }
+    }
+    void drawBackdrop(HudFrame frame,Dim dim){
+        if(dim==Dim.NONE){releasePostEffect();return;}
+        if(Boolean.getBoolean("cim.hud.nativePostEffects")&&activatePostEffect(dim.effect()))return;
+        dim.draw(frame);
+    }
+    private void releasePostEffect(){
+        if(postEffect==null)return;
+        try{
+            if(ownsPostEffect){
+                boolean removed=player.postEffects().remove(postEffect);
+                if(player.isOnline())player.postEffects().update();
+                log.info("[cim-menu] private native post effect removed="+removed+": "+postEffect);
+            }
+        }catch(RuntimeException failure){log.warning("[cim-menu] native post effect restore failed: "+failure);}
+        finally{postEffect=null;ownsPostEffect=false;}
     }
     void refresh(long clock){
         if(!hideEmptyHands||failed||clock<nextRefresh)return;
@@ -42,6 +90,7 @@ final class ModalPresentation {
         }
     }
     void close(){
+        releasePostEffect();
         if(!applied||!player.isOnline())return;
         try{send(false);}catch(ReflectiveOperationException|RuntimeException e){
             log.warning("[cim-widget] local hand visibility restore failed: "+e);

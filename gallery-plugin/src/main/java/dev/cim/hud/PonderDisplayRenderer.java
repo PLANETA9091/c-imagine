@@ -42,6 +42,7 @@ final class PonderDisplayRenderer implements AutoCloseable {
     private record Key(int section,PonderTimeline.Position pos,int part){}
     private record Rendered(Display display,String model,String state,double[] transform,int light){}
     private final Map<Key,Rendered> live=new HashMap<>();
+    private final Map<Integer,Rendered> guiLive=new HashMap<>();
     private boolean closed;
     PonderDisplayRenderer(Player player,JavaPlugin plugin,double fixtureFov){
         this.player=player;this.plugin=plugin;
@@ -217,7 +218,71 @@ final class PonderDisplayRenderer implements AutoCloseable {
         for(var key:new ArrayList<>(live.keySet()))if(!active.contains(key))live.remove(key).display.remove();
         return live.size();
     }
+    private Vector guiPoint(PonderGuiDrawPlan.Draw draw,int width,int height,double x,double y,double z){
+        double[] p=draw.at(x,y,z);
+        // A standalone GUI draw's native center is at its own depth, not
+        // the board's reference depth. Match the exact projected center
+        // and scale while keeping the original model transform affine.
+        double centerDepth=distance-(draw.matrix().get(14)-200)*depthCompression;
+        double itemHalfY=halfY*centerDepth/distance;
+        double halfX=itemHalfY*width/height;
+        double depth=distance-(p[2]-200)*depthCompression;
+        if(depth<.1)throw new IllegalArgumentException("native GUI item outside safe camera plane");
+        return right.clone().multiply((2*p[0]/width-1)*halfX)
+                .add(up.clone().multiply((1-2*p[1]/height)*itemHalfY))
+                .add(forward.clone().multiply(depth));
+    }
+    private double[] guiMatrix(PonderGuiDrawPlan.Draw draw,int width,int height){
+        Vector o=guiPoint(draw,width,height,.5,.5,.5);
+        Vector[] axes={guiPoint(draw,width,height,-.5,.5,.5).subtract(o),
+                guiPoint(draw,width,height,.5,1.5,.5).subtract(o),
+                guiPoint(draw,width,height,.5,.5,-.5).subtract(o)};
+        double[] result=new double[16];
+        for(int i=0;i<3;i++){result[i*4]=axes[i].getX();result[i*4+1]=axes[i].getY();result[i*4+2]=axes[i].getZ();}
+        result[12]=o.getX();result[13]=o.getY();result[14]=o.getZ();result[15]=1;
+        return result;
+    }
+    private ItemStack guiItem(String model){
+        ItemStack item=new ItemStack(Material.PAPER);
+        var meta=item.getItemMeta();
+        NamespacedKey key=NamespacedKey.fromString(model);
+        if(key==null)throw new IllegalArgumentException("invalid original GUI model key");
+        meta.setItemModel(key);item.setItemMeta(meta);return item;
+    }
+    int applyGui(com.google.gson.JsonObject frame){
+        if(closed)throw new IllegalStateException("closed source scene");
+        var draws=PonderGuiDrawPlan.from(frame);
+        int width=frame.get("guiWidth").getAsInt(),height=frame.get("guiHeight").getAsInt();
+        if(width<1||height<1)throw new IllegalArgumentException("invalid original GUI dimensions");
+        for(int i=0;i<draws.size();i++){
+            var draw=draws.get(i);double[] transform=guiMatrix(draw,width,height);
+            Rendered old=guiLive.get(i);
+            ItemDisplay display;
+            if(old==null||!old.display.isValid()){
+                if(old!=null)old.display.remove();
+                display=anchor.getWorld().spawn(anchor,ItemDisplay.class,d->{
+                    d.setVisibleByDefault(false);d.setPersistent(false);
+                    d.setBillboard(Display.Billboard.FIXED);d.setViewRange(2);
+                    d.setDisplayWidth(10);d.setDisplayHeight(10);
+                    d.setBrightness(new Display.Brightness(15,15));
+                    d.setInterpolationDuration(0);d.setInterpolationDelay(0);
+                    d.setShadowRadius(0);d.setShadowStrength(0);
+                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                    d.setItemStack(guiItem(draw.model()));setExactTransform(d,transform);
+                });
+                player.showEntity(plugin,display);
+            }else{
+                display=(ItemDisplay)old.display;
+                if(!old.model.equals(draw.model()))display.setItemStack(guiItem(draw.model()));
+                if(!java.util.Arrays.equals(transform,old.transform))setExactTransform(display,transform);
+            }
+            guiLive.put(i,new Rendered(display,draw.model(),draw.item(),transform,255));
+        }
+        for(int index:new ArrayList<>(guiLive.keySet()))if(index>=draws.size())guiLive.remove(index).display.remove();
+        return guiLive.size();
+    }
     @Override public void close(){
         closed=true;for(Rendered value:live.values())value.display.remove();live.clear();
+        for(Rendered value:guiLive.values())value.display.remove();guiLive.clear();
     }
 }

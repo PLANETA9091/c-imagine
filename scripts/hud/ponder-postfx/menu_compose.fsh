@@ -16,6 +16,7 @@ layout(std140) uniform PonderComposeConfig {
     float DepthHigh;
     float BackgroundGain;
     float Diagnostic;
+    float BackgroundBias;
 };
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
@@ -31,6 +32,6 @@ void main() {
         fragColor = board ? vec4(1,0,1,1) : vec4(vec3(clamp(z,0.0,1.0)),1);
     } else {
         vec4 back = texelFetch(BlurredSampler, p, 0);
-        fragColor = board ? raw : vec4(back.rgb * BackgroundGain, back.a);
+        fragColor = board ? raw : vec4(back.rgb * BackgroundGain + vec3(BackgroundBias), back.a);
     }
 }

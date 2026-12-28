@@ -14,12 +14,20 @@ def uniform(name,kind,value):
     return {"name":name,"type":kind,"value":value}
 
 
-def chain(distance,diagnostic=False):
+def chain(distance,diagnostic=False,backdrop_alpha=None):
     # Native 26.3 projection uses reversed perspective depth (.05 near).
     # All source scene depth is compressed proportionally to distance.
     # This candidate band is explicitly measured on the live fixture.
     near=.05/distance
     low,high=near*.96,near*1.04
+    gain,bias=.52,0.
+    if backdrop_alpha is not None:
+        # A regular translated HUD has no virtual 3D foreground slab.
+        # Its whole world is the background, and its original color wash
+        # comes from the same existing alpha/tint as the shared HUD.
+        low,high=2.,3.
+        alpha=backdrop_alpha/255.
+        gain,bias=1-alpha,(16/255.)*alpha
     def target(sampler,name,depth=False):
         result={"sampler_name":sampler,"target":name}
         if depth:result["use_depth_buffer"]=True
@@ -38,8 +46,9 @@ def chain(distance,diagnostic=False):
          "inputs":[target("Raw","minecraft:main"),target("Blurred","background_xy"),
                    target("Depth","minecraft:main",True)],"output":"composed",
          "uniforms":{"PonderComposeConfig":[uniform("DepthLow","float",low),
-            uniform("DepthHigh","float",high),uniform("BackgroundGain","float",.52),
-            uniform("Diagnostic","float",1.0 if diagnostic else 0.0)]}},
+            uniform("DepthHigh","float",high),uniform("BackgroundGain","float",gain),
+            uniform("Diagnostic","float",1.0 if diagnostic else 0.0),
+            uniform("BackgroundBias","float",bias)]}},
         {"vertex_shader":"minecraft:core/screenquad","fragment_shader":"minecraft:post/blit",
          "inputs":[target("In","composed")],"output":"minecraft:main",
          "uniforms":{"BlitConfig":[uniform("ColorModulate","vec4",[1.,1.,1.,1.])]}}]}
@@ -56,6 +65,8 @@ def build(base,output,distance):
                for name in ["menu_blur.fsh","menu_compose.fsh"]}
     for name,diagnostic in [("ponder_menu",False),("ponder_menu_depth_probe",True)]:
         additions[f"assets/c-imagine/post_effect/{name}.json"]=json.dumps(chain(distance,diagnostic),separators=(",",":")).encode()
+    for name,alpha in [("menu_native_soft",80),("menu_native_heavy",192)]:
+        additions[f"assets/c-imagine/post_effect/{name}.json"]=json.dumps(chain(distance,backdrop_alpha=alpha),separators=(",",":")).encode()
     for path,data in additions.items():
         if path in entries:raise ValueError("private post-effect identity collision")
         entries[path]=data

@@ -242,13 +242,13 @@ public final class ValueWidgetHost implements Listener {
         HubSession hub=hubs.get(p.getUniqueId());
         if(hub!=null){
             hub.pointer.look(p.getYaw(),p.getPitch());hub.presentation.refresh(clock);
-            ModalPresentation.Dim.NATIVE_HEAVY.draw(frame);modHub.draw(frame,hub.pointer,hub.state);return;
+            hub.presentation.drawBackdrop(frame,ModalPresentation.Dim.NATIVE_HEAVY);modHub.draw(frame,hub.pointer,hub.state);return;
         }
         ContainerSession c=containers.get(p.getUniqueId());
         if(c!=null){
             try{
                 c.pointer.look(p.getYaw(),p.getPitch());c.presentation.refresh(clock);
-                ModalPresentation.Dim.NATIVE_HEAVY.draw(frame);
+                c.presentation.drawBackdrop(frame,ModalPresentation.Dim.NATIVE_HEAVY);
                 containerRenderer.draw(frame,containerRenderer.resolve(c.open.view()),c.open.view(),c.pointer,c.numbers,c.focus.key,c.focus.hint);
             }catch(RuntimeException failure){plugin.getLogger().warning("[cim-container] draw failed "+failure);close(p);}
             return;
@@ -259,7 +259,7 @@ public final class ValueWidgetHost implements Listener {
         s.pointer.look(p.getYaw(),p.getPitch());
         var selected=s.layout.closest(s.pointer.rawX(),s.pointer.rawY(),false);
         s.presentation.refresh(clock);
-        s.skin.dim().draw(frame);
+        s.presentation.drawBackdrop(frame,s.skin.dim());
         s.skin.draw(frame,s.layout,selected);
     }
     @EventHandler(priority=EventPriority.HIGHEST)
