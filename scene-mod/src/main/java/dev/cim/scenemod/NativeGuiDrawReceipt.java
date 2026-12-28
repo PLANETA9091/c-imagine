@@ -33,6 +33,7 @@ public final class NativeGuiDrawReceipt {
     private static int overflow,lastOverflow;
     private static int primitiveVertices,primitiveOverflow,lastPrimitiveOverflow;
     private static long sequence;
+    private static int lastMouseX,lastMouseY;
     private static int drawOrder;
     private NativeGuiDrawReceipt(){}
     static void register(){
@@ -48,7 +49,7 @@ public final class NativeGuiDrawReceipt {
                 completed=active;last=List.copyOf(rows);lastOverflow=overflow;
                 lastPrimitives=List.copyOf(primitives);lastPrimitiveOverflow=primitiveOverflow;
                 lastTextDraws=List.copyOf(textDraws);lastTextOverflow=textOverflow;NativeGuiGlyphMeshReceipt.end();NativeGuiTextureMeshReceipt.end();
-                partialTick=event.getPartialTick();sequence++;
+                partialTick=event.getPartialTick();lastMouseX=event.getMouseX();lastMouseY=event.getMouseY();sequence++;
             }
             active=null;
         });
@@ -140,7 +141,7 @@ public final class NativeGuiDrawReceipt {
     static Map<String,Object> snapshot(Screen screen){
         if(completed!=screen)return Map.of("status","no_completed_native_render");
         var row=new java.util.LinkedHashMap<String,Object>();
-        row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);
+        row.put("status","observed");row.put("sequence",sequence);row.put("partialTick",partialTick);row.put("mouse",List.of(lastMouseX,lastMouseY));
         row.put("draws",last);row.put("overflow",lastOverflow);row.put("primitives",lastPrimitives);row.put("primitiveOverflow",lastPrimitiveOverflow);
         row.put("textDraws",lastTextDraws);row.put("textOverflow",lastTextOverflow);row.put("textMeshReceipt",NativeGuiGlyphMeshReceipt.snapshot());
         row.put("textureMeshReceipt",NativeGuiTextureMeshReceipt.snapshot());return row;

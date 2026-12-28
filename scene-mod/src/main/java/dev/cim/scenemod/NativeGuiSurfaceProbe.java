@@ -58,6 +58,7 @@ final class NativeGuiSurfaceProbe {
             row.put("nativeGuiDraws",draw);row.put("nativeChrome",NativeScreenChrome.observe(screen));
             if(screen instanceof AbstractContainerScreen<?> container){
                 row.put("containerId",container.getMenu().containerId);row.put("guiOrigin",List.of(container.getGuiLeft(),container.getGuiTop()));
+                var hovered=container.getSlotUnderMouse();row.put("hoveredSlot",hovered==null?-1:hovered.index);
                 var slots=new ArrayList<Map<String,Object>>();
                 for(var slot:container.getMenu().slots){var stack=slot.getItem();slots.add(Map.of("index",slot.index,"slot",slot.getContainerSlot(),
                         "x",slot.x,"y",slot.y,"active",slot.isActive(),"item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),"count",stack.getCount()));}
