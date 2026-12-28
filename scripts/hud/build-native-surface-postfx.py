@@ -84,7 +84,15 @@ def batches(row):
     result.sort(key=lambda t:(t[1]['order'],t[1].get('subOrder',0)))
     return result
 
-def build(source,basepack,outpack,report,additional=()):
+def crosshair_mask(jar):
+    with zipfile.ZipFile(jar)as z:raw=z.read('assets/minecraft/textures/gui/sprites/hud/crosshair.png')
+    img=Image.open(io.BytesIO(raw)).convert('RGBA');w,h=img.size
+    if (w,h)!=(15,15) or any(px not in ((0,0,0,0),(255,255,255,255))for px in (img.getpixel((x,y))for y in range(h)for x in range(w))):
+        raise ValueError('native crosshair is not a binary invert mask')
+    mask=[sum(1<<x for x in range(w)if img.getpixel((x,y))[3])for y in range(h)]
+    return {'size':[w,h],'rows':mask,'sha256':hashlib.sha256(raw).hexdigest(),'scope':'expected first-person native HUD, matching GUI dimensions'}
+
+def build(source,basepack,outpack,report,additional=(),crosshair_jar=None):
     frames=[];sources=[source,*additional];menu=screen=None
     for run,path in enumerate(sources):
         rows=[json.loads(line)for line in path.read_text().splitlines()]
@@ -206,17 +214,32 @@ def build(source,basepack,outpack,report,additional=()):
     widgets=[w['bounds'] for w in frames[0]['nativeChrome']['widgets'] if w.get('visible') and w.get('active')]
     profile={'menu':menu,'screen':screen,'gui':[width,height],'origin':origin,'slots':[list(s)for s in slots],'widgets':widgets,'states':tables}
     if identity is not None:profile['nativeIdentity']=identity
+    cancellation=crosshair_mask(crosshair_jar) if crosshair_jar else None
+    if cancellation:profile['crosshairCompensation']=cancellation
     manifest.append(profile)
     entries['assets/cimhud/native-surfaces.json']=json.dumps(manifest,separators=(',',':')).encode()
     entries[f'assets/c-imagine/textures/effect/{data_name}.png']=page.getvalue();entries[f'assets/c-imagine/textures/effect/{tex_name}.png']=texture_png.getvalue()
-    entries['assets/c-imagine/shaders/post/menu_surface.fsh']=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_bytes()
+    shader_name='menu_surface_crosshair' if cancellation else 'menu_surface'
+    shader=Path(__file__).with_name('ponder-postfx').joinpath('menu_surface.fsh').read_text()
+    if cancellation:
+        pattern=','.join(str(v)+'u'for v in cancellation['rows'])
+        hook='''    // Stock native crosshair is an opaque binary-white INVERT sprite.
+    // Pre-invert the same original mask only inside this modal effect.
+    // The following native HUD invert restores the intended scene pixels.
+    const uint crosshairRows[15]=uint[15](MASK);
+    ivec2 q=ivec2(floor(gui))-(ivec2(GuiSize)-ivec2(15))/2;
+    if(q.x>=0&&q.x<15&&q.y>=0&&q.y<15&&((crosshairRows[q.y]>>uint(q.x))&1u)!=0u)result.rgb=vec3(1.0)-result.rgb;
+'''.replace('MASK',pattern)
+        assert shader.count('    fragColor=result;')==1
+        shader=shader.replace('    fragColor=result;',hook+'    fragColor=result;')
+    entries[f'assets/c-imagine/shaders/post/{shader_name}.fsh']=shader.encode()
     # A single main color copy and the source-specific primitive/texture raster pass.
     # Keep vanilla main target and do not touch global shader or texture assets.
     template=json.loads(entries['assets/c-imagine/post_effect/ponder_menu.json'])
     copy=json.loads(json.dumps(template['passes'][-1]));copy['inputs'][0]['target']='minecraft:main';copy['output']='surface_raw'
     def uni(n,k,v):return {'name':n,'type':k,'value':v}
     for frame in tables:
-        pass2={'vertex_shader':'minecraft:core/screenquad','fragment_shader':'c-imagine:post/menu_surface','inputs':[{'sampler_name':'Raw','target':'surface_raw'},
+        pass2={'vertex_shader':'minecraft:core/screenquad','fragment_shader':'c-imagine:post/'+shader_name,'inputs':[{'sampler_name':'Raw','target':'surface_raw'},
                  {'sampler_name':'Geometry','location':'c-imagine:'+data_name,'width':dw,'height':dh},
                  {'sampler_name':'Resource','location':'c-imagine:'+tex_name,'width':aw,'height':ah}],'output':'minecraft:main',
                  'uniforms':{'SurfaceConfig':[uni('GuiSize','vec2',[float(width),float(height)]),uni('FrameTable','float',float(frame['frameTable'])),uni('TileCols','float',float(cols)),uni('TileRows','float',float(rows))]}}
@@ -225,7 +248,7 @@ def build(source,basepack,outpack,report,additional=()):
         if key in entries:raise ValueError('surface effect collision')
         entries[key]=json.dumps(chain,separators=(',',':')).encode()
     for k,v in old.items():
-        if k not in ('assets/cimhud/native-surfaces.json','assets/c-imagine/shaders/post/menu_surface.fsh') and entries[k]!=v:raise ValueError('base pack changed')
+        if k not in ('assets/cimhud/native-surfaces.json','assets/c-imagine/shaders/post/menu_surface.fsh','assets/c-imagine/shaders/post/menu_surface_crosshair.fsh') and entries[k]!=v:raise ValueError('base pack changed')
     with zipfile.ZipFile(outpack,'w',compression=zipfile.ZIP_DEFLATED)as z:
         for k,v in sorted(entries.items()):z.writestr(k,v)
     result={'menu':menu,'actual_source_frames':len(frames),'observed_hover_slots':sorted(observed_hover),'gated_states':len(tables),'actual_selected_source_draws':dict(counts),'original_texture_pages':len(allpages),'native_triangle_observations':observations,'unique_triangles':len(triangles),'max_tile_triangles':peak,'geometry_dimensions':[dw,dh],'texture_dimensions':[aw,ah],'target_render_verified':False}
@@ -233,6 +256,6 @@ def build(source,basepack,outpack,report,additional=()):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--additional-source',type=Path,action='append',default=[])
+    p.add_argument('--cancel-crosshair-from',type=Path);p.add_argument('--additional-source',type=Path,action='append',default=[])
     for n in ('source','basepack','outpack','report'):p.add_argument(n,type=Path)
-    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source)
+    a=p.parse_args();build(a.source,a.basepack,a.outpack,a.report,a.additional_source,a.cancel_crosshair_from)
