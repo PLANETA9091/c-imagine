@@ -23,10 +23,10 @@ final class NativeMining implements Listener {
     private long clock;
     private static final class Mining {
         final Block block; final String state,id; final ItemStack tool; final int slot;
-        final LiveBridge.NativeMine source; final UUID carrier; final long notBefore; float progress; int ticks,stage=-1;
+        LiveBridge.NativeMine source; boolean grounded; final UUID carrier; final long notBefore; float progress; int ticks,stage=-1;
         Mining(Block block,String state,String id,Player p,LiveBridge.NativeMine source,UUID carrier,long notBefore){
             this.block=block;this.state=state;this.id=id;this.source=source;this.carrier=carrier;this.notBefore=notBefore;
-            tool=p.getInventory().getItemInMainHand().clone();slot=p.getInventory().getHeldItemSlot();
+            tool=p.getInventory().getItemInMainHand().clone();slot=p.getInventory().getHeldItemSlot();grounded=p.isOnGround();
         }
     }
     NativeMining(GalleryPlugin plugin,LiveLane lane){this.plugin=plugin;this.lane=lane;this.cracks=new NativeCrack(plugin);}
@@ -39,11 +39,15 @@ final class NativeMining implements Listener {
         var a=p.getAttribute(attribute);return a!=null&&Math.abs(a.getValue()-expected)<1e-6;
     }
     // Only the context the source-player bridge actually mirrors.
-    private boolean context(Player p){
-        return p.isOnline()&&p.getGameMode()==GameMode.SURVIVAL&&p.isOnGround()
-            &&!p.isInWater()&&!p.isInsideVehicle()&&p.getActivePotionEffects().isEmpty()
-            &&attr(p,Attribute.BLOCK_BREAK_SPEED,1)&&attr(p,Attribute.MINING_EFFICIENCY,0)
-            &&!plugin.widgetOpen(p)&&p.getInventory().getItemInMainHand().getEnchantments().isEmpty();
+    private String contextGap(Player p){
+        if(!p.isOnline()||p.getGameMode()!=GameMode.SURVIVAL)return "player-mode";
+        if(p.isInWater())return "submerged-player-not-mirrored";
+        if(p.isInsideVehicle())return "vehicle";
+        if(!p.getActivePotionEffects().isEmpty())return "effects-not-mirrored";
+        if(!attr(p,Attribute.BLOCK_BREAK_SPEED,1)||!attr(p,Attribute.MINING_EFFICIENCY,0))return "attributes-not-mirrored";
+        if(plugin.widgetOpen(p))return "widget-open";
+        if(!p.getInventory().getItemInMainHand().getEnchantments().isEmpty())return "enchantments-not-mirrored";
+        return null;
     }
     static NativeMiningPermit.Key permit(Player p,Block block,String sourceState){
         UUID identity=DisplayCarriers.miningIdentity(block);
@@ -64,10 +68,13 @@ final class NativeMining implements Listener {
         String state=lane.stateAt(b);
         UUID identity=DisplayCarriers.miningIdentity(b);
         var bridge=lane.live();
-        if(!context(p)||lane.sourceShapeHit(p,b)==null||state==null||identity==null||!(state.equals(id)||state.startsWith(id+"["))||bridge==null||!LiveBridge.ready()){
-            log("refused unverified context "+id);return;
-        }
-        var result=bridge.miningProgress(p,b,state);
+        String gap=contextGap(p);
+        if(gap==null&&lane.sourceShapeHit(p,b)==null)gap="source-shape-miss";
+        if(gap==null&&(state==null||!(state.equals(id)||state.startsWith(id+"["))))gap="persisted-state-missing";
+        if(gap==null&&identity==null)gap="display-identity-missing";
+        if(gap==null&&(bridge==null||!LiveBridge.ready()))gap="source-offline";
+        if(gap!=null){log("refused unverified context "+id+" reason="+gap);return;}
+        var result=bridge.miningProgress(p,b,state,lane::carried);
         if(result==null||result.progress()<=0)return;
         long allowed=cooldowns.getOrDefault(p.getUniqueId(),0L);
         active.put(p.getUniqueId(),new Mining(b,state,id,p,result,identity,allowed));
@@ -85,16 +92,25 @@ final class NativeMining implements Listener {
         for(var id:List.copyOf(active.keySet())){
             Player p=Bukkit.getPlayer(id);var m=active.get(id);if(m==null)continue;
             if(p==null){active.remove(id);continue;}
-            if(!context(p)||!p.getWorld().equals(m.block.getWorld())
+            String gap=contextGap(p);
+            if(gap!=null||!p.getWorld().equals(m.block.getWorld())
                     ||!m.block.getWorld().isChunkLoaded(m.block.getX()>>4,m.block.getZ()>>4)
                     ||!m.id.equals(lane.carried(m.block))||!m.state.equals(lane.stateAt(m.block))
                     ||!m.carrier.equals(DisplayCarriers.miningIdentity(m.block))
                     ||p.getInventory().getHeldItemSlot()!=m.slot||!m.tool.equals(p.getInventory().getItemInMainHand())){
-                stop(p,"context changed");continue;
+                stop(p,"context changed"+(gap==null?"":" "+gap));continue;
             }
             var hit=lane.sourceShapeHit(p,m.block);
             if(hit==null){stop(p,"look changed");continue;}
             if(clock<=m.notBefore&&m.notBefore>0)continue;
+            // Vanilla 1.21.1 reduces dig speed by five while airborne. Re-query
+            // the actual source on the transition, preserving accrued work.
+            if(m.grounded!=p.isOnGround()){
+                var bridge=lane.live();
+                var updated=bridge==null?null:bridge.miningProgress(p,m.block,m.state,lane::carried);
+                if(updated==null||updated.progress()<=0){stop(p,"source context changed");continue;}
+                m.source=updated;m.grounded=p.isOnGround();
+            }
             m.progress+=m.source.progress();
             NativeDebris.hit(p,m.block,m.state,hit.getHitBlockFace());
             if(m.ticks++%4==0)NativeFeedback.miningHit(p,m.block.getLocation(),m.source);

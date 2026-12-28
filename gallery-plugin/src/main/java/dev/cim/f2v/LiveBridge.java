@@ -714,7 +714,8 @@ final class LiveBridge {
      * Paper kept for it; the kept data goes with the block.
      */
     record NativeMine(float progress,boolean harvest,String hitSound,float volume,float pitch){}
-    NativeMine miningProgress(Player player,org.bukkit.block.Block block,String sourceState){
+    NativeMine miningProgress(Player player,org.bukkit.block.Block block,String sourceState,
+                              java.util.function.Function<org.bukkit.block.Block,String> moddedAt){
         if(sourceState==null)return null;
         var at=player.getLocation();
         StringBuilder in=new StringBuilder("mine-progress\t").append(player.getUniqueId()).append('\t')
@@ -723,6 +724,16 @@ final class LiveBridge {
                 .append('\t').append(at.getX()).append('\t').append(at.getY()).append('\t').append(at.getZ())
                 .append('\t').append(player.isOnGround());
         appendInventory(in,player,true);
+        // Mining context is read-only and must not invent a default native
+        // state if a neighbouring carrier lacks its persisted state.
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
+            var cell=block.getRelative(dx,dy,dz);
+            if(!cell.getWorld().isChunkLoaded(cell.getX()>>4,cell.getZ()>>4))continue;
+            String nativeId=cell.getType().isAir()?null:moddedAt.apply(cell);
+            String exact=nativeId==null?cell.getBlockData().getAsString():placedState(cell);
+            if(exact!=null)in.append("\nnb\t").append(cell.getX()).append('\t').append(cell.getY())
+                .append('\t').append(cell.getZ()).append('\t').append(exact);
+        }
         String answer=call(in.toString());
         String[] f=answer.strip().split("\\t");
         if(f.length!=6||!f[0].equals("mine-progress")){
