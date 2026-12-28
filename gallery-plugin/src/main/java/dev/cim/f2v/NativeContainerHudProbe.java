@@ -25,13 +25,25 @@ final class NativeContainerHudProbe implements Listener {
     private UUID owner;
     NativeContainerHudProbe(GalleryPlugin p){plugin=p;plugin.getServer().getPluginManager().registerEvents(this,plugin);}
     private ItemStack item(String id){
-        if(!ITEM.equals(id))return new ItemStack(Material.AIR);
-        ItemStack paper=new ItemStack(Material.PAPER);
-        paper.editMeta(m->m.setItemModel(NamespacedKey.fromString(CELL)));
-        return paper;
+        if(ITEM.equals(id)){
+            ItemStack paper=new ItemStack(Material.PAPER);
+            paper.editMeta(m->m.setItemModel(NamespacedKey.fromString(CELL)));
+            return paper;
+        }
+        String host=plugin.commandItems().get(id);
+        Material type=host==null?null:Material.matchMaterial(host);
+        if(type==null||type.isAir()||!type.isItem())return new ItemStack(Material.AIR);
+        ItemStack carrier=new ItemStack(LiveLane.itemCarrierHost(type));
+        carrier.editMeta(m->m.setItemModel(NamespacedKey.fromString(F2vPack.allocatedItemModel(id))));
+        return carrier;
     }
     private String itemId(ItemStack s){
-        if(s.hasItemMeta()&&s.getItemMeta().hasItemModel()&&s.getItemMeta().getItemModel().toString().equals(CELL))return ITEM;
+        if(s.hasItemMeta()&&s.getItemMeta().hasItemModel()){
+            String model=s.getItemMeta().getItemModel().toString();
+            if(model.equals(CELL))return ITEM;
+            String id=F2vPack.moddedIdOfItemModel(model);
+            if(id!=null&&plugin.commandItems().containsKey(id))return id;
+        }
         return s.getType().getKey().toString();
     }
     String start(){
@@ -42,7 +54,7 @@ final class NativeContainerHudProbe implements Listener {
         var world=p.getWorld();block=world.getBlockAt(38,-57,9);
         if(!block.getType().isAir())throw new IllegalStateException("occupied fixture cell");
         bridge=new LiveBridge(plugin,this::item,this::itemId);
-        p.getInventory().clear();if(!ITEM.isBlank())p.getInventory().setItem(9,bridge.stackOf(ITEM,1));
+        if(!Boolean.getBoolean("cim.nativeContainerFixture.preserveInventory")){p.getInventory().clear();if(!ITEM.isBlank())p.getInventory().setItem(9,bridge.stackOf(ITEM,1));}
         ItemStack paper=new ItemStack(Material.PAPER);paper.editMeta(m->m.setItemModel(NamespacedKey.fromString(MODEL)));
         display=world.spawn(block.getLocation().add(.5,.5,.5),ItemDisplay.class,it->{
             it.setItemStack(paper);it.setBillboard(Display.Billboard.FIXED);it.setBrightness(new Display.Brightness(0,15));
@@ -79,7 +91,7 @@ final class NativeContainerHudProbe implements Listener {
         if(target==null)return "no fixture";
         var p=Bukkit.getPlayer(owner);
         if(p!=null&&plugin.widgetOpen(p))plugin.closeWidget(p);
-        if(p!=null)p.getInventory().clear();
+        if(p!=null&&!Boolean.getBoolean("cim.nativeContainerFixture.preserveInventory"))p.getInventory().clear();
         // Clear only the private reserved fixture PDC, not the owner's worlds.
         var chunk=block.getChunk().getPersistentDataContainer();
         chunk.remove(new NamespacedKey(plugin,"be_"+block.getX()+"_"+block.getY()+"_"+block.getZ()+"_"+BLOCK.replace(':','_')));
