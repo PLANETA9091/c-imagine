@@ -49,13 +49,16 @@ final class PonderDemoSession {
                 plugin.getLogger().info("[cim-ponder] proof native sample="+sample+" storyTick="+frame.tick()+" displayEntities="+live+" guiDisplays="+guiLive);
         }
         boolean nativeChrome=data.chrome()!=null&&meta.has("nativeChrome");
+        boolean nativeGlyphs=nativePrimitives&&meta.has("nativeTextMeshes")&&meta.get("nativeTextMeshes").getAsBoolean();
         if(nativeChrome){
             // Source title relative to the native menu GUI centre. The
             // optional GUI draw lane replays original item model geometry;
             // exact source panel backgrounds remain separate proof gaps.
-            hud.freeShadowed(-155,-95,"Pondering about...");
-            wrapped(hud,-155,-81,meta.get("title").getAsString(),150);
-            data.chrome().draw(hud,meta,nativePrimitives);
+            if(!nativeGlyphs){
+                hud.freeShadowed(-155,-95,"Pondering about...");
+                wrapped(hud,-155,-81,meta.get("title").getAsString(),150);
+            }
+            data.chrome().draw(hud,meta,nativePrimitives,nativeGlyphs);
             if(clock<=noticeUntil&&!chromeNotice.isEmpty())
                 hud.freeShadowed(-HudText.width(chromeNotice)/2,77,chromeNotice);
         }else{
@@ -71,7 +74,7 @@ final class PonderDemoSession {
         }
         // Actual native authored overlay text only, not the source screenshot.
         PonderProjection projection=PonderProjection.from(meta);
-        for(var element:frame.elements().values()){
+        if(!nativeGlyphs)for(var element:frame.elements().values()){
             var e=element.data();
             if(!e.get("visible").getAsBoolean()||!e.has("kind")||!e.get("kind").getAsString().equals("text")||!e.has("text")||e.get("text").isJsonNull())continue;
             var at=e.getAsJsonArray("sceneSpace");

@@ -74,6 +74,9 @@ final class PonderChromeSkin {
         draw(hud,frame,false);
     }
     void draw(HudFrame hud,JsonObject frame,boolean nativePrimitives){
+        draw(hud,frame,nativePrimitives,false);
+    }
+    void draw(HudFrame hud,JsonObject frame,boolean nativePrimitives,boolean nativeGlyphs){
         for(Widget w:widgets(frame)){
             if(!w.visible())continue;
             if(w.data.has("progress")){
@@ -100,7 +103,7 @@ final class PonderChromeSkin {
             }
             int width=e.getAsJsonArray("rect").get(2).getAsInt(),height=e.getAsJsonArray("rect").get(3).getAsInt();
             atlas.draw(hud,iconId(e,w.alpha),w.x+(w.width-width)/2,w.y+(w.height-height)/2);
-            if(w.alpha>=240&&w.data.has("shortcut")){
+            if(!nativeGlyphs&&w.alpha>=240&&w.data.has("shortcut")){
                 String key=w.data.get("shortcut").getAsString();
                 hud.freeShadowed(w.x+w.width-HudText.width(key),w.y+w.height-6,key);
             }
