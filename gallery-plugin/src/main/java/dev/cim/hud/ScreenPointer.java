@@ -11,6 +11,7 @@ public final class ScreenPointer {
         if(halfW<1||halfH<1)throw new IllegalArgumentException("pointer bounds");
         this.halfW=halfW;this.halfH=halfH;this.yaw=yaw;this.pitch=pitch;
     }
+    public void rebase(float yaw,float pitch){this.yaw=yaw;this.pitch=pitch;}
     public void moveTo(double x,double y){this.x=clamp(x,halfW);this.y=clamp(y,halfH);}
     public void look(float newYaw,float newPitch){
         x=clamp(x+wrap(newYaw-yaw)*SENSITIVITY,halfW);
@@ -29,6 +30,8 @@ public final class ScreenPointer {
         if(pointer.x()!=12||pointer.y()!=12)throw new AssertionError("wrapped pointer delta");
         pointer.look(-100,90);
         if(pointer.x()!=210||pointer.y()!=118)throw new AssertionError("pointer bounds");
+        pointer.rebase(42,-30);pointer.look(42,-30);
+        if(pointer.x()!=210||pointer.y()!=118)throw new AssertionError("camera rebase changed pointer");
         pointer.moveTo(20,-12);
         if(pointer.x()!=20||pointer.y()!=-12)throw new AssertionError("pointer set");
         System.out.println("ScreenPointer: ALL OK");

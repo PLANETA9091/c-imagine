@@ -28,6 +28,7 @@ public final class ValueWidgetHost implements Listener {
     private final HudService hud;
     private final CameraLock camera;
     private final Map<String,Skin> skins=new HashMap<>();
+    private final java.util.Set<UUID> pointerArmed=new java.util.HashSet<>();
     private final Map<UUID,Session> sessions=new HashMap<>();
     private final Map<UUID,ContainerSession> containers=new HashMap<>();
     private final NativeContainerRenderer containerRenderer;
@@ -181,7 +182,7 @@ public final class ValueWidgetHost implements Listener {
         camera.engage(p,"screen",()->close(p));
         if(!camera.locked(p))return;
         boolean sourceSurface=nativeSurfaces!=null&&nativeSurfaces.supports(layout,event.view());
-        var presentation=new ModalPresentation(p,plugin.getLogger(),!sourceSurface);
+        var presentation=new ModalPresentation(p,plugin.getLogger(),true);
         presentation.refresh(clock);
         ContainerSession session=new ContainerSession(event,pointer,presentation,clock+12,new HashMap<>(),new FieldFocus());
         containers.put(p.getUniqueId(),session);
@@ -216,7 +217,7 @@ public final class ValueWidgetHost implements Listener {
         },session.focus::clear);
     }
     private void containerClick(Player p,ContainerSession s,int button){
-        if(clock<s.earliestClick)return;
+        if(clock<s.earliestClick||!camera.ready(p)||!pointerArmed.contains(p.getUniqueId()))return;
         s.pointer.look(p.getYaw(),p.getPitch());
         try{
             var layout=resolveContainer(s.open.view());
@@ -267,6 +268,14 @@ public final class ValueWidgetHost implements Listener {
         }
     }
     private void draw(Player p,HudFrame frame){
+        if(!camera.ready(p))return;
+        if(pointerArmed.add(p.getUniqueId())){
+            ScreenPointer pointer=ponderSessions.containsKey(p.getUniqueId())?ponderSessions.get(p.getUniqueId()).pointer:
+                hubs.containsKey(p.getUniqueId())?hubs.get(p.getUniqueId()).pointer:
+                containers.containsKey(p.getUniqueId())?containers.get(p.getUniqueId()).pointer:
+                sessions.containsKey(p.getUniqueId())?sessions.get(p.getUniqueId()).pointer:null;
+            if(pointer!=null)pointer.rebase(p.getYaw(),p.getPitch());
+        }
         PonderDemoSession ponder=ponderSessions.get(p.getUniqueId());
         if(ponder!=null){
             try{ponder.draw(p,frame,clock);}catch(RuntimeException failure){plugin.getLogger().warning("[cim-ponder] proof draw failed: "+failure);close(p);}
@@ -310,6 +319,7 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onSwing(PlayerAnimationEvent event){
         Player p=event.getPlayer();
+        if(open(p)&&(!camera.ready(p)||!pointerArmed.contains(p.getUniqueId()))){event.setCancelled(true);return;}
         if(clientScreenSessions.containsKey(p.getUniqueId())){event.setCancelled(true);return;}
         PonderDemoSession ponder=ponderSessions.get(p.getUniqueId());
         if(ponder!=null){event.setCancelled(true);if(ponder.click(p))close(p);return;}
@@ -351,6 +361,7 @@ public final class ValueWidgetHost implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event){close(event.getPlayer());}
     public void close(Player p){
+        pointerArmed.remove(p.getUniqueId());
         clientScreenSessions.remove(p.getUniqueId());chatInput.cancel(p);
         PonderDemoSession ponder=ponderSessions.remove(p.getUniqueId());
         if(ponder!=null){ponder.close();hud.hide(p);camera.release(p,"screen");return;}

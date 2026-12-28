@@ -15,6 +15,7 @@ final class PonderDemoSession {
     private int sample,last=-1,live,guiLive;
     private boolean playing,slow;
     private final boolean nativePrimitives;
+    private final String initialEffect;
     private String chromeNotice="";
     private long noticeUntil,lastClock;
     PonderDemoSession(Player p,JavaPlugin plugin,PonderDemoData data,double fixtureFov,int initial,boolean paused){
@@ -28,19 +29,16 @@ final class PonderDemoSession {
         playing=!paused;
         nativePrimitives=Boolean.getBoolean("cim.ponder.nativePrimitives");
         if(nativePrimitives)effect=data.timeline().seek(sample).metadata().get("nativePrimitiveEffect").getAsString();
-        // An explicitly installed, private resource-pack effect is scoped
-        // to the current player and UI lifecycle. Never clear another
-        // effect that may already be active for normal gameplay.
-        if(!effect.isEmpty()&&!presentation.activatePostEffect(effect)){
-            renderer.close();presentation.close();
-            throw new IllegalStateException("private Ponder post effect could not be added");
-        }
+        // Start on the first tracked-camera draw, not on the original moving view.
+        initialEffect=effect;
     }
     void draw(Player p,HudFrame hud,long clock){
         lastClock=clock;pointer.look(p.getYaw(),p.getPitch());presentation.refresh(clock);
         var frame=data.timeline().seek(sample);
         JsonObject meta=frame.metadata();
         if(sample!=last){
+            if(last<0&&!nativePrimitives&&!initialEffect.isEmpty()&&!presentation.activatePostEffect(initialEffect))
+                throw new IllegalStateException("private Ponder post effect could not be added");
             live=renderer.apply(data.planner().plan(frame));last=sample;
             if(Boolean.getBoolean("cim.ponder.nativeGuiOverlay"))guiLive=renderer.applyGui(meta);
             if(nativePrimitives&&!presentation.activatePostEffect(meta.get("nativePrimitiveEffect").getAsString()))

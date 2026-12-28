@@ -45,6 +45,7 @@ public final class CameraLock implements Listener {
         ItemDisplay camera;
         float yaw;
         boolean releasing;
+        boolean ready;
     }
 
     private final JavaPlugin plugin;
@@ -82,7 +83,7 @@ public final class CameraLock implements Listener {
         });
         made.camera = player.getWorld().spawn(eyes, ItemDisplay.class, c -> {
             c.setPersistent(false);
-            c.setTeleportDuration(2);
+            c.setTeleportDuration(0);
             hideFromOthers(c, player);
         });
         if (!made.seat.addPassenger(player)) {
@@ -92,14 +93,23 @@ public final class CameraLock implements Listener {
             return;
         }
         locks.put(player.getUniqueId(), made);
-        // The client ignores a camera it has not been told about yet, so wait for tracking.
-        for (long delay : new long[]{3L, 10L}) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (locks.get(player.getUniqueId()) == made) {
-                    setCamera(player, made.camera);
+        // A visible modal must never be shown against an untracked or
+        // interpolating camera. Send the camera packet once, after tracking.
+        new org.bukkit.scheduler.BukkitRunnable(){
+            int attempts;
+            @Override public void run(){
+                if(locks.get(player.getUniqueId())!=made){cancel();return;}
+                if(made.camera.isTrackedBy(player)&&made.seat.isTrackedBy(player)){
+                    if(setCamera(player,made.camera))made.ready=true;
+                    else for(Runnable callback:java.util.List.copyOf(made.onExit.values()))callback.run();
+                    cancel();return;
                 }
-            }, delay);
-        }
+                if(++attempts>=20){
+                    for(Runnable callback:java.util.List.copyOf(made.onExit.values()))callback.run();
+                    cancel();
+                }
+            }
+        }.runTaskTimer(plugin,1L,1L);
         log.info("[cim-cam] " + player.getName() + " view locked by " + owner);
     }
 
@@ -113,6 +123,10 @@ public final class CameraLock implements Listener {
         if (lock.owners.isEmpty()) {
             drop(player, lock);
         }
+    }
+
+    public boolean ready(Player player) {
+        Lock lock=locks.get(player.getUniqueId());return lock!=null&&lock.ready;
     }
 
     public boolean locked(Player player) {
@@ -131,15 +145,15 @@ public final class CameraLock implements Listener {
     private void drop(Player player, Lock lock) {
         lock.releasing = true;
         locks.remove(player.getUniqueId());
-        setCamera(player, player);
         Location at = lock.seat.getLocation();
         at.setYaw(lock.yaw);
         at.setPitch(lock.camera.getPitch());
         lock.seat.removePassenger(player);
         lock.seat.remove();
-        lock.camera.remove();
         // The look wandered with the pointer; hand back the view the player left.
         player.teleport(at);
+        if(lock.ready)setCamera(player,player);
+        lock.camera.remove();
         log.info("[cim-cam] " + player.getName() + " view released");
     }
 
@@ -149,7 +163,7 @@ public final class CameraLock implements Listener {
     }
 
     /** Sent directly: Paper only exposes this for spectators. */
-    private void setCamera(Player player, Entity target) {
+    private boolean setCamera(Player player, Entity target) {
         try {
             Object handle = player.getClass().getMethod("getHandle").invoke(player);
             Object entity = target.getClass().getMethod("getHandle").invoke(target);
@@ -161,8 +175,10 @@ public final class CameraLock implements Listener {
             Class<?> packetType = Class.forName("net.minecraft.network.protocol.Packet");
             Method send = listener.getClass().getMethod("send", packetType);
             send.invoke(listener, packet);
+            return true;
         } catch (ReflectiveOperationException e) {
             log.warning("[cim-cam] camera packet failed: " + e);
+            return false;
         }
     }
 
