@@ -13,6 +13,10 @@ TEXTURE = "assets/cim-mining/textures/block/partial_input.png"
 MARKER = "assets/cimhud/native-partial-input.json"
 FACES = ("down","east","north","south","up","west")
 NO_FACES = {k:"false" for k in FACES}
+DRY_RESERVED = ",".join(f"{key}=false" for key in (*FACES,"waterlogged"))
+TRANSPORT_MODEL = {"textures":{"particle":"cim-mining:block/partial_input"},"elements":[]}
+TRANSPORT_MARKER = {"version":2,"transport":"sculk_vein","faces":0,"waterlogged":False,"collision":False,"particle":"standalone-model"}
+LEGACY_MARKER = {"version":1,"transport":"sculk_vein","faces":0,"collision":False}
 # Transparent PNG (RGBA 1x1); create via stdlib to avoid any image dependency.
 def transparent_png():
     import struct,zlib
@@ -29,21 +33,36 @@ def main():
     if a.base.resolve()==a.output.resolve():raise ValueError("use a separate output")
     with zipfile.ZipFile(a.client) as native,zipfile.ZipFile(a.base) as src:
         stock=json.loads(native.read(STATE))
-        if STATE in src.namelist() or MODEL in src.namelist() or MARKER in src.namelist():raise ValueError("already modified or reserved asset conflict")
         rows=stock["multipart"]; reserved=[r for r in rows if r.get("when")==NO_FACES]
-        if len(reserved)!=6:raise ValueError("unexpected source multipart fallback")
+        if len(reserved)!=6 or "variants" in stock:raise ValueError("unexpected source multipart fallback")
         normal=[r for r in rows if r not in reserved]
-        patched=normal+[{"when":NO_FACES,"apply":{"model":"cim-mining:block/partial_input"}}]
-        for bits in itertools.product(("false","true"),repeat=6):
-            if bits==("false",)*6:continue
-            values=dict(zip(FACES,bits))
-            assert [r for r in rows if matches(r,values)]==[r for r in patched if matches(r,values)]
+        legacy={"multipart":normal+[{"when":NO_FACES,"apply":{"model":"cim-mining:block/partial_input"}}]}
+        # 26.3 MultiPartModel shares the particle material of its FIRST selector
+        # across all states, even if the selector does not match that state.
+        # The original multipart must remain exactly intact for real sculk.
+        # BlockStateModelDispatcher first instantiates variants, then inserts
+        # multipart with putIfAbsent; reserve the dry zero-face state as a
+        # genuinely standalone model, not as one more multipart selector.
+        patched={**stock,"variants":{DRY_RESERVED:{"model":"cim-mining:block/partial_input"}}}
+        names=set(src.namelist())
+        reserved_paths={STATE,MODEL,TEXTURE,MARKER}
+        upgrade=bool(reserved_paths&names)
+        if upgrade:
+            if not reserved_paths<=names or json.loads(src.read(STATE))!=legacy or json.loads(src.read(MODEL))!=TRANSPORT_MODEL or src.read(TEXTURE)!=transparent_png() or json.loads(src.read(MARKER))!=LEGACY_MARKER:
+                raise ValueError("unknown reserved asset conflict; not a certified v1 input pack")
+        for bits in itertools.product(("false","true"),repeat=7):
+            values=dict(zip((*FACES,"waterlogged"),bits))
+            key=",".join(f"{k}={v}" for k,v in values.items())
+            if key==DRY_RESERVED:continue
+            assert key not in patched["variants"]
+            assert [r for r in rows if matches(r,values)]==[r for r in patched["multipart"] if matches(r,values)]
         dump=lambda obj:json.dumps(obj,separators=(",",":"))
         with zipfile.ZipFile(a.output,"w",compression=zipfile.ZIP_DEFLATED) as out:
-            for info in src.infolist():out.writestr(info,src.read(info))
-            out.writestr(STATE,dump({"multipart":patched}))
-            out.writestr(MODEL,dump({"textures":{"particle":"cim-mining:block/partial_input"},"elements":[]}))
+            for info in src.infolist():
+                if info.filename not in reserved_paths:out.writestr(info,src.read(info))
+            out.writestr(STATE,dump(patched))
+            out.writestr(MODEL,dump(TRANSPORT_MODEL))
             out.writestr(TEXTURE,transparent_png())
-            out.writestr(MARKER,dump({"version":1,"transport":"sculk_vein","faces":0,"collision":False}))
-    print("63/63 legal face combinations preserved; only impossible zero-face model reserved, 4 pack additions")
+            out.writestr(MARKER,dump(TRANSPORT_MARKER))
+    print("127/127 other states retain original multipart dispatch; dry zero-face standalone transparent particle model")
 if __name__=="__main__":main()
