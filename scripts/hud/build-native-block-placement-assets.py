@@ -24,6 +24,33 @@ def remap(ref,kind):
 def read(k):
  if k not in owners:raise ValueError('missing source asset '+k)
  return owners[k].read(k)
+def model_geometry(ref):
+ # Resolve original model inheritance before admitting a block. Empty JSON
+ # frequently means a mod injects its real baked model at runtime (AE2 glass).
+ # A texture-complete resource graph with zero geometry is not a render.
+ hierarchy=[];seen=set()
+ while ref:
+  key=keyref(ref,"models")
+  if key in seen:raise ValueError("cyclic source geometry")
+  seen.add(key)
+  model=json.loads(read(key));hierarchy.append(model)
+  ref=model.get("parent")
+  if ref and ref.startswith("minecraft:builtin/"):raise ValueError("custom builtin model geometry")
+ elements=next((m["elements"] for m in hierarchy if "elements" in m),[])
+ if not elements:raise ValueError("empty source geometry requires native renderer")
+ textures={}
+ for m in reversed(hierarchy):textures.update(m.get("textures",{}))
+ def resolve(name):
+  seen=set()
+  while name.startswith("#"):
+   if name in seen or name[1:] not in textures:raise ValueError("unresolved inherited face texture")
+   seen.add(name);name=textures[name[1:]]
+  read(keyref(name,"textures"))
+ for e in elements:
+  for face in e.get("faces",{}).values():
+   if "texture"in face:resolve(face["texture"])
+ if "particle"in textures:resolve(textures["particle"])
+ return elements
 def resource(ref,kind,stage,stack=()):
  if ref.startswith('#'):return ref
  k=keyref(ref,kind)
@@ -68,7 +95,7 @@ for k in sorted(owners):
     if not isinstance(v,dict) or set(v)-{'model','x','y','uvlock','weight'} or v.get('uvlock',False):raise ValueError('custom rotation or UV lock')
     x,y=v.get('x',0),v.get('y',0);weight=v.get('weight',1)
     if x not in (0,90,180,270) or y not in (0,90,180,270) or not isinstance(weight,int) or weight<=0:raise ValueError('unsupported native variant transform')
-    model=resource(v['model'],'models',stage)
+    model_geometry(v['model']);model=resource(v['model'],'models',stage)
     # Exact same source model can be shared across every block/facing.
     rid=hashlib.sha256(model.encode()).hexdigest()[:20]
     item=f'cim-native-placed:look/{rid}'
