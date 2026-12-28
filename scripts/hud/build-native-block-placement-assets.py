@@ -20,7 +20,7 @@ def keyref(ref,kind):
  ns,path=refparts(ref);return f'assets/{ns}/{kind}/{path}'+('.png' if kind=='textures' else '.json')
 def remap(ref,kind):
  ns,path=refparts(ref)
- return f'cim-native-placed:{ns}/{path}'
+ return f'cim-native-placed:{"block/" if kind=="textures" else ""}{ns}/{path}'
 def read(k):
  if k not in owners:raise ValueError('missing source asset '+k)
  return owners[k].read(k)
@@ -30,7 +30,7 @@ def resource(ref,kind,stage,stack=()):
  if k in stack:raise ValueError('cyclic source model')
  if kind=='models' and ref.startswith('minecraft:builtin/'):return ref
  if 'missing' in ref.lower() or 'placeholder' in ref.lower():raise ValueError('explicit missing texture/model')
- ns,path=refparts(ref);new=f'assets/cim-native-placed/{kind}/{ns}/{path}'+('.png' if kind=='textures' else '.json')
+ ns,path=refparts(ref);new=f'assets/cim-native-placed/{kind}/{"block/" if kind=="textures" else ""}{ns}/{path}'+('.png' if kind=='textures' else '.json')
  if new in stage or new in files:return remap(ref,kind)
  raw=read(k)
  if kind=='textures':
