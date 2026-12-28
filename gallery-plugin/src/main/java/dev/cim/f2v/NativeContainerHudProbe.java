@@ -36,7 +36,7 @@ final class NativeContainerHudProbe implements Listener {
     }
     String start(){
         if(!Boolean.getBoolean(FLAG)||!LiveBridge.ready()||target!=null)throw new IllegalStateException("fixture unavailable");
-        var p=Bukkit.getPlayerExact("cimviewer");
+        var p=Bukkit.getPlayerExact(System.getProperty("cim.nativeContainerFixture.viewer","cimviewer"));
         if(p==null||!p.isOp()||p.getGameMode()!=GameMode.CREATIVE)throw new IllegalStateException("isolated viewer required");
         owner=p.getUniqueId();
         var world=p.getWorld();block=world.getBlockAt(38,-57,9);

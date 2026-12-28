@@ -27,12 +27,22 @@ vec3 vertex(int i){return vec3(real(i),real(i+1),real(i+2));}
 vec2 uv(int i){return vec2(real(i+4),real(i+5));}
 vec4 color(int i){return word(i+3)*word(i+6);}
 float edge(vec2 a,vec2 b,vec2 p){vec2 x=b-a,y=p-a;return x.x*y.y-x.y*y.x;}
+// Shared triangle edges must evaluate with opposite signs, even when GPU
+// floating-point rounding would otherwise produce two negative edges. Native
+// rasterization also snaps screen coverage onto a subpixel lattice. Keep
+// interpolation on original geometry; snap only the coverage test.
+float sharedEdge(vec2 a,vec2 b,vec2 p){
+    bool reverse=(a.x>b.x||(a.x==b.x&&a.y>b.y));
+    return reverse?-edge(b,a,p):edge(a,b,p);
+}
 bool inside(float e,vec2 a,vec2 b){vec2 d=b-a;return e>0.0||(e==0.0&&(d.y<0.0||(d.y==0.0&&d.x>0.0)));}
 void main(){
     ivec2 rawSize=textureSize(RawSampler,0);
     ivec2 xy=clamp(ivec2(texCoord*vec2(rawSize)),ivec2(0),rawSize-1);
     vec4 result=texelFetch(RawSampler,xy,0);
     vec2 gui=vec2(texCoord.x,1.0-texCoord.y)*GuiSize;
+    vec2 coverageScale=vec2(rawSize)/GuiSize*256.0;
+    vec2 coveragePoint=(vec2(xy.x,rawSize.y-1-xy.y)+0.5)*256.0;
     ivec2 tile=clamp(ivec2(floor(gui/16.0)),ivec2(0),ivec2(int(TileCols)-1,int(TileRows)-1));
     int list=int(number(int(FrameTable)+tile.y*int(TileCols)+tile.x));
     int count=int(number(list));float depth=1.0;
@@ -66,7 +76,9 @@ void main(){
         vec4 la=word(base+7),lb=word(base+14),lc=word(base+21);
         if(area<0.0){vec4 tl=lb;lb=lc;lc=tl;vec3 t=b;b=c;c=t;vec2 tu=ub;ub=uc;uc=tu;vec4 tc=cb;cb=cc;cc=tc;area=-area;}
         float ea=edge(b.xy,c.xy,gui),eb=edge(c.xy,a.xy,gui),ec=edge(a.xy,b.xy,gui);
-        if(!inside(ea,b.xy,c.xy)||!inside(eb,c.xy,a.xy)||!inside(ec,a.xy,b.xy))continue;
+        vec2 sa=round(a.xy*coverageScale),sb=round(b.xy*coverageScale),sc=round(c.xy*coverageScale);
+        if(sharedEdge(sa,sb,sc)<=0.0)continue;
+        if(!inside(sharedEdge(sb,sc,coveragePoint),sb,sc)||!inside(sharedEdge(sc,sa,coveragePoint),sc,sa)||!inside(sharedEdge(sa,sb,coveragePoint),sa,sb))continue;
         vec3 w=vec3(ea,eb,ec)/area;
         float z=dot(w,vec3(a.z,b.z,c.z));if(kind==11){depth=z;continue;}bool depthTest=(flags&1u)!=0u;
         if(depthTest&&z>depth+1e-7)continue;
