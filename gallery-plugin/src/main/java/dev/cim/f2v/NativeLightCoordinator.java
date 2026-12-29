@@ -30,7 +30,7 @@ final class NativeLightCoordinator implements Listener {
     private static NativeLightCoordinator active;
     private static final int MAX_PENDING=128,MAX_CACHED=8;
     private record Key(UUID world,int cx,int cz){}
-    private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block){}
+    private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples){}
     private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
     private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
     private final Plugin plugin;
@@ -66,8 +66,8 @@ final class NativeLightCoordinator implements Listener {
         var c=active;if(c==null||c.closed||!Bukkit.isPrimaryThread())return null;
         var key=new Key(world.getUID(),x>>4,z>>4);var f=c.published.get(key);
         if(f==null||!Objects.equals(c.revisions.get(key),f.rev))return null;
-        Integer b=NativeLightSamples.value(f.block,x,y,z),s=NativeLightSamples.value(f.sky,x,y,z);
-        return b==null||s==null?null:new int[]{b,s};
+        var sample=f.samples.get(new NativeLightWire.SamplePos(x,y,z));
+        return sample==null?null:new int[]{sample.block(),sample.sky(),sample.occludes()?1:0};
     }
     private boolean supported(World world){
         // First actual verified full-height source fixture is ordinary Overworld.
@@ -129,8 +129,11 @@ final class NativeLightCoordinator implements Listener {
             try{result=NativeLightWire.delta(snapshot.field(),before.snapshot.revision(),snapshot.revision(),NativeLightSnapshots.changes(before.snapshot,snapshot));}
             catch(java.io.IOException stale){before=null;result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());}
         }
+        Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples=Map.of();
+        try{if(snapshot.sampleCapacityExceeded())plugin.getLogger().warning("[cim-light] original display sample capacity exceeded, keeping terrain-only source field");else samples=NativeLightWire.samples(snapshot.field(),result.revision(),snapshot.samples());}
+        catch(java.io.IOException|RuntimeException sampleGap){plugin.getLogger().warning("[cim-light] display sample gap: "+sampleGap);}
         Published full=new Published(result.revision(),result.minLightSection(),result.maxLightSectionExclusive(),
-            merge(before==null?List.of():before.full.sky,result.sky()),merge(before==null?List.of():before.full.block,result.block()));
+            merge(before==null?List.of():before.full.sky,result.sky()),merge(before==null?List.of():before.full.block,result.block()),samples);
         workerFields.put(key,new WorkerField(snapshot,full));
         if(workerFields.size()>MAX_CACHED){var it=workerFields.keySet().iterator();it.next();it.remove();}
         return new Completed(key,snapshot.revision(),full,result,before==null?-1:before.full.rev,null);
@@ -151,7 +154,7 @@ final class NativeLightCoordinator implements Listener {
             boolean incremental=Objects.equals(seen.get(p.getUniqueId()),answer.prior);
             send(chunk,p,answer.full,incremental?answer.delta.sky():answer.full.sky,incremental?answer.delta.block():answer.full.block,seen);
         }
-        plugin.getLogger().info("[cim-light] trial native revision "+answer.rev+" chunk="+k.cx+","+k.cz+" changedStates="+answer.delta.changedStates()+" nativeUpdates="+answer.delta.nativeUpdates()+" ms="+answer.delta.elapsedMs()+" skyRows="+answer.delta.sky().size()+" blockRows="+answer.delta.block().size()+" nativeBlockMax="+maxNibble(answer.full.block)+" trackedViewers="+seen.size());
+        plugin.getLogger().info("[cim-light] trial native revision "+answer.rev+" chunk="+k.cx+","+k.cz+" changedStates="+answer.delta.changedStates()+" nativeUpdates="+answer.delta.nativeUpdates()+" ms="+answer.delta.elapsedMs()+" skyRows="+answer.delta.sky().size()+" blockRows="+answer.delta.block().size()+" nativeBlockMax="+maxNibble(answer.full.block)+" sourceDisplaySamples="+answer.full.samples.size()+" trackedViewers="+seen.size());
     }
     private static int maxNibble(List<NativeLightWire.Layer> rows){
         int max=0;for(var row:rows)for(byte b:row.bytes()){

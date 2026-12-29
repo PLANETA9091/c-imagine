@@ -25,7 +25,7 @@ final class NativeLightSnapshots {
     private static final Pattern MARKER=Pattern.compile("(bs|disp|door)_(-?\\d+)_(-?\\d+)_(-?\\d+)");
     private record Pos(int x,int y,int z){}
     private record Column(int cx,int cz,ChunkSnapshot snapshot,Map<Pos,String> states,Map<Pos,String> displays,Map<Pos,String> doors){}
-    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns){}
+    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns,List<NativeLightWire.SamplePos> samples,boolean sampleCapacityExceeded){}
     static final class Immutable {
         final NativeLightWire.Field field;
         final long revision;
@@ -41,7 +41,14 @@ final class NativeLightSnapshots {
                 for(int y=field.minY();y<field.minY()+field.height();y+=16)sections.add(encodeSection(c,y,nativeCarriers));
                 output.add(new NativeLightWire.Column(c.cx,c.cz,List.copyOf(sections)));
             }
-            return new Encoded(field,revision,List.copyOf(output));
+            var samples=new LinkedHashSet<NativeLightWire.SamplePos>();
+            int[][] offsets={{0,0,0},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+            for(var c:columns)for(var p:c.states.keySet())for(var d:offsets){
+                int x=p.x+d[0],y=p.y+d[1],z=p.z+d[2];
+                if(x>>4==field.centerX()&&z>>4==field.centerZ()&&y>=field.minY()&&y<field.minY()+field.height())samples.add(new NativeLightWire.SamplePos(x,y,z));
+            }
+            // Large fields keep native terrain light even if display sample capacity is exceeded.
+            return new Encoded(field,revision,List.copyOf(output),samples.size()<=65536?List.copyOf(samples):List.of(),samples.size()>65536);
         }
     }
     static Immutable capture(Plugin plugin,World world,int cx,int cz,boolean originalHasSky,long revision,Map<String,String> allocatedCarrierKeys)throws IOException{

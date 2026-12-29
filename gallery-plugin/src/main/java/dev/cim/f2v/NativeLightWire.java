@@ -13,10 +13,12 @@ import java.util.function.Function;
 final class NativeLightWire {
     static final String KEY="cim.native.light";
     private static final int MAGIC=0x43494d42,VERSION=1,MAX_REQUEST=16*1024*1024;
-    private static final int FULL=0,DELTA=1,DROP=2;
+    private static final int FULL=0,DELTA=1,DROP=2,SAMPLE=3;
     record Field(String world,int centerX,int centerZ,int minY,int height,boolean skylight){}
     record Column(int cx,int cz,List<byte[]> sections){}
     record Change(int cx,int cz,int sectionY,byte[] palette){}
+    record SamplePos(int x,int y,int z){}
+    record Sample(int block,int sky,boolean occludes){}
     /** mode 1 source native zero; mode 2 original exact 2048-byte nibble array. */
     record Layer(int sectionY,int mode,byte[] bytes){}
     record Result(long revision,int minLightSection,int maxLightSectionExclusive,
@@ -60,6 +62,21 @@ final class NativeLightWire {
     static void drop(Field field,long revision)throws IOException{
         var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){header(d,field,DROP,revision,-1);}
         if(call(b.toByteArray(),revision)!=null)throw new IOException("unexpected drop result");
+    }
+    static Map<SamplePos,Sample> samples(Field field,long revision,List<SamplePos> positions)throws IOException{
+        if(positions.size()>65536)throw new IOException("source sample capacity");
+        if(positions.isEmpty()||!"1".equals(System.getProperty("cim.native.light.sample.version")))return Map.of();
+        var out=new ByteArrayOutputStream();try(var d=new DataOutputStream(out)){
+            header(d,field,SAMPLE,revision,revision);d.writeInt(positions.size());
+            for(var p:positions){if(p.x>>4!=field.centerX||p.z>>4!=field.centerZ||p.y<field.minY||p.y>=field.minY+field.height)throw new IOException("sample outside certified source column");d.writeInt(p.x);d.writeInt(p.y);d.writeInt(p.z);}
+        }
+        var e=entry();if(e==null)throw new IOException("original source lighting bridge unavailable");byte[] reply=e.apply(out.toByteArray());
+        if(reply==null||reply.length>1024*1024)throw new IOException("invalid source sample reply");
+        try(var d=new DataInputStream(new ByteArrayInputStream(reply))){
+            if(d.readInt()!=MAGIC||d.readInt()!=VERSION)throw new IOException("source sample wire mismatch");int status=d.readUnsignedByte();if(d.readLong()!=revision)throw new IOException("stale source sample reply");if(status==0)throw new IOException("original sample gap: "+d.readUTF());if(status!=1||d.readInt()!=positions.size())throw new IOException("invalid source sample response");
+            var result=new LinkedHashMap<SamplePos,Sample>();for(var p:positions){int b=d.readUnsignedByte(),s=d.readUnsignedByte(),occ=d.readUnsignedByte();if(b>15||s>15||occ>1||result.put(p,new Sample(b,s,occ==1))!=null)throw new IOException("bad original sample");}
+            if(d.read()!=-1)throw new IOException("unexpected source sample tail");return Map.copyOf(result);
+        }
     }
     private static Result call(byte[] payload,long revision)throws IOException{
         if(payload.length>MAX_REQUEST)throw new IOException("source light request too large");

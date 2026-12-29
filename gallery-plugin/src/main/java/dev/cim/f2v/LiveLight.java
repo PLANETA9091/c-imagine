@@ -71,35 +71,34 @@ public final class LiveLight {
         boolean[] usable = new boolean[NEIGHBOURS.length];
         boolean sourceEnabled=NativeLightCoordinator.trialActive();
         int[] sourceBlock=sourceEnabled?new int[NEIGHBOURS.length]:null,sourceSky=sourceEnabled?new int[NEIGHBOURS.length]:null;
-        boolean allSource=sourceEnabled;int count=0;
+        boolean allSource=sourceEnabled;boolean[] originalUsable=sourceEnabled?new boolean[NEIGHBOURS.length]:null;
         for (int i = 0; i < NEIGHBOURS.length; i++) {
             int x = at.getX() + NEIGHBOURS[i][0];
             int y = at.getY() + NEIGHBOURS[i][1];
             int z = at.getZ() + NEIGHBOURS[i][2];
             // an unloaded neighbour chunk is skipped, never force-loaded
             if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-                continue;
+                allSource=false;continue;
             }
             Block n = world.getBlockAt(x, y, z);
+            if(allSource){
+                int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);
+                if(original==null)allSource=false;
+                else{sourceBlock[i]=original[0];sourceSky[i]=original[1];originalUsable[i]=original[2]==0;}
+            }
             // a solid (occluding) cell holds no light; counting it would drag the mean down
             if (n.getType().isOccluding()) {
                 continue;
             }
             usable[i] = true;
-            count++;
             block[i] = n.getLightFromBlocks();
             sky[i] = n.getLightFromSky();
-            if(allSource){
-                int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);
-                if(original==null)allSource=false;
-                else{sourceBlock[i]=original[0];sourceSky[i]=original[1];}
-            }
         }
         // Preserve the established one-sample face mean. Source native
         // values replace target carrier light only as a complete set, never
         // mix stale source with target values. This is still a display
         // approximation, not arbitrary original per-vertex shading.
-        if(count>0&&allSource)return mean(sourceBlock,sourceSky,usable);
+        if(allSource)return mean(sourceBlock,sourceSky,originalUsable);
         return mean(block, sky, usable);
     }
 
