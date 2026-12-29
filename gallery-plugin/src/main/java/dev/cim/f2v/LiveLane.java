@@ -1873,6 +1873,7 @@ boolean liveReady() {
             log.warning("[cim-gameplay] refused placement plan; preserving actual player inventory");
             return Use.IDLE;
         }
+        if(did||result.blockActed())bridge.commitDynamicAction(clicked,result,did,this::carried);
         if(did||result.blockActed()||result.state().open())NativeFeedback.emit(player,result.state(),log);
         if(result.useResult()!=null)log.info("[cim-use-result] "+result.useResult()+" accepted="+did);
         if(blockInput)NativePlacementSwing.recover(player,inputBlock,held,result,did,log);

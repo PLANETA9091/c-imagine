@@ -143,10 +143,17 @@ final class NativeLightCoordinator implements Listener {
     private void forget(Key key){if(authority!=null)authority.invalidate(key.world,key.cx,key.cz);revisions.remove(key);pending.remove(key);published.remove(key);delivered.remove(key);}
     private Completed compute(Key key,NativeLightSnapshots.Encoded snapshot)throws Exception{
         WorkerField before=workerFields.get(key);NativeLightWire.Result result;
-        if(before==null)result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());
+        boolean actionContext=!snapshot.actionColumns().isEmpty();
+        if(before!=null&&actionContext==before.snapshot.actionColumns().isEmpty())before=null;
+        if(before==null)result=actionContext?NativeLightWire.fullActionContext(snapshot.field(),snapshot.revision(),snapshot.actionColumns()):NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());
         else{
-            try{result=NativeLightWire.delta(snapshot.field(),before.snapshot.revision(),snapshot.revision(),NativeLightSnapshots.changes(before.snapshot,snapshot));}
-            catch(java.io.IOException stale){before=null;result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());}
+            try{
+                var changes=NativeLightSnapshots.changes(before.snapshot,snapshot);
+                result=actionContext?NativeLightWire.deltaActionContext(snapshot.field(),before.snapshot.revision(),snapshot.revision(),changes,snapshot.actionColumns()):
+                    NativeLightWire.delta(snapshot.field(),before.snapshot.revision(),snapshot.revision(),changes);
+            }catch(java.io.IOException stale){
+                before=null;result=actionContext?NativeLightWire.fullActionContext(snapshot.field(),snapshot.revision(),snapshot.actionColumns()):NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());
+            }
         }
         Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples=Map.of();
         try{if(snapshot.sampleCapacityExceeded())plugin.getLogger().warning("[cim-light] original display sample capacity exceeded, keeping terrain-only source field");else samples=NativeLightWire.samples(snapshot.field(),result.revision(),snapshot.samples());}
@@ -283,6 +290,7 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR) public void load(ChunkLoadEvent e){if(hasOriginal(e.getChunk()))activateNeighborhood(e.getWorld(),e.getChunk().getX(),e.getChunk().getZ(),true);}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unload(ChunkUnloadEvent e){
         var c=e.getChunk();var w=c.getWorld();
+        NativeDynamicContextTrial.forgetColumn(w,c.getX(),c.getZ());
         for(int z=c.getZ()-1;z<=c.getZ()+1;z++)for(int x=c.getX()-1;x<=c.getX()+1;x++){
             var k=new Key(w.getUID(),x,z);forget(k);
         }
@@ -299,6 +307,6 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR) public void viewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void viewerQuit(org.bukkit.event.player.PlayerQuitEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
-        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);System.getProperties().remove(OCCLUSION_KEY,occlusionCurrent);System.getProperties().remove(OCCLUSION_BUNDLE_KEY,occlusionBundle);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;NativeDynamicContextTrial.clear();System.getProperties().remove(REPUBLISH_KEY,republish);System.getProperties().remove(OCCLUSION_KEY,occlusionCurrent);System.getProperties().remove(OCCLUSION_BUNDLE_KEY,occlusionBundle);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
     }
 }

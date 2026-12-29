@@ -24,22 +24,26 @@ import java.util.regex.*;
 final class NativeLightSnapshots {
     private static final Pattern MARKER=Pattern.compile("(bs|disp|door)_(-?\\d+)_(-?\\d+)_(-?\\d+)");
     private record Pos(int x,int y,int z){}
-    private record Column(int cx,int cz,ChunkSnapshot snapshot,Map<Pos,String> states,Map<Pos,String> displays,Map<Pos,String> doors){}
-    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns,List<NativeLightWire.SamplePos> samples,boolean sampleCapacityExceeded,List<NativeLightWire.SamplePos> displayCenters,Map<NativeLightWire.SamplePos,String> barrierDisplayStates){}
+    private record Column(int cx,int cz,ChunkSnapshot snapshot,Map<Pos,String> states,Map<Pos,String> displays,Map<Pos,String> doors,List<NativeDynamicActionReceipt.Observation> actionObservations){}
+    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns,List<NativeLightWire.SamplePos> samples,boolean sampleCapacityExceeded,List<NativeLightWire.SamplePos> displayCenters,Map<NativeLightWire.SamplePos,String> barrierDisplayStates,List<NativeLightWire.ActionColumn> actionColumns){}
     static final class Immutable {
         final NativeLightWire.Field field;
         final long revision;
         private final List<Column> columns;
         private final Map<String,String> nativeCarriers;
-        Immutable(NativeLightWire.Field field,long revision,List<Column> columns,Map<String,String> nativeCarriers){
+        private final boolean originalActionContext;
+        Immutable(NativeLightWire.Field field,long revision,List<Column> columns,Map<String,String> nativeCarriers,boolean originalActionContext){
             this.field=field;this.revision=revision;this.columns=List.copyOf(columns);this.nativeCarriers=Map.copyOf(nativeCarriers);
+            this.originalActionContext=originalActionContext;
         }
         Encoded encode()throws IOException{
             var output=new ArrayList<NativeLightWire.Column>();
+            var actionColumns=new ArrayList<NativeLightWire.ActionColumn>();
             for(var c:columns){
                 var sections=new ArrayList<byte[]>();
                 for(int y=field.minY();y<field.minY()+field.height();y+=16)sections.add(encodeSection(c,y,nativeCarriers));
-                output.add(new NativeLightWire.Column(c.cx,c.cz,List.copyOf(sections)));
+                var col=new NativeLightWire.Column(c.cx,c.cz,List.copyOf(sections));output.add(col);
+                if(originalActionContext)actionColumns.add(new NativeLightWire.ActionColumn(col,!c.actionObservations.isEmpty(),c.actionObservations));
             }
             var samples=new LinkedHashSet<NativeLightWire.SamplePos>();var centers=new LinkedHashSet<NativeLightWire.SamplePos>();
             var barrierDisplayStates=new LinkedHashMap<NativeLightWire.SamplePos,String>();
@@ -60,7 +64,7 @@ final class NativeLightSnapshots {
                 }
             }
             // Large fields keep native terrain light even if display sample capacity is exceeded.
-            return new Encoded(field,revision,List.copyOf(output),samples.size()<=65536?List.copyOf(samples):List.of(),samples.size()>65536,List.copyOf(centers),Map.copyOf(barrierDisplayStates));
+            return new Encoded(field,revision,List.copyOf(output),samples.size()<=65536?List.copyOf(samples):List.of(),samples.size()>65536,List.copyOf(centers),Map.copyOf(barrierDisplayStates),List.copyOf(actionColumns));
         }
     }
     static Immutable capture(Plugin plugin,World world,int cx,int cz,boolean originalHasSky,long revision,Map<String,String> allocatedCarrierKeys)throws IOException{
@@ -70,6 +74,7 @@ final class NativeLightSnapshots {
         var field=new NativeLightWire.Field(world.getUID().toString(),cx,cz,lo,height,originalHasSky);
         String namespace=new NamespacedKey(plugin,"native_light").getNamespace();
         var rows=new ArrayList<Column>();
+        boolean originalActionContext=NativeDynamicContextTrial.requested();
         for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++){
             if(!world.isChunkLoaded(x,z))throw new IOException("source light boundary not loaded: "+x+","+z);
             var chunk=world.getChunkAt(x,z);var pdc=chunk.getPersistentDataContainer();
@@ -86,9 +91,10 @@ final class NativeLightSnapshots {
                 else if(kind.equals("door"))doors.put(pos,value);
                 else {int bar=value.indexOf('|');displays.put(pos,bar<0?value:value.substring(0,bar));}
             }
-            rows.add(new Column(x,z,chunk.getChunkSnapshot(false,false,false),Map.copyOf(states),Map.copyOf(displays),Map.copyOf(doors)));
+            var actions=originalActionContext?NativeDynamicContextTrial.capture(plugin,world,x,z):List.<NativeDynamicActionReceipt.Observation>of();
+            rows.add(new Column(x,z,chunk.getChunkSnapshot(false,false,false),Map.copyOf(states),Map.copyOf(displays),Map.copyOf(doors),actions));
         }
-        return new Immutable(field,revision,rows,allocatedCarrierKeys);
+        return new Immutable(field,revision,rows,allocatedCarrierKeys,originalActionContext);
     }
     private static String id(String state){int open=state.indexOf('[');return open<0?state:state.substring(0,open);}
     private static String original(Column c,int x,int y,int z,Map<String,String> carrierKeys)throws IOException{

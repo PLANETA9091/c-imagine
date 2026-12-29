@@ -157,6 +157,7 @@ final class LiveBridge {
             return;
         }
         String previous=placedState(block);
+        NativeDynamicContextTrial.invalidate(block);
         placedStates.put(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()), state);
         block.getChunk().getPersistentDataContainer().set(stateKey(block), PersistentDataType.STRING, state);
         if(!java.util.Objects.equals(previous,state))NativeLightCoordinator.originalChanged(block);
@@ -165,6 +166,7 @@ final class LiveBridge {
     /** The block at {@code block} is broken, replaced or gone: its kept state goes with it. */
     void forgetPlacedState(org.bukkit.block.Block block) {
         String previous=placedState(block);
+        NativeDynamicContextTrial.invalidate(block);
         placedStates.remove(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
         block.getChunk().getPersistentDataContainer().remove(stateKey(block));
         if(previous!=null)NativeLightCoordinator.originalChanged(block);
@@ -252,6 +254,7 @@ final class LiveBridge {
         String in = "adopt\t" + block.getX() + "\t" + block.getY() + "\t" + block.getZ() + "\t" + blockId
                 + (placed == null ? "" : "\t" + placed)
                 + (blockEntity == null ? "" : "\nbe\t" + blockEntity);
+        if(NativeDynamicContextTrial.requested())in+="\nsource-world\t"+block.getWorld().getUID();
         if (parse(call(in)).error() != null) {
             return false;
         }
@@ -443,8 +446,7 @@ final class LiveBridge {
         org.bukkit.block.Block block = openBlocks.remove(player.getUniqueId());
         String id = openBlockIds.remove(player.getUniqueId());
         if (block != null && id != null && state.blockEntity() != null) {
-            block.getChunk().getPersistentDataContainer().set(blockKey(block, id), PersistentDataType.STRING,
-                    state.blockEntity());
+            put(block.getChunk().getPersistentDataContainer(),block,id,state.blockEntity());
         }
     }
 
@@ -554,7 +556,9 @@ final class LiveBridge {
      * and block entity are the truth, and Paper does not run the vanilla use of the same click.
      */
     record UseOn(State state, List<Placement> placements, boolean blockActed,
-                 List<org.bukkit.util.BlockVector> centres, NativePlacementSwing.Receipt useResult) {
+                 List<org.bukkit.util.BlockVector> centres, NativePlacementSwing.Receipt useResult,
+                 java.util.UUID actionNonce, java.util.Map<NativeDynamicActionReceipt.Cell,NativeDynamicContextTrial.Evidence> dynamicEvidence,
+                 String deferredUsedEntity) {
         /**
          * True when the cell is inside the neighbourhood the layer was sent: the 3x3x3 box around the clicked
          * block and the one around its target (see {@link #neighbourCentres}). A change the layer makes there
@@ -634,6 +638,8 @@ final class LiveBridge {
         in.append('\t').append(at.getX()).append('\t').append(at.getY()).append('\t').append(at.getZ())
                 .append('\t').append(feet.getX()).append('\t').append(feet.getY()).append('\t').append(feet.getZ())
                 .append('\t').append(feet.getYaw()).append('\t').append(feet.getPitch());
+        java.util.UUID actionNonce=NativeDynamicContextTrial.requested()&&moddedAt!=null?java.util.UUID.randomUUID():null;
+        if(actionNonce!=null)in.append('\t').append(clicked.getWorld().getUID()).append('\t').append(actionNonce);
         if (moddedAt != null) {
             dropStale(clicked, face, moddedAt);
             // Both boxes: the target's (a placed block's neighbours) and the clicked block's (its own use, e.g. a
@@ -661,6 +667,8 @@ final class LiveBridge {
         boolean blockActed = false;
         NativePlacementSwing.Receipt useResult = null;
         int useResultRows = 0;
+        String deferredUsedEntity=null;
+        int deferredRows=0;
         for (String line : answer.split("\n")) {
             if(line.startsWith("use-result\t")){
                 useResultRows++;
@@ -671,7 +679,8 @@ final class LiveBridge {
                 blockActed = true;
             } else if (line.startsWith("usedbe\t") && clickedId != null) {
                 // The clicked block's block entity after its own interaction: kept for the next opening.
-                put(clicked.getChunk().getPersistentDataContainer(), clicked, clickedId, line.substring("usedbe\t".length()));
+                if(actionNonce==null)put(clicked.getChunk().getPersistentDataContainer(), clicked, clickedId, line.substring("usedbe\t".length()));
+                else {deferredUsedEntity=line.substring("usedbe\t".length());deferredRows++;}
             } else if (line.startsWith("placed\t")) {
                 String[] p = line.split("\t", 6);
                 placements.add(new Placement(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]),
@@ -704,9 +713,46 @@ final class LiveBridge {
                 openBlockIds.put(player.getUniqueId(), clickedId);
             }
         }
+        java.util.Map<NativeDynamicActionReceipt.Cell,NativeDynamicContextTrial.Evidence> dynamicEvidence=java.util.Map.of();
+        if(actionNonce!=null&&state.error()==null){
+            try{
+                var candidates=new java.util.LinkedHashMap<NativeDynamicActionReceipt.Cell,NativeDynamicContextTrial.Candidate>();
+                for(var p:placements)if(p.blockEntity()!=null){
+                    var candidatePos=new NativeDynamicActionReceipt.Cell(p.x(),p.y(),p.z());
+                    if(candidates.putIfAbsent(candidatePos,new NativeDynamicContextTrial.Candidate(p.state(),p.blockEntity(),true))!=null)
+                        throw new java.io.IOException("duplicate original placement candidate");
+                }
+                if(deferredRows>1)throw new java.io.IOException("duplicate original changed entity");
+                if(deferredUsedEntity!=null){
+                    var current=placedState(clicked);
+                    if(current==null||candidates.putIfAbsent(NativeDynamicContextTrial.pos(clicked),new NativeDynamicContextTrial.Candidate(current,deferredUsedEntity,false))!=null)
+                        throw new java.io.IOException("unbound original clicked entity");
+                }
+                dynamicEvidence=NativeDynamicContextTrial.parse(answer,clicked.getWorld().getUID(),actionNonce,candidates);
+            }catch(java.io.IOException|RuntimeException gap){
+                plugin.getLogger().warning("[cim-light] original action receipt refused: "+gap);
+            }
+        }
         return new UseOn(state, placements.stream().map(p -> new Placement(
                 p.id(), p.x(), p.y(), p.z(), p.state(), p.blockEntity(), List.copyOf(p.collision()),List.copyOf(p.selection()),List.copyOf(p.edges()))).toList(), blockActed,
-                neighbourCentres(clicked, face),useResultRows==1?useResult:null);
+                neighbourCentres(clicked, face),useResultRows==1?useResult:null,actionNonce,dynamicEvidence,deferredUsedEntity);
+    }
+
+    /** The actual Paper plan has accepted this action. Only here commit
+     * provisional original used-BE data and bind the current dynamic context. */
+    void commitDynamicAction(org.bukkit.block.Block clicked,UseOn result,boolean placed,java.util.function.Function<org.bukkit.block.Block,String> carried){
+        if(result.actionNonce()==null||result.state().error()!=null)return;
+        if(result.blockActed()&&result.deferredUsedEntity()!=null){
+            String id=carried.apply(clicked);
+            if(id!=null)put(clicked.getChunk().getPersistentDataContainer(),clicked,id,result.deferredUsedEntity());
+        }
+        for(var e:result.dynamicEvidence().entrySet()){
+            var p=e.getKey();var v=e.getValue();
+            if(v.candidate().placed()&&!placed||!v.candidate().placed()&&!result.blockActed())continue;
+            var at=clicked.getWorld().getBlockAt(p.x(),p.y(),p.z());
+            if(!NativeDynamicContextTrial.accepted(plugin,at,result.actionNonce(),v,carried.apply(at),result.centres()))
+                plugin.getLogger().warning("[cim-light] original action commit identity gap at "+p);
+        }
     }
 
     /**
@@ -909,6 +955,10 @@ final class LiveBridge {
     private void put(org.bukkit.persistence.PersistentDataContainer pdc, org.bukkit.block.Block block, String blockId,
                      String blockEntity) {
         if (blockEntity != null) {
+            if(NativeDynamicContextTrial.requested()){
+                String previous=pdc.get(blockKey(block,blockId),PersistentDataType.STRING);
+                if(!java.util.Objects.equals(previous,blockEntity))NativeDynamicContextTrial.invalidate(block);
+            }
             pdc.set(blockKey(block, blockId), PersistentDataType.STRING, blockEntity);
         }
     }
