@@ -81,7 +81,11 @@ final class NativeLightSnapshots {
             if(stored!=null&&!stored.equals(door))throw new IOException("conflicting source door state "+pos);
             return door;
         }
-        String allocated=LiveLane.isCarrierType(material)?carrierKeys.get(F2vPack.carrierKeyOf(vanilla)):null;
+        // Physical display/partial carriers (barrier, light, vine) have no
+        // note/mushroom key. Resolve their original identity from the marker
+        // instead of querying an immutable map with a null key.
+        String carrierKey=LiveLane.isCarrierType(material)?F2vPack.carrierKeyOf(vanilla):null;
+        String allocated=carrierKey==null?null:carrierKeys.get(carrierKey);
         if(display!=null){
             if(material!=Material.BARRIER&&material!=Material.LIGHT&&material!=Material.VINE)throw new IOException("stale display state marker "+pos);
             if(allocated!=null&&!allocated.equals(display))throw new IOException("conflicting native carrier marker "+pos);

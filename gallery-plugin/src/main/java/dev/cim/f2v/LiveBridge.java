@@ -158,12 +158,14 @@ final class LiveBridge {
         }
         placedStates.put(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()), state);
         block.getChunk().getPersistentDataContainer().set(stateKey(block), PersistentDataType.STRING, state);
+        NativeLightCoordinator.originalChanged(block);
     }
 
     /** The block at {@code block} is broken, replaced or gone: its kept state goes with it. */
     void forgetPlacedState(org.bukkit.block.Block block) {
         placedStates.remove(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
         block.getChunk().getPersistentDataContainer().remove(stateKey(block));
+        NativeLightCoordinator.originalChanged(block);
     }
 
     /** The state the layer's facade holds at {@code block} (its full state text), or null when it holds none. */

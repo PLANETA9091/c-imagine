@@ -103,6 +103,7 @@ public final class LiveLane implements org.bukkit.event.Listener {
     }
 
     void startNativeDoors(){doorMotion=new NativeDoorMotion(plugin,this);doorMotion.start();}
+    void startNativeSourceLighting(){NativeLightCoordinator.start(plugin,()->java.util.Map.copyOf(blockCarriers));}
     @EventHandler public void stopNativeDoors(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin&&doorMotion!=null)doorMotion.stop();}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unloadNativeDoors(org.bukkit.event.world.ChunkUnloadEvent e){if(doorMotion!=null)doorMotion.unload(e.getChunk());}
 

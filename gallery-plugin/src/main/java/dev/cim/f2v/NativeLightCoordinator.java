@@ -1,0 +1,177 @@
+package dev.cim.f2v;
+
+import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
+import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
+import org.bukkit.*;
+import org.bukkit.block.Block;
+import org.bukkit.event.*;
+import org.bukkit.event.block.*;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.plugin.Plugin;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
+
+/**
+ * Opt-in trial coordinator. Main-thread captures immutable authoritative
+ * original-state chunk snapshots, one bounded worker runs native source
+ * light, validates revision before publishing. Initial source solve is
+ * never done on the gameplay tick. Every result is strictly scoped to
+ * a loaded viewer-tracked core chunk. Unknown source states fail closed.
+ *
+ * Not enabled by default. Paper native packet replacement/interception
+ * and dynamic source BE light remain additional parity gates; this first
+ * coordinator publishes after the relevant observed mutation, not a claim
+ * of universal update interception or instantaneous visual parity.
+ */
+final class NativeLightCoordinator implements Listener {
+    private static NativeLightCoordinator active;
+    private static final int MAX_PENDING=128,MAX_CACHED=8;
+    private record Key(UUID world,int cx,int cz){}
+    private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block){}
+    private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
+    private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
+    private final Plugin plugin;
+    private final Supplier<Map<String,String>> carrierKeys;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"CIM-native-source-light");t.setDaemon(true);return t;});
+    private final LinkedHashMap<Key,Long> revisions=new LinkedHashMap<>();
+    private final LinkedHashSet<Key> pending=new LinkedHashSet<>();
+    private final LinkedHashMap<Key,Published> published=new LinkedHashMap<>(16,.75f,true);
+    private final Map<Key,Map<UUID,Long>> delivered=new HashMap<>();
+    // worker-thread ownership only; source backend cache has the same bound
+    private final LinkedHashMap<Key,WorkerField> workerFields=new LinkedHashMap<>(16,.75f,true);
+    private boolean busy,closed,reportedUnavailable,reportedWorld;private long revision,ticks;
+    private NativeLightCoordinator(Plugin plugin,Supplier<Map<String,String>> carrierKeys){this.plugin=plugin;this.carrierKeys=carrierKeys;}
+    static void start(Plugin plugin,Supplier<Map<String,String>> carrierKeys){
+        if(!Boolean.getBoolean("cim.nativeSourceLightingTrial")||active!=null)return;
+        var c=new NativeLightCoordinator(plugin,carrierKeys);active=c;
+        Bukkit.getPluginManager().registerEvents(c,plugin);
+        Bukkit.getScheduler().runTaskTimer(plugin,c::step,1,1);
+        plugin.getLogger().info("[cim-light] native source trial registered");
+        for(World world:Bukkit.getWorlds())for(Chunk chunk:world.getLoadedChunks())if(c.hasOriginal(chunk))c.activateNeighborhood(world,chunk.getX(),chunk.getZ(),true);
+    }
+    static void originalChanged(Block block){
+        var c=active;if(c==null||c.closed||block==null)return;
+        if(!Bukkit.isPrimaryThread()){Bukkit.getScheduler().runTask(c.plugin,()->originalChanged(block));return;}
+        c.activateNeighborhood(block.getWorld(),block.getX()>>4,block.getZ()>>4,true);
+    }
+    private boolean supported(World world){
+        // First actual verified full-height source fixture is ordinary Overworld.
+        return world.getEnvironment()==World.Environment.NORMAL&&world.getKey().equals(NamespacedKey.minecraft("overworld"))&&world.getMinHeight()==-64&&world.getMaxHeight()==320;
+    }
+    private boolean loaded(World w,int cx,int cz){
+        for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++)if(!w.isChunkLoaded(x,z))return false;return true;
+    }
+    private boolean hasOriginal(Chunk chunk){
+        for(var k:chunk.getPersistentDataContainer().getKeys())
+            if(k.getKey().startsWith("bs_")||k.getNamespace().equals("cim")&&(k.getKey().startsWith("disp_")||k.getKey().startsWith("door_")))return true;
+        return false;
+    }
+    private boolean hasOriginalNear(World w,int cx,int cz){
+        for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++)
+            if(w.isChunkLoaded(x,z)&&hasOriginal(w.getChunkAt(x,z)))return true;return false;
+    }
+    private void activateNeighborhood(World w,int cx,int cz,boolean original){
+        if(!supported(w)){if(!reportedWorld){reportedWorld=true;plugin.getLogger().warning("[cim-light] unsupported original world "+w.getKey()+" "+w.getEnvironment()+" heights "+w.getMinHeight()+".."+w.getMaxHeight());}return;}
+        for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++){
+            var k=new Key(w.getUID(),x,z);if(!original&&!revisions.containsKey(k))continue;
+            if(loaded(w,x,z))dirty(k);
+        }
+    }
+    private void dirty(Key k){
+        if(closed)return;
+        revisions.put(k,++revision);
+        if(pending.size()>=MAX_PENDING&&!pending.contains(k)){
+            plugin.getLogger().warning("[cim-light] pending boundary capacity reached; source light gap "+k);
+            if(!published.containsKey(k))revisions.remove(k);return;
+        }
+        pending.add(k);
+    }
+    private void step(){
+        if(closed||busy||pending.isEmpty())return;
+        if(!NativeLightWire.available()){if(!reportedUnavailable){reportedUnavailable=true;plugin.getLogger().warning("[cim-light] original source bridge not published; awaiting source readiness");}return;}
+        if((++ticks%4)!=0)return;
+        Key k=pending.iterator().next();pending.remove(k);
+        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz))return;
+        if(w.getChunkAt(k.cx,k.cz).getPlayersSeeingChunk().isEmpty()){if(!published.containsKey(k))revisions.remove(k);return;}
+        long rev=revisions.getOrDefault(k,-1L);
+        try{
+            var snapshot=NativeLightSnapshots.capture(plugin,w,k.cx,k.cz,true,rev,carrierKeys.get());
+            busy=true;worker.execute(()->{
+                Completed answer;
+                try{answer=compute(k,snapshot.encode());}
+                catch(Exception|LinkageError failure){workerFields.remove(k);answer=new Completed(k,rev,null,null,-1,failure+" at "+java.util.Arrays.stream(failure.getStackTrace()).limit(4).toList());}
+                Completed finalAnswer=answer;
+                Bukkit.getScheduler().runTask(plugin,()->complete(finalAnswer));
+            });
+        }catch(Exception|LinkageError failure){plugin.getLogger().warning("[cim-light] source snapshot gap: "+failure);}
+    }
+    private Completed compute(Key key,NativeLightSnapshots.Encoded snapshot)throws Exception{
+        WorkerField before=workerFields.get(key);NativeLightWire.Result result;
+        if(before==null)result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());
+        else{
+            try{result=NativeLightWire.delta(snapshot.field(),before.snapshot.revision(),snapshot.revision(),NativeLightSnapshots.changes(before.snapshot,snapshot));}
+            catch(java.io.IOException stale){before=null;result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());}
+        }
+        Published full=new Published(result.revision(),result.minLightSection(),result.maxLightSectionExclusive(),
+            merge(before==null?List.of():before.full.sky,result.sky()),merge(before==null?List.of():before.full.block,result.block()));
+        workerFields.put(key,new WorkerField(snapshot,full));
+        if(workerFields.size()>MAX_CACHED){var it=workerFields.keySet().iterator();it.next();it.remove();}
+        return new Completed(key,snapshot.revision(),full,result,before==null?-1:before.full.rev,null);
+    }
+    private static List<NativeLightWire.Layer> merge(List<NativeLightWire.Layer> before,List<NativeLightWire.Layer> delta){
+        var rows=new TreeMap<Integer,NativeLightWire.Layer>();for(var r:before)rows.put(r.sectionY(),r);for(var r:delta)rows.put(r.sectionY(),r);
+        return List.copyOf(rows.values());
+    }
+    private void complete(Completed answer){
+        busy=false;if(closed)return;Key k=answer.key;
+        if(!Objects.equals(revisions.get(k),answer.rev))return; // newer source snapshot must win
+        if(answer.error!=null){plugin.getLogger().warning("[cim-light] source solve gap: "+answer.error);published.remove(k);delivered.remove(k);return;}
+        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz))return;
+        published.put(k,answer.full);
+        if(published.size()>MAX_CACHED){var it=published.keySet().iterator();Key gone=it.next();it.remove();delivered.remove(gone);if(!pending.contains(gone))revisions.remove(gone);}
+        var chunk=w.getChunkAt(k.cx,k.cz);var seen=delivered.computeIfAbsent(k,ignored->new HashMap<>());
+        for(var p:chunk.getPlayersSeeingChunk()){
+            boolean incremental=Objects.equals(seen.get(p.getUniqueId()),answer.prior);
+            send(chunk,p,answer.full,incremental?answer.delta.sky():answer.full.sky,incremental?answer.delta.block():answer.full.block,seen);
+        }
+        plugin.getLogger().info("[cim-light] trial native revision "+answer.rev+" changedStates="+answer.delta.changedStates()+" nativeUpdates="+answer.delta.nativeUpdates()+" ms="+answer.delta.elapsedMs());
+    }
+    private void send(Chunk chunk,org.bukkit.entity.Player p,Published f,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<UUID,Long> seen){
+        try{if(NativeLightPacketRouter.send(chunk,p,f.lo,f.hi,sky,block))seen.put(p.getUniqueId(),f.rev);}
+        catch(Exception|LinkageError failure){seen.remove(p.getUniqueId());plugin.getLogger().warning("[cim-light] native light send gap: "+failure);}
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void sent(PlayerChunkLoadEvent e){
+        var chunk=e.getChunk();var w=chunk.getWorld();if(!supported(w))return;
+        var k=new Key(w.getUID(),chunk.getX(),chunk.getZ());
+        var f=published.get(k);
+        if(f!=null&&Objects.equals(revisions.get(k),f.rev))Bukkit.getScheduler().runTask(plugin,()->{
+            if(!closed&&Objects.equals(revisions.get(k),f.rev))send(chunk,e.getPlayer(),f,f.sky,f.block,delivered.computeIfAbsent(k,ignored->new HashMap<>()));
+        });
+        else if(hasOriginalNear(w,chunk.getX(),chunk.getZ()))dirty(k);
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void unsent(PlayerChunkUnloadEvent e){
+        var c=e.getChunk();var seen=delivered.get(new Key(c.getWorld().getUID(),c.getX(),c.getZ()));if(seen!=null)seen.remove(e.getPlayer().getUniqueId());
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void load(ChunkLoadEvent e){if(hasOriginal(e.getChunk()))activateNeighborhood(e.getWorld(),e.getChunk().getX(),e.getChunk().getZ(),true);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unload(ChunkUnloadEvent e){
+        var c=e.getChunk();var w=c.getWorld();
+        for(int z=c.getZ()-1;z<=c.getZ()+1;z++)for(int x=c.getX()-1;x<=c.getX()+1;x++){
+            var k=new Key(w.getUID(),x,z);revisions.remove(k);pending.remove(k);published.remove(k);delivered.remove(k);
+        }
+    }
+    private void vanillaChanged(Block b){activateNeighborhood(b.getWorld(),b.getX()>>4,b.getZ()>>4,false);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void place(BlockPlaceEvent e){vanillaChanged(e.getBlockPlaced());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void broken(BlockBreakEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void physics(BlockPhysicsEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR) public void redstone(BlockRedstoneEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void fluid(FluidLevelChangeEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void burn(BlockBurnEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void form(BlockFormEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void fade(BlockFadeEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;worker.shutdownNow();pending.clear();published.clear();delivered.clear();
+    }
+}
