@@ -9,8 +9,34 @@ from PIL import Image
 import numpy as np
 from importlib.machinery import SourceFileLoader
 base=SourceFileLoader('base_vertex_proof',str(pathlib.Path(__file__).with_name('stage-client-vertex-clock-proof.py'))).load_module()
+def plan_source_atlas(sources,faces,max_side=4096):
+ """Lossless static sprite packing; maintain the already verified small layout.
+ Metadata uses a distinct half-atlas and an eight-face-per-row grid.
+ Returns dimensions, original sprite top-lefts and metadata origin.
+ This is a conservative capacity bound, not a universal asset coverage claim.
+ """
+ if faces<=0 or not sources:raise ValueError("empty source geometry")
+ pow2=lambda n:1<<(max(1,n)-1).bit_length()
+ # Preserve the byte-identical verified legacy layout where it fits.
+ legacy_height=max(256,pow2(math.ceil(faces/8)*8),pow2(max((j//4*128+32+im.height for j,im in enumerate(sources.values())),default=1)))
+ if len(sources)<=16 and all(max(im.size)<=64 for im in sources.values()) and 1024<=max_side and legacy_height<=max_side:
+  return 1024,legacy_height,{h:(j%4*128+16,j//4*128+16)for j,h in enumerate(sources)},512
+ # Deterministic height-first shelf packing; no resampling, no overlap.
+ items=sorted(sources.items(),key=lambda p:(-p[1].height,-p[1].width,p[0]))
+ metadata_height=math.ceil(faces/8)*8
+ half=max(512,pow2(max(im.width+32 for _,im in items)))
+ while half*2<=max_side:
+  x=y=height=0;where={}
+  for h,im in items:
+   w=im.width+32;hh=im.height+32
+   if x+w>half:y+=height;x=height=0
+   where[h]=(x+16,y+16);x+=w;height=max(height,hh)
+  total_h=pow2(max(256,metadata_height,y+height))
+  if total_h<=max_side:return half*2,total_h,where,half
+  half*=2
+ raise ValueError(f"source atlas exceeds {max_side} texture bound; needs split mesh")
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');a=p.parse_args();z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--rigid-part-manifest',type=pathlib.Path);a=p.parse_args();rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
  def blob(folder,h):
   b=(a.source/folder/(h+'.bin')).read_bytes();assert base.sha(b)==h;return b
  for line in (a.source/'direct.jsonl').open():
@@ -23,6 +49,7 @@ def main():
   if a.include_base:
    if groupKey in groups:continue
    groups[groupKey]={'type':r['sourceEntityType'],'sourceBlockState':state,'sourceGameTime':r['gameTime'],'parts':[],'gaps':[]}
+   if r.get('baseGap'):groups[groupKey]['gaps'].append({'role':'base','reason':r['baseGap']})
   for role,l in layers:
    if 'materialOrAtlasGap'in l or 'atlasGap'in l or l.get('atlasBinding',{}).get('unresolved',1):
     if a.include_base:groups[groupKey]['gaps'].append({'role':role,'reason':l.get('materialOrAtlasGap',l.get('atlasGap','unresolved source atlas'))})
@@ -39,24 +66,29 @@ def main():
   binding=json.loads(blob('instance-atlas-bindings',l['atlasBinding']['bindingSha256']));assert binding['unresolved']==0 and binding['quads']==n//4
   sources={}
   for f in binding['faces']:
-   assert 'gap' not in f;s=f.get('pointSample') or f['originalSprite'];assert 'animation' not in s;img=Image.open(io.BytesIO(blob('instance-textures',s['sourceImageSha256']))).convert('RGBA');assert img.size==(s['sheetWidth'],s['sheetHeight']) and img.size==(s['frameWidth'],s['frameHeight']);assert max(img.size)<=64;sources.setdefault(s['sourceImageSha256'],img)
+   assert 'gap' not in f;s=f.get('pointSample') or f['originalSprite'];assert 'animation' not in s;img=Image.open(io.BytesIO(blob('instance-textures',s['sourceImageSha256']))).convert('RGBA');assert img.size==(s['sheetWidth'],s['sheetHeight']) and img.size==(s['frameWidth'],s['frameHeight']);sources.setdefault(s['sourceImageSha256'],img)
   # Sprite texels are copied without resampling or cropping; exact 16px edge
   # gutters separate them from other sprites and vertex metadata.
-  width=1024;height=2**math.ceil(math.log2(max(256,math.ceil(n/4/8)*8)));atlas=Image.new('RGBA',(width,height),(0,0,0,255));where={};assert len(sources)<=16
-  for j,(h,img) in enumerate(sources.items()):
-   x=j%4*128+16;y=j//4*128+16;w,hgt=img.size;assert y+hgt+16<=height
+  try:width,height,where,metadata_x=plan_source_atlas(sources,n//4)
+  except ValueError as exc:
+   unsupported.append({'role':role,'type':type,'sourceMesh':l['vertices'],'reason':str(exc)});continue
+  atlas=Image.new('RGBA',(width,height),(0,0,0,255))
+  for h,img in sources.items():
+   x,y=where[h];w,hgt=img.size;assert y+hgt+16<=height
    padded=np.pad(np.array(img),((16,16),(16,16),(0,0)),mode='edge');atlas.paste(Image.fromarray(padded),(x-16,y-16));assert atlas.crop((x,y,x+w,y+hgt)).tobytes()==img.tobytes();where[h]=(x,y)
-  cutout=shader!='rendertype_solid';elements=[];maxposerr=0.;maxuverr=0.
+  cutout=shader!='rendertype_solid';mode=rigid.get(l['vertices'],{}).get('mode','static');assert mode in ('static','yaw-grid','translation','yaw-state');elements=[];faceTints=[];maxposerr=0.;maxuverr=0.
   for f in binding['faces']:
-   k=f['face'];point=f.get('pointSample');s=point or f['originalSprite'];u0,v0,u1,v1=s.get('atlasBounds',(0,0,1,1));sx,sy=where[s['sourceImageSha256']];x=512+(k%8)*64+1;y=(k//8)*8+1;corners=[(x,y),(x,y+4),(x+32,y+4),(x+32,y)];assert y+4<height
+   k=f['face'];point=f.get('pointSample');s=point or f['originalSprite'];u0,v0,u1,v1=s.get('atlasBounds',(0,0,1,1));sx,sy=where[s['sourceImageSha256']];x=metadata_x+(k%8)*64+1;y=(k//8)*8+1;corners=[(x,y),(x,y+4),(x+32,y+4),(x+32,y)];assert y+4<height
    # Classification uses a pixel away from the metadata records. Original
    # cutout threshold is explicitly reconstructed in the fragment shader.
    if cutout:atlas.putpixel((x+22,y+2),(0,0,0,0))
    for j,(mx,my) in enumerate(corners):
     at=(k*4+j)*32;pos=np.array(struct.unpack_from('<3f',raw,at))-.5;color=struct.unpack_from('<4B',raw,at+12);u,v=struct.unpack_from('<2f',raw,at+16);light=struct.unpack_from('<2h',raw,at+24);norm=np.maximum(-1,np.array(struct.unpack_from('<3b',raw,at+28))/127.);assert all(0<=v<=240 for v in light)
-    uvx=sx+.5 if point else sx+(u-u0)/(u1-u0)*s['frameWidth'];uvy=sy+.5 if point else sy+(v-v0)/(v1-v0)*s['frameHeight'];payload=struct.pack('<8f8B',*pos,uvx-mx,uvy-my,*norm,*color,*light,j,int(cutout))+b'\0\0';base.pack_rgb(atlas,mx,my,b'\xf9\x39\xc5'+payload+b'\x3e\xb8\x0b');decoded=struct.unpack_from('<8f',payload);maxposerr=max(maxposerr,float(np.linalg.norm(decoded[:3]-pos)));maxuverr=max(maxuverr,abs(decoded[3]+mx-uvx),abs(decoded[4]+my-uvy))
-   elements.append({'from':[0,0,0],'to':[16,16,16],'faces':{'south':{'uv':[(x+.5)*16/width,(y+.5)*16/height,(x+32+.5)*16/width,(y+4+.5)*16/height],'texture':'#data','tintindex':0}}})
-  ident=l['vertices'];name='cim_client_direct/'+ident;ref='c-imagine:'+name;sprite='c-imagine:block/'+name;model={'parent':'minecraft:block/block','textures':{'data':sprite,'particle':sprite},'elements':elements};node={'model':{'type':'minecraft:model','model':ref,'tints':[{'type':'minecraft:constant','value':(174<<16)|0x1234}]}};png=io.BytesIO();atlas.save(png,format='PNG');new[f'assets/c-imagine/models/{name}.json']=json.dumps(model,separators=(',',':')).encode();new[f'assets/c-imagine/items/{name}.json']=json.dumps(node,separators=(',',':')).encode();new[f'assets/c-imagine/textures/block/{name}.png']=png.getvalue();report.append({'type':type,'role':role,'sourceBlockState':state,'sourceMesh':ident,'sourceVertexCount':n,'sourceFaces':n//4,'sourceShader':shader,'originalSprites':len(sources),'itemModel':ref,'atlasSize':[width,height],'positionMetadataError':maxposerr,'uvMetadataErrorTexels':maxuverr,'sourceGameTime':r['gameTime']})
+    uvx=sx+.5 if point else sx+(u-u0)/(u1-u0)*s['frameWidth'];uvy=sy+.5 if point else sy+(v-v0)/(v1-v0)*s['frameHeight'];payload=struct.pack('<8f8B',*pos,uvx-mx,uvy-my,*norm,*color,*light,j,int(cutout))+b'\0\0';base.pack_rgb(atlas,mx,my,(b'\xf9\x39\xc6' if mode=='yaw-state' else b'\xf9\x39\xc5')+payload+(b'\x3e\xb8\x0c' if mode=='yaw-state' else b'\x3e\xb8\x0b'));decoded=struct.unpack_from('<8f',payload);maxposerr=max(maxposerr,float(np.linalg.norm(decoded[:3]-pos)));maxuverr=max(maxuverr,abs(decoded[3]+mx-uvx),abs(decoded[4]+my-uvy))
+   if mode!='static':
+    colors=[struct.unpack_from('<4B',raw,(k*4+j)*32+12) for j in range(4)];assert all(c==colors[0] and c[0]==c[1]==c[2] and c[3]==255 for c in colors);faceTint=(colors[0][0]<<16) if mode=='yaw-state' else (174<<16)|(colors[0][0]<<8)|(85 if mode=='yaw-grid' else 86);faceTints.append({'type':'minecraft:custom_model_data','index':k,'default':faceTint})
+   elements.append({'from':[7,7,7] if mode=='yaw-grid' else [0,0,0],'to':[9,9,9] if mode=='yaw-grid' else [16,16,16],'faces':{'south':{'uv':[(x+.5)*16/width,(y+.5)*16/height,(x+32+.5)*16/width,(y+4+.5)*16/height],'texture':'#data','tintindex':k if mode!='static' else 0}}})
+  ident=l['vertices'];name='cim_client_direct/'+ident;ref='c-imagine:'+name;sprite='c-imagine:block/'+name;model={'parent':'minecraft:block/block','textures':{'data':sprite,'particle':sprite},'elements':elements};node={'model':{'type':'minecraft:model','model':ref,'tints':faceTints if mode!='static' else [{'type':'minecraft:constant','value':(174<<16)|0x1234}]}};png=io.BytesIO();atlas.save(png,format='PNG');new[f'assets/c-imagine/models/{name}.json']=json.dumps(model,separators=(',',':')).encode();new[f'assets/c-imagine/items/{name}.json']=json.dumps(node,separators=(',',':')).encode();new[f'assets/c-imagine/textures/block/{name}.png']=png.getvalue();report.append({'type':type,'role':role,'sourceBlockState':state,'sourceMesh':ident,'sourceVertexCount':n,'sourceFaces':n//4,'sourceShader':shader,'carrierMode':mode,'originalSprites':len(sources),'itemModel':ref,'atlasSize':[width,height],'positionMetadataError':maxposerr,'uvMetadataErrorTexels':maxuverr,'sourceGameTime':r['gameTime']})
  assert report
  groupReported=[]
  if a.include_base:
@@ -71,13 +103,40 @@ def main():
 uint cimDirectByte(ivec2 p,int b){return cimReadData(p+ivec2(1+b/3,0))[b%3];}
 float cimDirectFloat(ivec2 p,int i){int b=i*4;return cimWord(cimDirectByte(p,b),cimDirectByte(p,b+1),cimDirectByte(p,b+2),cimDirectByte(p,b+3));}
 void main() {''');insert=shader.index('    cimCrackStage =');shader=shader[:insert]+'''    bool cimDirect=false; cimDirectCutout=0;
-    if(mark.r==174 && mark.g==18 && mark.b==52){
-        ivec2 extent=textureSize(Sampler0,0);ivec2 p=ivec2(floor(UV0*vec2(extent)));
-        if(all(equal(cimReadData(p),uvec3(249,57,197))) && all(equal(cimReadData(p+ivec2(15,0)),uvec3(62,184,11)))){
+    ivec2 directExtent=textureSize(Sampler0,0);ivec2 directP=ivec2(floor(UV0*vec2(directExtent)));
+    bool directInBounds=all(greaterThanEqual(directP,ivec2(0))) && directP.x+15<directExtent.x && directP.y<directExtent.y;
+    uvec3 directMagic=directInBounds?cimReadData(directP):uvec3(0);
+    bool directYawState=all(equal(directMagic,uvec3(249,57,198))) && all(equal(cimReadData(directP+ivec2(15,0)),uvec3(62,184,12)));
+    if(directInBounds && (directYawState||(mark.r==174 && ((mark.g==18 && mark.b==52)||mark.b==85||mark.b==86)))){
+        ivec2 extent=directExtent,p=directP;
+        if(directYawState||(all(equal(directMagic,uvec3(249,57,197))) && all(equal(cimReadData(p+ivec2(15,0)),uvec3(62,184,11))))){
             vec3 local=vec3(cimDirectFloat(p,0),cimDirectFloat(p,1),cimDirectFloat(p,2));
             int corner=int(cimDirectByte(p,38));vec3 carrier=vec3(corner>=2?0.5:-0.5,(corner==0||corner==3)?0.5:-0.5,0.5);
-            cimPosition+=local-carrier;cimNormal=vec3(cimDirectFloat(p,5),cimDirectFloat(p,6),cimDirectFloat(p,7));
-            cimColor=vec4(cimDirectByte(p,32),cimDirectByte(p,33),cimDirectByte(p,34),cimDirectByte(p,35))/255.0;
+            cimNormal=vec3(cimDirectFloat(p,5),cimDirectFloat(p,6),cimDirectFloat(p,7));
+            if(directYawState){
+                // Full native 24-bit tint: original source face grayscale
+                // (8 bits) + yaw (16 bits). Double texture signature scopes
+                // this lane. Source rotation error is bounded per mesh radius;
+                // native Display supplies translation only, no guessed anchor.
+                float angle=float((mark.g<<8)|mark.b)*(6.28318530718/65536.0);
+                float c=cos(angle),s=sin(angle);
+                local.xz=vec2(c*local.x+s*local.z,-s*local.x+c*local.z);
+                cimPosition+=local-carrier;
+                cimNormal.xz=vec2(c*cimNormal.x+s*cimNormal.z,-s*cimNormal.x+c*cimNormal.z);
+            }else if(mark.b==85){
+                // The native carrier SOUTH normal is transformed by the
+                // actual native Display normal matrix. For a certified yaw
+                // part, that one direction uniquely gives sin/cos. No world
+                // grid inference; arbitrary translation remains in Position.
+                // Native normal encoding precision must be visually checked.
+                carrier*=0.125;
+                vec2 cs=normalize(vec2(Normal.z,Normal.x));
+                vec2 off=local.xz-carrier.xz;
+                cimPosition.xz+=vec2(cs.x*off.x+cs.y*off.y,-cs.y*off.x+cs.x*off.y);
+                cimPosition.y+=local.y-carrier.y;
+                cimNormal.xz=vec2(cs.x*cimNormal.x+cs.y*cimNormal.z,-cs.y*cimNormal.x+cs.x*cimNormal.z);
+            }else cimPosition+=local-carrier;
+            cimColor=directYawState?vec4(vec3(float(mark.r)/255.0),1.0):(mark.b==85||mark.b==86)?vec4(vec3(float(mark.g)/255.0),1.0):vec4(cimDirectByte(p,32),cimDirectByte(p,33),cimDirectByte(p,34),cimDirectByte(p,35))/255.0;
             cimLight=ivec2(cimDirectByte(p,36),cimDirectByte(p,37));cimUv=(vec2(p)+vec2(cimDirectFloat(p,3),cimDirectFloat(p,4)))/vec2(extent);cimDirect=true;cimDirectCutout=int(cimDirectByte(p,39));
         }
     }

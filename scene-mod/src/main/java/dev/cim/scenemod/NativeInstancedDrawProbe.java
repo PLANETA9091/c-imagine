@@ -215,7 +215,18 @@ final class NativeInstancedDrawProbe {
         var data=new LinkedHashMap<String,Object>();data.put("rawNativeFrameUniforms",blob(blobs,raw));data.put("size",sz);
         int ticks=((Number)get("backend.mixin.LevelRendererAccessor",mc.levelRenderer,"flywheel$getTicks")).intValue();float partial=delta.getGameTimeDeltaPartialTick(true);float renderTicks=ticks+partial,renderSeconds=renderTicks/20f;
         ByteBuffer view=ByteBuffer.wrap(raw).order(ByteOrder.nativeOrder());var matches=new ArrayList<Integer>();for(int off=0;off+16<=raw.length;off+=4){if(view.getInt(off)==ticks&&view.getInt(off+4)==Float.floatToRawIntBits(partial)&&view.getInt(off+8)==Float.floatToRawIntBits(renderTicks)&&view.getInt(off+12)==Float.floatToRawIntBits(renderSeconds))matches.add(off);}
-        data.put("sourceRendererTicks",ticks);data.put("sourcePartialTick",partial);data.put("sourceRenderTicks",renderTicks);data.put("sourceRenderSeconds",renderSeconds);data.put("actualUniformTimeSequenceOffsets",matches);data.put("exactTimeSequenceFound",matches.size()==1);return data;
+        data.put("sourceRendererTicks",ticks);data.put("sourcePartialTick",partial);data.put("sourceRenderTicks",renderTicks);data.put("sourceRenderSeconds",renderSeconds);data.put("actualUniformTimeSequenceOffsets",matches);data.put("exactTimeSequenceFound",matches.size()==1);
+        // Actual native level-light uniforms (not target vanilla assumptions).
+        // Verify the source shader std140 layout against original CPU vectors.
+        try{
+            Object lb=field("backend.engine.uniform.LevelUniforms",null,"BUFFER"),lm=field("backend.engine.uniform.UniformBuffer",lb,"clientBuffer");
+            long ls=((Number)get("lib.memory.MemoryBlock",lm,"size")).longValue(),lp=((Number)get("lib.memory.MemoryBlock",lm,"ptr")).longValue();if(ls<64||ls>65536)throw new IllegalStateException("source level uniform extent");
+            byte[] lr=new byte[(int)ls];MemoryUtil.memByteBuffer(lp,(int)ls).get(lr);data.put("rawNativeLevelUniforms",blob(blobs,lr));data.put("levelUniformBytes",ls);
+            var lview=ByteBuffer.wrap(lr).order(ByteOrder.nativeOrder());var vectors=new ArrayList<List<Float>>();boolean exact=true;
+            for(int i=0;i<2;i++){var dir=(org.joml.Vector3fc)field("backend.engine.uniform.LevelUniforms",null,"LIGHT"+i+"_DIRECTION");int off=32+i*16;float x=lview.getFloat(off),y=lview.getFloat(off+4),z=lview.getFloat(off+8);vectors.add(List.of(x,y,z));exact&=Float.floatToRawIntBits(x)==Float.floatToRawIntBits(dir.x())&&Float.floatToRawIntBits(y)==Float.floatToRawIntBits(dir.y())&&Float.floatToRawIntBits(z)==Float.floatToRawIntBits(dir.z());}
+            data.put("sourceNativeLightDirections",vectors);data.put("sourceNativeLightDirectionsExact",exact);
+        }catch(Exception|LinkageError gap){data.put("sourceLevelUniformGap",gap.toString());}
+        return data;
     }
     /** NeoForge's actual end-of-frame callback, not a synthetic renderer frame. */
     static void frame(Minecraft mc,net.minecraft.client.DeltaTracker delta){

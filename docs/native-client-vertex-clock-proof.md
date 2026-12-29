@@ -46,3 +46,29 @@ Actual NeoForge source renderer snapshots and actual vanilla target client, inde
 `NativeDirectRendererProbe` observes the registered original block entity renderer through real native `BufferBuilder`, preserving raw original BLOCK 32-byte positions, UVs, colors, normals and per-vertex light rather than rounded text. It also optionally observes original `renderBatched` base geometry with actual model data, native material layer and world context. Actual source v3: toolbox base6+direct30 faces, burner base37 plus direct6 smouldering or direct54 kindled, lever base5 and wheel base26; exact source texture atlas ownership for these observed layers. `stage-client-exact-direct-mesh.py` emits coherent actual source snapshot groups, reconstructs exact native positions, original UVs/shading and source 1.21.1 lightmap coordinate sampling (without 26.3's extra half texel). The actual stock vanilla target rendered toolbox, idle burner and active burner snapshots, pack SHA1 `a1e4b1ef7da13f80510fd69dad85547ed42e069e`. Toolbox still needs separate instanced parts; dynamic burner animation and exact source lightmap texture/pixel parity are separate gates, not claimed.
 
 `analyze-native-direct-rigid-parts.py` found 3 rigid groups (6/24/24 faces) in 18 actual source kindled burner meshes, worst position error 6.15e-8 blocks; source UV and light bytes unchanged, normals and colors can change. One rigid group for smouldering over 28 actual unique meshes. This permits fewer source transform updates rather than per-face traffic, but does not yet establish native client-side direct animation.
+
+### Dynamic rigid proof status (not shipped)
+
+Actual three-group active burner rigid analysis is promising, but the first target grid/yaw reconstruction experiment was **rejected**: original raw reference versus split target changed 27,631 pixels while both same-engine repeats changed zero. The head was visibly distorted. Do not deploy that candidate. A replacement explicit 16-bit yaw / 8-bit original uniform grayscale face state, scoped by a double native data-texture signature, retains native translation and reconstructs source geometry locally; proof pack staged, actual vanilla reference comparison pending. User's separate 25589 visual fixture stays on the earlier verified pack (not this failed candidate).
+
+### Native terrain: first actual zero-display proof
+
+The private terrain proof `stage-native-terrain-proof.py` reconstructs
+43 actual source burner faces directly in the native 26.3 chunk vertex
+shader. Real server receipt verifies the terrain block and absence of
+all item displays. The initial note-block carrier was rejected because
+native face occlusion hid floor geometry. A private glass carrier
+avoids that particular occlusion; **it does not establish correct
+collision, transparency layer semantics, or production carrier choice**.
+In the V3 test, fixed noon, identical camera, and correct reference
+translation (0, 0.5, 0) produced a 720×405 actual target render:
+whole-image mean absolute RGB error 0.055377 / 255 against the independent
+source-derived item model, burner ROI 0.484925 / 255. Terrain and
+reference repeat errors 0.002718 and 0.002924 whole image respectively.
+Raw source-to-metadata numerical audit: 172 original vertices, zero
+position error, max normal error 2.35e-8, exact light and color bytes.
+This is geometry transport and same-target comparison, not direct
+native modded-to-vanilla lighting equivalence, dynamic states,
+performance, or universal coverage. Optimized terrain shader fetches
+11 distinct payload texels; actual target verification of the optimized
+candidate is still pending. Do not deploy the QA carrier override.

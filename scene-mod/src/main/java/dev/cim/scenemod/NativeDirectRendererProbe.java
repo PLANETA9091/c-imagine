@@ -30,9 +30,19 @@ final class NativeDirectRendererProbe {
         try{
             if(targets==null){var p=new ArrayList<BlockPos>();for(var input:System.getProperty("cim.nativeWorldEntityPositions","").split(";")){var xyz=input.split(",");if(xyz.length!=3)throw new IllegalArgumentException("native direct fixture positions");p.add(new BlockPos(Integer.parseInt(xyz[0]),Integer.parseInt(xyz[1]),Integer.parseInt(xyz[2])));}if(p.isEmpty()||p.size()>32)throw new IllegalArgumentException("bounded direct positions");targets=List.copyOf(p);}
             Path out=Path.of(OUTPUT).toAbsolutePath();Files.createDirectories(out.getParent());Path blobs=out.getParent().resolve("instance-blobs");
-            for(var pos:targets){var entity=mc.level.getBlockEntity(pos);if(entity==null)continue;var renderer=mc.getBlockEntityRenderDispatcher().getRenderer(entity);if(renderer==null)continue;
-                var r=new LinkedHashMap<String,Object>();r.put("frame",frame);r.put("gameTime",mc.level.getGameTime());r.put("partial",delta.getGameTimeDeltaPartialTick(true));r.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));r.put("sourceEntityType",BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceRenderer",renderer.getClass().getName());r.put("sourceBlockState",net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(mc.level.getBlockState(pos)));r.put("layers",capture(mc,entity,renderer,delta.getGameTimeDeltaPartialTick(true),blobs));
-                if(Boolean.getBoolean("cim.nativeDirectBaseModels")){try{r.put("baseLayers",captureBase(mc,pos,blobs));}catch(Exception|LinkageError gap){r.put("baseGap",gap.toString());}}Files.writeString(out,JSON.toJson(r)+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);receipts++;
+            for(var pos:targets){
+                // The native base-model route is independent of block entities.
+                // A regular mod block uses the same original renderer, model
+                // data, source world neighbors, material layer and light.
+                if(!mc.level.hasChunkAt(pos))continue;
+                var state=mc.level.getBlockState(pos);if(state.isAir())continue;
+                var entity=mc.level.getBlockEntity(pos);var renderer=entity==null?null:mc.getBlockEntityRenderDispatcher().getRenderer(entity);
+                boolean base=Boolean.getBoolean("cim.nativeDirectBaseModels");if(renderer==null&&!base)continue;
+                var r=new LinkedHashMap<String,Object>();r.put("frame",frame);r.put("gameTime",mc.level.getGameTime());r.put("partial",delta.getGameTimeDeltaPartialTick(true));r.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));
+                r.put("sourceEntityType",entity==null?"none":BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceBlockId",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());r.put("sourceRenderer",renderer==null?"none":renderer.getClass().getName());r.put("sourceBlockState",net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(state));
+                r.put("layers",renderer==null?List.of():capture(mc,entity,renderer,delta.getGameTimeDeltaPartialTick(true),blobs));
+                if(base){try{r.put("baseLayers",captureBase(mc,pos,blobs));}catch(Exception|LinkageError gap){r.put("baseGap",gap.toString());}}
+                Files.writeString(out,JSON.toJson(r)+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);receipts++;
             }
         }catch(Exception|LinkageError e){failed=true;org.slf4j.LoggerFactory.getLogger("cimscene").warn("Native direct raw mesh proof stopped",e);}
     }
