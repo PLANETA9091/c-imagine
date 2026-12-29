@@ -220,6 +220,23 @@ final class DisplayCarriers {
         }
     }
 
+    /** Event-driven original-source pin update for exactly one indexed display cell.
+     * No global entity sweep and no fallback write when source revision incomplete. */
+    static int refreshNativeSourceLight(World world,int x,int y,int z){
+        if(!world.isChunkLoaded(x>>4,z>>4))return 0;
+        String key=world.getUID()+":"+(x>>4)+":"+(z>>4),where=x+","+y+","+z;
+        var ids=INDEX.get(key,where);if(ids.isEmpty())return 0;
+        int[] source=LiveLight.sampleOriginal(world.getBlockAt(x,y,z));if(source==null)return 0;
+        int changed=0;
+        for(var id:ids){
+            var entity=world.getEntity(id);
+            if(!(entity instanceof ItemDisplay display)||!display.isValid()||!where.equals(display.getPersistentDataContainer().get(ENTITY_AT,PersistentDataType.STRING)))continue;
+            int[] prev=LIT.get(id);if(prev!=null&&prev[0]==source[0]&&prev[1]==source[1])continue;
+            LIT.put(id,source);display.setBrightness(new Display.Brightness(source[0],source[1]));changed++;
+        }
+        return changed;
+    }
+
     /** Samples the live world light at {@code at} and writes the override when it moved. */
     private static void applyBrightness(ItemDisplay display, Block at) {
         int[] lit = LiveLight.sample(at);

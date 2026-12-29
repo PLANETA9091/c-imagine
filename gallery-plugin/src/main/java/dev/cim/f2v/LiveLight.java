@@ -65,41 +65,37 @@ public final class LiveLight {
     /** The live {block, sky} sample at {@code at} (the six face-adjacent cells' mean).
      *  Public since 15-e13: the gallery harness's live-pin route rides the SAME law. */
     public static int[] sample(Block at) {
+        int[] source=sampleOriginal(at);
+        if(source!=null)return source;
         World world = at.getWorld();
         int[] block = new int[NEIGHBOURS.length];
         int[] sky = new int[NEIGHBOURS.length];
         boolean[] usable = new boolean[NEIGHBOURS.length];
-        boolean sourceEnabled=NativeLightCoordinator.trialActive();
-        int[] sourceBlock=sourceEnabled?new int[NEIGHBOURS.length]:null,sourceSky=sourceEnabled?new int[NEIGHBOURS.length]:null;
-        boolean allSource=sourceEnabled;boolean[] originalUsable=sourceEnabled?new boolean[NEIGHBOURS.length]:null;
         for (int i = 0; i < NEIGHBOURS.length; i++) {
             int x = at.getX() + NEIGHBOURS[i][0];
             int y = at.getY() + NEIGHBOURS[i][1];
             int z = at.getZ() + NEIGHBOURS[i][2];
-            // an unloaded neighbour chunk is skipped, never force-loaded
-            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-                allSource=false;continue;
-            }
+            if (!world.isChunkLoaded(x >> 4, z >> 4))continue;
             Block n = world.getBlockAt(x, y, z);
-            if(allSource){
-                int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);
-                if(original==null)allSource=false;
-                else{sourceBlock[i]=original[0];sourceSky[i]=original[1];originalUsable[i]=original[2]==0;}
-            }
-            // a solid (occluding) cell holds no light; counting it would drag the mean down
-            if (n.getType().isOccluding()) {
-                continue;
-            }
-            usable[i] = true;
-            block[i] = n.getLightFromBlocks();
-            sky[i] = n.getLightFromSky();
+            if(n.getType().isOccluding())continue;
+            usable[i] = true;block[i] = n.getLightFromBlocks();sky[i] = n.getLightFromSky();
         }
-        // Preserve the established one-sample face mean. Source native
-        // values replace target carrier light only as a complete set, never
-        // mix stale source with target values. This is still a display
-        // approximation, not arbitrary original per-vertex shading.
-        if(allSource)return mean(sourceBlock,sourceSky,originalUsable);
         return mean(block, sky, usable);
+    }
+
+    /** Exact source sample set or no result: do not replace a live display
+     * with fallback brightness while an original revision is in flight. */
+    static int[] sampleOriginal(Block at){
+        if(!NativeLightCoordinator.trialActive())return null;
+        World world=at.getWorld();int[] block=new int[6],sky=new int[6];boolean[] usable=new boolean[6];
+        for(int i=0;i<NEIGHBOURS.length;i++){
+            int x=at.getX()+NEIGHBOURS[i][0],y=at.getY()+NEIGHBOURS[i][1],z=at.getZ()+NEIGHBOURS[i][2];
+            if(!world.isChunkLoaded(x>>4,z>>4))return null;
+            int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);if(original==null)return null;
+            block[i]=original[0];sky[i]=original[1];usable[i]=original[2]==0;
+        }
+        // Same established one-sample mean; this is not per-vertex shading.
+        return mean(block,sky,usable);
     }
 
     // ---------------------------------------------------------------- selftest
