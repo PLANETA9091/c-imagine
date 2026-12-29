@@ -36,7 +36,7 @@ def plan_source_atlas(sources,faces,max_side=4096):
   half*=2
  raise ValueError(f"source atlas exceeds {max_side} texture bound; needs split mesh")
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--entity-context-variants',action='store_true',help='Private coherent original state + exact source BE context variants');p.add_argument('--rigid-part-manifest',type=pathlib.Path);p.add_argument('--center-light-manifest',type=pathlib.Path);a=p.parse_args();center=json.loads(a.center_light_manifest.read_text())['certifiedMeshes'] if a.center_light_manifest else {};rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--entity-context-variants',action='store_true',help='Private coherent original state + exact source BE context variants');p.add_argument('--rigid-part-manifest',type=pathlib.Path);p.add_argument('--center-light-manifest',type=pathlib.Path);p.add_argument('--verified-direct-shader-pack',type=pathlib.Path,help='Reuse byte-identical direct decoder shaders from a previously verified vanilla pack');a=p.parse_args();center=json.loads(a.center_light_manifest.read_text())['certifiedMeshes'] if a.center_light_manifest else {};rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
  def blob(folder,h):
   b=(a.source/folder/(h+'.bin')).read_bytes();assert base.sha(b)==h;return b
  for line in (a.source/'direct.jsonl').open():
@@ -111,7 +111,15 @@ def main():
    if group['gaps'] or not group['parts']:groupReported.append(group);continue
    parts=[indexed[part['mesh']]['itemModel'] for part in group['parts']];key=hashlib.sha256(json.dumps(parts).encode()).hexdigest();name='cim_client_direct/group_'+key
    models=[{'type':'minecraft:model','model':m,'tints':[{'type':'minecraft:constant','value':(174<<16)|0x1234}]}for m in parts];new['assets/c-imagine/items/'+name+'.json']=json.dumps({'model':{'type':'minecraft:composite','models':models}},separators=(',',':')).encode();group['itemModel']='c-imagine:'+name;group['sourceParts']=len(parts);groupReported.append(group)
- path='assets/minecraft/shaders/core/item.vsh';shader=z.read(path).decode();assert 'cimWord('in shader;shader=shader.replace('void main() {','''layout(location=11) flat out int cimDirectCutout;
+ if a.verified_direct_shader_pack:
+  with zipfile.ZipFile(a.verified_direct_shader_pack) as verified:
+   vsh='assets/minecraft/shaders/core/item.vsh';fsh='assets/minecraft/shaders/core/item.fsh'
+   vertex=verified.read(vsh);fragment=verified.read(fsh)
+   if vertex.count(b'uint cimDirectByte(')!=1 or b'cimDirectCutout' not in fragment or b'cimDirectFloat' not in vertex:
+    raise ValueError('verified direct shader pack lacks the expected exact decoder ABI')
+   new[vsh]=vertex;new[fsh]=fragment
+ else:
+  path='assets/minecraft/shaders/core/item.vsh';shader=z.read(path).decode();assert 'cimWord('in shader;shader=shader.replace('void main() {','''layout(location=11) flat out int cimDirectCutout;
 uint cimDirectByte(ivec2 p,int b){return cimReadData(p+ivec2(1+b/3,0))[b%3];}
 float cimDirectFloat(ivec2 p,int i){int b=i*4;return cimWord(cimDirectByte(p,b),cimDirectByte(p,b+1),cimDirectByte(p,b+2),cimDirectByte(p,b+3));}
 void main() {''');insert=shader.index('    cimCrackStage =');shader=shader[:insert]+'''    bool cimDirect=false; cimDirectCutout=0;
@@ -153,7 +161,7 @@ void main() {''');insert=shader.index('    cimCrackStage =');shader=shader[:inse
         }
     }
 '''+shader[insert:];shader=shader.replace('vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, cimNormal, cimColor);','vertexColor = cimDirect ? cimColor : minecraft_mix_light(Light0_Direction, Light1_Direction, cimNormal, cimColor);').replace('lightMapColor = sample_lightmap(Sampler2, cimLight);','lightMapColor = cimDirect ? texture(Sampler2,clamp(vec2(cimLight)/256.0,vec2(0.5/16.0),vec2(15.5/16.0))) : sample_lightmap(Sampler2, cimLight);').replace('overlayColor = texelFetch(Sampler1, UV1, 0);','overlayColor = cimDirect ? vec4(0.0,0.0,0.0,1.0) : texelFetch(Sampler1, UV1, 0);');new[path]=shader.encode()
- frag='assets/minecraft/shaders/core/item.fsh';fs=z.read(frag).decode();fs=fs.replace('void main() {','layout(location=11) flat in int cimDirectCutout;\nvoid main() {').replace('vec4 color = texture(Sampler0, texCoord0);','vec4 color = texture(Sampler0, texCoord0);\n    if(cimDirectCutout!=0 && color.a*vertexColor.a*ColorModulator.a<0.5)discard;');new[frag]=fs.encode()
+  frag='assets/minecraft/shaders/core/item.fsh';fs=z.read(frag).decode();fs=fs.replace('void main() {','layout(location=11) flat in int cimDirectCutout;\nvoid main() {').replace('vec4 color = texture(Sampler0, texCoord0);','vec4 color = texture(Sampler0, texCoord0);\n    if(cimDirectCutout!=0 && color.a*vertexColor.a*ColorModulator.a<0.5)discard;');new[frag]=fs.encode()
  with zipfile.ZipFile(a.out,'w',zipfile.ZIP_DEFLATED)as out:
   for k in z.namelist():
    if k not in new:out.writestr(k,z.read(k))
