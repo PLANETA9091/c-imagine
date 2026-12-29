@@ -63,6 +63,16 @@ final class NativeDynamicContextTrial {
         ledger.invalidate(new NativeDynamicContextLedger.Cell(key.world,p));if(cells.isEmpty())committed.remove(key);
         NativeLightCoordinator.originalChanged(b);
     }
+    static void acceptedAdoption(Plugin plugin,Block b,String id,String state,String entity,UUID nonce,String answer){
+        if(!requested()||!Bukkit.isPrimaryThread()||state==null||entity==null||nonce==null||answer==null||!answer.contains("native-dynamic-context\t"))return;
+        try{
+            var at=pos(b);
+            var parsed=parse(answer,b.getWorld().getUID(),nonce,Map.of(at,new Candidate(state,entity,true)));
+            var evidence=parsed.get(at);if(evidence==null)return;
+            var center=new org.bukkit.util.BlockVector(b.getX(),b.getY(),b.getZ());
+            if(accepted(plugin,b,nonce,evidence,id,List.of(center,center)))plugin.getLogger().info("[cim-light] restored persisted original dynamic context at "+at);
+        }catch(IOException|RuntimeException gap){plugin.getLogger().warning("[cim-light] persisted source context refused "+gap);}
+    }
     static boolean accepted(Plugin plugin,Block b,UUID nonce,Evidence e,String carriedId,List<org.bukkit.util.BlockVector> centres){
         if(!requested()||!Bukkit.isPrimaryThread()||nonce==null||e==null)return false;
         invalidate(b);

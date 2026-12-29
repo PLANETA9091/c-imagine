@@ -242,6 +242,10 @@ final class LiveBridge {
      * for it. True when the set grew; a layer that refuses it leaves the set as it was.
      */
     boolean track(org.bukkit.block.Block block, String blockId, String blockEntity) {
+        return track(block,blockId,blockEntity,null);
+    }
+    private boolean track(org.bukkit.block.Block block,String blockId,String blockEntity,
+                          java.util.function.Function<org.bukkit.block.Block,String> actualCarrier) {
         String at = where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         // The layer keys its block entities by position alone: another world's block there would share it.
         for (Tracked t : ticking.values()) {
@@ -257,11 +261,20 @@ final class LiveBridge {
         boolean visualContext=NativeObservedMaterialVisual.wants(plugin,placed);
         if(NativeDynamicContextTrial.requested()||visualContext)in+="\nsource-world\t"+block.getWorld().getUID();
         if(visualContext)in+="\nnative-visual-context\t1";
+        java.util.UUID dynamicAdoption=null;
+        if(actualCarrier!=null&&placed!=null&&blockEntity!=null&&NativeDynamicContextTrial.requested()&&Boolean.getBoolean("cim.nativePersistedDynamicContext")){
+            java.util.List<String> exact=adoptionNeighborhood(block,actualCarrier);
+            if(exact.size()==27){
+                dynamicAdoption=java.util.UUID.randomUUID();
+                in+="\nnative-dynamic-adopt\t"+dynamicAdoption+"\n"+String.join("\n",exact);
+            }
+        }
         String adoptionReply=call(in);
         if (parse(adoptionReply).error() != null) {
             return false;
         }
         NativeObservedMaterialVisual.adopted(plugin,block,blockId,placed,adoptionReply);
+        if(dynamicAdoption!=null)NativeDynamicContextTrial.acceptedAdoption(plugin,block,blockId,placed,blockEntity,dynamicAdoption,adoptionReply);
         // 14-e258 THE TICKET LAW: a tracked ticking carrier holds its chunk with a PLUGIN
         // chunk ticket — Paper's chunk GC cannot unload the chunk under the block entity
         // (the measured flap: the tracker released "by chunk-unload" twice inside the
@@ -355,7 +368,7 @@ final class LiveBridge {
             if (id == null || !sanitize(id).equals(m.group(4)) || kept == null) {
                 continue;
             }
-            grew |= track(block, id, kept);
+            grew |= track(block,id,kept,carriedId);
         }
         return grew;
     }
@@ -776,6 +789,18 @@ final class LiveBridge {
      * block sends Paper's 26.3 state text as it is, which the layer translates (Neighbour.layerState, the
      * bootstrap's drift table).
      */
+    private List<String> adoptionNeighborhood(org.bukkit.block.Block origin,java.util.function.Function<org.bukkit.block.Block,String> carried){
+        var rows=new java.util.ArrayList<String>();var w=origin.getWorld();
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
+            int x=origin.getX()+dx,y=origin.getY()+dy,z=origin.getZ()+dz;
+            if(y<w.getMinHeight()||y>=w.getMaxHeight()||!w.isChunkLoaded(x>>4,z>>4))return List.of();
+            var b=w.getBlockAt(x,y,z);String id=carried.apply(b);String state;
+            if(id==null)state=b.getBlockData().getAsString();
+            else{state=placedState(b);if(state==null||!state.split("\\[",2)[0].equals(id))return List.of();}
+            rows.add("nb\t"+x+"\t"+y+"\t"+z+"\t"+state);
+        }
+        return rows;
+    }
     List<String> neighbourLines(org.bukkit.block.Block target, java.util.function.Function<org.bukkit.block.Block, String> moddedAt) {
         List<String> out = new ArrayList<>();
         for (int dx = -1; dx <= 1; dx++) {
