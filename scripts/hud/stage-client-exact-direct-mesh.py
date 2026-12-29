@@ -42,7 +42,7 @@ def main():
  for line in (a.source/'direct.jsonl').open():
   r=json.loads(line);state=r.get('sourceBlockState',r['sourceEntityType']);layers=[('direct',l)for l in r['layers']]
   if a.include_base:layers += [('base',l)for l in r.get('baseLayers',[])]
-  if not layers:continue
+  if not layers and not (a.include_base and (r.get("baseGap") or r.get("directGap"))):continue
   # Select a coherent actual frame per source state, not one body from an
   # arbitrary time and a different direct render from another time.
   groupKey=(r['sourceEntityType'],state)
@@ -50,6 +50,7 @@ def main():
    if groupKey in groups:continue
    groups[groupKey]={'type':r['sourceEntityType'],'sourceBlockState':state,'sourceGameTime':r['gameTime'],'parts':[],'gaps':[]}
    if r.get('baseGap'):groups[groupKey]['gaps'].append({'role':'base','reason':r['baseGap']})
+   if r.get('directGap'):groups[groupKey]['gaps'].append({'role':'direct','reason':r['directGap']})
   for role,l in layers:
    if 'materialOrAtlasGap'in l or 'atlasGap'in l or l.get('atlasBinding',{}).get('unresolved',1):
     if a.include_base:groups[groupKey]['gaps'].append({'role':role,'reason':l.get('materialOrAtlasGap',l.get('atlasGap','unresolved source atlas'))})
