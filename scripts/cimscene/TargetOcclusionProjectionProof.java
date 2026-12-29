@@ -33,6 +33,12 @@ public final class TargetOcclusionProjectionProof extends JavaPlugin{
       String state=pdc.get(Objects.requireNonNull(NamespacedKey.fromString("cim-gallery:bs_"+suffix)),PersistentDataType.STRING);
       String marker=pdc.get(Objects.requireNonNull(NamespacedKey.fromString("cim:disp_"+suffix)),PersistentDataType.STRING);
       if(block.getType()!=Material.BARRIER||state==null||marker==null)throw new IllegalStateException("not certified original physical display marker");
+      if(args.length==5&&args[4].equals("refresh")){
+        Object entry=System.getProperties().get("cim.native.light.republish");
+        if(!(entry instanceof java.util.function.Function<?,?> f))throw new IllegalStateException("source republish not registered");
+        @SuppressWarnings("unchecked") var publish=(java.util.function.Function<Object[],Integer>)f;
+        int sent=publish.apply(new Object[]{player,x>>4,z>>4});sender.sendMessage("CIM OCCLUSION PROOF republished exact source fields="+sent);return true;
+      }
       if(args.length==5&&args[4].equals("restore")){
         player.sendBlockChange(block.getLocation(),block.getBlockData());sender.sendMessage("CIM OCCLUSION PROOF restored actual physical barrier view");return true;
       }

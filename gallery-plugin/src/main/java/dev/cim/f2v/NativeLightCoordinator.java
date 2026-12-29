@@ -35,6 +35,8 @@ final class NativeLightCoordinator implements Listener {
     private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
     private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
     private final Plugin plugin;
+    private static final String REPUBLISH_KEY="cim.native.light.republish";
+    private final java.util.function.Function<Object[],Integer> republish=this::republish;
     private final NativeLightPacketAuthority authority;
     private final Supplier<Map<String,String>> carrierKeys;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"CIM-native-source-light");t.setDaemon(true);return t;});
@@ -51,6 +53,7 @@ final class NativeLightCoordinator implements Listener {
         if(!Boolean.getBoolean("cim.nativeSourceLightingTrial")||active!=null)return;
         var c=new NativeLightCoordinator(plugin,carrierKeys);active=c;
         if(c.authority!=null)c.authority.start();
+        if(Boolean.getBoolean("cim.opaqueProjectionProof"))System.getProperties().put(REPUBLISH_KEY,c.republish);
         Bukkit.getPluginManager().registerEvents(c,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,c::step,1,1);
         plugin.getLogger().info("[cim-light] native source trial registered");
@@ -175,12 +178,28 @@ final class NativeLightCoordinator implements Listener {
             max=Math.max(max,Math.max(b&15,(b>>>4)&15));if(max==15)return max;
         }return max;
     }
-    private void send(Chunk chunk,org.bukkit.entity.Player p,Published f,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<UUID,Long> seen){
+    /** Private projection diagnostic: after a native client block-view change,
+     * republish exact, still-current original fields; never recompute from carrier.
+     * Deliberately separate from implicit packet authority to measure ordering. */
+    private int republish(Object[] args){
+        if(closed||!Bukkit.isPrimaryThread()||args.length!=3||!(args[0] instanceof org.bukkit.entity.Player p)||!(args[1] instanceof Integer cx)||!(args[2] instanceof Integer cz)||!p.isOnline())return 0;
+        World world=p.getWorld();int sent=0;
+        for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++){
+            var key=new Key(world.getUID(),x,z);var f=published.get(key);
+            if(f==null||!Objects.equals(revisions.get(key),f.rev)||!world.isChunkLoaded(x,z)||f.sky.isEmpty()&&f.block.isEmpty())continue;
+            if(send(world.getChunkAt(x,z),p,f,f.sky,f.block,delivered.computeIfAbsent(key,ignored->new HashMap<>())))sent++;
+        }
+        plugin.getLogger().info("[cim-light] exact current field republish after client projection sent="+sent);
+        return sent;
+    }
+    private boolean send(Chunk chunk,org.bukkit.entity.Player p,Published f,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<UUID,Long> seen){
         try{if(NativeLightPacketRouter.send(chunk,p,f.lo,f.hi,sky,block)){
             seen.put(p.getUniqueId(),f.rev);
             if(authority!=null)authority.publish(p.getUniqueId(),chunk.getWorld().getUID(),chunk.getX(),chunk.getZ(),f.rev,f.lo,f.hi,f.sky,f.block);
+            return true;
         }}
         catch(Exception|LinkageError failure){seen.remove(p.getUniqueId());plugin.getLogger().warning("[cim-light] native light send gap: "+failure);}
+        return false;
     }
     @EventHandler(priority=EventPriority.MONITOR) public void sent(PlayerChunkLoadEvent e){
         var chunk=e.getChunk();var w=chunk.getWorld();if(!supported(w))return;
@@ -214,6 +233,6 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR) public void viewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void viewerQuit(org.bukkit.event.player.PlayerQuitEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
-        if(e.getPlugin()!=plugin)return;closed=true;active=null;if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
     }
 }
