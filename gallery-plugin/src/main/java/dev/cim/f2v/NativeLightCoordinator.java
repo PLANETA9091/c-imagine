@@ -30,12 +30,14 @@ final class NativeLightCoordinator implements Listener {
     private static NativeLightCoordinator active;
     private static final int MAX_PENDING=128,MAX_CACHED=8;
     private record Key(UUID world,int cx,int cz){}
-    private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples,List<NativeLightWire.SamplePos> displayCenters){}
+    private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples,List<NativeLightWire.SamplePos> displayCenters,Map<NativeLightWire.SamplePos,String> barrierDisplayStates){}
     private record DisplayCell(UUID world,int x,int y,int z){}
     private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
     private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
     private final Plugin plugin;
-    private static final String REPUBLISH_KEY="cim.native.light.republish";
+    private static final String REPUBLISH_KEY="cim.native.light.republish",OCCLUSION_KEY="cim.native.occlusion.current";
+    private final java.util.function.Function<Object[],Map<String,Object>> occlusionCurrent=this::occlusionCurrent;
+    private NativeOcclusionCatalog occlusionCatalog;
     private final java.util.function.Function<Object[],Integer> republish=this::republish;
     private final NativeLightPacketAuthority authority;
     private final Supplier<Map<String,String>> carrierKeys;
@@ -54,6 +56,13 @@ final class NativeLightCoordinator implements Listener {
         var c=new NativeLightCoordinator(plugin,carrierKeys);active=c;
         if(c.authority!=null)c.authority.start();
         if(Boolean.getBoolean("cim.opaqueProjectionProof"))System.getProperties().put(REPUBLISH_KEY,c.republish);
+        if(Boolean.getBoolean("cim.nativeOcclusionCertificateProof")){
+            try{
+                c.occlusionCatalog=NativeOcclusionCatalog.read(java.nio.file.Path.of(System.getProperty("cim.nativeOcclusionCertificateProof.sourceCatalog")),java.nio.file.Path.of(System.getProperty("cim.nativeOcclusionCertificateProof.targetCatalog")),"minecraft:note_block[instrument=harp,note=24,powered=false]","minecraft:note_block[instrument=harp,note=24,powered=true]");
+                System.getProperties().put(OCCLUSION_KEY,c.occlusionCurrent);
+                plugin.getLogger().info("[cim-light] private occlusion certificate profile candidates="+c.occlusionCatalog.size());
+            }catch(Exception|LinkageError refused){plugin.getLogger().warning("[cim-light] private occlusion certificate refused: "+refused);}
+        }
         Bukkit.getPluginManager().registerEvents(c,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,c::step,1,1);
         plugin.getLogger().info("[cim-light] native source trial registered");
@@ -138,7 +147,7 @@ final class NativeLightCoordinator implements Listener {
         try{if(snapshot.sampleCapacityExceeded())plugin.getLogger().warning("[cim-light] original display sample capacity exceeded, keeping terrain-only source field");else samples=NativeLightWire.samples(snapshot.field(),result.revision(),snapshot.samples());}
         catch(java.io.IOException|RuntimeException sampleGap){plugin.getLogger().warning("[cim-light] display sample gap: "+sampleGap);}
         Published full=new Published(result.revision(),result.minLightSection(),result.maxLightSectionExclusive(),
-            merge(before==null?List.of():before.full.sky,result.sky()),merge(before==null?List.of():before.full.block,result.block()),samples,snapshot.displayCenters());
+            merge(before==null?List.of():before.full.sky,result.sky()),merge(before==null?List.of():before.full.block,result.block()),samples,snapshot.displayCenters(),snapshot.barrierDisplayStates());
         workerFields.put(key,new WorkerField(snapshot,full));
         if(workerFields.size()>MAX_CACHED){var it=workerFields.keySet().iterator();it.next();it.remove();}
         return new Completed(key,snapshot.revision(),full,result,before==null?-1:before.full.rev,null);
@@ -177,6 +186,30 @@ final class NativeLightCoordinator implements Listener {
         int max=0;for(var row:rows)for(byte b:row.bytes()){
             max=Math.max(max,Math.max(b&15,(b>>>4)&15));if(max==15)return max;
         }return max;
+    }
+    /**
+     * Private read-only source revision receipt. The caller must use it on
+     * the main thread, preserve pack/world/track epoch, and revalidate before
+     * publication. Never scan world state from the Netty thread.
+     */
+    private Map<String,Object> occlusionCurrent(Object[] args){
+        if(closed||occlusionCatalog==null||!Bukkit.isPrimaryThread()||args.length!=3||!(args[0] instanceof org.bukkit.entity.Player p)||!(args[1] instanceof Integer cx)||!(args[2] instanceof Integer cz)||!p.isOnline())return Map.of();
+        World w=p.getWorld();var key=new Key(w.getUID(),cx,cz);var f=published.get(key);
+        if(f==null||!Objects.equals(revisions.get(key),f.rev)||!w.isChunkLoaded(cx,cz))return Map.of();
+        var chunk=w.getChunkAt(cx,cz);if(!p.isChunkSent(chunk))return Map.of();
+        var pdc=chunk.getPersistentDataContainer();var cells=new ArrayList<Map<String,Object>>();
+        for(var entry:f.barrierDisplayStates.entrySet()){
+            var pos=entry.getKey();var state=entry.getValue();var sample=f.samples.get(pos);
+            if(sample==null||!sample.occludes()||!occlusionCatalog.exactSourceState(state))continue;
+            String suffix=pos.x()+"_"+pos.y()+"_"+pos.z();
+            String liveState=pdc.get(new NamespacedKey(plugin,"bs_"+suffix),org.bukkit.persistence.PersistentDataType.STRING);
+            String display=pdc.get(Objects.requireNonNull(NamespacedKey.fromString("cim:disp_"+suffix)),org.bukkit.persistence.PersistentDataType.STRING);
+            int i=state.indexOf('[');String id=i<0?state:state.substring(0,i);
+            boolean marker=state.equals(liveState)&&display!=null&&id.equals(display.split("\\|",2)[0]);
+            if(!occlusionCatalog.certify(state,marker,w.getBlockAt(pos.x(),pos.y(),pos.z()).getType()==Material.BARRIER,sample.occludes()))continue;
+            cells.add(Map.of("x",pos.x(),"y",pos.y(),"z",pos.z(),"state",state,"nativeBlock",sample.block(),"nativeSky",sample.sky(),"nativeEmission",sample.emission()));
+        }
+        return Map.of("viewer",p.getUniqueId(),"world",w.getUID(),"cx",cx,"cz",cz,"revision",f.rev,"cells",List.copyOf(cells));
     }
     /** Private projection diagnostic: after a native client block-view change,
      * republish exact, still-current original fields; never recompute from carrier.
@@ -233,6 +266,6 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR) public void viewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void viewerQuit(org.bukkit.event.player.PlayerQuitEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
-        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);System.getProperties().remove(OCCLUSION_KEY,occlusionCurrent);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
     }
 }

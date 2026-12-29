@@ -25,7 +25,7 @@ final class NativeLightSnapshots {
     private static final Pattern MARKER=Pattern.compile("(bs|disp|door)_(-?\\d+)_(-?\\d+)_(-?\\d+)");
     private record Pos(int x,int y,int z){}
     private record Column(int cx,int cz,ChunkSnapshot snapshot,Map<Pos,String> states,Map<Pos,String> displays,Map<Pos,String> doors){}
-    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns,List<NativeLightWire.SamplePos> samples,boolean sampleCapacityExceeded,List<NativeLightWire.SamplePos> displayCenters){}
+    record Encoded(NativeLightWire.Field field,long revision,List<NativeLightWire.Column> columns,List<NativeLightWire.SamplePos> samples,boolean sampleCapacityExceeded,List<NativeLightWire.SamplePos> displayCenters,Map<NativeLightWire.SamplePos,String> barrierDisplayStates){}
     static final class Immutable {
         final NativeLightWire.Field field;
         final long revision;
@@ -42,6 +42,15 @@ final class NativeLightSnapshots {
                 output.add(new NativeLightWire.Column(c.cx,c.cz,List.copyOf(sections)));
             }
             var samples=new LinkedHashSet<NativeLightWire.SamplePos>();var centers=new LinkedHashSet<NativeLightWire.SamplePos>();
+            var barrierDisplayStates=new LinkedHashMap<NativeLightWire.SamplePos,String>();
+            // Exact source identities from the same immutable field revision, not a later PDC lookup.
+            for(var c:columns)if(c.cx==field.centerX()&&c.cz==field.centerZ())for(var entry:c.states.entrySet()){
+                var p=entry.getKey();
+                if(c.displays.containsKey(p)&&c.snapshot.getBlockData(p.x&15,p.y,p.z&15).getMaterial()==Material.BARRIER){
+                    var exact=original(c,p.x&15,p.y,p.z&15,nativeCarriers);
+                    if(exact.equals(entry.getValue()))barrierDisplayStates.put(new NativeLightWire.SamplePos(p.x,p.y,p.z),exact);
+                }
+            }
             int[][] offsets={{0,0,0},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
             for(var c:columns)for(var p:c.states.keySet())for(var d:offsets){
                 int x=p.x+d[0],y=p.y+d[1],z=p.z+d[2];
@@ -51,7 +60,7 @@ final class NativeLightSnapshots {
                 }
             }
             // Large fields keep native terrain light even if display sample capacity is exceeded.
-            return new Encoded(field,revision,List.copyOf(output),samples.size()<=65536?List.copyOf(samples):List.of(),samples.size()>65536,List.copyOf(centers));
+            return new Encoded(field,revision,List.copyOf(output),samples.size()<=65536?List.copyOf(samples):List.of(),samples.size()>65536,List.copyOf(centers),Map.copyOf(barrierDisplayStates));
         }
     }
     static Immutable capture(Plugin plugin,World world,int cx,int cz,boolean originalHasSky,long revision,Map<String,String> allocatedCarrierKeys)throws IOException{
