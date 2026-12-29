@@ -103,7 +103,41 @@ public final class LiveLane implements org.bukkit.event.Listener {
     }
 
     void startNativeDoors(){doorMotion=new NativeDoorMotion(plugin,this);doorMotion.start();}
-    void startNativeSourceLighting(){NativeLightCoordinator.start(plugin,()->java.util.Map.copyOf(blockCarriers));}
+    void startNativeSourceLighting(){
+        NativeLightCoordinator.start(plugin,()->java.util.Map.copyOf(blockCarriers));
+        if(!NativeObservedMaterialVisual.enabled())return;
+        // Already-loaded force-loaded chunks can precede the original layer,
+        // so their existing block entities never get a ChunkLoad after it
+        // becomes ready. Once ready, re-adopt only source-verified material
+        // families, in bounded main-thread batches. Future loads retain the
+        // ordinary chunk adoption path.
+        new org.bukkit.scheduler.BukkitRunnable(){
+            java.util.ArrayDeque<org.bukkit.Chunk> pending;
+            int scanned;
+            @Override public void run(){
+                if(!NativeObservedMaterialVisual.enabled()){cancel();return;}
+                if(!LiveBridge.ready())return;
+                LiveBridge bridge=live();if(bridge==null)return;
+                if(pending==null){
+                    pending=new java.util.ArrayDeque<>();
+                    for(org.bukkit.World world:org.bukkit.Bukkit.getWorlds())
+                        for(var chunk:world.getLoadedChunks())pending.add(chunk);
+                }
+                for(int i=0;i<4&&!pending.isEmpty();i++){
+                    var chunk=pending.removeFirst();if(!chunk.isLoaded())continue;
+                    bridge.adoptChunk(chunk,b->{
+                        String id=carried(b);
+                        return id!=null&&NativeObservedMaterialVisual.wants(plugin,stateAt(b))?id:null;
+                    });
+                    scanned++;
+                }
+                if(pending.isEmpty()){
+                    log.info("[cim-material] startup original context reconciliation scanned "+scanned+" loaded chunks");
+                    cancel();
+                }
+            }
+        }.runTaskTimer(plugin,20L,5L);
+    }
     @EventHandler public void stopNativeDoors(org.bukkit.event.server.PluginDisableEvent e){if(e.getPlugin()==plugin&&doorMotion!=null)doorMotion.stop();}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unloadNativeDoors(org.bukkit.event.world.ChunkUnloadEvent e){if(doorMotion!=null)doorMotion.unload(e.getChunk());}
 
