@@ -35,7 +35,8 @@ final class NativeLightCoordinator implements Listener {
     private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
     private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
     private final Plugin plugin;
-    private static final String REPUBLISH_KEY="cim.native.light.republish",OCCLUSION_KEY="cim.native.occlusion.current";
+    private static final String REPUBLISH_KEY="cim.native.light.republish",OCCLUSION_KEY="cim.native.occlusion.current",OCCLUSION_BUNDLE_KEY="cim.native.occlusion.bundle";
+    private final java.util.function.Function<Object[],Integer> occlusionBundle=this::occlusionBundle;
     private final java.util.function.Function<Object[],Map<String,Object>> occlusionCurrent=this::occlusionCurrent;
     private NativeOcclusionCatalog occlusionCatalog;
     private final java.util.function.Function<Object[],Integer> republish=this::republish;
@@ -60,6 +61,7 @@ final class NativeLightCoordinator implements Listener {
             try{
                 c.occlusionCatalog=NativeOcclusionCatalog.read(java.nio.file.Path.of(System.getProperty("cim.nativeOcclusionCertificateProof.sourceCatalog")),java.nio.file.Path.of(System.getProperty("cim.nativeOcclusionCertificateProof.targetCatalog")),"minecraft:note_block[instrument=harp,note=24,powered=false]","minecraft:note_block[instrument=harp,note=24,powered=true]");
                 System.getProperties().put(OCCLUSION_KEY,c.occlusionCurrent);
+                if(Boolean.getBoolean("cim.nativeOcclusionBundleProof"))System.getProperties().put(OCCLUSION_BUNDLE_KEY,c.occlusionBundle);
                 plugin.getLogger().info("[cim-light] private occlusion certificate profile candidates="+c.occlusionCatalog.size());
             }catch(Exception|LinkageError refused){plugin.getLogger().warning("[cim-light] private occlusion certificate refused: "+refused);}
         }
@@ -211,6 +213,34 @@ final class NativeLightCoordinator implements Listener {
         }
         return Map.of("viewer",p.getUniqueId(),"world",w.getUID(),"cx",cx,"cz",cz,"revision",f.rev,"cells",List.copyOf(cells));
     }
+    /** Private actual ordered bundle experiment: alias updates first, then
+     * the same current validated source field packets, in one native bundle. */
+    private int occlusionBundle(Object[] args){
+        if(args.length!=4||!(args[0] instanceof org.bukkit.entity.Player p)||!(args[1] instanceof Integer cx)||!(args[2] instanceof Integer cz)||!(args[3] instanceof Long rev))return 0;
+        var receipt=occlusionCurrent(new Object[]{p,cx,cz});
+        if(!Objects.equals(receipt.get("revision"),rev))return 0;
+        try{
+            @SuppressWarnings("unchecked") var cells=(List<Map<String,Object>>)receipt.get("cells");
+            if(cells.isEmpty()||cells.size()>128)return 0;
+            var ordered=new ArrayList<Object>();var included=new LinkedHashMap<Key,Published>();World world=p.getWorld();
+            for(var c:cells)ordered.add(NativeLightPacketRouter.opaqueAlias((int)c.get("x"),(int)c.get("y"),(int)c.get("z")));
+            for(int z=cz-1;z<=cz+1;z++)for(int x=cx-1;x<=cx+1;x++){
+                var k=new Key(world.getUID(),x,z);var f=published.get(k);
+                if(f==null||!Objects.equals(revisions.get(k),f.rev)||!world.isChunkLoaded(x,z))continue;
+                Object packet=NativeLightPacketRouter.prepare(world.getChunkAt(x,z),p,f.lo,f.hi,f.sky,f.block);
+                if(packet!=null){ordered.add(packet);included.put(k,f);}
+            }
+            if(!included.containsKey(new Key(world.getUID(),cx,cz))||included.size()<Integer.getInteger("cim.nativeOcclusionBundleProof.minimumFields",1))return 0;
+            // Same main-thread transaction ensures no source revision changes between checks and send.
+            if(!NativeLightPacketRouter.sendBundle(p,ordered))return 0;
+            for(var e:included.entrySet()){
+                var k=e.getKey();var f=e.getValue();delivered.computeIfAbsent(k,ignored->new HashMap<>()).put(p.getUniqueId(),f.rev);
+                if(authority!=null)authority.publish(p.getUniqueId(),k.world,k.cx,k.cz,f.rev,f.lo,f.hi,f.sky,f.block);
+            }
+            plugin.getLogger().info("[cim-light] native current alias+source light bundle rev="+rev+" cells="+cells.size()+" fields="+included.size());
+            return included.size();
+        }catch(Exception|LinkageError failure){plugin.getLogger().warning("[cim-light] native occlusion bundle refusal: "+failure);return 0;}
+    }
     /** Private projection diagnostic: after a native client block-view change,
      * republish exact, still-current original fields; never recompute from carrier.
      * Deliberately separate from implicit packet authority to measure ordering. */
@@ -266,6 +296,6 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR) public void viewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void viewerQuit(org.bukkit.event.player.PlayerQuitEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
-        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);System.getProperties().remove(OCCLUSION_KEY,occlusionCurrent);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;System.getProperties().remove(REPUBLISH_KEY,republish);System.getProperties().remove(OCCLUSION_KEY,occlusionCurrent);System.getProperties().remove(OCCLUSION_BUNDLE_KEY,occlusionBundle);if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();displayRefresh.clear();
     }
 }

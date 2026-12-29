@@ -27,6 +27,10 @@ public final class TargetOcclusionAutoProof extends JavaPlugin {
   Object raw=System.getProperties().get("cim.native.light.republish");
   return raw instanceof Function<?,?> f?((Function<Object[],Integer>)f).apply(new Object[]{player,x,z}):0;
  }
+ @SuppressWarnings("unchecked") private int bundle(Player player,int x,int z,long rev){
+  Object raw=System.getProperties().get("cim.native.occlusion.bundle");
+  return raw instanceof Function<?,?> f?((Function<Object[],Integer>)f).apply(new Object[]{player,x,z,rev}):0;
+ }
  private void step(){
   Player p=Bukkit.getPlayerExact("cimviewer");
   if(p==null||!p.isOnline()){projected.clear();viewer=world=null;lastRev=-1;return;}
@@ -45,6 +49,16 @@ public final class TargetOcclusionAutoProof extends JavaPlugin {
   long revision=(long)r.get("revision");if(revision<lastRev)return;lastRev=revision;
   @SuppressWarnings("unchecked") var cells=(List<Map<String,Object>>)r.get("cells");
   Set<Pos> next=new HashSet<>();
+  if(Boolean.getBoolean("cim.nativeOcclusionBundleProof")){
+    boolean needed=false;
+    for(var c:cells){var pos=new Pos((int)c.get("x"),(int)c.get("y"),(int)c.get("z"));if(pos.x>>4!=cx||pos.z>>4!=cz)continue;next.add(pos);
+      if(!Objects.equals(projected.get(pos),revision))needed=true;
+    }
+    if(needed&&!next.isEmpty()){
+      int sent=bundle(p,cx,cz,revision);
+      if(sent>0){for(var pos:next)projected.put(pos,revision);getLogger().info("CIM AUTO one native ordered bundle fields="+sent+" revision="+revision+" cells="+next.size());}
+    }
+  }else
   for(var c:cells){
    var pos=new Pos((int)c.get("x"),(int)c.get("y"),(int)c.get("z"));
    if(pos.x>>4!=cx||pos.z>>4!=cz)continue;next.add(pos);

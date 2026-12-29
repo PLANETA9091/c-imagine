@@ -38,6 +38,31 @@ final class NativeLightPacketRouter {
         resolve();var s=bits(lo,hi,sky);var b=bits(lo,hi,block);
         return dataCtor.newInstance(s.present,b.present,s.empty,b.empty,s.bytes,b.bytes);
     }
+    /** Private atomic-ordering proof: create exact source field packet without writing it yet. */
+    static Object prepare(Chunk chunk,Player player,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block)throws ReflectiveOperationException{
+        if(!Bukkit.isPrimaryThread())throw new IllegalStateException("light packet must prepare from Paper thread");
+        if(!chunk.isLoaded()||!player.isOnline()||!player.getWorld().equals(chunk.getWorld())||!player.isChunkSent(chunk)||sky.isEmpty()&&block.isEmpty())return null;
+        resolve();var handle=player.getClass().getMethod("getHandle").invoke(player);
+        var level=handle.getClass().getMethod("level").invoke(handle);Object engine=level.getClass().getMethod("getLightEngine").invoke(level);
+        int targetLo=(int)engine.getClass().getMethod("getMinLightSection").invoke(engine),targetHi=(int)engine.getClass().getMethod("getMaxLightSection").invoke(engine);
+        if(lo!=targetLo||hi!=targetHi)throw new IllegalStateException("source/target height mismatch");
+        return packetCtor.newInstance(chunk.getX(),chunk.getZ(),createData(lo,hi,sky,block));
+    }
+    static Object opaqueAlias(int x,int y,int z)throws ReflectiveOperationException{
+        var data=Bukkit.createBlockData("minecraft:note_block[instrument=harp,note=24,powered=false]");
+        var state=data.getClass().getMethod("getState").invoke(data);
+        var pos=Class.forName("net.minecraft.core.BlockPos");
+        var type=Class.forName("net.minecraft.world.level.block.state.BlockState");
+        return Class.forName("net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket")
+            .getConstructor(pos,type).newInstance(pos.getConstructor(int.class,int.class,int.class).newInstance(x,y,z),state);
+    }
+    static boolean sendBundle(Player player,List<Object> ordered)throws ReflectiveOperationException{
+        if(!Bukkit.isPrimaryThread()||!player.isOnline()||ordered.isEmpty()||ordered.size()>256)return false;
+        resolve();for(Object p:ordered)if(!packetInterface.isInstance(p))throw new IllegalArgumentException("non-packet in bundle");
+        Object bundle=Class.forName("net.minecraft.network.protocol.game.ClientboundBundlePacket").getConstructor(Iterable.class).newInstance(List.copyOf(ordered));
+        var handle=player.getClass().getMethod("getHandle").invoke(player);Object connection=field(handle,"connection");
+        connection.getClass().getMethod("send",packetInterface).invoke(connection,bundle);return true;
+    }
     static boolean send(Chunk chunk,Player player,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block)throws ReflectiveOperationException{
         if(!Bukkit.isPrimaryThread())throw new IllegalStateException("light packet must send from Paper thread");
         if(!chunk.isLoaded()||!player.isOnline()||!player.getWorld().equals(chunk.getWorld())||!player.isChunkSent(chunk))return false;
