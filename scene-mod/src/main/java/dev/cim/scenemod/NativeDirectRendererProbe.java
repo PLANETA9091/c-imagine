@@ -94,6 +94,20 @@ final class NativeDirectRendererProbe {
                 boolean base=Boolean.getBoolean("cim.nativeDirectBaseModels");if(renderer==null&&!base)continue;
                 if(receipts>=MAX_RECEIPTS)break;
                 var context=context(mc,pos);
+                if(Boolean.getBoolean("cim.nativeDirectExactEntityContext")&&entity!=null){
+                    // Authoritative client-side native BE data, not a guessed material or
+                    // a state-only census key. Retain the exact source native binary tag.
+                    // Distinct actual materials with unchanged blockstate and light must
+                    // still trigger original model-data rendering independently.
+                    var bytes=new java.io.ByteArrayOutputStream();
+                    try(var nativeOut=new java.io.DataOutputStream(bytes)){
+                        net.minecraft.nbt.NbtIo.write(entity.saveWithFullMetadata(mc.level.registryAccess()),nativeOut);
+                    }
+                    byte[] tag=bytes.toByteArray();
+                    if(tag.length==0||tag.length>262144)throw new IllegalStateException("bounded actual native client BE context");
+                    context.put("sourceOriginalEntityNbtSha256",write(out.getParent().resolve("source-entity-context"),tag));
+                    context.put("sourceOriginalEntityType",BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());
+                }
                 String stateKey=net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(state);
                 // Only optional static census de-duplication, never use for
                 // animation or arbitrary dynamic renderer fidelity claims.

@@ -80,7 +80,11 @@ final class NativeDynamicContextTrial {
         var cell=new NativeDynamicContextLedger.Cell(key.world,p);
         if(!ledger.expect(cell,nonce,marker)||!ledger.accept(cell,nonce,marker.generation(),e.observation))return false;
         committed.computeIfAbsent(key,k->new HashMap<>()).put(p,new Committed(marker,Map.copyOf(neighborhood)));
-        NativeLightCoordinator.originalChanged(b);return true;
+        if(NativeDynamicVisualTrial.enabled()&&!NativeDynamicVisualTrial.apply(plugin,b,carriedId,e.observation))
+            plugin.getLogger().warning("[cim-dynamic-visual] actual accepted source context has no exact private visual at "+p);
+        NativeLightCoordinator.originalChanged(b);
+        plugin.getLogger().info("[cim-light] original action context committed world="+key.world+" pos="+p+" emission="+e.observation.emission());
+        return true;
     }
     /** Capture only receipts still matching the immutable authoritative
      * boundary marker. The source backend derives all required dynamic cells
@@ -110,5 +114,5 @@ final class NativeDynamicContextTrial {
     static void forgetColumn(World w,int cx,int cz){
         var key=new ColumnKey(w.getUID(),cx,cz);committed.remove(key);ledger.forgetColumn(w.getUID(),cx,cz);
     }
-    static void clear(){for(var key:committed.keySet())ledger.forgetWorld(key.world);committed.clear();}
+    static void clear(){for(var key:committed.keySet())ledger.forgetWorld(key.world);committed.clear();NativeDynamicVisualTrial.clear();}
 }

@@ -36,7 +36,7 @@ def plan_source_atlas(sources,faces,max_side=4096):
   half*=2
  raise ValueError(f"source atlas exceeds {max_side} texture bound; needs split mesh")
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--rigid-part-manifest',type=pathlib.Path);p.add_argument('--center-light-manifest',type=pathlib.Path);a=p.parse_args();center=json.loads(a.center_light_manifest.read_text())['certifiedMeshes'] if a.center_light_manifest else {};rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--entity-context-variants',action='store_true',help='Private coherent original state + exact source BE context variants');p.add_argument('--rigid-part-manifest',type=pathlib.Path);p.add_argument('--center-light-manifest',type=pathlib.Path);a=p.parse_args();center=json.loads(a.center_light_manifest.read_text())['certifiedMeshes'] if a.center_light_manifest else {};rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
  def blob(folder,h):
   b=(a.source/folder/(h+'.bin')).read_bytes();assert base.sha(b)==h;return b
  for line in (a.source/'direct.jsonl').open():
@@ -45,10 +45,18 @@ def main():
   if not layers and not (a.include_base and (r.get("baseGap") or r.get("directGap"))):continue
   # Select a coherent actual frame per source state, not one body from an
   # arbitrary time and a different direct render from another time.
-  groupKey=(r['sourceEntityType'],state)
+  entityContext=r.get('sourceContext',{}).get('sourceOriginalEntityNbtSha256')
+  if a.entity_context_variants and not a.include_base:raise ValueError('entity context variants require coherent native base geometry')
+  if a.entity_context_variants and not entityContext:continue
+  groupKey=(r['sourceEntityType'],state,entityContext if a.entity_context_variants else None)
   if a.include_base:
    if groupKey in groups:continue
    groups[groupKey]={'type':r['sourceEntityType'],'sourceBlockState':state,'sourceGameTime':r['gameTime'],'parts':[],'gaps':[]}
+   if a.entity_context_variants:
+    blob('source-entity-context',entityContext) # exact native original tag identity verified
+    groups[groupKey]['sourceOriginalEntityNbtSha256']=entityContext
+    groups[groupKey]['sourceContext']=r['sourceContext']
+    groups[groupKey]['sourcePos']=r['pos']
    if r.get('baseGap'):groups[groupKey]['gaps'].append({'role':'base','reason':r['baseGap']})
    if r.get('directGap'):groups[groupKey]['gaps'].append({'role':'direct','reason':r['directGap']})
   for role,l in layers:
@@ -97,7 +105,7 @@ def main():
  groupReported=[]
  if a.include_base:
   indexed={r['sourceMesh']:r for r in report}
-  for (type,state),group in groups.items():
+  for (type,state,entityContext),group in groups.items():
    missing=[part for part in group['parts'] if part['mesh'] not in indexed]
    if missing:group['gaps'].extend(missing)
    if group['gaps'] or not group['parts']:groupReported.append(group);continue
