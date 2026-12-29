@@ -59,6 +59,16 @@ final class NativeLightCoordinator implements Listener {
         if(!Bukkit.isPrimaryThread()){Bukkit.getScheduler().runTask(c.plugin,()->originalChanged(block));return;}
         c.activateNeighborhood(block.getWorld(),block.getX()>>4,block.getZ()>>4,true);
     }
+    /** Exact source field lookup only while the matching chunk revision is
+     * current. Display sampling policy remains the caller's choice. */
+    static boolean trialActive(){return active!=null&&!active.closed;}
+    static int[] sourceNibble(World world,int x,int y,int z){
+        var c=active;if(c==null||c.closed||!Bukkit.isPrimaryThread())return null;
+        var key=new Key(world.getUID(),x>>4,z>>4);var f=c.published.get(key);
+        if(f==null||!Objects.equals(c.revisions.get(key),f.rev))return null;
+        Integer b=NativeLightSamples.value(f.block,x,y,z),s=NativeLightSamples.value(f.sky,x,y,z);
+        return b==null||s==null?null:new int[]{b,s};
+    }
     private boolean supported(World world){
         // First actual verified full-height source fixture is ordinary Overworld.
         return world.getEnvironment()==World.Environment.NORMAL&&world.getKey().equals(NamespacedKey.minecraft("overworld"))&&world.getMinHeight()==-64&&world.getMaxHeight()==320;

@@ -69,6 +69,9 @@ public final class LiveLight {
         int[] block = new int[NEIGHBOURS.length];
         int[] sky = new int[NEIGHBOURS.length];
         boolean[] usable = new boolean[NEIGHBOURS.length];
+        boolean sourceEnabled=NativeLightCoordinator.trialActive();
+        int[] sourceBlock=sourceEnabled?new int[NEIGHBOURS.length]:null,sourceSky=sourceEnabled?new int[NEIGHBOURS.length]:null;
+        boolean allSource=sourceEnabled;int count=0;
         for (int i = 0; i < NEIGHBOURS.length; i++) {
             int x = at.getX() + NEIGHBOURS[i][0];
             int y = at.getY() + NEIGHBOURS[i][1];
@@ -83,9 +86,20 @@ public final class LiveLight {
                 continue;
             }
             usable[i] = true;
+            count++;
             block[i] = n.getLightFromBlocks();
             sky[i] = n.getLightFromSky();
+            if(allSource){
+                int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);
+                if(original==null)allSource=false;
+                else{sourceBlock[i]=original[0];sourceSky[i]=original[1];}
+            }
         }
+        // Preserve the established one-sample face mean. Source native
+        // values replace target carrier light only as a complete set, never
+        // mix stale source with target values. This is still a display
+        // approximation, not arbitrary original per-vertex shading.
+        if(count>0&&allSource)return mean(sourceBlock,sourceSky,usable);
         return mean(block, sky, usable);
     }
 
