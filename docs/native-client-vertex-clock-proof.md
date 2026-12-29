@@ -162,3 +162,21 @@ flame; do not attribute torch particles to burner. Source event/type and
 actual age-state receipts, not an invented replay or hardcoded source
 effect. General client-native visual tick adapter and live target
 delivery remain open. Source visual parity still incomplete.
+
+### Real source wire boundary (Dec 29 13:37)
+
+Actual dedicated source server, actual strict original palette input,
+actual CIM frontend binary wire and native engine source bridge.
+Initial, torch delta, and unchanged each returned all 147,456 comparable
+native source light cells exact. One changed input section / one state,
+1,607 native updates, 2.601 ms; unchanged zero updates, 0.388 ms.
+Stale source revision rejected. Paper frontend immutable authoritative
+chunk/PDC snapshot encoder compiles against the actual 26.3 plugin API;
+its live snapshot and per-player packet/revision integration still
+require an isolated actual Paper test. No production activation.
+
+Dedicated source visual callback attempt on isolated replica reported
+NoSuchMethodError for Create's client-only shouldTickAnimation; the
+server distribution stripped it. Zero particle success claimed. Source
+original particle observations remain valid; CPU client-distribution
+visual callback execution remains a separate requirement.

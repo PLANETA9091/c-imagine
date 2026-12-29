@@ -1,0 +1,96 @@
+package dev.cim.f2v;
+
+import java.io.*;
+import java.util.*;
+import java.util.function.Function;
+
+/**
+ * Opt-in binary seam to the headless original NeoForge light engine.
+ * Call with immutable authoritative source state palettes from a dedicated
+ * bounded worker, never block the gameplay thread on an initial solve.
+ * Result represents source light, not a Paper carrier approximation.
+ */
+final class NativeLightWire {
+    static final String KEY="cim.native.light";
+    private static final int MAGIC=0x43494d42,VERSION=1,MAX_REQUEST=16*1024*1024;
+    private static final int FULL=0,DELTA=1,DROP=2;
+    record Field(String world,int centerX,int centerZ,int minY,int height,boolean skylight){}
+    record Column(int cx,int cz,List<byte[]> sections){}
+    record Change(int cx,int cz,int sectionY,byte[] palette){}
+    /** mode 1 source native zero; mode 2 original exact 2048-byte nibble array. */
+    record Layer(int sectionY,int mode,byte[] bytes){}
+    record Result(long revision,int minLightSection,int maxLightSectionExclusive,
+                  int changedStates,int nativeUpdates,double elapsedMs,List<Layer> sky,List<Layer> block){}
+    @SuppressWarnings("unchecked")
+    private static Function<byte[],byte[]> entry(){
+        Object bridge=System.getProperties().get(KEY);
+        return bridge instanceof Function<?,?> f?(Function<byte[],byte[]>)f:null;
+    }
+    static boolean available(){return entry()!=null;}
+    private static void header(DataOutputStream d,Field f,int op,long revision,long prior)throws IOException{
+        if(f.world().isBlank()||f.world().length()>128||f.height()<16||f.height()>1024||f.height()%16!=0||f.minY()%16!=0)throw new IOException("invalid bounded original source world");
+        d.writeInt(MAGIC);d.writeInt(VERSION);d.writeByte(op);d.writeUTF(f.world());d.writeInt(f.centerX());d.writeInt(f.centerZ());d.writeLong(revision);d.writeLong(prior);
+        if(op!=DROP){d.writeInt(f.minY());d.writeInt(f.height());d.writeBoolean(f.skylight());}
+    }
+    private static void blob(DataOutputStream d,byte[] b)throws IOException{
+        if(b.length<16||b.length>2_500_000)throw new IOException("invalid palette extent");d.writeInt(b.length);d.write(b);
+    }
+    static Result full(Field field,long revision,List<Column> columns)throws IOException{
+        if(columns.size()!=9)throw new IOException("source field needs full 3x3 columns");
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
+            header(d,field,FULL,revision,-1);d.writeInt(columns.size());
+            var coords=new HashSet<String>();
+            for(var c:columns){
+                if(Math.abs(c.cx()-field.centerX())>1||Math.abs(c.cz()-field.centerZ())>1||!coords.add(c.cx()+":"+c.cz())||c.sections().size()!=field.height()/16)throw new IOException("incomplete authoritative source column");
+                d.writeInt(c.cx());d.writeInt(c.cz());d.writeInt(c.sections().size());for(var s:c.sections())blob(d,s);
+            }
+        }return call(b.toByteArray(),revision);
+    }
+    static Result delta(Field field,long prior,long revision,List<Change> changes)throws IOException{
+        if(revision<=prior||changes.size()>9*field.height()/16)throw new IOException("invalid source delta revision/extent");
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
+            header(d,field,DELTA,revision,prior);d.writeInt(changes.size());
+            var coords=new HashSet<String>();
+            for(var c:changes){
+                if(Math.abs(c.cx()-field.centerX())>1||Math.abs(c.cz()-field.centerZ())>1||c.sectionY()<(field.minY()>>4)||c.sectionY()>=(field.minY()+field.height())>>4||!coords.add(c.cx()+":"+c.cz()+":"+c.sectionY()))throw new IOException("invalid source section change");
+                d.writeInt(c.cx());d.writeInt(c.cz());d.writeInt(c.sectionY());blob(d,c.palette());
+            }
+        }return call(b.toByteArray(),revision);
+    }
+    static void drop(Field field,long revision)throws IOException{
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){header(d,field,DROP,revision,-1);}
+        if(call(b.toByteArray(),revision)!=null)throw new IOException("unexpected drop result");
+    }
+    private static Result call(byte[] payload,long revision)throws IOException{
+        if(payload.length>MAX_REQUEST)throw new IOException("source light request too large");
+        var e=entry();if(e==null)throw new IOException("original source lighting bridge unavailable");
+        byte[] response=e.apply(payload);return decode(response,revision);
+    }
+    static Result decode(byte[] response,long expected)throws IOException{
+        if(response==null||response.length>1024*1024)throw new IOException("invalid source light reply");
+        try(var d=new DataInputStream(new ByteArrayInputStream(response))){
+            if(d.readInt()!=MAGIC||d.readInt()!=VERSION)throw new IOException("source light wire mismatch");
+            int status=d.readUnsignedByte();long revision=d.readLong();if(revision!=expected)throw new IOException("stale source light reply");
+            if(status==0)throw new IOException("original source light gap: "+d.readUTF());
+            if(status!=1)throw new IOException("unknown source light status");
+            if(!d.readBoolean()){if(d.read()!=-1)throw new IOException("unexpected drop reply tail");return null;}
+            int lo=d.readInt(),hi=d.readInt(),changed=d.readInt(),updates=d.readInt();double ms=d.readDouble();
+            if(hi<=lo||hi-lo>66||changed<0||updates<0||!Double.isFinite(ms)||ms<0)throw new IOException("invalid source light metrics/extent");
+            var sky=layers(d,lo,hi);var block=layers(d,lo,hi);
+            if(d.read()!=-1)throw new IOException("unexpected source light tail");
+            return new Result(revision,lo,hi,changed,updates,ms,sky,block);
+        }
+    }
+    private static List<Layer> layers(DataInputStream d,int lo,int hi)throws IOException{
+        int count=d.readInt();if(count<0||count>hi-lo)throw new IOException("source light layer count");
+        var layers=new ArrayList<Layer>();var seen=new BitSet();
+        for(int i=0;i<count;i++){
+            int y=d.readInt(),mode=d.readUnsignedByte();
+            if(y<lo||y>=hi||seen.get(y-lo)||mode<1||mode>2)throw new IOException("source light layer identity");
+            seen.set(y-lo);byte[] bytes=mode==2?d.readNBytes(2048):new byte[0];
+            if(mode==2&&bytes.length!=2048)throw new EOFException("short native light layer");
+            layers.add(new Layer(y,mode,bytes));
+        }
+        return List.copyOf(layers);
+    }
+}
