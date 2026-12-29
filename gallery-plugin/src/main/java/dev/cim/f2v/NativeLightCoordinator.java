@@ -28,7 +28,7 @@ import java.util.function.Supplier;
  */
 final class NativeLightCoordinator implements Listener {
     private static NativeLightCoordinator active;
-    private static final int MAX_PENDING=128,MAX_CACHED=8;
+    private static final int MAX_PENDING=128,MAX_CACHED=Math.max(1,Math.min(32,Integer.getInteger("cim.nativeSourceLightingCacheCapacity",8)));
     private record Key(UUID world,int cx,int cz){}
     private record Published(long rev,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<NativeLightWire.SamplePos,NativeLightWire.Sample> samples,List<NativeLightWire.SamplePos> displayCenters,Map<NativeLightWire.SamplePos,String> barrierDisplayStates){}
     private record DisplayCell(UUID world,int x,int y,int z){}
@@ -110,7 +110,10 @@ final class NativeLightCoordinator implements Listener {
     }
     private void dirty(Key k){
         if(closed)return;
-        if(authority!=null)authority.invalidate(k.world,k.cx,k.cz);
+        // Private temporal proof: hold the last *verified* source light on outgoing
+        // native-only light packets while a new original revision is pending.
+        // Never expose it as a current source sample/certificate.
+        if(authority!=null&&(!Boolean.getBoolean("cim.nativeSourceLightingHoldProof")||!published.containsKey(k)))authority.invalidate(k.world,k.cx,k.cz);
         revisions.put(k,++revision);
         if(pending.size()>=MAX_PENDING&&!pending.contains(k)){
             plugin.getLogger().warning("[cim-light] pending boundary capacity reached; source light gap "+k);
