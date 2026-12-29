@@ -129,3 +129,36 @@ noon/midnight identical section hash, torch changed. The packet candidate
 preserves the target's actual chunk data; actual native client packet test
 is in progress. A separate QA switch restores source-era terrain light
 lookup coordinates only, leaving ordinary item/UI pipelines untouched.
+
+### Native CPU light solve, delta transport and actual particle observation
+
+Actual unmodified target 26.3 with both local substitute emitters absent
+accepted source-native light fields: midnight near-floor error 33.12→0.39,
+torch 55.21→0.66 /255 after native chunk+light proof. A separate actual
+light-only update test used native 26.3 dirty-section handling, with no
+chunk resends: initial 324 sections / 344,064 raw bytes, then changed
+source torch field only 8 sections across 6 columns / 16,384 raw bytes.
+Actual torch near-floor error 56.86→0.93/255. No substitute light source
+was present; only original source arrays arrived. This is a private
+transport proof, not integrated into live server.
+
+The original native 1.21.1 CPU `LevelLightEngine` was instantiated anew
+on source world states (no original light array copies, no GPU). Original
+and independent source recomputation matched all 4,096 block + 4,096 sky
+cells at two distinct source light contexts: 16,384/16,384, actual center
+8→12 block light and sky 15. Full 3x3 source-column recomputation took
+~29–203ms in actual measured fixtures; production needs incremental
+updates and authoritative complete state-column input, not a per-tick
+whole-world solve. Actual original state snapshots exported 216 sections
+(884,736 cells) for the headless engine handoff, zero dynamic-emission
+cells in these particular snapshots. Headless backend solve staged,
+native dedicated server test pending.
+
+Actual original particles observed using native source ParticleEngine
+creation hook: Create BlazeBurnerBlockEntity.spawnParticles created
+genuine minecraft:large_smoke (original options, actual provider and
+atlas sprite). TorchBlock.animateTick created genuine native smoke and
+flame; do not attribute torch particles to burner. Source event/type and
+actual age-state receipts, not an invented replay or hardcoded source
+effect. General client-native visual tick adapter and live target
+delivery remain open. Source visual parity still incomplete.

@@ -25,6 +25,7 @@ final class NativeDirectRendererProbe {
     private static List<BlockPos> targets;
     private static boolean failed, registryWritten;
     private static final Set<String> seenContexts=new HashSet<>();
+    private static final Set<Integer> recomputedBlockLights=new HashSet<>();
     private static final boolean UNIQUE_CONTEXT=Boolean.getBoolean("cim.nativeDirectUniqueContextOnly");
     private static final int MAX_RECEIPTS=Math.max(1,Math.min(8192,Integer.getInteger("cim.nativeDirectMaxReceipts",384)));
     // A census records declared states, never claims real placement or visual parity.
@@ -69,6 +70,7 @@ final class NativeDirectRendererProbe {
     private NativeDirectRendererProbe(){}
     static void frame(Minecraft mc,net.minecraft.client.DeltaTracker delta){
         if(OUTPUT==null||failed||mc.level==null||mc.screen!=null||++frame%12!=0||receipts>=MAX_RECEIPTS)return;
+        NativeWorldParticleProbe.frame(mc);
         try{
             if(targets==null){var p=new ArrayList<BlockPos>();for(var input:System.getProperty("cim.nativeWorldEntityPositions","").split(";")){var xyz=input.split(",");if(xyz.length!=3)throw new IllegalArgumentException("native direct fixture positions");p.add(new BlockPos(Integer.parseInt(xyz[0]),Integer.parseInt(xyz[1]),Integer.parseInt(xyz[2])));}if(p.isEmpty()||p.size()>32)throw new IllegalArgumentException("bounded direct positions");targets=List.copyOf(p);}
             Path out=Path.of(OUTPUT).toAbsolutePath();Files.createDirectories(out.getParent());Path blobs=out.getParent().resolve("instance-blobs");
@@ -99,6 +101,15 @@ final class NativeDirectRendererProbe {
                 if(UNIQUE_CONTEXT&&seenContexts.contains(contextKey))continue;
                 var r=new LinkedHashMap<String,Object>();r.put("frame",frame);r.put("gameTime",mc.level.getGameTime());r.put("partial",delta.getGameTimeDeltaPartialTick(true));r.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));
                 r.put("sourceEntityType",entity==null?"none":BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceBlockId",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());r.put("sourceRenderer",renderer==null?"none":renderer.getClass().getName());r.put("sourceBlockState",stateKey);r.put("sourceContext",context);if(lightmap!=null)r.put("sourceLighting",lightmap);if(lightColumns!=null)r.put("sourceWorldLight",lightColumns);
+                if(Boolean.getBoolean("cim.nativeDirectRecomputeLight")&&pos.equals(targets.getFirst())
+                    &&context.get("blockLight") instanceof Integer brightness&&brightness>0&&recomputedBlockLights.size()<4
+                    &&recomputedBlockLights.add(brightness)){
+                    try{
+                        if(Boolean.getBoolean("cim.nativeDirectStateColumnProof"))r.put("sourceWorldStates",captureStateColumns(mc,pos,out.getParent()));
+                        r.put("sourceNativeLightRecompute",NativeSourceLightRecompute.run(mc.level,pos));
+                    }
+                    catch(Exception|LinkageError gap){r.put("sourceNativeLightRecomputeGap",gap.toString());}
+                }
                 try{r.put("layers",renderer==null?List.of():capture(mc,entity,renderer,delta.getGameTimeDeltaPartialTick(true),blobs));}
                 catch(Exception|LinkageError gap){r.put("layers",List.of());r.put("directGap",gap.toString());}
                 if(base){try{r.put("baseLayers",captureBase(mc,pos,blobs));}catch(Exception|LinkageError gap){r.put("baseGap",gap.toString());}}
@@ -165,6 +176,41 @@ final class NativeDirectRendererProbe {
         var result=new LinkedHashMap<String,Object>();result.put("minLightSection",lo);result.put("maxLightSectionExclusive",hi);result.put("dimension",level.dimension().location().toString());result.put("columns",columns);
         byte[] raw=JSON.toJson(result).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return Map.of("sourceLightColumnsSha256",write(parent.resolve("source-light-columns"),raw),"sourceLightColumnCount",columns.size());
+    }
+    /** Full original state columns for the headless engine handoff.
+     * Each section uses a lossless palette of actual registered states.
+     * Includes exact source dimension/height and reports dynamic emission
+     * cells explicitly; do not silently reduce them to static properties.
+     */
+    private static Map<String,Object> captureStateColumns(Minecraft mc,BlockPos center,Path parent)throws Exception{
+        var level=mc.level;
+        var columns=new ArrayList<Map<String,Object>>();
+        int cx=center.getX()>>4,cz=center.getZ()>>4;
+        for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+            int x=cx+dx,z=cz+dz;
+            var chunk=level.getChunkSource().getChunk(x,z,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false);
+            if(chunk==null)throw new IllegalStateException("source state boundary missing "+x+","+z);
+            var sections=new ArrayList<Map<String,Object>>();
+            for(int i=0;i<chunk.getSectionsCount();i++){
+                var section=chunk.getSection(i);int y=chunk.getSectionYFromSectionIndex(i);
+                var palette=new IdentityHashMap<net.minecraft.world.level.block.state.BlockState,Integer>();
+                var names=new ArrayList<String>();short[] ids=new short[4096];int cursor=0,dynamic=0;
+                for(int ly=0;ly<16;ly++)for(int lz=0;lz<16;lz++)for(int lx=0;lx<16;lx++){
+                    var state=section.getBlockState(lx,ly,lz);
+                    Integer id=palette.get(state);
+                    if(id==null){id=names.size();palette.put(state,id);names.add(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(state));}
+                    ids[cursor++]=(short)(int)id;if(state.hasDynamicLightEmission())dynamic++;
+                }
+                var bytes=new java.io.ByteArrayOutputStream();try(var data=new java.io.DataOutputStream(bytes)){
+                    data.writeInt(0x43494d53);data.writeInt(1);data.writeShort(names.size());for(String name:names)data.writeUTF(name);for(short id:ids)data.writeShort(id);
+                }
+                sections.add(Map.of("sectionY",y,"sha256",write(parent.resolve("source-state-sections"),bytes.toByteArray()),"paletteSize",names.size(),"dynamicEmissionCells",dynamic));
+            }
+            columns.add(Map.of("chunkX",x,"chunkZ",z,"sections",sections));
+        }
+        var result=new LinkedHashMap<String,Object>();result.put("dimension",level.dimension().location().toString());result.put("minY",level.getMinBuildHeight());result.put("height",level.getHeight());result.put("hasSkyLight",level.dimensionType().hasSkyLight());result.put("columns",columns);
+        var raw=JSON.toJson(result).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return Map.of("sourceStateColumnsSha256",write(parent.resolve("source-state-columns"),raw));
     }
     private static Object field(Object o,String field)throws Exception{for(Class<?> c=o.getClass();c!=null;c=c.getSuperclass())try{var f=c.getDeclaredField(field);f.setAccessible(true);return f.get(o);}catch(NoSuchFieldException ignored){}throw new NoSuchFieldException(field);}
     private static String write(Path dir,byte[] bytes)throws Exception{Files.createDirectories(dir);String h=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));Path p=dir.resolve(h+".bin");if(!Files.exists(p))Files.write(p,bytes);else if(!Arrays.equals(Files.readAllBytes(p),bytes))throw new IllegalStateException("native mesh identity collision");return h;}

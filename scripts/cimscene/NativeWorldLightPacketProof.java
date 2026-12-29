@@ -4,6 +4,7 @@ import java.nio.file.*;
 import java.util.*;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.lighting.LevelLightEngine;
@@ -58,8 +59,23 @@ public final class NativeWorldLightPacketProof extends JavaPlugin {
         if(old!=targetData.size())throw new IllegalStateException("target light section mismatch");
         return new PacketLayer(present,empty,List.copyOf(rows));
     }
+    private Source previousDelta;
+    private static PacketLayer delta(Layer previous,Layer source){
+        var present=new BitSet();var empty=new BitSet();var rows=new ArrayList<byte[]>();
+        for(int i=0;i<source.mode.length;i++){
+            int mode=source.mode[i];if(mode==0)continue;
+            if(previous!=null&&previous.mode[i]==mode&&(mode==1||Arrays.equals(previous.bytes[i],source.bytes[i])))continue;
+            if(mode==1)empty.set(i);else{present.set(i);rows.add(source.bytes[i].clone());}
+        }
+        return new PacketLayer(present,empty,List.copyOf(rows));
+    }
+    private static int count(PacketLayer l){return l.present.cardinality()+l.empty.cardinality();}
+    private static Column column(Source p,int x,int z){
+        if(p==null)return null;return p.columns.stream().filter(c->c.cx==x&&c.cz==z).findFirst().orElse(null);
+    }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
-        if(!command.getName().equals("cimlightproof"))return false;
+        boolean deltaMode=command.getName().equals("cimlightproofdelta");
+        if(!deltaMode&&!command.getName().equals("cimlightproof"))return false;
         boolean localConsole=sender instanceof ConsoleCommandSender
             || sender instanceof RemoteConsoleCommandSender remote
                && remote.getAddress() instanceof java.net.InetSocketAddress address
@@ -75,6 +91,23 @@ public final class NativeWorldLightPacketProof extends JavaPlugin {
             LevelLightEngine engine=level.getLightEngine();
             var source=read(getDataFolder().toPath().resolve("native-light-columns.bin"));
             if(engine.getMinLightSection()!=source.lo||engine.getMaxLightSection()!=source.hi)throw new IllegalStateException("source/target height mismatch");
+            if(deltaMode){
+                var packets=new ArrayList<ClientboundLightUpdatePacket>();int changed=0,bytes=0;
+                for(Column c:source.columns){
+                    if(level.getChunkSource().getChunkNow(c.cx,c.cz)==null)throw new IllegalStateException("target fixture chunk not loaded");
+                    Column prior=column(previousDelta,c.cx,c.cz);
+                    var sky=delta(prior==null?null:prior.sky,c.sky);
+                    var block=delta(prior==null?null:prior.block,c.block);
+                    int n=count(sky)+count(block);if(n==0)continue;
+                    changed+=n;bytes+=2048*(sky.data.size()+block.data.size());
+                    var exact=new ClientboundLightUpdatePacketData(sky.present,block.present,sky.empty,block.empty,sky.data,block.data);
+                    packets.add(new ClientboundLightUpdatePacket(c.cx,c.cz,exact));
+                }
+                for(var packet:packets)handle.connection.send(packet);
+                previousDelta=source;
+                sender.sendMessage("CIM_SOURCE_LIGHT_DELTA_SENT columns="+packets.size()+" sections="+changed+" rawBytes="+bytes+"; no chunks resent");
+                return true;
+            }
             var packets=new ArrayList<ClientboundLevelChunkWithLightPacket>();
             for(Column c:source.columns){
                 LevelChunk chunk=level.getChunkSource().getChunkNow(c.cx,c.cz);if(chunk==null)throw new IllegalStateException("target fixture chunk not loaded");
