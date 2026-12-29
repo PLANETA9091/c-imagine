@@ -69,7 +69,7 @@ final class NativeLightCoordinator implements Listener {
         var key=new Key(world.getUID(),x>>4,z>>4);var f=c.published.get(key);
         if(f==null||!Objects.equals(c.revisions.get(key),f.rev))return null;
         var sample=f.samples.get(new NativeLightWire.SamplePos(x,y,z));
-        return sample==null?null:new int[]{sample.block(),sample.sky(),sample.occludes()?1:0};
+        return sample==null?null:new int[]{sample.block(),sample.sky(),sample.occludes()?1:0,sample.emission()};
     }
     private boolean supported(World world){
         // First actual verified full-height source fixture is ordinary Overworld.

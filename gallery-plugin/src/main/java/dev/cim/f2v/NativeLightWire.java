@@ -18,7 +18,7 @@ final class NativeLightWire {
     record Column(int cx,int cz,List<byte[]> sections){}
     record Change(int cx,int cz,int sectionY,byte[] palette){}
     record SamplePos(int x,int y,int z){}
-    record Sample(int block,int sky,boolean occludes){}
+    record Sample(int block,int sky,boolean occludes,int emission){}
     /** mode 1 source native zero; mode 2 original exact 2048-byte nibble array. */
     record Layer(int sectionY,int mode,byte[] bytes){}
     record Result(long revision,int minLightSection,int maxLightSectionExclusive,
@@ -65,7 +65,7 @@ final class NativeLightWire {
     }
     static Map<SamplePos,Sample> samples(Field field,long revision,List<SamplePos> positions)throws IOException{
         if(positions.size()>65536)throw new IOException("source sample capacity");
-        if(positions.isEmpty()||!"1".equals(System.getProperty("cim.native.light.sample.version")))return Map.of();
+        if(positions.isEmpty()||!"2".equals(System.getProperty("cim.native.light.sample.version")))return Map.of();
         var out=new ByteArrayOutputStream();try(var d=new DataOutputStream(out)){
             header(d,field,SAMPLE,revision,revision);d.writeInt(positions.size());
             for(var p:positions){if(p.x>>4!=field.centerX||p.z>>4!=field.centerZ||p.y<field.minY||p.y>=field.minY+field.height)throw new IOException("sample outside certified source column");d.writeInt(p.x);d.writeInt(p.y);d.writeInt(p.z);}
@@ -74,7 +74,7 @@ final class NativeLightWire {
         if(reply==null||reply.length>1024*1024)throw new IOException("invalid source sample reply");
         try(var d=new DataInputStream(new ByteArrayInputStream(reply))){
             if(d.readInt()!=MAGIC||d.readInt()!=VERSION)throw new IOException("source sample wire mismatch");int status=d.readUnsignedByte();if(d.readLong()!=revision)throw new IOException("stale source sample reply");if(status==0)throw new IOException("original sample gap: "+d.readUTF());if(status!=1||d.readInt()!=positions.size())throw new IOException("invalid source sample response");
-            var result=new LinkedHashMap<SamplePos,Sample>();for(var p:positions){int b=d.readUnsignedByte(),s=d.readUnsignedByte(),occ=d.readUnsignedByte();if(b>15||s>15||occ>1||result.put(p,new Sample(b,s,occ==1))!=null)throw new IOException("bad original sample");}
+            var result=new LinkedHashMap<SamplePos,Sample>();for(var p:positions){int b=d.readUnsignedByte(),s=d.readUnsignedByte(),occ=d.readUnsignedByte(),emission=d.readUnsignedByte();if(b>15||s>15||occ>1||emission>15||result.put(p,new Sample(b,s,occ==1,emission))!=null)throw new IOException("bad original sample");}
             if(d.read()!=-1)throw new IOException("unexpected source sample tail");return Map.copyOf(result);
         }
     }

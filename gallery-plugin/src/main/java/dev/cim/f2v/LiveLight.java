@@ -88,14 +88,23 @@ public final class LiveLight {
     static int[] sampleOriginal(Block at){
         if(!NativeLightCoordinator.trialActive())return null;
         World world=at.getWorld();int[] block=new int[6],sky=new int[6];boolean[] usable=new boolean[6];
+        int[] center=NativeLightCoordinator.sourceNibble(world,at.getX(),at.getY(),at.getZ());if(center==null)return null;
         for(int i=0;i<NEIGHBOURS.length;i++){
             int x=at.getX()+NEIGHBOURS[i][0],y=at.getY()+NEIGHBOURS[i][1],z=at.getZ()+NEIGHBOURS[i][2];
             if(!world.isChunkLoaded(x>>4,z>>4))return null;
             int[] original=NativeLightCoordinator.sourceNibble(world,x,y,z);if(original==null)return null;
             block[i]=original[0];sky[i]=original[1];usable[i]=original[2]==0;
         }
-        // Same established one-sample mean; this is not per-vertex shading.
-        return mean(block,sky,usable);
+        // Original 1.21.1 ModelBlockRenderer flat path calls LevelRenderer.getLightColor
+        // with original blockstate at each face sample: max(original emission, local block light).
+        // Mean across faces is still an ItemDisplay approximation, not arbitrary per-vertex shading.
+        return originalFlatMean(block,sky,usable,center[3]);
+    }
+
+    static int[] originalFlatMean(int[] block,int[] sky,boolean[] usable,int emission){
+        if(emission<0||emission>15)throw new IllegalArgumentException("native source emission range");
+        int[] clamped=block.clone();for(int i=0;i<clamped.length;i++)clamped[i]=Math.max(emission,clamped[i]);
+        return mean(clamped,sky,usable);
     }
 
     // ---------------------------------------------------------------- selftest
@@ -133,6 +142,10 @@ public final class LiveLight {
         // the lengths contract: six neighbours each
         m = mean(new int[6], new int[6], new boolean[6]);
         check(fails, "zero readings = 0/0", m[0] == 0 && m[1] == 0);
+        m=originalFlatMean(new int[]{11,11,11,11,11,0},new int[]{15,15,15,15,15,0},new boolean[]{true,true,true,true,true,false},12);
+        check(fails,"original source emission floor at exposed faces",m[0]==12&&m[1]==15);
+        m=originalFlatMean(new int[]{11,13,11,13,11,0},new int[]{15,15,15,15,15,0},new boolean[]{true,true,true,true,true,false},12);
+        check(fails,"source neighbor brighter than actual emission retained",m[0]==12&&m[1]==15);
         System.out.println(fails.isEmpty() ? "LiveLight selftest ALL OK"
                 : "LiveLight selftest FAILED: " + fails);
         return fails.isEmpty();
