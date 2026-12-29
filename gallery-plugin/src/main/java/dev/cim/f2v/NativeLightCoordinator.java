@@ -34,6 +34,7 @@ final class NativeLightCoordinator implements Listener {
     private record WorkerField(NativeLightSnapshots.Encoded snapshot,Published full){}
     private record Completed(Key key,long rev,Published full,NativeLightWire.Result delta,long prior,String error){}
     private final Plugin plugin;
+    private final NativeLightPacketAuthority authority;
     private final Supplier<Map<String,String>> carrierKeys;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"CIM-native-source-light");t.setDaemon(true);return t;});
     private final LinkedHashMap<Key,Long> revisions=new LinkedHashMap<>();
@@ -43,10 +44,11 @@ final class NativeLightCoordinator implements Listener {
     // worker-thread ownership only; source backend cache has the same bound
     private final LinkedHashMap<Key,WorkerField> workerFields=new LinkedHashMap<>(16,.75f,true);
     private boolean busy,closed,reportedUnavailable,reportedWorld;private long revision,ticks;
-    private NativeLightCoordinator(Plugin plugin,Supplier<Map<String,String>> carrierKeys){this.plugin=plugin;this.carrierKeys=carrierKeys;}
+    private NativeLightCoordinator(Plugin plugin,Supplier<Map<String,String>> carrierKeys){this.plugin=plugin;this.carrierKeys=carrierKeys;this.authority=Boolean.getBoolean("cim.nativeSourceLightingRewriteTrial")?new NativeLightPacketAuthority(plugin):null;}
     static void start(Plugin plugin,Supplier<Map<String,String>> carrierKeys){
         if(!Boolean.getBoolean("cim.nativeSourceLightingTrial")||active!=null)return;
         var c=new NativeLightCoordinator(plugin,carrierKeys);active=c;
+        if(c.authority!=null)c.authority.start();
         Bukkit.getPluginManager().registerEvents(c,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,c::step,1,1);
         plugin.getLogger().info("[cim-light] native source trial registered");
@@ -82,6 +84,7 @@ final class NativeLightCoordinator implements Listener {
     }
     private void dirty(Key k){
         if(closed)return;
+        if(authority!=null)authority.invalidate(k.world,k.cx,k.cz);
         revisions.put(k,++revision);
         if(pending.size()>=MAX_PENDING&&!pending.contains(k)){
             plugin.getLogger().warning("[cim-light] pending boundary capacity reached; source light gap "+k);
@@ -94,8 +97,8 @@ final class NativeLightCoordinator implements Listener {
         if(!NativeLightWire.available()){if(!reportedUnavailable){reportedUnavailable=true;plugin.getLogger().warning("[cim-light] original source bridge not published; awaiting source readiness");}return;}
         if((++ticks%4)!=0)return;
         Key k=pending.iterator().next();pending.remove(k);
-        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz))return;
-        if(w.getChunkAt(k.cx,k.cz).getPlayersSeeingChunk().isEmpty()){if(!published.containsKey(k))revisions.remove(k);return;}
+        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz)){forget(k);return;}
+        if(w.getChunkAt(k.cx,k.cz).getPlayersSeeingChunk().isEmpty()){forget(k);return;}
         long rev=revisions.getOrDefault(k,-1L);
         try{
             var snapshot=NativeLightSnapshots.capture(plugin,w,k.cx,k.cz,true,rev,carrierKeys.get());
@@ -106,8 +109,9 @@ final class NativeLightCoordinator implements Listener {
                 Completed finalAnswer=answer;
                 Bukkit.getScheduler().runTask(plugin,()->complete(finalAnswer));
             });
-        }catch(Exception|LinkageError failure){plugin.getLogger().warning("[cim-light] source snapshot gap: "+failure);}
+        }catch(Exception|LinkageError failure){forget(k);plugin.getLogger().warning("[cim-light] source snapshot gap: "+failure);}
     }
+    private void forget(Key key){if(authority!=null)authority.invalidate(key.world,key.cx,key.cz);revisions.remove(key);pending.remove(key);published.remove(key);delivered.remove(key);}
     private Completed compute(Key key,NativeLightSnapshots.Encoded snapshot)throws Exception{
         WorkerField before=workerFields.get(key);NativeLightWire.Result result;
         if(before==null)result=NativeLightWire.full(snapshot.field(),snapshot.revision(),snapshot.columns());
@@ -128,8 +132,8 @@ final class NativeLightCoordinator implements Listener {
     private void complete(Completed answer){
         busy=false;if(closed)return;Key k=answer.key;
         if(!Objects.equals(revisions.get(k),answer.rev))return; // newer source snapshot must win
-        if(answer.error!=null){plugin.getLogger().warning("[cim-light] source solve gap: "+answer.error);published.remove(k);delivered.remove(k);return;}
-        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz))return;
+        if(answer.error!=null){plugin.getLogger().warning("[cim-light] source solve gap: "+answer.error);forget(k);return;}
+        World w=Bukkit.getWorld(k.world);if(w==null||!loaded(w,k.cx,k.cz)){forget(k);return;}
         published.put(k,answer.full);
         if(published.size()>MAX_CACHED){var it=published.keySet().iterator();Key gone=it.next();it.remove();delivered.remove(gone);if(!pending.contains(gone))revisions.remove(gone);}
         var chunk=w.getChunkAt(k.cx,k.cz);var seen=delivered.computeIfAbsent(k,ignored->new HashMap<>());
@@ -137,10 +141,18 @@ final class NativeLightCoordinator implements Listener {
             boolean incremental=Objects.equals(seen.get(p.getUniqueId()),answer.prior);
             send(chunk,p,answer.full,incremental?answer.delta.sky():answer.full.sky,incremental?answer.delta.block():answer.full.block,seen);
         }
-        plugin.getLogger().info("[cim-light] trial native revision "+answer.rev+" changedStates="+answer.delta.changedStates()+" nativeUpdates="+answer.delta.nativeUpdates()+" ms="+answer.delta.elapsedMs());
+        plugin.getLogger().info("[cim-light] trial native revision "+answer.rev+" chunk="+k.cx+","+k.cz+" changedStates="+answer.delta.changedStates()+" nativeUpdates="+answer.delta.nativeUpdates()+" ms="+answer.delta.elapsedMs()+" skyRows="+answer.delta.sky().size()+" blockRows="+answer.delta.block().size()+" nativeBlockMax="+maxNibble(answer.full.block)+" trackedViewers="+seen.size());
+    }
+    private static int maxNibble(List<NativeLightWire.Layer> rows){
+        int max=0;for(var row:rows)for(byte b:row.bytes()){
+            max=Math.max(max,Math.max(b&15,(b>>>4)&15));if(max==15)return max;
+        }return max;
     }
     private void send(Chunk chunk,org.bukkit.entity.Player p,Published f,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block,Map<UUID,Long> seen){
-        try{if(NativeLightPacketRouter.send(chunk,p,f.lo,f.hi,sky,block))seen.put(p.getUniqueId(),f.rev);}
+        try{if(NativeLightPacketRouter.send(chunk,p,f.lo,f.hi,sky,block)){
+            seen.put(p.getUniqueId(),f.rev);
+            if(authority!=null)authority.publish(p.getUniqueId(),chunk.getWorld().getUID(),chunk.getX(),chunk.getZ(),f.rev,f.lo,f.hi,f.sky,f.block);
+        }}
         catch(Exception|LinkageError failure){seen.remove(p.getUniqueId());plugin.getLogger().warning("[cim-light] native light send gap: "+failure);}
     }
     @EventHandler(priority=EventPriority.MONITOR) public void sent(PlayerChunkLoadEvent e){
@@ -154,12 +166,13 @@ final class NativeLightCoordinator implements Listener {
     }
     @EventHandler(priority=EventPriority.MONITOR) public void unsent(PlayerChunkUnloadEvent e){
         var c=e.getChunk();var seen=delivered.get(new Key(c.getWorld().getUID(),c.getX(),c.getZ()));if(seen!=null)seen.remove(e.getPlayer().getUniqueId());
+        if(authority!=null)authority.forgetViewerChunk(e.getPlayer().getUniqueId(),c.getWorld().getUID(),c.getX(),c.getZ());
     }
     @EventHandler(priority=EventPriority.MONITOR) public void load(ChunkLoadEvent e){if(hasOriginal(e.getChunk()))activateNeighborhood(e.getWorld(),e.getChunk().getX(),e.getChunk().getZ(),true);}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void unload(ChunkUnloadEvent e){
         var c=e.getChunk();var w=c.getWorld();
         for(int z=c.getZ()-1;z<=c.getZ()+1;z++)for(int x=c.getX()-1;x<=c.getX()+1;x++){
-            var k=new Key(w.getUID(),x,z);revisions.remove(k);pending.remove(k);published.remove(k);delivered.remove(k);
+            var k=new Key(w.getUID(),x,z);forget(k);
         }
     }
     private void vanillaChanged(Block b){activateNeighborhood(b.getWorld(),b.getX()>>4,b.getZ()>>4,false);}
@@ -171,7 +184,9 @@ final class NativeLightCoordinator implements Listener {
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void burn(BlockBurnEvent e){vanillaChanged(e.getBlock());}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void form(BlockFormEvent e){vanillaChanged(e.getBlock());}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void fade(BlockFadeEvent e){vanillaChanged(e.getBlock());}
+    @EventHandler(priority=EventPriority.MONITOR) public void viewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
+    @EventHandler(priority=EventPriority.MONITOR) public void viewerQuit(org.bukkit.event.player.PlayerQuitEvent e){if(authority!=null)authority.forgetViewer(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.MONITOR) public void stop(PluginDisableEvent e){
-        if(e.getPlugin()!=plugin)return;closed=true;active=null;worker.shutdownNow();pending.clear();published.clear();delivered.clear();
+        if(e.getPlugin()!=plugin)return;closed=true;active=null;if(authority!=null)authority.stop();worker.shutdownNow();pending.clear();published.clear();delivered.clear();
     }
 }

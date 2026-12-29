@@ -34,6 +34,10 @@ final class NativeLightPacketRouter {
         for(Class<?> c=o.getClass();c!=null;c=c.getSuperclass())try{var f=c.getDeclaredField(name);f.setAccessible(true);return f.get(o);}catch(NoSuchFieldException ignored){}
         throw new NoSuchFieldException(name);
     }
+    static Object createData(int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block)throws ReflectiveOperationException{
+        resolve();var s=bits(lo,hi,sky);var b=bits(lo,hi,block);
+        return dataCtor.newInstance(s.present,b.present,s.empty,b.empty,s.bytes,b.bytes);
+    }
     static boolean send(Chunk chunk,Player player,int lo,int hi,List<NativeLightWire.Layer> sky,List<NativeLightWire.Layer> block)throws ReflectiveOperationException{
         if(!Bukkit.isPrimaryThread())throw new IllegalStateException("light packet must send from Paper thread");
         if(!chunk.isLoaded()||!player.isOnline()||!player.getWorld().equals(chunk.getWorld())||!player.isChunkSent(chunk))return false;
@@ -43,8 +47,7 @@ final class NativeLightPacketRouter {
         Object engine=level.getClass().getMethod("getLightEngine").invoke(level);
         int targetLo=(int)engine.getClass().getMethod("getMinLightSection").invoke(engine),targetHi=(int)engine.getClass().getMethod("getMaxLightSection").invoke(engine);
         if(lo!=targetLo||hi!=targetHi)throw new IllegalStateException("source/target height mismatch");
-        var s=bits(lo,hi,sky);var b=bits(lo,hi,block);
-        Object data=dataCtor.newInstance(s.present,b.present,s.empty,b.empty,s.bytes,b.bytes);
+        Object data=createData(lo,hi,sky,block);
         Object packet=packetCtor.newInstance(chunk.getX(),chunk.getZ(),data);
         Object connection=field(handle,"connection");
         connection.getClass().getMethod("send",packetInterface).invoke(connection,packet);
