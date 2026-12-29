@@ -72,3 +72,19 @@ native modded-to-vanilla lighting equivalence, dynamic states,
 performance, or universal coverage. Optimized terrain shader fetches
 11 distinct payload texels; actual target verification of the optimized
 candidate is still pending. Do not deploy the QA carrier override.
+
+### Five-state terrain candidate (staged, actual target test pending)
+
+The terrain pack stager accepts an explicit private mapping from original
+source states to verified single-state glass block IDs. It refuses
+duplicate carriers, unsupported carriers and incomplete source groups.
+Five captured states now stage in one pack with 201 genuine raw source
+faces: toolbox 36, kindled burner 91, lever base 5, water-wheel base 26,
+smouldering burner 43. The lever and wheel still need their separate
+dynamic parts; the toolbox may require additional instanced contributions.
+This does not make those blocks complete. Actual target comparison is
+staged. A standalone PNG scan of actual stock item/block/UI textures and
+the candidate pack (3,964 + 3,681 images) found zero unintended
+two-marker RGB matches and zero decoding failures; 804 intended
+metadata pairs. Actual baked atlas cross-sprite boundaries and sampled
+vertex coordinates are additional verification gates.

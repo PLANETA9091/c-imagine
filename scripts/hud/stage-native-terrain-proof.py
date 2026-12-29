@@ -6,31 +6,51 @@ terrain performance are separate gates; no gameplay deployment.
 """
 import argparse,copy,hashlib,json,pathlib,zipfile
 
-def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('target_client',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--state',required=True);a=p.parse_args();z=zipfile.ZipFile(a.base);native=zipfile.ZipFile(a.target_client);m=json.loads(a.base.with_suffix('.json').read_text());g=next(x for x in m['coherentSourceGroups'] if x['sourceBlockState']==a.state);assert not g['gaps']
- sourceModels={x['sourceMesh']:x for x in m['models']};textures={};elements=[];new={};partList=[]
- for i,part in enumerate(g['parts']):
-  row=sourceModels[part['mesh']];assert row.get('carrierMode','static')=='static';ref=row['itemModel'];ns,name=ref.split(':');model=json.loads(z.read(f'assets/{ns}/models/{name}.json'));tex=model['textures']['data'];key='part'+str(i);textures[key]=tex
-  for e in model['elements']:
-   e=copy.deepcopy(e);face=e['faces']['south'];face['texture']='#'+key;face.pop('tintindex',None);assert 'cullface' not in face;elements.append(e)
+def stage_state(z,native,source,m,new,state,carrier,legacy=False):
+ # This is explicitly a private visual fixture, not a carrier allocator.
+ # Only non-occluding stock single-state glass variants are allowed.
+ assert carrier.startswith("minecraft:");name=carrier.split(":",1)[1]
+ glass_names={"glass",*(color+"_stained_glass" for color in ("white","orange","magenta","light_blue","yellow","lime","pink","gray","light_gray","cyan","purple","blue","brown","green","red","black"))}
+ if name not in glass_names:raise ValueError("unverified QA terrain carrier "+carrier)
+ blockpath=f"assets/minecraft/blockstates/{name}.json"
+ stock=json.loads(native.read(blockpath))
+ assert set(stock.get("variants",{}))=={""} and "multipart" not in stock
+ if blockpath in new:raise ValueError("duplicate QA terrain carrier "+carrier)
+ g=next(x for x in m["coherentSourceGroups"] if x["sourceBlockState"]==state)
+ if g["gaps"] or not g["parts"]:raise ValueError("source group incomplete "+state)
+ sourceModels={x["sourceMesh"]:x for x in m["models"]};textures={};elements=[];partList=[]
+ for i,part in enumerate(g["parts"]):
+  row=sourceModels[part["mesh"]];assert row.get("carrierMode","static")=="static"
+  ref=row["itemModel"];ns,modelname=ref.split(":");model=json.loads(z.read(f"assets/{ns}/models/{modelname}.json"));tex=model["textures"]["data"];key="part"+str(i);textures[key]=tex
+  for e in model["elements"]:
+   e=copy.deepcopy(e);face=e["faces"]["south"];face["texture"]="#"+key;face.pop("tintindex",None);assert "cullface" not in face;elements.append(e)
   partList.append(row)
- # Actual original native source atlas pixel sheet for the base material,
- # only used as particle sprite of this visual fixture, not a breaking claim.
- row=next(x for x in g['parts'] if x['role']=='base');receipt=None
- for line in (a.source/'direct.jsonl').open():
+ # Actual atlas sprite from native base material. Not a breaking/particle
+ # behavior proof; capture of registered particle sprite is separate.
+ row=next(x for x in g["parts"] if x["role"]=="base");receipt=None
+ for line in (source/"direct.jsonl").open():
   rr=json.loads(line)
-  for l in rr.get('baseLayers',[]):
-   if l['vertices']==row['mesh']:receipt=l;break
+  for l in rr.get("baseLayers",[]):
+   if l["vertices"]==row["mesh"]:receipt=l;break
   if receipt:break
- assert receipt;binding=json.loads((a.source/'instance-atlas-bindings'/(receipt['atlasBinding']['bindingSha256']+'.bin')).read_bytes());sprite=binding['faces'][0]['originalSprite'];sha=sprite['sourceImageSha256'];raw=(a.source/'instance-textures'/(sha+'.bin')).read_bytes();assert hashlib.sha256(raw).hexdigest()==sha and 'animation' not in sprite
- textures['particle']='c-imagine:block/cim_terrain_proof/source_particle';new['assets/c-imagine/textures/block/cim_terrain_proof/source_particle.png']=raw
- new['assets/c-imagine/models/block/cim_terrain_proof.json']=json.dumps({'parent':'minecraft:block/block','ambientocclusion':False,'textures':textures,'elements':elements},separators=(',',':')).encode()
- # Private QA-only non-occluding carrier. The full note block's native
- # occlusion hid the floor under partial geometry, and appending a specific
- # state to its overlapping empty variant caused a loader warning. Glass
- # has no occlusion shape and only one native state. Do NOT ship this
- # private fixture override into a user world; collision is a separate gate.
- blockpath='assets/minecraft/blockstates/glass.json';key='';new[blockpath]=json.dumps({'variants':{'':{'model':'c-imagine:block/cim_terrain_proof'}}},separators=(',',':')).encode()
+ assert receipt
+ binding=json.loads((source/"instance-atlas-bindings"/(receipt["atlasBinding"]["bindingSha256"]+".bin")).read_bytes())
+ sprite=binding["faces"][0]["originalSprite"];sha=sprite["sourceImageSha256"]
+ raw=(source/"instance-textures"/(sha+".bin")).read_bytes();assert hashlib.sha256(raw).hexdigest()==sha and "animation" not in sprite
+ model_name="cim_terrain_proof" if legacy else "cim_terrain_proof/"+hashlib.sha256(state.encode()).hexdigest()
+ textures["particle"]="c-imagine:block/"+model_name+"/source_particle"
+ new["assets/c-imagine/textures/block/"+model_name+"/source_particle.png"]=raw
+ new["assets/c-imagine/models/block/"+model_name+".json"]=json.dumps({"parent":"minecraft:block/block","ambientocclusion":False,"textures":textures,"elements":elements},separators=(",",":")).encode()
+ new[blockpath]=json.dumps({"variants":{"":{"model":"c-imagine:block/"+model_name}}},separators=(",",":")).encode()
+ return {"sourceBlockState":state,"coherentSourceFrameGameTime":g["sourceGameTime"],"sourceParts":partList,"nativeTerrainFaces":len(elements),"terrainCarrier":carrier,"sourceFixtureParticleSprite":sprite["sprite"],"referenceItemModel":g["itemModel"]}
+
+def main():
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument("base",type=pathlib.Path);p.add_argument("target_client",type=pathlib.Path);p.add_argument("source",type=pathlib.Path);p.add_argument("out",type=pathlib.Path)
+ modes=p.add_mutually_exclusive_group(required=True);modes.add_argument("--state");modes.add_argument("--mapping",type=pathlib.Path,help="private JSON object source state -> explicit QA glass carrier")
+ a=p.parse_args();z=zipfile.ZipFile(a.base);native=zipfile.ZipFile(a.target_client);m=json.loads(a.base.with_suffix(".json").read_text());new={}
+ plan={a.state:"minecraft:glass"} if a.state else json.loads(a.mapping.read_text())
+ if not isinstance(plan,dict) or not plan:raise ValueError("empty terrain fixture mapping")
+ staged=[stage_state(z,native,a.source,m,new,state,carrier,bool(a.state))for state,carrier in plan.items()]
  vpath='assets/minecraft/shaders/core/terrain.vsh';shader=(z.read(vpath) if vpath in z.namelist() else native.read(vpath)).decode();assert 'uniform sampler2D Sampler0;' not in shader
  shader=shader.replace('void main() {','''uniform sampler2D Sampler0;
 layout(location=5) flat out int cimNativeCutout;
@@ -58,5 +78,5 @@ void main() {''');old='    gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0)
   for k in z.namelist():
    if k not in new:out.writestr(k,z.read(k))
   for k,v in new.items():out.writestr(k,v)
- result={'sourceBlockState':a.state,'coherentSourceFrameGameTime':g['sourceGameTime'],'sourceParts':partList,'nativeTerrainFaces':len(elements),'terrainCarrier':'minecraft:glass','sourceFixtureParticleSprite':sprite['sprite'],'targetPackSha1':hashlib.sha1(a.out.read_bytes()).hexdigest(),'actualVanillaMeasured':False,'collisionAndInteractionMeasured':False,'dynamicLightMeasured':False};a.out.with_suffix('.json').write_text(json.dumps(result,indent=2));print(result)
+ result={**(staged[0] if a.state else {'states':staged,'nativeTerrainFaces':sum(x['nativeTerrainFaces']for x in staged)}),'targetPackSha1':hashlib.sha1(a.out.read_bytes()).hexdigest(),'actualVanillaMeasured':False,'collisionAndInteractionMeasured':False,'dynamicLightMeasured':False};a.out.with_suffix('.json').write_text(json.dumps(result,indent=2));print(result)
 if __name__=='__main__':main()
