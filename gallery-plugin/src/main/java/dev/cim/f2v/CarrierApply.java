@@ -31,7 +31,17 @@ final class CarrierApply {
             Object patch = result.getClass().getMethod("getOrThrow").invoke(result);
             Object nms = craft.getMethod("asNMSCopy", org.bukkit.inventory.ItemStack.class).invoke(null, stack);
             nmsStack.getMethod("applyComponents", patchCls).invoke(nms, patch);
-            return copyBack(craft, nmsStack, nms);
+            org.bukkit.inventory.ItemStack copied=copyBack(craft,nmsStack,nms);
+            if(Boolean.getBoolean("cim.nativeCarrierComponentsProof")&&org.bukkit.Bukkit.getServer().getPort()==25587){
+                // Private real-world receipt only: original native patch, independent
+                // Bukkit wrapper handle, exact NMS item/component/count comparison.
+                Object handle=craft.getField("handle").get(copied);
+                boolean independentlyOwned=handle!=nms;
+                boolean exact=(boolean)nmsStack.getMethod("matches",nmsStack,nmsStack).invoke(null,nms,handle);
+                if(!independentlyOwned||!exact)throw new IllegalStateException("native component copy proof failed");
+                java.util.logging.Logger.getLogger("c-imagine").info("[cim-native-carrier-copy-proof] actual mapped components="+components.keySet()+" exact="+exact+" independent="+independentlyOwned);
+            }
+            return copied;
         } catch (Throwable t) {
             java.util.logging.Logger.getLogger("c-imagine").warning(
                     "[cim] carrier components refused: " + (t.getCause() != null ? t.getCause() : t));
@@ -39,50 +49,34 @@ final class CarrierApply {
         }
     }
 
-    /**
-     * The nms -> bukkit copy-back. The classic {@code CraftItemStack.asBukkitCopy(ItemStack)}
-     * measured MISSING on paper 26.3-263 (NoSuchMethod, the survival #74 receipt — every carrier
-     * apply refused there and the recipes floor collapsed 300 -> 43). Pin the converter
-     * empirically instead of guessing a renamed symbol: the public static methods taking exactly
-     * one nms ItemStack, returning an assignably-bukkit ItemStack, and named "copy" (the copy
-     * semantics — a mirror would alias the mutated nms stack, never acceptable). One match pins
-     * with an info receipt; zero or several receipt the full candidate list (the next flight
-     * names the truth, never a silent guess).
-     */
-    private static org.bukkit.inventory.ItemStack copyBack(Class<?> craft, Class<?> nmsStack,
-                                                           Object nms) throws Exception {
-        try {
-            return (org.bukkit.inventory.ItemStack) craft
-                    .getMethod("asBukkitCopy", nmsStack).invoke(null, nms);
-        } catch (NoSuchMethodException renamed) {
-            java.util.List<String> names = new java.util.ArrayList<>();
-            java.util.List<java.lang.reflect.Method> copies = new java.util.ArrayList<>();
-            for (java.lang.reflect.Method m : craft.getDeclaredMethods()) {
-                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
-                    continue;
-                }
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0] == nmsStack
-                        && org.bukkit.inventory.ItemStack.class.isAssignableFrom(m.getReturnType())) {
-                    names.add(m.getName());
-                    if (m.getName().toLowerCase(java.util.Locale.ROOT).contains("copy")) {
-                        copies.add(m);
-                    }
-                }
-            }
-            copies.sort(java.util.Comparator.comparing(java.lang.reflect.Method::getName));
-            if (copies.isEmpty() || copies.size() > 1) {
-                throw new NoSuchMethodException("no unique copy-named nms->bukkit converter on "
-                        + craft.getName() + "; static one-arg candidates=" + names
-                        + " copy-named=" + copies.stream().map(java.lang.reflect.Method::getName).toList());
-            }
-            java.lang.reflect.Method pinned = copies.get(0);
-            pinned.setAccessible(true);
-            java.util.logging.Logger.getLogger("c-imagine").info(
-                    "[cim] carrier copy-back pinned: CraftItemStack." + pinned.getName()
-                    + " (the classic asBukkitCopy is absent; candidates=" + names + ")");
-            return (org.bukkit.inventory.ItemStack) pinned.invoke(null, nms);
+    /** Native 26.3 changed the input signature to ItemInstance, which
+     * ItemStack implements. Prefer the actual public asBukkitCopy method
+     * accepting this stack, never a mirror. Pin once to avoid repeated
+     * reflective exceptions/log I/O on every inventory update. */
+    private static volatile java.lang.reflect.Method COPY_BACK;
+    static java.lang.reflect.Method resolveCopyBack(Class<?> craft,Class<?> nmsStack)throws ReflectiveOperationException{
+        var candidates=new java.util.ArrayList<java.lang.reflect.Method>();
+        var canonical=new java.util.ArrayList<java.lang.reflect.Method>();
+        for(var m:craft.getMethods()){
+            var p=m.getParameterTypes();
+            if(!java.lang.reflect.Modifier.isStatic(m.getModifiers())||p.length!=1
+                    ||!p[0].isAssignableFrom(nmsStack)||!org.bukkit.inventory.ItemStack.class.isAssignableFrom(m.getReturnType()))continue;
+            if(m.getName().equals("asBukkitCopy"))canonical.add(m);
+            if(m.getName().toLowerCase(java.util.Locale.ROOT).contains("copy"))candidates.add(m);
         }
+        var preferred=canonical.isEmpty()?candidates:canonical;
+        var exact=preferred.stream().filter(m->m.getParameterTypes()[0]==nmsStack).toList();
+        if(exact.size()==1)return exact.getFirst();
+        if(preferred.size()==1)return preferred.getFirst();
+        throw new NoSuchMethodException("ambiguous or missing native copy-back: "+preferred);
+    }
+    private static org.bukkit.inventory.ItemStack copyBack(Class<?> craft,Class<?> nmsStack,Object nms)throws Exception{
+        var pinned=COPY_BACK;
+        if(pinned==null){
+            pinned=resolveCopyBack(craft,nmsStack);COPY_BACK=pinned;
+            java.util.logging.Logger.getLogger("c-imagine").info("[cim] carrier copy-back pinned: "+pinned);
+        }
+        return (org.bukkit.inventory.ItemStack)pinned.invoke(null,nms);
     }
 
     /** Registry-aware JSON ops of the running server (holders and tags resolve), as EnchantRegistry builds them. */
