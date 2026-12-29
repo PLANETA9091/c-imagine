@@ -13,7 +13,7 @@ import java.util.function.Function;
 final class NativeLightWire {
     static final String KEY="cim.native.light";
     private static final int MAGIC=0x43494d42,VERSION=1,MAX_REQUEST=16*1024*1024;
-    private static final int FULL=0,DELTA=1,DROP=2,SAMPLE=3,FULL_CONTEXT=4,DELTA_CONTEXT=5;
+    private static final int FULL=0,DELTA=1,DROP=2,SAMPLE=3,FULL_CONTEXT=4,DELTA_CONTEXT=5,FULL_ACTION_CONTEXT=6,DELTA_ACTION_CONTEXT=7;
     record Field(String world,int centerX,int centerZ,int minY,int height,boolean skylight){}
     record ContextCell(int x,int y,int z,byte[] nativeEntityNbt){
         ContextCell{nativeEntityNbt=nativeEntityNbt.clone();}
@@ -25,6 +25,12 @@ final class NativeLightWire {
     }
     record Column(int cx,int cz,List<byte[]> sections,ColumnContext context){
         Column(int cx,int cz,List<byte[]> sections){this(cx,cz,sections,new ColumnContext(false,List.of(),null));}
+    }
+    /** Exact committed per-cell original action observations; the source
+     * backend combines original auxiliary rows, never the target. Complete
+     * must be based on the authoritative snapshot, not receipt count alone. */
+    record ActionColumn(Column column,boolean complete,List<NativeDynamicActionReceipt.Observation> observations){
+        ActionColumn{observations=List.copyOf(observations);if(!complete&&!observations.isEmpty())throw new IllegalArgumentException("incomplete original action context");}
     }
     record Change(int cx,int cz,int sectionY,byte[] palette){}
     record SamplePos(int x,int y,int z){}
@@ -40,6 +46,7 @@ final class NativeLightWire {
     }
     static boolean available(){return entry()!=null;}
     static boolean contextAvailable(){return available()&&"1".equals(System.getProperty("cim.native.light.context.version"));}
+    static boolean actionContextAvailable(){return contextAvailable()&&"1".equals(System.getProperty("cim.native.light.action.context.version"));}
     private static void header(DataOutputStream d,Field f,int op,long revision,long prior)throws IOException{
         if(f.world().isBlank()||f.world().length()>128||f.height()<16||f.height()>1024||f.height()%16!=0||f.minY()%16!=0)throw new IOException("invalid bounded original source world");
         d.writeInt(MAGIC);d.writeInt(VERSION);d.writeByte(op);d.writeUTF(f.world());d.writeInt(f.centerX());d.writeInt(f.centerZ());d.writeLong(revision);d.writeLong(prior);
@@ -86,6 +93,52 @@ final class NativeLightWire {
             }
             d.writeInt(columns.size());coords.clear();
             for(var c:columns){if(Math.abs(c.cx-field.centerX)>1||Math.abs(c.cz-field.centerZ)>1||!coords.add(c.cx+":"+c.cz))throw new IOException("invalid original context boundary");d.writeInt(c.cx);d.writeInt(c.cz);context(d,field,c);}
+        }return call(b.toByteArray(),revision);
+    }
+    private static void actionContext(DataOutputStream d,Field field,ActionColumn c)throws IOException{
+        var col=c.column;
+        if(col.context.complete())throw new IOException("cannot mix aggregate and per-cell original context");
+        d.writeBoolean(c.complete);if(!c.complete)return;
+        if(c.observations.size()>4096)throw new IOException("original action context capacity");
+        var seen=new HashSet<SamplePos>();d.writeInt(c.observations.size());
+        for(var e:c.observations){
+            var p=e.cell();var pos=new SamplePos(p.x(),p.y(),p.z());
+            if(!e.world().toString().equals(field.world)||p.x()>>4!=col.cx||p.z()>>4!=col.cz||
+                    p.y()<field.minY||p.y()>=field.minY+field.height||!seen.add(pos))
+                throw new IOException("foreign/stale original action position");
+            d.writeInt(p.x());d.writeInt(p.y());d.writeInt(p.z());nativeTag(d,e.nativeEntityNbt());
+            byte[] aux=e.nativeCellAuxNbt();d.writeBoolean(aux!=null);if(aux!=null)nativeTag(d,aux);
+        }
+    }
+    private static void actionColumns(DataOutputStream d,Field field,List<ActionColumn> columns,boolean sections)throws IOException{
+        if(columns.size()!=9)throw new IOException("complete original action boundary required");
+        d.writeInt(columns.size());var seen=new HashSet<String>();
+        for(var c:columns){
+            var col=c.column;
+            if(Math.abs(col.cx-field.centerX)>1||Math.abs(col.cz-field.centerZ)>1||!seen.add(col.cx+":"+col.cz)||col.sections.size()!=field.height/16)
+                throw new IOException("invalid source action column boundary");
+            d.writeInt(col.cx);d.writeInt(col.cz);
+            if(sections){d.writeInt(col.sections.size());for(byte[] s:col.sections)blob(d,s);}
+            actionContext(d,field,c);
+        }
+    }
+    static Result fullActionContext(Field field,long revision,List<ActionColumn> columns)throws IOException{
+        if(!actionContextAvailable())throw new IOException("original per-cell action context unavailable");
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
+            header(d,field,FULL_ACTION_CONTEXT,revision,-1);actionColumns(d,field,columns,true);
+        }return call(b.toByteArray(),revision);
+    }
+    static Result deltaActionContext(Field field,long prior,long revision,List<Change> changes,List<ActionColumn> columns)throws IOException{
+        if(!actionContextAvailable()||revision<=prior||changes.size()>9*field.height/16)
+            throw new IOException("invalid original action context delta");
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
+            header(d,field,DELTA_ACTION_CONTEXT,revision,prior);d.writeInt(changes.size());var seen=new HashSet<String>();
+            for(var c:changes){
+                if(Math.abs(c.cx-field.centerX)>1||Math.abs(c.cz-field.centerZ)>1||c.sectionY<(field.minY>>4)||c.sectionY>=(field.minY+field.height)>>4||!seen.add(c.cx+":"+c.cz+":"+c.sectionY))
+                    throw new IOException("invalid original action context section");
+                d.writeInt(c.cx);d.writeInt(c.cz);d.writeInt(c.sectionY);blob(d,c.palette());
+            }
+            actionColumns(d,field,columns,false);
         }return call(b.toByteArray(),revision);
     }
     static Result delta(Field field,long prior,long revision,List<Change> changes)throws IOException{
