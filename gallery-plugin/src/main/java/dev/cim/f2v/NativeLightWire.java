@@ -13,9 +13,19 @@ import java.util.function.Function;
 final class NativeLightWire {
     static final String KEY="cim.native.light";
     private static final int MAGIC=0x43494d42,VERSION=1,MAX_REQUEST=16*1024*1024;
-    private static final int FULL=0,DELTA=1,DROP=2,SAMPLE=3;
+    private static final int FULL=0,DELTA=1,DROP=2,SAMPLE=3,FULL_CONTEXT=4,DELTA_CONTEXT=5;
     record Field(String world,int centerX,int centerZ,int minY,int height,boolean skylight){}
-    record Column(int cx,int cz,List<byte[]> sections){}
+    record ContextCell(int x,int y,int z,byte[] nativeEntityNbt){
+        ContextCell{nativeEntityNbt=nativeEntityNbt.clone();}
+        @Override public byte[] nativeEntityNbt(){return nativeEntityNbt.clone();}
+    }
+    record ColumnContext(boolean complete,List<ContextCell> cells,byte[] nativeAuxCompoundNbt){
+        ColumnContext{cells=List.copyOf(cells);nativeAuxCompoundNbt=nativeAuxCompoundNbt==null?null:nativeAuxCompoundNbt.clone();if(!complete&&(!cells.isEmpty()||nativeAuxCompoundNbt!=null))throw new IllegalArgumentException("incomplete source context cannot carry data");}
+        @Override public byte[] nativeAuxCompoundNbt(){return nativeAuxCompoundNbt==null?null:nativeAuxCompoundNbt.clone();}
+    }
+    record Column(int cx,int cz,List<byte[]> sections,ColumnContext context){
+        Column(int cx,int cz,List<byte[]> sections){this(cx,cz,sections,new ColumnContext(false,List.of(),null));}
+    }
     record Change(int cx,int cz,int sectionY,byte[] palette){}
     record SamplePos(int x,int y,int z){}
     record Sample(int block,int sky,boolean occludes,int emission){}
@@ -29,6 +39,7 @@ final class NativeLightWire {
         return bridge instanceof Function<?,?> f?(Function<byte[],byte[]>)f:null;
     }
     static boolean available(){return entry()!=null;}
+    static boolean contextAvailable(){return available()&&"1".equals(System.getProperty("cim.native.light.context.version"));}
     private static void header(DataOutputStream d,Field f,int op,long revision,long prior)throws IOException{
         if(f.world().isBlank()||f.world().length()>128||f.height()<16||f.height()>1024||f.height()%16!=0||f.minY()%16!=0)throw new IOException("invalid bounded original source world");
         d.writeInt(MAGIC);d.writeInt(VERSION);d.writeByte(op);d.writeUTF(f.world());d.writeInt(f.centerX());d.writeInt(f.centerZ());d.writeLong(revision);d.writeLong(prior);
@@ -40,12 +51,41 @@ final class NativeLightWire {
     static Result full(Field field,long revision,List<Column> columns)throws IOException{
         if(columns.size()!=9)throw new IOException("source field needs full 3x3 columns");
         var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
-            header(d,field,FULL,revision,-1);d.writeInt(columns.size());
+            boolean dynamic=columns.stream().anyMatch(c->c.context.complete);if(dynamic&&!contextAvailable())throw new IOException("original source context protocol unavailable");
+            header(d,field,dynamic?FULL_CONTEXT:FULL,revision,-1);d.writeInt(columns.size());
             var coords=new HashSet<String>();
             for(var c:columns){
                 if(Math.abs(c.cx()-field.centerX())>1||Math.abs(c.cz()-field.centerZ())>1||!coords.add(c.cx()+":"+c.cz())||c.sections().size()!=field.height()/16)throw new IOException("incomplete authoritative source column");
-                d.writeInt(c.cx());d.writeInt(c.cz());d.writeInt(c.sections().size());for(var s:c.sections())blob(d,s);
+                d.writeInt(c.cx());d.writeInt(c.cz());d.writeInt(c.sections().size());for(var s:c.sections())blob(d,s);if(dynamic)context(d,field,c);
             }
+        }return call(b.toByteArray(),revision);
+    }
+    private static void nativeTag(DataOutputStream d,byte[] original)throws IOException{
+        if(original==null||original.length<=0||original.length>262144)throw new IOException("bounded original native context NBT");
+        d.writeInt(original.length);d.write(original);
+    }
+    private static void context(DataOutputStream d,Field field,Column col)throws IOException{
+        var c=col.context;d.writeBoolean(c.complete);if(!c.complete)return;
+        if(c.cells.size()>4096)throw new IOException("original dynamic context capacity");
+        var seen=new HashSet<SamplePos>();d.writeInt(c.cells.size());
+        for(var e:c.cells){var pos=new SamplePos(e.x,e.y,e.z);if(e.x>>4!=col.cx||e.z>>4!=col.cz||e.y<field.minY||e.y>=field.minY+field.height||!seen.add(pos))throw new IOException("original dynamic context outside source column");
+            d.writeInt(e.x);d.writeInt(e.y);d.writeInt(e.z);nativeTag(d,e.nativeEntityNbt);}
+        d.writeBoolean(c.nativeAuxCompoundNbt!=null);if(c.nativeAuxCompoundNbt!=null)nativeTag(d,c.nativeAuxCompoundNbt);
+    }
+    /** Full original auxiliary+BE context per column, even when only receipt
+     * metadata changed. No partial data guessed from original material name. */
+    static Result deltaWithContext(Field field,long prior,long revision,List<Change> changes,List<Column> columns)throws IOException{
+        if(!contextAvailable())throw new IOException("original source context protocol unavailable");
+        if(revision<=prior||changes.size()>9*field.height()/16||columns.size()!=9)throw new IOException("invalid source context delta");
+        var b=new ByteArrayOutputStream();try(var d=new DataOutputStream(b)){
+            header(d,field,DELTA_CONTEXT,revision,prior);d.writeInt(changes.size());
+            var coords=new HashSet<String>();
+            for(var c:changes){
+                if(Math.abs(c.cx()-field.centerX())>1||Math.abs(c.cz()-field.centerZ())>1||c.sectionY()<(field.minY()>>4)||c.sectionY()>=(field.minY()+field.height())>>4||!coords.add(c.cx()+":"+c.cz()+":"+c.sectionY()))throw new IOException("invalid source section change");
+                d.writeInt(c.cx());d.writeInt(c.cz());d.writeInt(c.sectionY());blob(d,c.palette());
+            }
+            d.writeInt(columns.size());coords.clear();
+            for(var c:columns){if(Math.abs(c.cx-field.centerX)>1||Math.abs(c.cz-field.centerZ)>1||!coords.add(c.cx+":"+c.cz))throw new IOException("invalid original context boundary");d.writeInt(c.cx);d.writeInt(c.cz);context(d,field,c);}
         }return call(b.toByteArray(),revision);
     }
     static Result delta(Field field,long prior,long revision,List<Change> changes)throws IOException{
