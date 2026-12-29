@@ -73,6 +73,15 @@ final class NativeDirectRendererProbe {
             if(targets==null){var p=new ArrayList<BlockPos>();for(var input:System.getProperty("cim.nativeWorldEntityPositions","").split(";")){var xyz=input.split(",");if(xyz.length!=3)throw new IllegalArgumentException("native direct fixture positions");p.add(new BlockPos(Integer.parseInt(xyz[0]),Integer.parseInt(xyz[1]),Integer.parseInt(xyz[2])));}if(p.isEmpty()||p.size()>32)throw new IllegalArgumentException("bounded direct positions");targets=List.copyOf(p);}
             Path out=Path.of(OUTPUT).toAbsolutePath();Files.createDirectories(out.getParent());Path blobs=out.getParent().resolve("instance-blobs");
             writeBlockRegistry(out);
+            Map<String,Object> lightmap=null; Map<String,Object> lightColumns=null;
+            if(Boolean.getBoolean("cim.nativeDirectLightmapProof")){
+                try{lightmap=captureLightmap(mc,delta,out.getParent());}
+                catch(Exception|LinkageError gap){lightmap=Map.of("lightmapGap",gap.toString());}
+            }
+            if(Boolean.getBoolean("cim.nativeDirectSectionLightProof")){
+                try{lightColumns=captureLightColumns(mc,targets.getFirst(),out.getParent());}
+                catch(Exception|LinkageError gap){lightColumns=Map.of("lightColumnGap",gap.toString());}
+            }
             for(var pos:targets){
                 // The native base-model route is independent of block entities.
                 // A regular mod block uses the same original renderer, model
@@ -89,13 +98,73 @@ final class NativeDirectRendererProbe {
                 String contextKey=pos.toShortString()+"|"+stateKey+"|"+JSON.toJson(context);
                 if(UNIQUE_CONTEXT&&seenContexts.contains(contextKey))continue;
                 var r=new LinkedHashMap<String,Object>();r.put("frame",frame);r.put("gameTime",mc.level.getGameTime());r.put("partial",delta.getGameTimeDeltaPartialTick(true));r.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));
-                r.put("sourceEntityType",entity==null?"none":BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceBlockId",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());r.put("sourceRenderer",renderer==null?"none":renderer.getClass().getName());r.put("sourceBlockState",stateKey);r.put("sourceContext",context);
+                r.put("sourceEntityType",entity==null?"none":BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceBlockId",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());r.put("sourceRenderer",renderer==null?"none":renderer.getClass().getName());r.put("sourceBlockState",stateKey);r.put("sourceContext",context);if(lightmap!=null)r.put("sourceLighting",lightmap);if(lightColumns!=null)r.put("sourceWorldLight",lightColumns);
                 try{r.put("layers",renderer==null?List.of():capture(mc,entity,renderer,delta.getGameTimeDeltaPartialTick(true),blobs));}
                 catch(Exception|LinkageError gap){r.put("layers",List.of());r.put("directGap",gap.toString());}
                 if(base){try{r.put("baseLayers",captureBase(mc,pos,blobs));}catch(Exception|LinkageError gap){r.put("baseGap",gap.toString());}}
                 Files.writeString(out,JSON.toJson(r)+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);receipts++;if(UNIQUE_CONTEXT)seenContexts.add(contextKey);
             }
         }catch(Exception|LinkageError e){failed=true;org.slf4j.LoggerFactory.getLogger("cimscene").warn("Native direct raw mesh proof stopped",e);}
+    }
+    /** Observe the actual native 1.21.1 lightmap after its ordinary update.
+     * Raw RGBA bytes are source-produced, not a guessed brightness curve.
+     * Optional proof only; per-world daylight and block light remain dynamic.
+     */
+    private static Map<String,Object> captureLightmap(Minecraft mc,net.minecraft.client.DeltaTracker delta,Path parent)throws Exception{
+        var light=mc.gameRenderer.lightTexture();
+        var image=(com.mojang.blaze3d.platform.NativeImage)field(light,"lightPixels");
+        if(image.getWidth()!=16||image.getHeight()!=16)throw new IllegalStateException("unknown native lightmap extent");
+        var raw=new byte[16*16*4];int i=0;
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+            int abgr=image.getPixelRGBA(x,y);
+            for(int shift=0;shift<32;shift+=8)raw[i++]=(byte)(abgr>>>shift);
+        }
+        String id=write(parent.resolve("source-lightmaps"),raw);
+        float partial=delta.getGameTimeDeltaPartialTick(true);
+        var r=new LinkedHashMap<String,Object>();
+        r.put("sourceLightmapSha256",id);r.put("format","RGBA8, x=block light, y=sky light, native image row order");
+        r.put("dayTime",mc.level.getDayTime());r.put("skyDarken",mc.level.getSkyDarken(partial));r.put("gamma",mc.options.gamma().get());
+        r.put("blockLightRedFlicker",field(light,"blockLightRedFlicker"));r.put("dimension",mc.level.dimension().location().toString());
+        r.put("darkenWorld",mc.gameRenderer.getDarkenWorldAmount(partial));
+        return r;
+    }
+    /** Optional exact world-light transport proof. Capture vanilla's own
+     * nibble storage, indexed by source light section, not estimated from
+     * model material or visible screen pixels. Absent data is distinct
+     * from a native all-zero section. This source client proof does not
+     * require GPU readback; the authoritative source server can export the
+     * same light engine data structure for headless hosting.
+     */
+    private static Map<String,Object> captureLightColumns(Minecraft mc,BlockPos center,Path parent)throws Exception{
+        var level=mc.level;var engine=level.getLightEngine();
+        int lo=engine.getMinLightSection(),hi=engine.getMaxLightSection();
+        if(hi<=lo||hi-lo>64)throw new IllegalStateException("unknown source light section extent");
+        var columns=new ArrayList<Map<String,Object>>();
+        int cx=center.getX()>>4,cz=center.getZ()>>4;
+        for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+            int x=cx+dx,z=cz+dz;
+            var col=new LinkedHashMap<String,Object>();col.put("chunkX",x);col.put("chunkZ",z);
+            if(!level.hasChunk(x,z)){col.put("gap","source chunk not loaded");columns.add(col);continue;}
+            for(var layer:List.of(net.minecraft.world.level.LightLayer.SKY,net.minecraft.world.level.LightLayer.BLOCK)){
+                var listener=engine.getLayerListener(layer);var sections=new ArrayList<Map<String,Object>>();
+                for(int y=lo;y<hi;y++){
+                    var data=listener.getDataLayerData(net.minecraft.core.SectionPos.of(x,y,z));
+                    var section=new LinkedHashMap<String,Object>();section.put("sectionY",y);
+                    if(data==null)section.put("state","absent");
+                    else if(data.isEmpty())section.put("state","zero");
+                    else{
+                        byte[] bytes=data.copy().getData();if(bytes.length!=2048)throw new IllegalStateException("unknown nibble layout");
+                        section.put("state","bytes");section.put("sha256",write(parent.resolve("source-light-sections"),bytes));
+                    }
+                    sections.add(section);
+                }
+                col.put(layer==net.minecraft.world.level.LightLayer.SKY?"sky":"block",sections);
+            }
+            columns.add(col);
+        }
+        var result=new LinkedHashMap<String,Object>();result.put("minLightSection",lo);result.put("maxLightSectionExclusive",hi);result.put("dimension",level.dimension().location().toString());result.put("columns",columns);
+        byte[] raw=JSON.toJson(result).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return Map.of("sourceLightColumnsSha256",write(parent.resolve("source-light-columns"),raw),"sourceLightColumnCount",columns.size());
     }
     private static Object field(Object o,String field)throws Exception{for(Class<?> c=o.getClass();c!=null;c=c.getSuperclass())try{var f=c.getDeclaredField(field);f.setAccessible(true);return f.get(o);}catch(NoSuchFieldException ignored){}throw new NoSuchFieldException(field);}
     private static String write(Path dir,byte[] bytes)throws Exception{Files.createDirectories(dir);String h=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));Path p=dir.resolve(h+".bin");if(!Files.exists(p))Files.write(p,bytes);else if(!Arrays.equals(Files.readAllBytes(p),bytes))throw new IllegalStateException("native mesh identity collision");return h;}

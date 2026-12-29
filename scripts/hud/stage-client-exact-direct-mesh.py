@@ -36,7 +36,7 @@ def plan_source_atlas(sources,faces,max_side=4096):
   half*=2
  raise ValueError(f"source atlas exceeds {max_side} texture bound; needs split mesh")
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--rigid-part-manifest',type=pathlib.Path);a=p.parse_args();rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('source',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--include-base',action='store_true');p.add_argument('--rigid-part-manifest',type=pathlib.Path);p.add_argument('--center-light-manifest',type=pathlib.Path);a=p.parse_args();center=json.loads(a.center_light_manifest.read_text())['certifiedMeshes'] if a.center_light_manifest else {};rigid=json.loads(a.rigid_part_manifest.read_text()) if a.rigid_part_manifest else {};z=zipfile.ZipFile(a.base);new={};selected={};groups={};unsupported=[]
  def blob(folder,h):
   b=(a.source/folder/(h+'.bin')).read_bytes();assert base.sha(b)==h;return b
  for line in (a.source/'direct.jsonl').open():
@@ -77,6 +77,9 @@ def main():
   for h,img in sources.items():
    x,y=where[h];w,hgt=img.size;assert y+hgt+16<=height
    padded=np.pad(np.array(img),((16,16),(16,16),(0,0)),mode='edge');atlas.paste(Image.fromarray(padded),(x-16,y-16));assert atlas.crop((x,y,x+w,y+hgt)).tobytes()==img.tobytes();where[h]=(x,y)
+  center_light=l['vertices'] in center
+  if center_light:
+   c=center[l['vertices']];assert c['role']==role and c['sourceBlockState']==r['sourceBlockState'] and c['shader']==shader and len(c['nativeCenterValues'])>=2 and all(x['matchesCenter'] for x in c['observations'])
   cutout=shader!='rendertype_solid';mode=rigid.get(l['vertices'],{}).get('mode','static');assert mode in ('static','yaw-grid','translation','yaw-state');elements=[];faceTints=[];maxposerr=0.;maxuverr=0.
   for f in binding['faces']:
    k=f['face'];point=f.get('pointSample');s=point or f['originalSprite'];u0,v0,u1,v1=s.get('atlasBounds',(0,0,1,1));sx,sy=where[s['sourceImageSha256']];x=metadata_x+(k%8)*64+1;y=(k//8)*8+1;corners=[(x,y),(x,y+4),(x+32,y+4),(x+32,y)];assert y+4<height
@@ -85,11 +88,11 @@ def main():
    if cutout:atlas.putpixel((x+22,y+2),(0,0,0,0))
    for j,(mx,my) in enumerate(corners):
     at=(k*4+j)*32;pos=np.array(struct.unpack_from('<3f',raw,at))-.5;color=struct.unpack_from('<4B',raw,at+12);u,v=struct.unpack_from('<2f',raw,at+16);light=struct.unpack_from('<2h',raw,at+24);norm=np.maximum(-1,np.array(struct.unpack_from('<3b',raw,at+28))/127.);assert all(0<=v<=240 for v in light)
-    uvx=sx+.5 if point else sx+(u-u0)/(u1-u0)*s['frameWidth'];uvy=sy+.5 if point else sy+(v-v0)/(v1-v0)*s['frameHeight'];payload=struct.pack('<8f8B',*pos,uvx-mx,uvy-my,*norm,*color,*light,j,int(cutout))+b'\0\0';base.pack_rgb(atlas,mx,my,(b'\xf9\x39\xc6' if mode=='yaw-state' else b'\xf9\x39\xc5')+payload+(b'\x3e\xb8\x0c' if mode=='yaw-state' else b'\x3e\xb8\x0b'));decoded=struct.unpack_from('<8f',payload);maxposerr=max(maxposerr,float(np.linalg.norm(decoded[:3]-pos)));maxuverr=max(maxuverr,abs(decoded[3]+mx-uvx),abs(decoded[4]+my-uvy))
+    uvx=sx+.5 if point else sx+(u-u0)/(u1-u0)*s['frameWidth'];uvy=sy+.5 if point else sy+(v-v0)/(v1-v0)*s['frameHeight'];payload=struct.pack('<8f8B',*pos,uvx-mx,uvy-my,*norm,*color,*light,j,int(cutout))+bytes((int(center_light),0));base.pack_rgb(atlas,mx,my,(b'\xf9\x39\xc6' if mode=='yaw-state' else b'\xf9\x39\xc5')+payload+(b'\x3e\xb8\x0c' if mode=='yaw-state' else b'\x3e\xb8\x0b'));decoded=struct.unpack_from('<8f',payload);maxposerr=max(maxposerr,float(np.linalg.norm(decoded[:3]-pos)));maxuverr=max(maxuverr,abs(decoded[3]+mx-uvx),abs(decoded[4]+my-uvy))
    if mode!='static':
     colors=[struct.unpack_from('<4B',raw,(k*4+j)*32+12) for j in range(4)];assert all(c==colors[0] and c[0]==c[1]==c[2] and c[3]==255 for c in colors);faceTint=(colors[0][0]<<16) if mode=='yaw-state' else (174<<16)|(colors[0][0]<<8)|(85 if mode=='yaw-grid' else 86);faceTints.append({'type':'minecraft:custom_model_data','index':k,'default':faceTint})
    elements.append({'from':[7,7,7] if mode=='yaw-grid' else [0,0,0],'to':[9,9,9] if mode=='yaw-grid' else [16,16,16],'faces':{'south':{'uv':[(x+.5)*16/width,(y+.5)*16/height,(x+32+.5)*16/width,(y+4+.5)*16/height],'texture':'#data','tintindex':k if mode!='static' else 0}}})
-  ident=l['vertices'];name='cim_client_direct/'+ident;ref='c-imagine:'+name;sprite='c-imagine:block/'+name;model={'parent':'minecraft:block/block','textures':{'data':sprite,'particle':sprite},'elements':elements};node={'model':{'type':'minecraft:model','model':ref,'tints':faceTints if mode!='static' else [{'type':'minecraft:constant','value':(174<<16)|0x1234}]}};png=io.BytesIO();atlas.save(png,format='PNG');new[f'assets/c-imagine/models/{name}.json']=json.dumps(model,separators=(',',':')).encode();new[f'assets/c-imagine/items/{name}.json']=json.dumps(node,separators=(',',':')).encode();new[f'assets/c-imagine/textures/block/{name}.png']=png.getvalue();report.append({'type':type,'role':role,'sourceBlockState':state,'sourceMesh':ident,'sourceVertexCount':n,'sourceFaces':n//4,'sourceShader':shader,'carrierMode':mode,'originalSprites':len(sources),'itemModel':ref,'atlasSize':[width,height],'positionMetadataError':maxposerr,'uvMetadataErrorTexels':maxuverr,'sourceGameTime':r['gameTime']})
+  ident=l['vertices'];name='cim_client_direct/'+ident;ref='c-imagine:'+name;sprite='c-imagine:block/'+name;model={'parent':'minecraft:block/block','textures':{'data':sprite,'particle':sprite},'elements':elements};node={'model':{'type':'minecraft:model','model':ref,'tints':faceTints if mode!='static' else [{'type':'minecraft:constant','value':(174<<16)|0x1234}]}};png=io.BytesIO();atlas.save(png,format='PNG');new[f'assets/c-imagine/models/{name}.json']=json.dumps(model,separators=(',',':')).encode();new[f'assets/c-imagine/items/{name}.json']=json.dumps(node,separators=(',',':')).encode();new[f'assets/c-imagine/textures/block/{name}.png']=png.getvalue();report.append({'type':type,'role':role,'sourceBlockState':state,'sourceMesh':ident,'sourceVertexCount':n,'sourceFaces':n//4,'sourceShader':shader,'carrierMode':mode,'lightMode':'certifiedSourceCenter' if center_light else 'capturedSourceVertex','originalSprites':len(sources),'itemModel':ref,'atlasSize':[width,height],'positionMetadataError':maxposerr,'uvMetadataErrorTexels':maxuverr,'sourceGameTime':r['gameTime']})
  assert report
  groupReported=[]
  if a.include_base:
@@ -138,7 +141,7 @@ void main() {''');insert=shader.index('    cimCrackStage =');shader=shader[:inse
                 cimNormal.xz=vec2(cs.x*cimNormal.x+cs.y*cimNormal.z,-cs.y*cimNormal.x+cs.x*cimNormal.z);
             }else cimPosition+=local-carrier;
             cimColor=directYawState?vec4(vec3(float(mark.r)/255.0),1.0):(mark.b==85||mark.b==86)?vec4(vec3(float(mark.g)/255.0),1.0):vec4(cimDirectByte(p,32),cimDirectByte(p,33),cimDirectByte(p,34),cimDirectByte(p,35))/255.0;
-            cimLight=ivec2(cimDirectByte(p,36),cimDirectByte(p,37));cimUv=(vec2(p)+vec2(cimDirectFloat(p,3),cimDirectFloat(p,4)))/vec2(extent);cimDirect=true;cimDirectCutout=int(cimDirectByte(p,39));
+            cimLight=cimDirectByte(p,40)==1u?UV2:ivec2(cimDirectByte(p,36),cimDirectByte(p,37));cimUv=(vec2(p)+vec2(cimDirectFloat(p,3),cimDirectFloat(p,4)))/vec2(extent);cimDirect=true;cimDirectCutout=int(cimDirectByte(p,39));
         }
     }
 '''+shader[insert:];shader=shader.replace('vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, cimNormal, cimColor);','vertexColor = cimDirect ? cimColor : minecraft_mix_light(Light0_Direction, Light1_Direction, cimNormal, cimColor);').replace('lightMapColor = sample_lightmap(Sampler2, cimLight);','lightMapColor = cimDirect ? texture(Sampler2,clamp(vec2(cimLight)/256.0,vec2(0.5/16.0),vec2(15.5/16.0))) : sample_lightmap(Sampler2, cimLight);').replace('overlayColor = texelFetch(Sampler1, UV1, 0);','overlayColor = cimDirect ? vec4(0.0,0.0,0.0,1.0) : texelFetch(Sampler1, UV1, 0);');new[path]=shader.encode()

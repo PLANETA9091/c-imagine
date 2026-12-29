@@ -88,3 +88,28 @@ the candidate pack (3,964 + 3,681 images) found zero unintended
 two-marker RGB matches and zero decoding failures; 804 intended
 metadata pairs. Actual baked atlas cross-sprite boundaries and sampled
 vertex coordinates are additional verification gates.
+
+### Source-era light transfer and native world light (Dec 29)
+
+Actual source 1.21.1 client captured same-camera noon, midnight, and
+midnight with a torch, plus native 16×16 RGBA lightmap bytes and original
+raw source renderer buffers. The independent ordinary Overworld transfer
+evaluation matched all 59 captured lightmaps byte-for-byte (45,312 RGB
+channels). Target 26.3 uses a changed GPU lightmap algorithm; candidate
+compatibility pass keeps the target's actual per-frame lightmap uniforms,
+uses the source-era channel transfer, and is restricted to private
+Overworld QA pending exact dimension/weather/status-effect tests.
+Actual target stock vs candidate near-floor RGB error against source at
+midnight improved 5.81→2.92/255. Other regions mixed; candidate HUD was
+visible, so full-frame comparison is not equivalent. Torch still exposed
+static vertex light: source burner base all 148 vertices actually track
+native center light precisely 128→192; emissive direct 24 vertices stay
+full-bright 240. This is measured across 54 native source observations
+with identical non-light geometry; new source-center certificate and
+target item shader branch are staged, live validation pending.
+Source per-section light export and native 26.3 packet proof compile:
+actual native 2048-byte nibble layers, no guessed propagation. Source
+capture and target chunk rebuild still pending. Do not deploy the QA
+light emitter/display/packet fixtures to real worlds. Broad 15-state
+terrain run loaded and rendered first state, but terminated due a native
+LLVM/llvmpipe SIGSEGV; no full 15-state target pass claimed.
