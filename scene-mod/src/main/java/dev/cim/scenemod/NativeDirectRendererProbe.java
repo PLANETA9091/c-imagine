@@ -1,0 +1,74 @@
+package dev.cim.scenemod;
+
+import com.google.gson.Gson;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import java.lang.reflect.*;
+import java.nio.*;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.*;
+
+/** Optional original direct renderer geometry observer. Keep the actual native
+ * BufferBuilder and vertex format: no TSV rounding, discarded normal fields,
+ * assumed source triangles, or reconstructed colors. Original instancers are
+ * captured independently. Unsupported material/topology is explicit. */
+final class NativeDirectRendererProbe {
+    private static final String OUTPUT=System.getProperty("cim.nativeDirectRendererProof");
+    private static final Gson JSON=new Gson();
+    private static int frame,receipts;
+    private static List<BlockPos> targets;
+    private static boolean failed;
+    private NativeDirectRendererProbe(){}
+    static void frame(Minecraft mc,net.minecraft.client.DeltaTracker delta){
+        if(OUTPUT==null||failed||mc.level==null||mc.screen!=null||++frame%12!=0||receipts>=384)return;
+        try{
+            if(targets==null){var p=new ArrayList<BlockPos>();for(var input:System.getProperty("cim.nativeWorldEntityPositions","").split(";")){var xyz=input.split(",");if(xyz.length!=3)throw new IllegalArgumentException("native direct fixture positions");p.add(new BlockPos(Integer.parseInt(xyz[0]),Integer.parseInt(xyz[1]),Integer.parseInt(xyz[2])));}if(p.isEmpty()||p.size()>32)throw new IllegalArgumentException("bounded direct positions");targets=List.copyOf(p);}
+            Path out=Path.of(OUTPUT).toAbsolutePath();Files.createDirectories(out.getParent());Path blobs=out.getParent().resolve("instance-blobs");
+            for(var pos:targets){var entity=mc.level.getBlockEntity(pos);if(entity==null)continue;var renderer=mc.getBlockEntityRenderDispatcher().getRenderer(entity);if(renderer==null)continue;
+                var r=new LinkedHashMap<String,Object>();r.put("frame",frame);r.put("gameTime",mc.level.getGameTime());r.put("partial",delta.getGameTimeDeltaPartialTick(true));r.put("pos",List.of(pos.getX(),pos.getY(),pos.getZ()));r.put("sourceEntityType",BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).toString());r.put("sourceRenderer",renderer.getClass().getName());r.put("sourceBlockState",net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(mc.level.getBlockState(pos)));r.put("layers",capture(mc,entity,renderer,delta.getGameTimeDeltaPartialTick(true),blobs));
+                if(Boolean.getBoolean("cim.nativeDirectBaseModels")){try{r.put("baseLayers",captureBase(mc,pos,blobs));}catch(Exception|LinkageError gap){r.put("baseGap",gap.toString());}}Files.writeString(out,JSON.toJson(r)+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);receipts++;
+            }
+        }catch(Exception|LinkageError e){failed=true;org.slf4j.LoggerFactory.getLogger("cimscene").warn("Native direct raw mesh proof stopped",e);}
+    }
+    private static Object field(Object o,String field)throws Exception{for(Class<?> c=o.getClass();c!=null;c=c.getSuperclass())try{var f=c.getDeclaredField(field);f.setAccessible(true);return f.get(o);}catch(NoSuchFieldException ignored){}throw new NoSuchFieldException(field);}
+    private static String write(Path dir,byte[] bytes)throws Exception{Files.createDirectories(dir);String h=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));Path p=dir.resolve(h+".bin");if(!Files.exists(p))Files.write(p,bytes);else if(!Arrays.equals(Files.readAllBytes(p),bytes))throw new IllegalStateException("native mesh identity collision");return h;}
+    private static byte[] copy(ByteBuffer in){var b=in.duplicate();byte[] raw=new byte[b.remaining()];b.get(raw);return raw;}
+    private record Slot(ByteBufferBuilder bytes,BufferBuilder vertices){}
+    @SuppressWarnings({"rawtypes","unchecked"})
+    private static List<Map<String,Object>> capture(Minecraft mc,BlockEntity entity,BlockEntityRenderer renderer,float partial,Path blobs)throws Exception{
+        return captureBuffers(blobs,buffers->renderer.render(entity,partial,new PoseStack(),buffers,LevelRenderer.getLightColor(mc.level,entity.getBlockPos()),net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY));
+    }
+    private static List<Map<String,Object>> captureBase(Minecraft mc,BlockPos pos,Path blobs)throws Exception{
+        var world=mc.level;var state=world.getBlockState(pos);if(state.getRenderShape()!=net.minecraft.world.level.block.RenderShape.MODEL)return List.of();
+        var dispatcher=mc.getBlockRenderer();var model=dispatcher.getBlockModel(state);var data=model.getModelData(world,pos,state,world.getModelData(pos));
+        long seed=state.getSeed(pos);var random=net.minecraft.util.RandomSource.create(seed);
+        return captureBuffers(blobs,buffers->{for(var type:model.getRenderTypes(state,random,data)){random.setSeed(seed);dispatcher.renderBatched(state,pos,world,new PoseStack(),buffers.getBuffer(type),true,random,data,type);}});
+    }
+    private static List<Map<String,Object>> captureBuffers(Path blobs,java.util.function.Consumer<MultiBufferSource> submission)throws Exception{
+        var slots=new LinkedHashMap<RenderType,Slot>();MultiBufferSource buffers=type->{var old=slots.get(type);if(old==null){if(slots.size()>=64)throw new IllegalStateException("native direct material cap");var bytes=new ByteBufferBuilder(4096);old=new Slot(bytes,new BufferBuilder(bytes,type.mode(),type.format()));slots.put(type,old);}return old.vertices;};
+        var rows=new ArrayList<Map<String,Object>>();try{
+            submission.accept(buffers);
+            for(var e:slots.entrySet())try(MeshData mesh=e.getValue().vertices.build()){
+                if(mesh==null)continue;var type=e.getKey();var draw=mesh.drawState();var format=draw.format();byte[] v=copy(mesh.vertexBuffer());if(v.length!=draw.vertexCount()*format.getVertexSize()||v.length>8*1024*1024)throw new IllegalStateException("native direct vertex extent");String id=write(blobs,v);
+                var r=new LinkedHashMap<String,Object>();r.put("vertices",id);r.put("vertexCount",draw.vertexCount());r.put("indexCount",draw.indexCount());r.put("mode",draw.mode().toString());r.put("vertexStride",format.getVertexSize());r.put("indexType",draw.indexType().toString());r.put("nativeRenderType",type.toString());
+                var elements=new ArrayList<Map<String,Object>>();for(var vef:format.getElements())elements.add(Map.of("attribute",format.getElementName(vef),"offset",format.getOffset(vef),"usage",vef.usage().toString(),"type",vef.type().toString(),"count",vef.count(),"bytes",vef.byteSize()));r.put("layout",elements);
+                byte[] idx=null;ByteBuffer ib=mesh.indexBuffer();if(ib!=null){idx=copy(ib);r.put("actualIndexBytes",write(blobs,idx));}else r.put("indexMode","native implicit sequential "+draw.mode());
+                try{
+                    Object state=field(type,"state");var mat=new LinkedHashMap<String,Object>();Object shaderState=field(state,"shaderState");Object shaderRef=field(shaderState,"shader");if(shaderRef instanceof Optional<?> sh&&sh.isPresent()&&sh.get() instanceof java.util.function.Supplier<?> supplier&&supplier.get() instanceof ShaderInstance nativeShader){mat.put("originalShaderName",nativeShader.getName());mat.put("originalVertexProgram",nativeShader.getVertexProgram().getName());mat.put("originalFragmentProgram",nativeShader.getFragmentProgram().getName());}for(String k:List.of("shaderState","transparencyState","depthTestState","cullState","lightmapState","overlayState","layeringState","outputState","texturingState","writeMaskState","colorLogicState"))mat.put(k,String.valueOf(field(state,k)));Object texture=field(state,"textureState");Object tex=field(texture,"texture");if(!(tex instanceof Optional<?> opt)||opt.isEmpty())throw new IllegalStateException("native texture state has no single bound texture");String texName=opt.get().toString();mat.put("texture",texName);boolean blur=(Boolean)field(texture,"blur");mat.put("blur",blur);mat.put("mipmap",field(texture,"mipmap"));r.put("material",mat);
+                    // Native BLOCK (32 bytes) and NEW_ENTITY (36 bytes) have the same
+                    // actual UV0 offset. Verify it; preserve all other fields.
+                    if(draw.mode()!=VertexFormat.Mode.QUADS||(format.getVertexSize()!=36&&format.getVertexSize()!=32)||!format.contains(VertexFormatElement.UV0)||format.getOffset(VertexFormatElement.UV0)!=16||draw.vertexCount()%4!=0||ib!=null){r.put("atlasGap","unsupported direct topology or layout; preserve raw bytes");}
+                    else{var ix=ByteBuffer.allocate(draw.vertexCount()/4*6*4).order(ByteOrder.nativeOrder());for(int q=0;q<draw.vertexCount()/4;q++)for(int k:new int[]{0,1,2,0,2,3})ix.putInt(q*4+k);idx=ix.array();if(draw.indexCount()!=idx.length/4)throw new IllegalStateException("native implicit count mismatch");r.put("canonicalEquivalentQuadIndices",write(blobs,idx));r.put("atlasBinding",NativeInstancedDrawProbe.atlasBindings(texName,id,v,idx,draw.vertexCount(),draw.indexCount(),format.getVertexSize(),blur,blobs));}
+                }catch(Exception|LinkageError gap){r.put("materialOrAtlasGap",gap.toString());}
+                rows.add(r);
+            }
+        }finally{for(var s:slots.values())s.bytes.close();}
+        return rows;
+    }
+}

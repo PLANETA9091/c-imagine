@@ -226,6 +226,7 @@ public final class CimSceneMod {
         NeoForge.EVENT_BUS.addListener(this::onServerTickPost);
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             NeoForge.EVENT_BUS.addListener(this::onClientTickPost);
+            NeoForge.EVENT_BUS.addListener(this::onNativeInstancedFramePost);
             ScreenArt.init();
         }
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()
@@ -7504,8 +7505,13 @@ public final class CimSceneMod {
      * broadcast packet fires only on a server-side flip (once per page) — the
      * override re-arms every tick it is received.
      */
+    private void onNativeInstancedFramePost(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
+        NativeInstancedDrawProbe.frame(net.minecraft.client.Minecraft.getInstance(),event.getPartialTick());
+    }
+
     private void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        NativeWorldEntityRenderProbe.censusTick(mc);
         if (mc.level == null) {
             CLIENT_UNFREEZE_SEEN = false;
             MCMETA_PIN_LOGGED = false;
@@ -7520,6 +7526,8 @@ public final class CimSceneMod {
         }
         PonderRuntimeProbe.tick(mc);
         NativeDoorRenderProbe.tick(mc);
+        NativeWorldEntityRenderProbe.tick(mc);
+        NativeItemParticleProbe.tick(mc);
         NativePlacementGeometryProbe.tick(mc);
         NativeNeighborDecisionProbe.tick(mc);
         pinMcmetaFrameZero(mc);
