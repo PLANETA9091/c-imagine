@@ -3,9 +3,9 @@
 Preserve root, tags, all payload bytes, lists and positions, fail closed."""
 import hashlib,io,struct
 LIMIT=262144
-def ordered(raw):
+def ordered(raw,visual_coords=None):
  if not 4<=len(raw)<=LIMIT:raise ValueError("native compound extent")
- f=io.BytesIO(raw)
+ f=io.BytesIO(raw);seen=set()
  def get(n):
   if not 0<=n<=LIMIT:raise ValueError("native tag extent")
   b=f.read(n)
@@ -34,11 +34,21 @@ def ordered(raw):
     if k>12:raise ValueError("native tag type")
     key=utf()
     if key in c:raise ValueError("duplicate native NBT key")
-    c[key]=bytes([k])+wutf(key)+payload(k,depth+1)
+    if depth==0 and visual_coords is not None and key in (b'x',b'y',b'z'):
+     axis=(b'x',b'y',b'z').index(key)
+     if k!=3 or key in seen:raise ValueError("invalid original entity coordinate")
+     actual=struct.unpack(">i",get(4))[0]
+     if actual!=visual_coords[axis]:raise ValueError("source entity coordinate mismatch")
+     seen.add(key);v=struct.pack(">i",0)
+    else:v=payload(k,depth+1)
+    c[key]=bytes([k])+wutf(key)+v
    return b"".join(c[k] for k in sorted(c))+b"\x00"
   raise ValueError("unknown native NBT tag")
  if unsigned()!=10:raise ValueError("native root compound")
  result=b"\x0a"+wutf(utf())+payload(10,0)
+ if visual_coords is not None and seen!={b'x',b'y',b'z'}:raise ValueError("incomplete original entity coordinates")
  if f.read(1) or len(result)!=len(raw):raise ValueError("native compound tail/cardinality")
  return result
 def sha256(raw):return hashlib.sha256(ordered(raw)).hexdigest()
+
+def visual_identity(raw,x,y,z):return hashlib.sha256(ordered(raw,(x,y,z))).hexdigest()

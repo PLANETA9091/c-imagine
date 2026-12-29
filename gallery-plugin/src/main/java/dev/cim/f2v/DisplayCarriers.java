@@ -323,6 +323,8 @@ final class DisplayCarriers {
         if (state == null) {
             return null;
         }
+        var observed=NativeObservedMaterialVisual.lookup(at,moddedId,state);
+        if(observed!=null)return observed;
         return BlockLooks.resolve(looks, moddedId, state, at.getX(), at.getY(), at.getZ());
     }
 

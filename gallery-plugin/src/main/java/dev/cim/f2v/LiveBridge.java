@@ -254,10 +254,14 @@ final class LiveBridge {
         String in = "adopt\t" + block.getX() + "\t" + block.getY() + "\t" + block.getZ() + "\t" + blockId
                 + (placed == null ? "" : "\t" + placed)
                 + (blockEntity == null ? "" : "\nbe\t" + blockEntity);
-        if(NativeDynamicContextTrial.requested())in+="\nsource-world\t"+block.getWorld().getUID();
-        if (parse(call(in)).error() != null) {
+        boolean visualContext=NativeObservedMaterialVisual.wants(plugin,placed);
+        if(NativeDynamicContextTrial.requested()||visualContext)in+="\nsource-world\t"+block.getWorld().getUID();
+        if(visualContext)in+="\nnative-visual-context\t1";
+        String adoptionReply=call(in);
+        if (parse(adoptionReply).error() != null) {
             return false;
         }
+        NativeObservedMaterialVisual.adopted(plugin,block,blockId,placed,adoptionReply);
         // 14-e258 THE TICKET LAW: a tracked ticking carrier holds its chunk with a PLUGIN
         // chunk ticket — Paper's chunk GC cannot unload the chunk under the block entity
         // (the measured flap: the tracker released "by chunk-unload" twice inside the

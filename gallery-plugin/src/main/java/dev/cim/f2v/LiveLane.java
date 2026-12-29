@@ -1435,6 +1435,22 @@ boolean liveReady() {
         if(player.getGameMode()!=org.bukkit.GameMode.CREATIVE&&player.getGameMode()!=org.bukkit.GameMode.SURVIVAL)return;
         Block clicked=event.getClickedBlock();
         if(clicked==null||event.useItemInHand()==org.bukkit.event.Event.Result.DENY)return;
+        // A stock client may report the vanilla block behind an invisible
+        // partial input holder. Re-evaluate the authoritative source shape
+        // using the current ray, not the last rendered outline or a cube.
+        Block reported=clicked;
+        var sourceTarget=NativeSelectionOutline.currentSourceSelection(player);
+        org.bukkit.util.RayTraceResult authoritativeHit=null;
+        if(sourceTarget!=null&&carried(sourceTarget)!=null){
+            var exact=sourceShapeHit(player,sourceTarget);
+            var reportedRelative=event.getClickedPosition();
+            var reportedHit=reportedRelative==null?null:reportedRelative.clone().add(reported.getLocation().toVector());
+            double reportedDistance=reportedHit==null?Double.POSITIVE_INFINITY:
+                    reportedHit.distanceSquared(player.getEyeLocation().toVector());
+            if(exact!=null&&(sourceTarget.equals(reported)||exact.getHitPosition().distanceSquared(player.getEyeLocation().toVector())+1e-6<reportedDistance)){
+                clicked=sourceTarget;authoritativeHit=exact;
+            }
+        }
         String clickedId=carried(clicked);
         ItemStack held=player.getInventory().getItemInMainHand();
         String id=itemId(held);
@@ -1450,7 +1466,10 @@ boolean liveReady() {
         try{
             var relative=event.getClickedPosition(); var at=relative==null?null:relative.add(clicked.getLocation().toVector());
             var face=event.getBlockFace();
-            if(clickedId!=null&&clicked.getType()==Material.LIGHT){
+            if(authoritativeHit!=null){
+                at=authoritativeHit.getHitPosition();face=authoritativeHit.getHitBlockFace();
+                if(!clicked.equals(reported))log.info("[cim-native-source-ray] retargeted actual click from "+reported.getLocation()+" to "+clicked.getLocation()+" face="+face);
+            }else if(clickedId!=null&&clicked.getType()==Material.LIGHT){
                 var actual=sourceShapeHit(player,clicked);if(actual==null)return;
                 at=actual.getHitPosition();face=actual.getHitBlockFace();
             }

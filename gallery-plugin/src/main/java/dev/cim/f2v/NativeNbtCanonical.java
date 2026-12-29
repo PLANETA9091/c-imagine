@@ -53,6 +53,31 @@ final class NativeNbtCanonical {
         }
         byte[] result=b.toByteArray();if(result.length!=raw.length)throw new IOException("native tag canonical byte cardinality");return result;
     }
+    /** Separate geometry key: verify all three actual top-level entity
+     * coordinates before normalizing only their values. Never use this for
+     * gameplay receipts. A renderer catalog must independently certify
+     * equivalent original geometry at distinct positions before using it. */
+    static String visualIdentity(byte[] raw,int x,int y,int z)throws IOException{
+        byte[] canonical=ordered(raw);var bytes=new ByteArrayOutputStream();
+        int seen=0;
+        try(var in=new DataInputStream(new ByteArrayInputStream(canonical));var out=new DataOutputStream(bytes)){
+            out.writeByte(in.readUnsignedByte());writeUtf(out,utf(in));
+            for(;;){
+                int type=in.readUnsignedByte();out.writeByte(type);if(type==0)break;
+                byte[] name=utf(in);writeUtf(out,name);
+                int axis=name.length==1?switch(name[0]){case 'x'->0;case 'y'->1;case 'z'->2;default->-1;}: -1;
+                if(axis>=0){
+                    if(type!=3||(seen&(1<<axis))!=0)throw new IOException("invalid original entity coordinate");
+                    int actual=in.readInt(),expected=axis==0?x:axis==1?y:z;
+                    if(actual!=expected)throw new IOException("source entity coordinate mismatch");
+                    seen|=1<<axis;out.writeInt(0);
+                }else payload(in,out,type,1);
+            }
+            if(in.read()!=-1||seen!=7)throw new IOException("incomplete original entity coordinates");
+        }
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));}
+        catch(NoSuchAlgorithmException impossible){throw new AssertionError(impossible);}
+    }
     static String sha256(byte[] raw)throws IOException{
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(ordered(raw)));}
         catch(NoSuchAlgorithmException impossible){throw new AssertionError(impossible);}

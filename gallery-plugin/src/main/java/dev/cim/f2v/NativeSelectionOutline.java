@@ -88,6 +88,14 @@ final class NativeSelectionOutline {
         if(k==null||!k.world().equals(p.getWorld().getUID())||!p.getWorld().isChunkLoaded(k.x()>>4,k.z()>>4))return null;
         return p.getWorld().getBlockAt(k.x(),k.y(),k.z());
     }
+    /** Recompute the nearest exact native source target at action time. A
+     * previous tick's visible outline is never proof of a user's current ray. */
+    static Block currentSourceSelection(Player p){
+        Selected hit=select(p);if(hit==null||hit.shape().boxes().isEmpty())return null;
+        Key k=hit.key();if(!SHAPES.containsKey(k)||!k.world().equals(p.getWorld().getUID())||
+                !p.getWorld().isChunkLoaded(k.x()>>4,k.z()>>4))return null;
+        return p.getWorld().getBlockAt(k.x(),k.y(),k.z());
+    }
     private static void clear(UUID id){
         Visible old=VISIBLE.remove(id);Player p=Bukkit.getPlayer(id);
         if(old==null||p==null||packets==null)return;

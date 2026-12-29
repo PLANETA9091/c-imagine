@@ -36,7 +36,7 @@ final class NativeDynamicContextTrial {
         for(var e:NativeDynamicActionReceipt.parse(reply,world,nonce,expected).entrySet())result.put(e.getKey(),new Evidence(candidates.get(e.getKey()),e.getValue()));
         return Map.copyOf(result);
     }
-    private static Identity current(Plugin plugin,Block b,String exactState){
+    static Identity current(Plugin plugin,Block b,String exactState){
         if(!b.getWorld().isChunkLoaded(b.getX()>>4,b.getZ()>>4))return null;
         var pdc=b.getChunk().getPersistentDataContainer();
         String suffix=b.getX()+"_"+b.getY()+"_"+b.getZ();
@@ -80,6 +80,7 @@ final class NativeDynamicContextTrial {
         var cell=new NativeDynamicContextLedger.Cell(key.world,p);
         if(!ledger.expect(cell,nonce,marker)||!ledger.accept(cell,nonce,marker.generation(),e.observation))return false;
         committed.computeIfAbsent(key,k->new HashMap<>()).put(p,new Committed(marker,Map.copyOf(neighborhood)));
+        NativeObservedMaterialVisual.apply(plugin,b,carriedId,e.observation.state(),e.observation.nativeEntityNbt());
         if(NativeDynamicVisualTrial.enabled()&&!NativeDynamicVisualTrial.apply(plugin,b,carriedId,e.observation))
             plugin.getLogger().warning("[cim-dynamic-visual] actual accepted source context has no exact private visual at "+p);
         NativeLightCoordinator.originalChanged(b);
@@ -112,7 +113,7 @@ final class NativeDynamicContextTrial {
         return ledger.snapshot(w.getUID(),cx,cz,verified);
     }
     static void forgetColumn(World w,int cx,int cz){
-        var key=new ColumnKey(w.getUID(),cx,cz);committed.remove(key);ledger.forgetColumn(w.getUID(),cx,cz);
+        var key=new ColumnKey(w.getUID(),cx,cz);committed.remove(key);ledger.forgetColumn(w.getUID(),cx,cz);NativeObservedMaterialVisual.forgetColumn(w,cx,cz);
     }
-    static void clear(){for(var key:committed.keySet())ledger.forgetWorld(key.world);committed.clear();NativeDynamicVisualTrial.clear();}
+    static void clear(){for(var key:committed.keySet())ledger.forgetWorld(key.world);committed.clear();NativeDynamicVisualTrial.clear();NativeObservedMaterialVisual.clear();}
 }
