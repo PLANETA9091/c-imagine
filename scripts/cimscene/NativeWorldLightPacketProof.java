@@ -60,13 +60,17 @@ public final class NativeWorldLightPacketProof extends JavaPlugin {
     }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
         if(!command.getName().equals("cimlightproof"))return false;
-        if(!(sender instanceof ConsoleCommandSender)||args.length!=0||getServer().getPort()!=25587){
+        boolean localConsole=sender instanceof ConsoleCommandSender
+            || sender instanceof RemoteConsoleCommandSender remote
+               && remote.getAddress() instanceof java.net.InetSocketAddress address
+               && address.getAddress()!=null && address.getAddress().isLoopbackAddress();
+        if(!localConsole||args.length!=0||getServer().getPort()!=25587){
             sender.sendMessage("Refused: private fixture console only");return true;
         }
         var viewer=getServer().getPlayerExact("cimviewer");
         if(!(viewer instanceof CraftPlayer player)){sender.sendMessage("No exact private fixture viewer");return true;}
         try{
-            if(getServer().getOnlinePlayers().size()!=1)throw new IllegalStateException("one isolated viewer required");
+            if(getServer().getOnlinePlayers().size()!=1||player.getAddress()==null||player.getAddress().getAddress()==null||!player.getAddress().getAddress().isLoopbackAddress())throw new IllegalStateException("one isolated local viewer required");
             var handle=player.getHandle();ServerLevel level=handle.level();
             LevelLightEngine engine=level.getLightEngine();
             var source=read(getDataFolder().toPath().resolve("native-light-columns.bin"));

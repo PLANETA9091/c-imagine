@@ -6,7 +6,7 @@ weather, status effects, dynamic lamps and native target controls pass.
 """
 import argparse,json,hashlib,zipfile,pathlib
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('target',type=pathlib.Path);p.add_argument('out',type=pathlib.Path)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('base',type=pathlib.Path);p.add_argument('target',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--source-terrain-sampling',action='store_true')
  a=p.parse_args();key='assets/minecraft/shaders/core/lightmap.fsh'
  with zipfile.ZipFile(a.target)as native,zipfile.ZipFile(a.base)as base:
   shader=native.read(key).decode()
@@ -37,10 +37,18 @@ def main():
     fragColor=vec4(c,1.0);
 }
 '''
+  replacements={key:(head+body).encode()}
+  if a.source_terrain_sampling:
+   terrain_key='assets/minecraft/shaders/core/terrain.vsh'
+   terrain=(base.read(terrain_key)if terrain_key in base.namelist()else native.read(terrain_key)).decode()
+   old='Color * sample_lightmap(Sampler2, UV2)'
+   assert terrain.count(old)==1
+   # Only world terrain lookup. Leave item/UI/entity pipelines alone.
+   replacements[terrain_key]=terrain.replace(old,'Color * texture(Sampler2,clamp(vec2(UV2)/256.0,vec2(0.5/16.0),vec2(15.5/16.0)))').encode()
   with zipfile.ZipFile(a.out,'w',zipfile.ZIP_DEFLATED,compresslevel=1)as out:
    for n in base.namelist():
-    if n!=key:out.writestr(n,base.read(n))
-   out.writestr(key,(head+body).encode())
- r={'targetPackSha1':hashlib.sha1(a.out.read_bytes()).hexdigest(),'sourceTransferScope':'ordinary Overworld, native target time/gamma/sky/local light uniforms; dimension-specific effects and ambient remain unverified','actualTargetMeasured':False,'targetLightmapShaderChanged':True}
+    if n not in replacements:out.writestr(n,base.read(n))
+   for n,data in replacements.items():out.writestr(n,data)
+ r={'targetPackSha1':hashlib.sha1(a.out.read_bytes()).hexdigest(),'sourceTransferScope':'ordinary Overworld, native target time/gamma/sky/local light uniforms; dimension-specific effects and ambient remain unverified','actualTargetMeasured':False,'targetLightmapShaderChanged':True,'sourceTerrainSampling':a.source_terrain_sampling}
  a.out.with_suffix('.json').write_text(json.dumps(r,indent=2));print(r)
 if __name__=='__main__':main()

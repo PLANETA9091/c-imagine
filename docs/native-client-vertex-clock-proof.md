@@ -113,3 +113,19 @@ capture and target chunk rebuild still pending. Do not deploy the QA
 light emitter/display/packet fixtures to real worlds. Broad 15-state
 terrain run loaded and rendered first state, but terminated due a native
 LLVM/llvmpipe SIGSEGV; no full 15-state target pass claimed.
+
+### Actual center-light and native source section follow-up
+
+The same-camera actual target center-light branch now changes with
+the torch, without changing its item model. Source side ROI brightness
+rose 16.775 RGB levels, target original 7.040, fixed-light compatibility
+7.138, center-light 17.730. The torch-lit side source-vs-target error fell
+10.937→2.003/255; source smoke is still absent and broader floor error
+remains. Independently observed true source light engine exported nine
+columns, 26 sections each per sky/block layer: 168 byte-bearing native
+2048-byte layers, 156 zero, 144 absent. Source center nibble decode agrees
+with actual original reported block/sky values 8/15 and 12/15 under torch;
+noon/midnight identical section hash, torch changed. The packet candidate
+preserves the target's actual chunk data; actual native client packet test
+is in progress. A separate QA switch restores source-era terrain light
+lookup coordinates only, leaving ordinary item/UI pipelines untouched.
