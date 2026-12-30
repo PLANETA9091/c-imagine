@@ -1,0 +1,10 @@
+Actual private embedded original source, 2026-12-30 21:38 CET
+Cache eviction: 0/2 observations remain
+Missing, stale, duplicate neighbor data: 3/3 expected native gap responses
+Fresh original receipts: 2/2
+(3,100,2) create:copycat_panel[facing=north,waterlogged=false], create:andesite_casing Item count Int(1), emission 0
+(3,101,3) create:copycat_panel[facing=north,waterlogged=false], create:andesite_casing Item count Int(1), emission 0
+Both typed original source NBT compounds exactly equal saved physical action PDC
+Physical shell counts: 36,36 unchanged
+Source refresh logs: 21:38:50 lower and upper
+No live client pixel or speed claim
