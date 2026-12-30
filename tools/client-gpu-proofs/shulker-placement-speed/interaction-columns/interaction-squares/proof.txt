@@ -1,0 +1,5 @@
+actual native EntityDimensions 9655 random source cube-decomposition shapes, horizontal reduced 1505, interactions 158947→76787→47075, certified square merges 9904
+exact 2x2 control 4→1
+exact 4x4 control 16→1
+exact 8x8 control 64→1
+thin panel collision shells unchanged36; interactions36→6→6
