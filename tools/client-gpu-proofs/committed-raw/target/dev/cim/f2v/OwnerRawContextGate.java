@@ -14,6 +14,8 @@ final class OwnerRawContextGate {
  static boolean copycat(int wire){return (wire&1)!=0&&wire>=48307&&wire<=48333;}
  static Source sourceForTest(int wire,String canonical,boolean air,boolean full,boolean copycat,boolean partial,boolean drawable,String shape){return new Source(wire,canonical,air,full,copycat,partial,drawable,shape);}
  static OwnerRawContextGate forTest(Map<String,Source> s){return new OwnerRawContextGate(s);}
+ // CarrierCollision rounded an exact native rotated edge to "-0"; signed zero is numerically identical. No other coordinate is changed.
+ static String canonicalCollisionMarker(String marker){if(marker==null)return null;String[] values=marker.split(",",-1);for(int i=0;i<values.length;i++)if(values[i].equals("-0"))values[i]="0";return String.join(",",values);}
  static String expectedCollisionMarker(int wire){
   if(!copycat(wire))return null;double[] lo={0,0,0},hi={1,1,1};int axis,sign;
   if(wire<=48321){int facing=(wire-48307)/4;axis=facing<2?2:0;sign=(facing==0||facing==2)?-1:1;if(sign>0)lo[axis]=.5;else hi[axis]=.5;boolean top=(((wire-48307)/2)&1)==0;if(top)lo[1]=.5;else hi[1]=.5;}

@@ -48,7 +48,7 @@ final class NativeRawPaperCommitAdapter {
    var src=gate.source(raw.state());require(src!=null&&src.wire()==raw.wire(),"native source registry/canonical mismatch");
    Block b=world.getBlockAt(at.x(),at.y(),at.z());var pdc=b.getChunk().getPersistentDataContainer();
    String suffix=at.x()+"_"+at.y()+"_"+at.z();String stored=LiveBridge.placedState(plugin,b),marker=pdc.get(new NamespacedKey("cim","disp_"+suffix),PersistentDataType.STRING),
-    door=pdc.get(new NamespacedKey("cim","door_"+suffix),PersistentDataType.STRING),collision=pdc.get(new NamespacedKey("cim","col_"+suffix),PersistentDataType.STRING);
+    door=pdc.get(new NamespacedKey("cim","door_"+suffix),PersistentDataType.STRING),collision=OwnerRawContextGate.canonicalCollisionMarker(pdc.get(new NamespacedKey("cim","col_"+suffix),PersistentDataType.STRING));
    var ids=displays(at);CommittedRawDelta.Kind kind;UUID primary=null;String entitySha=null;var legacy=new LinkedHashMap<Integer,UUID>();
    if(stored==null&&marker==null&&door==null&&ids.isEmpty()){
     if(src.air()){require(b.getType().isAir(),"source air not actual air");kind=CommittedRawDelta.Kind.AIR;}
