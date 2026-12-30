@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_item_particle_proof"
+version="1.0.0"
+displayName="CIM original item particle proof"
+description="Opt-in private read-only source item particle census."
+[[dependencies.cim_item_particle_proof]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"

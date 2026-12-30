@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 : "${CIM_SOURCE_CLASSPATH:?Set CIM_SOURCE_CLASSPATH to local original NeoForge 1.21.1 Java classpath}"
 out="${1:?Output directory}"
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
-for lane in atlas state base-model shape; do
+for lane in atlas state base-model shape item-particle; do
   p="$here/probes/$lane"
   mkdir -p "$out/$lane/classes"
   mapfile -t sources < <(find "$p/src/main/java" -type f -name '*.java' -print)
