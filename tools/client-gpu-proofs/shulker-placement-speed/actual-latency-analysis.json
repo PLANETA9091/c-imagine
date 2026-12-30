@@ -1,0 +1,200 @@
+[
+  {
+    "name": "speed-1-off-place",
+    "mode": "off",
+    "stage": "place",
+    "clickWireMs": 34,
+    "wireSourceMs": 5,
+    "clickSendMs": 184,
+    "sendVisibleMs": 70,
+    "clickVisibleMs": 254,
+    "carrierPlacementMs": 69
+  },
+  {
+    "name": "speed-1-off-copy",
+    "mode": "off",
+    "stage": "copy",
+    "clickWireMs": 45,
+    "wireSourceMs": 4,
+    "clickSendMs": 124,
+    "sendVisibleMs": 16,
+    "clickVisibleMs": 140,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-1-off-mine",
+    "mode": "off",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 98,
+    "sendVisibleMs": 31,
+    "clickVisibleMs": 129,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-2-on-place",
+    "mode": "on",
+    "stage": "place",
+    "clickWireMs": 20,
+    "wireSourceMs": 1,
+    "clickSendMs": 91,
+    "sendVisibleMs": 52,
+    "clickVisibleMs": 143,
+    "carrierPlacementMs": 53
+  },
+  {
+    "name": "speed-2-on-copy",
+    "mode": "on",
+    "stage": "copy",
+    "clickWireMs": 47,
+    "wireSourceMs": 4,
+    "clickSendMs": 60,
+    "sendVisibleMs": 17,
+    "clickVisibleMs": 77,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-2-on-mine",
+    "mode": "on",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 60,
+    "sendVisibleMs": 26,
+    "clickVisibleMs": 86,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-3-on-place",
+    "mode": "on",
+    "stage": "place",
+    "clickWireMs": 20,
+    "wireSourceMs": 1,
+    "clickSendMs": 48,
+    "sendVisibleMs": 36,
+    "clickVisibleMs": 84,
+    "carrierPlacementMs": 15
+  },
+  {
+    "name": "speed-3-on-copy",
+    "mode": "on",
+    "stage": "copy",
+    "clickWireMs": 16,
+    "wireSourceMs": 3,
+    "clickSendMs": 29,
+    "sendVisibleMs": 18,
+    "clickVisibleMs": 47,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-3-on-mine",
+    "mode": "on",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 67,
+    "sendVisibleMs": 25,
+    "clickVisibleMs": 92,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-4-off-place",
+    "mode": "off",
+    "stage": "place",
+    "clickWireMs": 6,
+    "wireSourceMs": 2,
+    "clickSendMs": 33,
+    "sendVisibleMs": 36,
+    "clickVisibleMs": 69,
+    "carrierPlacementMs": 16
+  },
+  {
+    "name": "speed-4-off-copy",
+    "mode": "off",
+    "stage": "copy",
+    "clickWireMs": 10,
+    "wireSourceMs": 1,
+    "clickSendMs": 18,
+    "sendVisibleMs": 12,
+    "clickVisibleMs": 30,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-4-off-mine",
+    "mode": "off",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 53,
+    "sendVisibleMs": 27,
+    "clickVisibleMs": 80,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-5-off-place",
+    "mode": "off",
+    "stage": "place",
+    "clickWireMs": 30,
+    "wireSourceMs": 2,
+    "clickSendMs": 56,
+    "sendVisibleMs": 89,
+    "clickVisibleMs": 145,
+    "carrierPlacementMs": 14
+  },
+  {
+    "name": "speed-5-off-copy",
+    "mode": "off",
+    "stage": "copy",
+    "clickWireMs": 42,
+    "wireSourceMs": 1,
+    "clickSendMs": 47,
+    "sendVisibleMs": 17,
+    "clickVisibleMs": 64,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-5-off-mine",
+    "mode": "off",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 84,
+    "sendVisibleMs": 27,
+    "clickVisibleMs": 111,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-6-on-place",
+    "mode": "on",
+    "stage": "place",
+    "clickWireMs": 7,
+    "wireSourceMs": 2,
+    "clickSendMs": 28,
+    "sendVisibleMs": 49,
+    "clickVisibleMs": 77,
+    "carrierPlacementMs": 10
+  },
+  {
+    "name": "speed-6-on-copy",
+    "mode": "on",
+    "stage": "copy",
+    "clickWireMs": 48,
+    "wireSourceMs": 1,
+    "clickSendMs": 56,
+    "sendVisibleMs": 24,
+    "clickVisibleMs": 80,
+    "carrierPlacementMs": null
+  },
+  {
+    "name": "speed-6-on-mine",
+    "mode": "on",
+    "stage": "mine",
+    "clickWireMs": null,
+    "wireSourceMs": null,
+    "clickSendMs": 49,
+    "sendVisibleMs": 19,
+    "clickVisibleMs": 68,
+    "carrierPlacementMs": null
+  }
+]
