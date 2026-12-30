@@ -76,8 +76,8 @@ final class NativeRawActionClosure {
   }catch(RuntimeException refused){throw new IllegalArgumentException("native optical shape unavailable",refused);}
  }
  static Raw raw(FacadeServerLevel level,BlockPos p){
-  BlockState s=level.getBlockState(p);int nativeId=Block.BLOCK_STATE_REGISTRY.getId(s);
-  if(nativeId<0||nativeId>=REGISTRY_COUNT||!s.getFluidState().isEmpty()||s.hasOffsetFunction())throw new IllegalArgumentException("source state context");
+  BlockState s=level.getBlockState(p);int wire=NativeRawRegistryMap.wire(s);
+  if(wire<=0||wire>REGISTRY_COUNT||!s.getFluidState().isEmpty()||s.hasOffsetFunction())throw new IllegalArgumentException("source state context");
   int flags=0;var shape=s.getShape(level,p,CollisionContext.empty());
   Direction[] order={Direction.DOWN,Direction.UP,Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST};
   for(int i=0;i<order.length;i++)if(Block.isFaceFull(shape,order[i]))flags|=1<<i;
@@ -91,10 +91,10 @@ final class NativeRawActionClosure {
   if(s.hasBlockEntity()){
    if(!(s.getBlock() instanceof CopycatBlock)||!(level.getBlockEntity(p) instanceof CopycatBlockEntity be))throw new IllegalArgumentException("unknown source BE");
    var m=be.getMaterial();if(m==null)throw new IllegalArgumentException("missing source material");
-   int id=Block.BLOCK_STATE_REGISTRY.getId(m);if(id<0||id>=REGISTRY_COUNT)throw new IllegalArgumentException("source material");
-   material=id+1;entity=nativeEntitySha(be.saveWithFullMetadata(level.registryAccess()));
+   int id=NativeRawRegistryMap.wire(m);if(id<=0||id>REGISTRY_COUNT)throw new IllegalArgumentException("source material");
+   material=id;entity=nativeEntitySha(be.saveWithFullMetadata(level.registryAccess()));
   }
-  return new Raw(nativeId+1,BlockStateParser.serialize(s),material,flags,emission,entity,optics(s,level,p,emission));
+  return new Raw(wire,BlockStateParser.serialize(s),material,flags,emission,entity,optics(s,level,p,emission));
  }
  static Before begin(FacadeServerLevel level,NativeDynamicActionObservation.Request binding,Map<BlockPos,BlockState> actualSeeded,BlockPos clicked){
   if(binding==null||actualSeeded.isEmpty()||actualSeeded.size()>MAX||!cover(actualSeeded.keySet(),clicked))return null;

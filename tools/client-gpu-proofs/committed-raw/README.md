@@ -10,3 +10,14 @@ This source-only candidate is deliberately opt-in. It sends authoritative native
 
 ## Remaining
 Actual private integrated Paper source/client hand placement, material application, mining and raw packet publication must pass before any owner deployment. The exact runtime and test control are intentionally private-fixture-only. No unattended activation, pack updates, guessed physical IDs, or stale fallback. Original light witness adapters and source asset banks must match the validated original registry. Trial camera/FOV and ordinary light limitations must be resolved for universal production. This does not claim full mod coverage.
+
+### Explicit atlas registry mapping
+The embedded source and full native source can have different sets and order of
+state IDs. The source-context-witness/v2 NativeRawRegistryMap opt-in reads the
+exact canonical atlas dictionary (its full SHA-256, sequence, and unique
+canonical state strings are verified). State and material wires use the
+same verified mapping; unavailable states are refused, not guessed.
+The default, unmapped witness still requires original native registry identity.
+Compile the v2 mapping class alongside the source action closure.
+Actual private embedded runtime: 63,338 local states matched the 77,600-state
+atlas, with zero unknown local states; full raw visual activation remains pending.

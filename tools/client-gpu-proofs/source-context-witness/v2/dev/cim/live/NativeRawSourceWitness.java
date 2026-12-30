@@ -23,6 +23,7 @@ final class NativeRawSourceWitness {
  static boolean isRequest(byte[] b){return b!=null&&b.length>=4&&(b[0]&255)==0x43&&(b[1]&255)==0x49&&(b[2]&255)==0x52&&(b[3]&255)==0x57;}
  private static synchronized Attestation attest(NativeLightBridge bridge)throws Exception{
    var old=ATTESTATIONS.get(bridge);if(old!=null)return old;
+   if(NativeRawRegistryMap.configured()){var a=new Attestation(UUID.randomUUID(),NativeRawRegistryMap.attestAtlas(),CANONICAL_SHA);ATTESTATIONS.put(bridge,a);return a;}
    MessageDigest h=MessageDigest.getInstance("SHA-256");int count=0;
    // Actual original registry contiguous IDs, no title-only assumption or external state mappings.
    var ordered=new ArrayList<BlockState>();for(BlockState state:Block.BLOCK_STATE_REGISTRY)ordered.add(state);ordered.sort(Comparator.comparingInt(Block.BLOCK_STATE_REGISTRY::getId));
@@ -58,8 +59,8 @@ final class NativeRawSourceWitness {
         if(x>>4!=cx||z>>4!=cz||!seen.add(pos))throw new IOException("raw source sample outside column/duplicate");
         // Existing native sample validates source center/Y, actual cached engine and contextual emission.
         int[] light=session.sample(x,y,z);BlockState state=view.getBlockState(pos);
-        int nativeId=Block.BLOCK_STATE_REGISTRY.getId(state);if(nativeId<0||nativeId>=att.count)throw new IOException("source state outside attested registry");
-        out.writeInt(nativeId+1);out.writeByte(light[0]);out.writeByte(light[1]);out.writeByte(light[2]);out.writeByte(light[3]);
+        int wire=NativeRawRegistryMap.wire(state);if(wire<=0||wire>att.count)throw new IOException("source state outside attested atlas registry");
+        out.writeInt(wire);out.writeByte(light[0]);out.writeByte(light[1]);out.writeByte(light[2]);out.writeByte(light[3]);
         out.writeByte(shape(state,view,pos,light));
         if(op==2){Context c=context(state,view,pos,att.count,session);out.writeInt(c.materialWire);out.writeShort(c.flags);}
       }
@@ -96,9 +97,9 @@ final class NativeRawSourceWitness {
     if(s.getBlock() instanceof com.simibubi.create.content.decoration.copycat.CopycatBlock){
      if(!(v.getBlockEntity(p) instanceof com.simibubi.create.content.decoration.copycat.CopycatBlockEntity entity))return new Context(0,UNKNOWN_CONTEXT);
      BlockState material=entity.getMaterial();if(material==null)return new Context(0,UNKNOWN_CONTEXT);
-     int nativeId=Block.BLOCK_STATE_REGISTRY.getId(material);
-     if(nativeId<0||nativeId>=registrySize)return new Context(0,UNKNOWN_CONTEXT);
-     materialWire=nativeId+1;
+     int wire=NativeRawRegistryMap.wire(material);
+     if(wire<=0||wire>registrySize)return new Context(0,UNKNOWN_CONTEXT);
+     materialWire=wire;
     }
     return new Context(materialWire,flags);
    }catch(RuntimeException unsupported){return new Context(0,UNKNOWN_CONTEXT);}
