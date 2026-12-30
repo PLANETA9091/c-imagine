@@ -1,0 +1,31 @@
+# Original source crack projection and mask codec
+
+Uses actual local original 1.21.1 SheetedDecalTextureGenerator CPU API and
+the immutable original baked quad data from the native base geometry compiler.
+No source game textures, generated model assets or source world data are
+included here.
+
+Compile NativeCrackProjectionProof.java with actual original NeoForge JDK21
+source classpath. Run with general-geometry/quad-raw.bin and a fresh output
+directory. Then run compile-crack-mask.py with that output directory and
+the authorized local original source client jar.
+
+Measured original native fixture:
+- 107,442 actual original unique quad records / 429,768 native original decal
+  vertex observations. 1,719,072 exact native input/output checks.
+- Prior approximate face projection differs by >1e-5 for 13,920 vertex UVs
+  and at repeated texture texel coordinates for 151,193 observations. Do not
+  reuse the approximation as exact source parity.
+- 24,356 distinct original local decal UV programs, exact binary identity;
+  original ten destroy stages / 2,560 native mask texels packed into 160 uint
+  words. 765,362 source mask/blend/projection codec checks.
+- Original crumbling blend uses DST_COLOR + SRC_COLOR after alpha cutoff.
+  The source geometry UV and mask can be immutable client data while a
+  separate authoritative sparse mining-stage event changes per cell.
+  No server-generated crack image/model or per-frame geometry is required.
+
+Limitations: actual original source native decal generator invoked in identity
+local pose with original base quads. Actual in-world transformed/contextual
+geometry, source pose and raster boundaries, framebuffer blend rounding,
+native stage/expiry events and owner gameplay still require real paired
+render validation. No live server or current pack changes.
