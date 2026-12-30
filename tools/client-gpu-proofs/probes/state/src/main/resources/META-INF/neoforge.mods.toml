@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_state_proof"
+version="1.0.0"
+displayName="CIM original state ID proof"
+description="Opt-in private read-only source registry census."
+[[dependencies.cim_state_proof]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"

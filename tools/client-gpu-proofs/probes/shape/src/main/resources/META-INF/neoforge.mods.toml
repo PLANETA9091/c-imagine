@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_shape_proof"
+version="1.0.0"
+displayName="CIM original static shape proof"
+description="Opt-in private read-only source shape and sound census."
+[[dependencies.cim_shape_proof]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"

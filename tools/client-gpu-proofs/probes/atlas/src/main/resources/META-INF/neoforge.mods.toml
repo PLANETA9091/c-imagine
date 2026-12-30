@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_atlas_proof"
+version="1.0.0"
+displayName="CIM original atlas proof"
+description="Opt-in private read-only source atlas census."
+[[dependencies.cim_atlas_proof]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"

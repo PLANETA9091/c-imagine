@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.class
+*.jar
+*.zip
+*.bin
+*.symbols
+*.rgba
+*.png
+*.ogg
+*.wav
+*.jsonl
+private-game/
+generated/

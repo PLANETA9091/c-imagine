@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_base_model_proof"
+version="1.0.0"
+displayName="CIM original baked base model probe"
+description="Opt-in private read-only source base model census."
+[[dependencies.cim_base_model_proof]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"
