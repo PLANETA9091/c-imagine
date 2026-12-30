@@ -32,6 +32,8 @@ final class NativeRawTrialRuntime implements Listener,NativeRawCommitController.
  }
  static void stop(Plugin p){if(instance!=null&&instance.plugin==p){instance.control.close();instance=null;}}
  @EventHandler public void quit(PlayerQuitEvent e){viewers.remove(e.getPlayer().getUniqueId());}
+ // Paper exposes a distinct HandlerList for authenticated RCON; use the same private trial guard.
+ @EventHandler public void remote(org.bukkit.event.server.RemoteServerCommandEvent e){command(e);}
  @EventHandler public void command(ServerCommandEvent e){
   String[] a=e.getCommand().strip().split("\\s+");if(a.length==0||!a[0].equalsIgnoreCase("cimrawqa"))return;e.setCancelled(true);if(a.length!=5||preparing)return;
   Player p=Bukkit.getPlayerExact(a[1]);if(p==null||viewers.containsKey(p.getUniqueId()))return;
