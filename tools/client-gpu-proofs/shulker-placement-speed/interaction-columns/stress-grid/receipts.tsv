@@ -1,0 +1,11 @@
+mode	phase	response
+off	counts	Stress panels=16 shells=576 interactions=576
+off	ticks	Stress tick=1096 count=101 meanMs=4.5124 medianMs=4.1749 p95Ms=6.5188 maxMs=13.0713
+off	ticks	Stress tick=1218 count=101 meanMs=5.3259 medianMs=4.6756 p95Ms=8.3604 maxMs=30.0877
+off	ticks	Stress tick=1341 count=101 meanMs=5.2344 medianMs=4.7788 p95Ms=7.3464 maxMs=25.4893
+off	removed	Stress panels=0 shells=0 interactions=0
+on	counts	Stress panels=16 shells=576 interactions=96
+on	ticks	Stress tick=2134 count=101 meanMs=3.5021 medianMs=3.2180 p95Ms=5.0077 maxMs=5.4309
+on	ticks	Stress tick=2256 count=101 meanMs=3.7366 medianMs=3.3173 p95Ms=5.3879 maxMs=10.8520
+on	ticks	Stress tick=2378 count=101 meanMs=3.6155 medianMs=3.2199 p95Ms=5.3467 maxMs=18.6100
+on	removed	Stress panels=0 shells=0 interactions=0
