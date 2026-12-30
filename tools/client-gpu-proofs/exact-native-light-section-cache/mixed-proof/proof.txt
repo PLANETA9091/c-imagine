@@ -1,0 +1,2 @@
+> cimqa arch palette status
+Palette verified sections=216 cells=884736 encodedBytes=1775645 uniform=206 canonicalStates=246 fallbackCells=1 baselineMs=322.855611 candidateMs=38.57467 mixedSyntheticNativeSections=18 invalidControls=2/2 mixedMsPerCaseOld/New=1:1.835/0.565,8:8.608/0.800,64:10.227/3.040,256:11.444/2.467,1024:19.633/7.759,4096:19.464/28.961 mixedTotalMs=213.630386/130.775661

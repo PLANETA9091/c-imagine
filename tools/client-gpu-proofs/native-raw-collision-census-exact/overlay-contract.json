@@ -1,0 +1,34 @@
+{
+  "baseSha256": "5bdd46613b4025036c6023a8944dd6b33022388ec9c293e3e6b0015041749b11",
+  "candidateSha256": "cc11bccdbfe22f4da2a098a65b5a369b480148fdf3c3b4a466b3fbfffe5ef338",
+  "changed": [
+    "dev/cim/f2v/NativeRawPaperCommitAdapter$Current.class",
+    "dev/cim/f2v/NativeRawPaperCommitAdapter.class",
+    "dev/cim/f2v/OwnerRawContextGate.class",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot$1.class",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot.class"
+  ],
+  "added": [
+    "dev/cim/f2v/RawCopycatCollisionCensus$Shape.class",
+    "dev/cim/f2v/RawCopycatCollisionCensus.class",
+    "dev/cim/f2v/RawCopycatCollisionDiagnostics.class"
+  ],
+  "unchangedEntryCount": 995,
+  "inputClassHashes": {
+    "dev/cim/f2v/NativeRawPaperCommitAdapter$Current.class": "694424fcbe4cb8d659592c5909dd138aff8b82381fdeb8f9bcb506cdb5583b2d",
+    "dev/cim/f2v/NativeRawPaperCommitAdapter.class": "9d43e221e19ae3aff908872afad1a99b2a53cda1300e795dfad872adc97287d6",
+    "dev/cim/f2v/OwnerRawContextGate.class": "c8bf45d010534bfbf12862c1b632143f99a99bf63e1a7059d91f6048c9eef492",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot$1.class": "f92d1283d131cca68edf2f15e0ff699ab302b8fe8e657c2681db0dec7e3c3ff9",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot.class": "c0da22375ef3ffda42d56570e6bb00d1018931a7ba6119f464414f10b80ff86f"
+  },
+  "outputClassHashes": {
+    "dev/cim/f2v/NativeRawPaperCommitAdapter$Current.class": "e6ac940d76abacb9364958ac459f37fbae831e43e6463bf3287492535fb44e94",
+    "dev/cim/f2v/NativeRawPaperCommitAdapter.class": "15b307455be21a8c39757f85e51cdeeb0c865ea85eac3b474d4312533a9aa72f",
+    "dev/cim/f2v/OwnerRawContextGate.class": "a7aa3935479ffc4b821192e56827ae92044cfc112ede5315049dbd33fc9f3841",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot$1.class": "339930067622c4934a1e5427141900aaaefc0b062e106d6a248ede80fe33017c",
+    "dev/cim/f2v/OwnerRawPaperContextSnapshot.class": "ec409633112bab04e65ee482476b9d9568cc9d68215c0cd593246c587514680c",
+    "dev/cim/f2v/RawCopycatCollisionCensus$Shape.class": "b9ec0f3d997d6d9be5f151501630141d04f81d5f7a8161b46efe335797dfdb17",
+    "dev/cim/f2v/RawCopycatCollisionCensus.class": "3b9fda0765cc7f57972c180dae2d3031f7d735df1d96137a3ddc86feb99c2367",
+    "dev/cim/f2v/RawCopycatCollisionDiagnostics.class": "4307b8189d8d58eb9ad1dbebfc1f57c358e8aa100ecd82ec60a02eae673a34bb"
+  }
+}

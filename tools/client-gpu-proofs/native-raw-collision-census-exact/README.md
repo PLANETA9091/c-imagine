@@ -1,0 +1,17 @@
+# Exact original dry Copycat collision witness (private candidate)
+
+Actual archived stock proof had source north panels both `LIGHT[level=0,waterlogged=false]`, 36 existing Shulkers, `cim:col` exactly `0,0,0.812,1,1,1` and exact `cim:sel` box minZ `0.8124999999999999`, maxZ `1.0000000000000002`. The read-only private archived chunk and actual source/runtime receipt certify these values. Prior gate used ideal `13.0/16.0`, serializes `.813`; actual native source raw Double bit `4605493568939753471` serializes `.812` through the same actual Java `%.3f` carrier format. It is not safe to accept a tolerance or both markers. Exact native shape census's north fingerprint `1beeac875b007972ca5a7a6035cd0ed7f710ef2541a94fc8f594907f2763692b` matches the actual source geometry.
+
+## Generation, proof, and compilation
+
+`generate-census-table.py` reads only original native state census and raw shape dictionary, pins their SHA256, verifies all 2190 original shape fingerprint hashes directly from raw bits, selects the existing 14 eligible dry Copycat orientations of the actual registry (all one AABB), emits `candidate/dev/cim/f2v/RawCopycatCollisionCensus.java` and its provenance JSON. Table serializes native raw Double bits exactly as existing CarrierCollision; only preexisting signed-zero normalization is applied. Gate checks the matching canonical state AND original per-row shape digest. No ideal geometry or inferred fallback accepted. Existing wet/other mod models excluded as before.
+
+Compile candidate source files against exact private gallery classpath (exact private classpath); baseline original source compilation byte-identical to base staged SHA `5bdd46613b4025036c6023a8944dd6b33022388ec9c293e3e6b0015041749b11`. Candidate classes have no physical placement changes. `RawCopycatCollisionCensusTest.java`: 690 exact identity and negative checks incl all distinct original orientations, mismatched digest/canonical/wet/unknown wire, wrong collision marker, actual north `.812` correct and ideal `.813` refused. `RawCopycatCollisionGateLoadTest.java`: actual complete 77,600 native source state registry/census/material table; all 14 exact marker rows installed; actual gate refuses existing west shape digest substituted for north in a negative input.
+
+Existing actual source holder `LIGHT level0`, exact marker and positive actual Shulker proxy count predicates preserved. No modifications to collision entities, physics or carrier code. Direct refusal message prints type/level/raw+canonical marker/expected/proxy count. Optional scoped read-only initial snapshot diagnostic `-Dcim.rawCollisionDiagnosticTrial=true`, private trial/port25580/RawTrialWorld only, at most 32 distinct lines. Uses same existing original physical gate checks and does not change inputs.
+
+## File-only overlay
+
+`python overlay-native-collision-census.py CURRENT_PRIVATE_GALLERY.jar SEPARATE_NEW_CANDIDATE.jar`
+
+This never modifies the input or deploys output. Checks the five exact old class hashes against `overlay-contract.json`; replaces only the documented five changed class entries and adds three helper entries. Preserves every other byte of the input entries, including root's other multi-BE, expiry/requalification, fixture, source and physical Shulker code. Exact test jar SHA cc11bccdbfe22f4da2a098a65b5a369b480148fdf3c3b4a466b3fbfffe5ef338; real client/server gate still required. Test classes and private source snapshots are NOT packaged in the jar.
