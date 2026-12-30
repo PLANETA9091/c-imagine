@@ -1,0 +1,949 @@
+{
+  "baseSha1": "a24a56b8c23c27e53bcc56dba718d9fa2e11afdc",
+  "packSha1": "f842a6c64b551052c02a1af6f8e9e79f8f36e239",
+  "count": 136,
+  "models": {
+    "ae2:flawless_budding_quartz": {
+      "instrument": "harp",
+      "note": 1,
+      "model": "cim-native-placed:ae2/block/flawless_budding_quartz",
+      "wire": 35751
+    },
+    "ae2:flawed_budding_quartz": {
+      "instrument": "harp",
+      "note": 2,
+      "model": "cim-native-placed:ae2/block/flawed_budding_quartz",
+      "wire": 35752
+    },
+    "ae2:chipped_budding_quartz": {
+      "instrument": "harp",
+      "note": 3,
+      "model": "cim-native-placed:ae2/block/chipped_budding_quartz",
+      "wire": 35753
+    },
+    "ae2:damaged_budding_quartz": {
+      "instrument": "harp",
+      "note": 4,
+      "model": "cim-native-placed:ae2/block/damaged_budding_quartz",
+      "wire": 35754
+    },
+    "ae2:quartz_block": {
+      "instrument": "harp",
+      "note": 5,
+      "model": "cim-native-placed:ae2/block/quartz_block",
+      "wire": 35804
+    },
+    "ae2:cut_quartz_block": {
+      "instrument": "harp",
+      "note": 6,
+      "model": "cim-native-placed:ae2/block/cut_quartz_block",
+      "wire": 35805
+    },
+    "ae2:smooth_quartz_block": {
+      "instrument": "harp",
+      "note": 7,
+      "model": "cim-native-placed:ae2/block/smooth_quartz_block",
+      "wire": 35806
+    },
+    "ae2:quartz_bricks": {
+      "instrument": "harp",
+      "note": 8,
+      "model": "cim-native-placed:ae2/block/quartz_bricks",
+      "wire": 35807
+    },
+    "ae2:sky_stone_block": {
+      "instrument": "harp",
+      "note": 9,
+      "model": "cim-native-placed:ae2/block/sky_stone_block",
+      "wire": 35839
+    },
+    "ae2:smooth_sky_stone_block": {
+      "instrument": "harp",
+      "note": 10,
+      "model": "cim-native-placed:ae2/block/smooth_sky_stone_block",
+      "wire": 35840
+    },
+    "ae2:sky_stone_brick": {
+      "instrument": "harp",
+      "note": 11,
+      "model": "cim-native-placed:ae2/block/sky_stone_brick",
+      "wire": 35841
+    },
+    "ae2:sky_stone_small_brick": {
+      "instrument": "harp",
+      "note": 12,
+      "model": "cim-native-placed:ae2/block/sky_stone_small_brick",
+      "wire": 35842
+    },
+    "create:zinc_ore": {
+      "instrument": "harp",
+      "note": 13,
+      "model": "cim-native-placed:create/block/zinc_ore",
+      "wire": 49140
+    },
+    "create:deepslate_zinc_ore": {
+      "instrument": "harp",
+      "note": 14,
+      "model": "cim-native-placed:create/block/deepslate_zinc_ore",
+      "wire": 49141
+    },
+    "create:raw_zinc_block": {
+      "instrument": "harp",
+      "note": 15,
+      "model": "cim-native-placed:create/block/raw_zinc_block",
+      "wire": 49142
+    },
+    "create:zinc_block": {
+      "instrument": "harp",
+      "note": 16,
+      "model": "cim-native-placed:create/block/zinc_block",
+      "wire": 49143
+    },
+    "create:andesite_alloy_block": {
+      "instrument": "harp",
+      "note": 17,
+      "model": "cim-native-placed:create/block/andesite_alloy_block",
+      "wire": 49144
+    },
+    "create:brass_block": {
+      "instrument": "harp",
+      "note": 18,
+      "model": "cim-native-placed:create/block/brass_block",
+      "wire": 49147
+    },
+    "create:rose_quartz_tiles": {
+      "instrument": "harp",
+      "note": 19,
+      "model": "cim-native-placed:create/block/rose_quartz_tiles",
+      "wire": 49156
+    },
+    "create:small_rose_quartz_tiles": {
+      "instrument": "harp",
+      "note": 20,
+      "model": "cim-native-placed:create/block/small_rose_quartz_tiles",
+      "wire": 49157
+    },
+    "create:cut_granite": {
+      "instrument": "harp",
+      "note": 21,
+      "model": "cim-native-placed:create/block/cut_granite",
+      "wire": 51176
+    },
+    "create:polished_cut_granite": {
+      "instrument": "harp",
+      "note": 22,
+      "model": "cim-native-placed:create/block/polished_cut_granite",
+      "wire": 51587
+    },
+    "create:cut_granite_bricks": {
+      "instrument": "harp",
+      "note": 23,
+      "model": "cim-native-placed:create/block/cut_granite_bricks",
+      "wire": 51998
+    },
+    "create:small_granite_bricks": {
+      "instrument": "harp",
+      "note": 24,
+      "model": "cim-native-placed:create/block/small_granite_bricks",
+      "wire": 52409
+    },
+    "create:cut_diorite": {
+      "instrument": "bass",
+      "note": 1,
+      "model": "cim-native-placed:create/block/cut_diorite",
+      "wire": 52869
+    },
+    "create:polished_cut_diorite": {
+      "instrument": "bass",
+      "note": 2,
+      "model": "cim-native-placed:create/block/polished_cut_diorite",
+      "wire": 53280
+    },
+    "create:cut_diorite_bricks": {
+      "instrument": "bass",
+      "note": 3,
+      "model": "cim-native-placed:create/block/cut_diorite_bricks",
+      "wire": 53691
+    },
+    "create:small_diorite_bricks": {
+      "instrument": "bass",
+      "note": 4,
+      "model": "cim-native-placed:create/block/small_diorite_bricks",
+      "wire": 54102
+    },
+    "create:cut_andesite": {
+      "instrument": "bass",
+      "note": 5,
+      "model": "cim-native-placed:create/block/cut_andesite",
+      "wire": 54562
+    },
+    "create:polished_cut_andesite": {
+      "instrument": "bass",
+      "note": 6,
+      "model": "cim-native-placed:create/block/polished_cut_andesite",
+      "wire": 54973
+    },
+    "create:cut_andesite_bricks": {
+      "instrument": "bass",
+      "note": 0,
+      "model": "cim-native-placed:create/block/cut_andesite_bricks",
+      "wire": 55384
+    },
+    "create:small_andesite_bricks": {
+      "instrument": "bass",
+      "note": 7,
+      "model": "cim-native-placed:create/block/small_andesite_bricks",
+      "wire": 55795
+    },
+    "create:cut_calcite": {
+      "instrument": "bass",
+      "note": 8,
+      "model": "cim-native-placed:create/block/cut_calcite",
+      "wire": 56255
+    },
+    "create:polished_cut_calcite": {
+      "instrument": "bass",
+      "note": 9,
+      "model": "cim-native-placed:create/block/polished_cut_calcite",
+      "wire": 56666
+    },
+    "create:cut_calcite_bricks": {
+      "instrument": "harp",
+      "note": 0,
+      "model": "cim-native-placed:create/block/cut_calcite_bricks",
+      "wire": 57077
+    },
+    "create:small_calcite_bricks": {
+      "instrument": "bass",
+      "note": 10,
+      "model": "cim-native-placed:create/block/small_calcite_bricks",
+      "wire": 57488
+    },
+    "create:cut_dripstone": {
+      "instrument": "bass",
+      "note": 11,
+      "model": "cim-native-placed:create/block/cut_dripstone",
+      "wire": 57948
+    },
+    "create:polished_cut_dripstone": {
+      "instrument": "bass",
+      "note": 12,
+      "model": "cim-native-placed:create/block/polished_cut_dripstone",
+      "wire": 58359
+    },
+    "create:cut_dripstone_bricks": {
+      "instrument": "bass",
+      "note": 13,
+      "model": "cim-native-placed:create/block/cut_dripstone_bricks",
+      "wire": 58770
+    },
+    "create:small_dripstone_bricks": {
+      "instrument": "bass",
+      "note": 14,
+      "model": "cim-native-placed:create/block/small_dripstone_bricks",
+      "wire": 59181
+    },
+    "create:cut_deepslate": {
+      "instrument": "bass",
+      "note": 15,
+      "model": "cim-native-placed:create/block/cut_deepslate",
+      "wire": 59641
+    },
+    "create:polished_cut_deepslate": {
+      "instrument": "bass",
+      "note": 16,
+      "model": "cim-native-placed:create/block/polished_cut_deepslate",
+      "wire": 60052
+    },
+    "create:cut_deepslate_bricks": {
+      "instrument": "bass",
+      "note": 17,
+      "model": "cim-native-placed:create/block/cut_deepslate_bricks",
+      "wire": 60463
+    },
+    "create:small_deepslate_bricks": {
+      "instrument": "bass",
+      "note": 18,
+      "model": "cim-native-placed:create/block/small_deepslate_bricks",
+      "wire": 60874
+    },
+    "create:cut_tuff": {
+      "instrument": "bass",
+      "note": 19,
+      "model": "cim-native-placed:create/block/cut_tuff",
+      "wire": 61334
+    },
+    "create:polished_cut_tuff": {
+      "instrument": "bass",
+      "note": 20,
+      "model": "cim-native-placed:create/block/polished_cut_tuff",
+      "wire": 61745
+    },
+    "create:cut_tuff_bricks": {
+      "instrument": "bass",
+      "note": 21,
+      "model": "cim-native-placed:create/block/cut_tuff_bricks",
+      "wire": 62156
+    },
+    "create:small_tuff_bricks": {
+      "instrument": "bass",
+      "note": 22,
+      "model": "cim-native-placed:create/block/small_tuff_bricks",
+      "wire": 62567
+    },
+    "create:cut_asurine": {
+      "instrument": "bass",
+      "note": 23,
+      "model": "cim-native-placed:create/block/cut_asurine",
+      "wire": 63028
+    },
+    "create:polished_cut_asurine": {
+      "instrument": "bass",
+      "note": 24,
+      "model": "cim-native-placed:create/block/polished_cut_asurine",
+      "wire": 63439
+    },
+    "create:cut_asurine_bricks": {
+      "instrument": "basedrum",
+      "note": 0,
+      "model": "cim-native-placed:create/block/cut_asurine_bricks",
+      "wire": 63850
+    },
+    "create:small_asurine_bricks": {
+      "instrument": "basedrum",
+      "note": 1,
+      "model": "cim-native-placed:create/block/small_asurine_bricks",
+      "wire": 64261
+    },
+    "create:cut_crimsite": {
+      "instrument": "basedrum",
+      "note": 2,
+      "model": "cim-native-placed:create/block/cut_crimsite",
+      "wire": 64722
+    },
+    "create:polished_cut_crimsite": {
+      "instrument": "basedrum",
+      "note": 3,
+      "model": "cim-native-placed:create/block/polished_cut_crimsite",
+      "wire": 65133
+    },
+    "create:cut_crimsite_bricks": {
+      "instrument": "basedrum",
+      "note": 4,
+      "model": "cim-native-placed:create/block/cut_crimsite_bricks",
+      "wire": 65544
+    },
+    "create:small_crimsite_bricks": {
+      "instrument": "basedrum",
+      "note": 5,
+      "model": "cim-native-placed:create/block/small_crimsite_bricks",
+      "wire": 65955
+    },
+    "create:limestone": {
+      "instrument": "basedrum",
+      "note": 6,
+      "model": "cim-native-placed:create/block/limestone",
+      "wire": 66415
+    },
+    "create:cut_limestone": {
+      "instrument": "basedrum",
+      "note": 7,
+      "model": "cim-native-placed:create/block/cut_limestone",
+      "wire": 66416
+    },
+    "create:polished_cut_limestone": {
+      "instrument": "basedrum",
+      "note": 8,
+      "model": "cim-native-placed:create/block/polished_cut_limestone",
+      "wire": 66827
+    },
+    "create:cut_limestone_bricks": {
+      "instrument": "basedrum",
+      "note": 9,
+      "model": "cim-native-placed:create/block/cut_limestone_bricks",
+      "wire": 67238
+    },
+    "create:small_limestone_bricks": {
+      "instrument": "basedrum",
+      "note": 10,
+      "model": "cim-native-placed:create/block/small_limestone_bricks",
+      "wire": 67649
+    },
+    "create:cut_ochrum": {
+      "instrument": "basedrum",
+      "note": 11,
+      "model": "cim-native-placed:create/block/cut_ochrum",
+      "wire": 68110
+    },
+    "create:polished_cut_ochrum": {
+      "instrument": "basedrum",
+      "note": 12,
+      "model": "cim-native-placed:create/block/polished_cut_ochrum",
+      "wire": 68521
+    },
+    "create:cut_ochrum_bricks": {
+      "instrument": "basedrum",
+      "note": 13,
+      "model": "cim-native-placed:create/block/cut_ochrum_bricks",
+      "wire": 68932
+    },
+    "create:small_ochrum_bricks": {
+      "instrument": "basedrum",
+      "note": 14,
+      "model": "cim-native-placed:create/block/small_ochrum_bricks",
+      "wire": 69343
+    },
+    "create:scoria": {
+      "instrument": "basedrum",
+      "note": 15,
+      "model": "cim-native-placed:create/block/scoria",
+      "wire": 69803
+    },
+    "create:cut_scoria": {
+      "instrument": "basedrum",
+      "note": 16,
+      "model": "cim-native-placed:create/block/cut_scoria",
+      "wire": 69804
+    },
+    "create:polished_cut_scoria": {
+      "instrument": "basedrum",
+      "note": 17,
+      "model": "cim-native-placed:create/block/polished_cut_scoria",
+      "wire": 70215
+    },
+    "create:cut_scoria_bricks": {
+      "instrument": "basedrum",
+      "note": 18,
+      "model": "cim-native-placed:create/block/cut_scoria_bricks",
+      "wire": 70626
+    },
+    "create:small_scoria_bricks": {
+      "instrument": "basedrum",
+      "note": 19,
+      "model": "cim-native-placed:create/block/small_scoria_bricks",
+      "wire": 71037
+    },
+    "create:scorchia": {
+      "instrument": "basedrum",
+      "note": 20,
+      "model": "cim-native-placed:create/block/scorchia",
+      "wire": 71497
+    },
+    "create:cut_scorchia": {
+      "instrument": "basedrum",
+      "note": 21,
+      "model": "cim-native-placed:create/block/cut_scorchia",
+      "wire": 71498
+    },
+    "create:polished_cut_scorchia": {
+      "instrument": "basedrum",
+      "note": 22,
+      "model": "cim-native-placed:create/block/polished_cut_scorchia",
+      "wire": 71909
+    },
+    "create:cut_scorchia_bricks": {
+      "instrument": "basedrum",
+      "note": 23,
+      "model": "cim-native-placed:create/block/cut_scorchia_bricks",
+      "wire": 72320
+    },
+    "create:small_scorchia_bricks": {
+      "instrument": "basedrum",
+      "note": 24,
+      "model": "cim-native-placed:create/block/small_scorchia_bricks",
+      "wire": 72731
+    },
+    "create:cut_veridium": {
+      "instrument": "snare",
+      "note": 0,
+      "model": "cim-native-placed:create/block/cut_veridium",
+      "wire": 73192
+    },
+    "create:polished_cut_veridium": {
+      "instrument": "snare",
+      "note": 1,
+      "model": "cim-native-placed:create/block/polished_cut_veridium",
+      "wire": 73603
+    },
+    "create:cut_veridium_bricks": {
+      "instrument": "snare",
+      "note": 2,
+      "model": "cim-native-placed:create/block/cut_veridium_bricks",
+      "wire": 74014
+    },
+    "create:small_veridium_bricks": {
+      "instrument": "snare",
+      "note": 3,
+      "model": "cim-native-placed:create/block/small_veridium_bricks",
+      "wire": 74425
+    },
+    "biomesoplenty:white_sandstone": {
+      "instrument": "snare",
+      "note": 4,
+      "model": "cim-native-placed:native_cube/dc830ff156253f681a3e61a271b8603340caf79a5d5ba1069a536c55e9e956c0",
+      "wire": 26718
+    },
+    "biomesoplenty:smooth_white_sandstone": {
+      "instrument": "snare",
+      "note": 5,
+      "model": "cim-native-placed:native_cube/2cd98bdb246413744ec0e825d4e3372183fbd9388fbda381f052917bd163245d",
+      "wire": 27129
+    },
+    "biomesoplenty:cut_white_sandstone": {
+      "instrument": "snare",
+      "note": 6,
+      "model": "cim-native-placed:native_cube/7f81bed441d5cd572f1b4e7b6d05d819e6298c45bd82cf63822c0dfbdca7a1b0",
+      "wire": 27216
+    },
+    "biomesoplenty:chiseled_white_sandstone": {
+      "instrument": "snare",
+      "note": 7,
+      "model": "cim-native-placed:native_cube/f2328f28598eaea0e7eda9d67717cf771a9e9963e2d3429738366ac08b4a3fd4",
+      "wire": 27223
+    },
+    "biomesoplenty:orange_sandstone": {
+      "instrument": "snare",
+      "note": 8,
+      "model": "cim-native-placed:native_cube/16fea74e9d83d7a442c06fcdb4bdf1e06eeb184b6bd3408786fc80579623e0d3",
+      "wire": 27225
+    },
+    "biomesoplenty:smooth_orange_sandstone": {
+      "instrument": "snare",
+      "note": 9,
+      "model": "cim-native-placed:native_cube/6a14664ecfdcc2648ae6669595a4c8459ddcc866828f91aec6857edc447c7950",
+      "wire": 27636
+    },
+    "biomesoplenty:cut_orange_sandstone": {
+      "instrument": "snare",
+      "note": 10,
+      "model": "cim-native-placed:native_cube/68c7f1bdaa3ef5b929e1f9b4fb35be93eb1fd088cedf913fdd143919331726fd",
+      "wire": 27723
+    },
+    "biomesoplenty:chiseled_orange_sandstone": {
+      "instrument": "snare",
+      "note": 11,
+      "model": "cim-native-placed:native_cube/a73ffe698acf3035f64a78375256d116accf81cf02b915a5bab79dda44021d6c",
+      "wire": 27730
+    },
+    "biomesoplenty:black_sandstone": {
+      "instrument": "snare",
+      "note": 12,
+      "model": "cim-native-placed:native_cube/80e91e1365e59f7d888e78b8d08d8ca20bde1a544ba734fa7bd8684346824989",
+      "wire": 27733
+    },
+    "biomesoplenty:smooth_black_sandstone": {
+      "instrument": "snare",
+      "note": 13,
+      "model": "cim-native-placed:native_cube/9071a98dfd76586d8a2fee272a5b00bafb5c043e5cefd1da53086ee4e6357652",
+      "wire": 28144
+    },
+    "biomesoplenty:cut_black_sandstone": {
+      "instrument": "snare",
+      "note": 14,
+      "model": "cim-native-placed:native_cube/931c2048594972e5d6bdd27e3f8f3a469c882280da731e3ec720fdb03be79174",
+      "wire": 28231
+    },
+    "biomesoplenty:chiseled_black_sandstone": {
+      "instrument": "snare",
+      "note": 15,
+      "model": "cim-native-placed:native_cube/1fcb15737458723a45611df47b3043f6197a38b9af8fe2dee85bd6a26e7040ba",
+      "wire": 28238
+    },
+    "biomesoplenty:brimstone_bricks": {
+      "instrument": "snare",
+      "note": 16,
+      "model": "cim-native-placed:native_cube/c71b02250473e126e917b1ff3b778d9a6418d9971e8c2a06b37e07db16374388",
+      "wire": 28284
+    },
+    "biomesoplenty:chiseled_brimstone_bricks": {
+      "instrument": "snare",
+      "note": 17,
+      "model": "cim-native-placed:native_cube/71dde1b9865ec5210056db1b7032e7534d32912d42d114b0a643e0716334e716",
+      "wire": 28695
+    },
+    "biomesoplenty:algal_end_stone": {
+      "instrument": "snare",
+      "note": 18,
+      "model": "cim-native-placed:native_cube/f57f085a47e6ecbd7e879e1b357482f6bf232bc829abc2ce6019960915f071d1",
+      "wire": 28880
+    },
+    "biomesoplenty:null_block": {
+      "instrument": "snare",
+      "note": 19,
+      "model": "cim-native-placed:native_cube/3d5f18d1a532422999d6fe0f7e1ec5cda3051b03b5404e52ab53bd6b2be6d01c",
+      "wire": 28883
+    },
+    "biomesoplenty:fir_planks": {
+      "instrument": "snare",
+      "note": 20,
+      "model": "cim-native-placed:native_cube/cdd9f712b478e73f20b2e2a244a62d75364542ae846d7c0d2351042b6d2425cd",
+      "wire": 29374
+    },
+    "biomesoplenty:pine_planks": {
+      "instrument": "snare",
+      "note": 21,
+      "model": "cim-native-placed:native_cube/8df7ee8eec396e4252a30cd8f6e05418113d04cfdca751e719831ad9541f2cd1",
+      "wire": 29833
+    },
+    "biomesoplenty:maple_planks": {
+      "instrument": "snare",
+      "note": 22,
+      "model": "cim-native-placed:native_cube/bb64c989b8deaf5ef920206291aaf4689cf44e28e5f251ce849627ea2a4e60de",
+      "wire": 30355
+    },
+    "biomesoplenty:redwood_planks": {
+      "instrument": "snare",
+      "note": 23,
+      "model": "cim-native-placed:native_cube/48d36f4440563ac3a4cffc2dcf28cf335d29ff2cc58d3451abf77504cf669832",
+      "wire": 30814
+    },
+    "biomesoplenty:mahogany_planks": {
+      "instrument": "snare",
+      "note": 24,
+      "model": "cim-native-placed:native_cube/4c8a36c21df792be1407028e566073926c6c22b4c09e8899c59b0e8c89d677ba",
+      "wire": 31273
+    },
+    "biomesoplenty:jacaranda_planks": {
+      "instrument": "hat",
+      "note": 0,
+      "model": "cim-native-placed:native_cube/4b0c807604727577ae0c2b56c5e335805ff62cbb370a2fe64d34730cececea05",
+      "wire": 31732
+    },
+    "biomesoplenty:palm_planks": {
+      "instrument": "hat",
+      "note": 1,
+      "model": "cim-native-placed:native_cube/5eb6ed21b1c0f4ab90fd47eb11fe665c8a236e5ef47f07de190c20bf7db493b1",
+      "wire": 32191
+    },
+    "biomesoplenty:willow_planks": {
+      "instrument": "hat",
+      "note": 2,
+      "model": "cim-native-placed:native_cube/7418dc1deb8fa4cf5713a100c16cb7c6aff47a6fef2b33d75c083316c00e96ba",
+      "wire": 32737
+    },
+    "biomesoplenty:dead_planks": {
+      "instrument": "hat",
+      "note": 3,
+      "model": "cim-native-placed:native_cube/d110fb4bd3b92a54bb8a5a64223bee9763352774355a18cb8322aa090a24cd24",
+      "wire": 33200
+    },
+    "biomesoplenty:magic_planks": {
+      "instrument": "hat",
+      "note": 4,
+      "model": "cim-native-placed:native_cube/10558a7b713a5065f3a06802ebca7dfa1025476fa3100b40128784f2946756b8",
+      "wire": 33659
+    },
+    "biomesoplenty:umbran_planks": {
+      "instrument": "hat",
+      "note": 5,
+      "model": "cim-native-placed:native_cube/96427e83129e92d1a54adf2fac0fb530367689c2a95f06cc916e44971f2e68cc",
+      "wire": 34118
+    },
+    "biomesoplenty:hellbark_planks": {
+      "instrument": "hat",
+      "note": 6,
+      "model": "cim-native-placed:native_cube/cc7a7f9f0697d88dcec3b8ddd4e891d9fc01ae5a00276be18065dfbe19cb2b25",
+      "wire": 34577
+    },
+    "biomesoplenty:empyreal_planks": {
+      "instrument": "hat",
+      "note": 7,
+      "model": "cim-native-placed:native_cube/76cf583d8ebe3c94ce57e6d30595e343d8f3ba0620ae49068d79c6d7046cac0d",
+      "wire": 35036
+    },
+    "ae2:chiseled_quartz_block": {
+      "instrument": "hat",
+      "note": 8,
+      "model": "cim-native-placed:native_cube/bf023ae72c8c7b38252737136904d29f52b261b754a67c7e5445f15fc917dd57",
+      "wire": 35811
+    },
+    "mekanism:block_osmium": {
+      "instrument": "hat",
+      "note": 9,
+      "model": "cim-native-placed:native_cube/03e55e530e7c0c4c68fc39bb4799e61cb92e498e493f215f726a9d6cfdcf3cf0",
+      "wire": 41880
+    },
+    "mekanism:block_raw_osmium": {
+      "instrument": "hat",
+      "note": 10,
+      "model": "cim-native-placed:native_cube/07d29a0a731ffe5020885ed5a1190024c960b0b395ecd6c35836e6109af11750",
+      "wire": 41881
+    },
+    "mekanism:block_tin": {
+      "instrument": "hat",
+      "note": 11,
+      "model": "cim-native-placed:native_cube/3f2d7183af12579eecd39d0065f3602cc4afb3b39d47fdae4c6d6fd95266e3b2",
+      "wire": 41882
+    },
+    "mekanism:block_raw_tin": {
+      "instrument": "hat",
+      "note": 12,
+      "model": "cim-native-placed:native_cube/6bac57559ec0f389c1667495da17f8346f7bf18daeee79fde1ed245a984d4753",
+      "wire": 41883
+    },
+    "mekanism:block_lead": {
+      "instrument": "hat",
+      "note": 13,
+      "model": "cim-native-placed:native_cube/1a35a9843dbf7984b0895bbe09312dc82beeb8e44c5ed53854e879468f98057d",
+      "wire": 41884
+    },
+    "mekanism:block_raw_lead": {
+      "instrument": "hat",
+      "note": 14,
+      "model": "cim-native-placed:native_cube/dfe5c0d45fa7c612c6638d46e56071eb45421a6bf2e19f4d1baa61324e62c911",
+      "wire": 41885
+    },
+    "mekanism:block_uranium": {
+      "instrument": "hat",
+      "note": 15,
+      "model": "cim-native-placed:native_cube/4b46bef1e12f50af420405d65ab5a13d49d2dcd36eff616d32eae50695c0253d",
+      "wire": 41886
+    },
+    "mekanism:block_raw_uranium": {
+      "instrument": "hat",
+      "note": 16,
+      "model": "cim-native-placed:native_cube/b70fe1266c21f694b18053529227baf572315a377e4c90fa6af72b981fa0eaaf",
+      "wire": 41887
+    },
+    "mekanism:tin_ore": {
+      "instrument": "hat",
+      "note": 17,
+      "model": "cim-native-placed:native_cube/dbef1f642589bad2d8c227d6933776d0b7c65f1e1a80a45305d28b1da6d0a21c",
+      "wire": 41888
+    },
+    "mekanism:deepslate_tin_ore": {
+      "instrument": "hat",
+      "note": 18,
+      "model": "cim-native-placed:native_cube/6178a6f31d2f5715fd9c3a016271616e5e3946b6dfd9de86a26ba79558731a0d",
+      "wire": 41889
+    },
+    "mekanism:osmium_ore": {
+      "instrument": "hat",
+      "note": 19,
+      "model": "cim-native-placed:native_cube/743fe1d9928472516e60766f2b9933cb50959e61531ec439d62f65dadafebdf4",
+      "wire": 41890
+    },
+    "mekanism:deepslate_osmium_ore": {
+      "instrument": "hat",
+      "note": 20,
+      "model": "cim-native-placed:native_cube/8404f361f90d46ae3627dd7c456b0cc84b487bfeaa9c48c28986b2bf375a1129",
+      "wire": 41891
+    },
+    "mekanism:uranium_ore": {
+      "instrument": "hat",
+      "note": 21,
+      "model": "cim-native-placed:native_cube/a30427e30baf37d65af858a88ff0a356bcf026ccdb5b3aaa0f93adc925479ad4",
+      "wire": 41892
+    },
+    "mekanism:deepslate_uranium_ore": {
+      "instrument": "hat",
+      "note": 22,
+      "model": "cim-native-placed:native_cube/0b2a994d0890eb0100dbebef9ab67020b8dc0f0ab4e31e4e9bc7db58d143d5d4",
+      "wire": 41893
+    },
+    "mekanism:fluorite_ore": {
+      "instrument": "hat",
+      "note": 23,
+      "model": "cim-native-placed:native_cube/7ae4705d060d3704e80c990b4c2f7f9d34c2532344772bfd4122174d34b36478",
+      "wire": 41894
+    },
+    "mekanism:deepslate_fluorite_ore": {
+      "instrument": "hat",
+      "note": 24,
+      "model": "cim-native-placed:native_cube/33c846e6879f8c3a17c78f72b74c17bc209c35fc2020afe2edae9ba35db275dc",
+      "wire": 41895
+    },
+    "mekanism:lead_ore": {
+      "instrument": "flute",
+      "note": 0,
+      "model": "cim-native-placed:native_cube/878c633960f83d284ff0b3c094d4087fa1d6e55ad156d67a6250db8b9afd2a5f",
+      "wire": 41896
+    },
+    "mekanism:deepslate_lead_ore": {
+      "instrument": "flute",
+      "note": 1,
+      "model": "cim-native-placed:native_cube/4c4a609028946da1b5948cbd975c80956059b4d6b9e07de1cc57068e48f4d52f",
+      "wire": 41897
+    },
+    "mekanism:block_bronze": {
+      "instrument": "flute",
+      "note": 2,
+      "model": "cim-native-placed:native_cube/4d702e77ce596d8a5ad41057256426166b0cae18a8ac9198deb5198886128cc1",
+      "wire": 41898
+    },
+    "mekanism:block_charcoal": {
+      "instrument": "flute",
+      "note": 3,
+      "model": "cim-native-placed:native_cube/8716c5e7e199de04487b4566097cb73d347a5f097accb64f265a678378be8394",
+      "wire": 41900
+    },
+    "mekanism:block_steel": {
+      "instrument": "flute",
+      "note": 4,
+      "model": "cim-native-placed:native_cube/1487d8203e1aa208cf9885cd7e3df870484e8af9b5179ac0e96f71916edffc11",
+      "wire": 41902
+    },
+    "mekanism:block_fluorite": {
+      "instrument": "flute",
+      "note": 5,
+      "model": "cim-native-placed:native_cube/c02eb6a3525dcbc0014a70b3abd4468c9de2e5a56d0eabd2e753a7127ac1230d",
+      "wire": 41903
+    },
+    "mekanism:steel_casing": {
+      "instrument": "flute",
+      "note": 6,
+      "model": "cim-native-placed:native_cube/9cec9eb61d2d64cbc530427cf799d18362773d0e8dde9accc6bd6b83af353396",
+      "wire": 41945
+    },
+    "mekanism:block_salt": {
+      "instrument": "flute",
+      "note": 7,
+      "model": "cim-native-placed:native_cube/02e77e73d03f60a8b0e4a90fa3acfb1b4cb1f07accca69b4ad0e1cc4ffa19ba0",
+      "wire": 43206
+    },
+    "mekanism:block_bio_fuel": {
+      "instrument": "flute",
+      "note": 8,
+      "model": "cim-native-placed:native_cube/7d6bd875515e14ba5618fb0c1500030d8a30cfceee3665fbc20ee778a0cd05b4",
+      "wire": 43207
+    },
+    "create:industrial_iron_block": {
+      "instrument": "flute",
+      "note": 9,
+      "model": "cim-native-placed:native_cube/12b78f5cb33a04ebb37f087b53df044f0001bffd14da90a6b5acacadcd396685",
+      "wire": 49145
+    },
+    "create:weathered_iron_block": {
+      "instrument": "flute",
+      "note": 10,
+      "model": "cim-native-placed:native_cube/1e5c5991a6cd5a6c8d0f89e62268b35569096809107f96cce0872c11377c42f9",
+      "wire": 49146
+    }
+  },
+  "newEntries": [
+    "assets/cim-native-placed/models/native_cube/02e77e73d03f60a8b0e4a90fa3acfb1b4cb1f07accca69b4ad0e1cc4ffa19ba0.json",
+    "assets/cim-native-placed/models/native_cube/03e55e530e7c0c4c68fc39bb4799e61cb92e498e493f215f726a9d6cfdcf3cf0.json",
+    "assets/cim-native-placed/models/native_cube/07d29a0a731ffe5020885ed5a1190024c960b0b395ecd6c35836e6109af11750.json",
+    "assets/cim-native-placed/models/native_cube/0b2a994d0890eb0100dbebef9ab67020b8dc0f0ab4e31e4e9bc7db58d143d5d4.json",
+    "assets/cim-native-placed/models/native_cube/10558a7b713a5065f3a06802ebca7dfa1025476fa3100b40128784f2946756b8.json",
+    "assets/cim-native-placed/models/native_cube/12b78f5cb33a04ebb37f087b53df044f0001bffd14da90a6b5acacadcd396685.json",
+    "assets/cim-native-placed/models/native_cube/1487d8203e1aa208cf9885cd7e3df870484e8af9b5179ac0e96f71916edffc11.json",
+    "assets/cim-native-placed/models/native_cube/16fea74e9d83d7a442c06fcdb4bdf1e06eeb184b6bd3408786fc80579623e0d3.json",
+    "assets/cim-native-placed/models/native_cube/1a35a9843dbf7984b0895bbe09312dc82beeb8e44c5ed53854e879468f98057d.json",
+    "assets/cim-native-placed/models/native_cube/1e5c5991a6cd5a6c8d0f89e62268b35569096809107f96cce0872c11377c42f9.json",
+    "assets/cim-native-placed/models/native_cube/1fcb15737458723a45611df47b3043f6197a38b9af8fe2dee85bd6a26e7040ba.json",
+    "assets/cim-native-placed/models/native_cube/2cd98bdb246413744ec0e825d4e3372183fbd9388fbda381f052917bd163245d.json",
+    "assets/cim-native-placed/models/native_cube/33c846e6879f8c3a17c78f72b74c17bc209c35fc2020afe2edae9ba35db275dc.json",
+    "assets/cim-native-placed/models/native_cube/3d5f18d1a532422999d6fe0f7e1ec5cda3051b03b5404e52ab53bd6b2be6d01c.json",
+    "assets/cim-native-placed/models/native_cube/3f2d7183af12579eecd39d0065f3602cc4afb3b39d47fdae4c6d6fd95266e3b2.json",
+    "assets/cim-native-placed/models/native_cube/48d36f4440563ac3a4cffc2dcf28cf335d29ff2cc58d3451abf77504cf669832.json",
+    "assets/cim-native-placed/models/native_cube/4b0c807604727577ae0c2b56c5e335805ff62cbb370a2fe64d34730cececea05.json",
+    "assets/cim-native-placed/models/native_cube/4b46bef1e12f50af420405d65ab5a13d49d2dcd36eff616d32eae50695c0253d.json",
+    "assets/cim-native-placed/models/native_cube/4c4a609028946da1b5948cbd975c80956059b4d6b9e07de1cc57068e48f4d52f.json",
+    "assets/cim-native-placed/models/native_cube/4c8a36c21df792be1407028e566073926c6c22b4c09e8899c59b0e8c89d677ba.json",
+    "assets/cim-native-placed/models/native_cube/4d702e77ce596d8a5ad41057256426166b0cae18a8ac9198deb5198886128cc1.json",
+    "assets/cim-native-placed/models/native_cube/5eb6ed21b1c0f4ab90fd47eb11fe665c8a236e5ef47f07de190c20bf7db493b1.json",
+    "assets/cim-native-placed/models/native_cube/6178a6f31d2f5715fd9c3a016271616e5e3946b6dfd9de86a26ba79558731a0d.json",
+    "assets/cim-native-placed/models/native_cube/68c7f1bdaa3ef5b929e1f9b4fb35be93eb1fd088cedf913fdd143919331726fd.json",
+    "assets/cim-native-placed/models/native_cube/6a14664ecfdcc2648ae6669595a4c8459ddcc866828f91aec6857edc447c7950.json",
+    "assets/cim-native-placed/models/native_cube/6bac57559ec0f389c1667495da17f8346f7bf18daeee79fde1ed245a984d4753.json",
+    "assets/cim-native-placed/models/native_cube/71dde1b9865ec5210056db1b7032e7534d32912d42d114b0a643e0716334e716.json",
+    "assets/cim-native-placed/models/native_cube/7418dc1deb8fa4cf5713a100c16cb7c6aff47a6fef2b33d75c083316c00e96ba.json",
+    "assets/cim-native-placed/models/native_cube/743fe1d9928472516e60766f2b9933cb50959e61531ec439d62f65dadafebdf4.json",
+    "assets/cim-native-placed/models/native_cube/76cf583d8ebe3c94ce57e6d30595e343d8f3ba0620ae49068d79c6d7046cac0d.json",
+    "assets/cim-native-placed/models/native_cube/7ae4705d060d3704e80c990b4c2f7f9d34c2532344772bfd4122174d34b36478.json",
+    "assets/cim-native-placed/models/native_cube/7d6bd875515e14ba5618fb0c1500030d8a30cfceee3665fbc20ee778a0cd05b4.json",
+    "assets/cim-native-placed/models/native_cube/7f81bed441d5cd572f1b4e7b6d05d819e6298c45bd82cf63822c0dfbdca7a1b0.json",
+    "assets/cim-native-placed/models/native_cube/80e91e1365e59f7d888e78b8d08d8ca20bde1a544ba734fa7bd8684346824989.json",
+    "assets/cim-native-placed/models/native_cube/8404f361f90d46ae3627dd7c456b0cc84b487bfeaa9c48c28986b2bf375a1129.json",
+    "assets/cim-native-placed/models/native_cube/8716c5e7e199de04487b4566097cb73d347a5f097accb64f265a678378be8394.json",
+    "assets/cim-native-placed/models/native_cube/878c633960f83d284ff0b3c094d4087fa1d6e55ad156d67a6250db8b9afd2a5f.json",
+    "assets/cim-native-placed/models/native_cube/8df7ee8eec396e4252a30cd8f6e05418113d04cfdca751e719831ad9541f2cd1.json",
+    "assets/cim-native-placed/models/native_cube/9071a98dfd76586d8a2fee272a5b00bafb5c043e5cefd1da53086ee4e6357652.json",
+    "assets/cim-native-placed/models/native_cube/931c2048594972e5d6bdd27e3f8f3a469c882280da731e3ec720fdb03be79174.json",
+    "assets/cim-native-placed/models/native_cube/96427e83129e92d1a54adf2fac0fb530367689c2a95f06cc916e44971f2e68cc.json",
+    "assets/cim-native-placed/models/native_cube/9cec9eb61d2d64cbc530427cf799d18362773d0e8dde9accc6bd6b83af353396.json",
+    "assets/cim-native-placed/models/native_cube/a30427e30baf37d65af858a88ff0a356bcf026ccdb5b3aaa0f93adc925479ad4.json",
+    "assets/cim-native-placed/models/native_cube/a73ffe698acf3035f64a78375256d116accf81cf02b915a5bab79dda44021d6c.json",
+    "assets/cim-native-placed/models/native_cube/b70fe1266c21f694b18053529227baf572315a377e4c90fa6af72b981fa0eaaf.json",
+    "assets/cim-native-placed/models/native_cube/bb64c989b8deaf5ef920206291aaf4689cf44e28e5f251ce849627ea2a4e60de.json",
+    "assets/cim-native-placed/models/native_cube/bf023ae72c8c7b38252737136904d29f52b261b754a67c7e5445f15fc917dd57.json",
+    "assets/cim-native-placed/models/native_cube/c02eb6a3525dcbc0014a70b3abd4468c9de2e5a56d0eabd2e753a7127ac1230d.json",
+    "assets/cim-native-placed/models/native_cube/c71b02250473e126e917b1ff3b778d9a6418d9971e8c2a06b37e07db16374388.json",
+    "assets/cim-native-placed/models/native_cube/cc7a7f9f0697d88dcec3b8ddd4e891d9fc01ae5a00276be18065dfbe19cb2b25.json",
+    "assets/cim-native-placed/models/native_cube/cdd9f712b478e73f20b2e2a244a62d75364542ae846d7c0d2351042b6d2425cd.json",
+    "assets/cim-native-placed/models/native_cube/d110fb4bd3b92a54bb8a5a64223bee9763352774355a18cb8322aa090a24cd24.json",
+    "assets/cim-native-placed/models/native_cube/dbef1f642589bad2d8c227d6933776d0b7c65f1e1a80a45305d28b1da6d0a21c.json",
+    "assets/cim-native-placed/models/native_cube/dc830ff156253f681a3e61a271b8603340caf79a5d5ba1069a536c55e9e956c0.json",
+    "assets/cim-native-placed/models/native_cube/dfe5c0d45fa7c612c6638d46e56071eb45421a6bf2e19f4d1baa61324e62c911.json",
+    "assets/cim-native-placed/models/native_cube/f2328f28598eaea0e7eda9d67717cf771a9e9963e2d3429738366ac08b4a3fd4.json",
+    "assets/cim-native-placed/models/native_cube/f57f085a47e6ecbd7e879e1b357482f6bf232bc829abc2ce6019960915f071d1.json",
+    "assets/cim-native-placed/textures/block/native_cube/0e6fd78ab3bb51d65d4c01cafcc1390c5bc639f0a4aa5c67e53272955129fcb5.png",
+    "assets/cim-native-placed/textures/block/native_cube/0e9b3952a1b0ae56082dfc73f7dd1ef3c58e02ebc4c3221c6fcce6d9cbb51429.png",
+    "assets/cim-native-placed/textures/block/native_cube/0f4719d45e6da96d6346e2737a524115ad04a0dce2a9e4d5d6736642fd9706be.png",
+    "assets/cim-native-placed/textures/block/native_cube/1966032b163e7d17be9b00078f2f53da0ff23c283c046dab96a6dbaef9f951c0.png",
+    "assets/cim-native-placed/textures/block/native_cube/1b3b68162765112aa4ff5b8885ce0dc9297ae6efaf1dd616d562d95445185c4d.png",
+    "assets/cim-native-placed/textures/block/native_cube/2417dbf29811b572412a7e1d4a50a36fac77d48d7ffd0cf2261b0b669c0b0024.png",
+    "assets/cim-native-placed/textures/block/native_cube/2d13247c576b78a48263c740a5520d781ba84ac0a9f473cde087285e6264b929.png",
+    "assets/cim-native-placed/textures/block/native_cube/39a92840252a01bd94ae7d969361ebd1c92c4353914433584e328413bf639700.png",
+    "assets/cim-native-placed/textures/block/native_cube/39da2ed5b1650c2a4ef6b206a2b8b1abe9ec0be341695b86b0454a60897232b7.png",
+    "assets/cim-native-placed/textures/block/native_cube/3aa3520b1a92a95851c66c319ad9b4c06e1a43acb62ab69a9c95e21569d284da.png",
+    "assets/cim-native-placed/textures/block/native_cube/4431ba52c5111c35ca9849254d26e9fb51dc867051126243a38c2a903b14470f.png",
+    "assets/cim-native-placed/textures/block/native_cube/466027d177d66e98286530025004bfd2eb1ce5ef37f0325554230fa9501cd490.png",
+    "assets/cim-native-placed/textures/block/native_cube/4a588e468a18061ab71af57f4975ae973cab607ed40aa14d3873d795762f610e.png",
+    "assets/cim-native-placed/textures/block/native_cube/4b5561fdb058f543dbb3940666d15d28bfd94ce15f38b955240eaaf640c932ac.png",
+    "assets/cim-native-placed/textures/block/native_cube/5134d9135082db465bf88031f623d237fdead6ec1e63791fd0e176964f5f911f.png",
+    "assets/cim-native-placed/textures/block/native_cube/585af366a289f0ecc93679d1e0c61184bbd84d48991062a42617e55c474c4ba7.png",
+    "assets/cim-native-placed/textures/block/native_cube/596dc304c3ac71918b986a774e97e50d720aa35ff64a1ae8797adb851b5e27c1.png",
+    "assets/cim-native-placed/textures/block/native_cube/5d7662f33955ead2d54d8a58a5541a7a4b8b0dc3e6e445a824731e25b824382f.png",
+    "assets/cim-native-placed/textures/block/native_cube/5e544b90c348e1730961577ed3fe5d5fa86002753122988ea71d1b314615a057.png",
+    "assets/cim-native-placed/textures/block/native_cube/5ed27a68dc14b32bd4724f475603414acf61269f2133d91870e6ba1cbc93420a.png",
+    "assets/cim-native-placed/textures/block/native_cube/5eff6aabd19a00b6dee74556a1cd9cd8c0df607a4962e9790388874c7f64bf83.png",
+    "assets/cim-native-placed/textures/block/native_cube/6185d5878cc8747df2efd9dbcde9a586a781a48b8a40169de39b2a5a9d22924c.png",
+    "assets/cim-native-placed/textures/block/native_cube/6310319a07b28f7de5dbca4cacf93ba8a32f0ebaf4acb9e18bae81678ab644c9.png",
+    "assets/cim-native-placed/textures/block/native_cube/6565250617550db61115f8b30b4828fc4ed93551c9589da5e74ce4603eb15ef6.png",
+    "assets/cim-native-placed/textures/block/native_cube/68fe223751db9f5711c654d8d49ff568bf62fa68f1f49df81759c9c96efd3872.png",
+    "assets/cim-native-placed/textures/block/native_cube/692e06686cccd0a158fd2e4209ec47c34465d00531dc4fc788241ae04c5d4615.png",
+    "assets/cim-native-placed/textures/block/native_cube/6f8e5a110b9d04368dbce26a7bd4bfea11deb677148f9829f698a4630229cd13.png",
+    "assets/cim-native-placed/textures/block/native_cube/701fef272e57dda8a3b670115e3bef62f7700eee4408469f7e3d26f6d78bc319.png",
+    "assets/cim-native-placed/textures/block/native_cube/7297b80a3770b9017f3bbd3b66017a6402991ad27d3b4240e9adb1f9dda1b60c.png",
+    "assets/cim-native-placed/textures/block/native_cube/748ebe4c81d30014fdd4af3bc6b02737a2a91287b24e43779d47c75555c8093e.png",
+    "assets/cim-native-placed/textures/block/native_cube/7793ce3057146bc4816ae2f26ce9addddc8fee1b7897f770d963f933a2f0e26e.png",
+    "assets/cim-native-placed/textures/block/native_cube/7b4f5b4ebde1af68b2b3b7ba3ed4c20d3798388272d06041065986188b4330bc.png",
+    "assets/cim-native-placed/textures/block/native_cube/7c4e525e432f668904cc057ee8f0e0ca7c8921eb0869e1aa64e49247e0246418.png",
+    "assets/cim-native-placed/textures/block/native_cube/7f64a432d09f70e3e516e2342bd9279616ae4fdd6ccd7ad956950ef20dafbc2e.png",
+    "assets/cim-native-placed/textures/block/native_cube/843d442cf3e030d9d6291741605498b07fe779ff65ccc2c677225db8aa521b28.png",
+    "assets/cim-native-placed/textures/block/native_cube/8548a8ea62702cbdf28f7a0b35d6fee7737b6ddfee3af2c0257038d6d82d1511.png",
+    "assets/cim-native-placed/textures/block/native_cube/869a322a33850817302a6ba6688c205d2f39806f66a6c8bdcb8ce0699ea35cf9.png",
+    "assets/cim-native-placed/textures/block/native_cube/89704f090dbd3328b2b422f76d9a3f47fdbf0f588c40d508f9d854b069b8d55b.png",
+    "assets/cim-native-placed/textures/block/native_cube/8b152046c48fa68512632e5f11f7e014d9652cf7e29a5898d5593166499af8d7.png",
+    "assets/cim-native-placed/textures/block/native_cube/8ff52952c3d62a316eb275cdc9ca0c21edb82fced730954daed3fc523c4891a1.png",
+    "assets/cim-native-placed/textures/block/native_cube/96a239b44e760542e0012fe25ba1c2f1d84b515d90a1f56aea94014c2c9aa686.png",
+    "assets/cim-native-placed/textures/block/native_cube/9a1dc9273845f16aa6fc0a5f13185f1c37b04d35aae2ca814a062c6c0638ddb3.png",
+    "assets/cim-native-placed/textures/block/native_cube/9a47321a7ec65608709a1ec8e5266e5fdbb1ef8766aa70b8a6ab7f2e94f65699.png",
+    "assets/cim-native-placed/textures/block/native_cube/9f325eed4292e41e1e70f62ce8a0e7ef80f24a3f5ad4f6fb90079e7c426c33b9.png",
+    "assets/cim-native-placed/textures/block/native_cube/9faa4f0dee5b2cf3a3cddc2517b538644c2c3f41dbd6eadae5819c9b9c489b14.png",
+    "assets/cim-native-placed/textures/block/native_cube/a0a8c9ccb6a694a606cd9c3d669ce03eba8e6d059566993e5c1bbf253b862020.png",
+    "assets/cim-native-placed/textures/block/native_cube/a4f31de3fe335e64c255bd223ae0706dfb12178d686aeb15285212e956dc1dc0.png",
+    "assets/cim-native-placed/textures/block/native_cube/a51e43c9ca5834de53af917908925b3a0a9f98adf1ac8020bd605a5fd7011022.png",
+    "assets/cim-native-placed/textures/block/native_cube/aace330dfa95eec8b5d1e0756e5f259c435604386623d8252ef3991522453264.png",
+    "assets/cim-native-placed/textures/block/native_cube/aff1ffd97721f18c8f8b97fa967569df31d80445b749829e68af72bd222a624f.png",
+    "assets/cim-native-placed/textures/block/native_cube/b5678054cd8beead70c38a7e44cab6feec0bc5f21d81047a3fa45f959905e69f.png",
+    "assets/cim-native-placed/textures/block/native_cube/b86dbe558c694e4d2f841783e39ac8260f57d658ecf1596735b7577adacd6079.png",
+    "assets/cim-native-placed/textures/block/native_cube/be2b0f5131be016ab8058fbc41b43ab53c769a6e43fb4ea9d2871cfd1a7ba351.png",
+    "assets/cim-native-placed/textures/block/native_cube/c6707da14d05d99b7532717c52c40a21dd3544d2fd3d38924dfce11a5f8f9255.png",
+    "assets/cim-native-placed/textures/block/native_cube/c86cf46e63a8b9a55a9caecc0812fb5b050f6e473caaa97e7a66375cc86e8b95.png",
+    "assets/cim-native-placed/textures/block/native_cube/d1aa30586ab518b0e905625796af82dd6043fb7bc64dbcca5a7672374c662f47.png",
+    "assets/cim-native-placed/textures/block/native_cube/d20b31f5d8afb09f6e88b8e64fdaf67a6d35af8f0e0c00884b7d1900cb7d1dfd.png",
+    "assets/cim-native-placed/textures/block/native_cube/d9c29fbafd38376ae5b3239d6573bbb1cd98b17f786799c25cdaaf121d1cd504.png",
+    "assets/cim-native-placed/textures/block/native_cube/db864c48f5f6dbba4e905e4935f4d0707ef285559c3cb3a36dc53147bde0cf84.png",
+    "assets/cim-native-placed/textures/block/native_cube/db95549c11a02efb41e6b578e2e353c73b7414c6ab0c8b3b03c4472c16ee50eb.png",
+    "assets/cim-native-placed/textures/block/native_cube/e65be9c2ba5033ae35185356d4d869579c0451147f5236bc4d1f3f60d711d7d9.png",
+    "assets/cim-native-placed/textures/block/native_cube/ee5ed1832cafa6d7cbc59e53af6aa607f29cfa7f8637c8a6c5dd219e4b3613c6.png",
+    "assets/cim-native-placed/textures/block/native_cube/ef12df974979c879ee9428b2e3769e4ae6cb0c96d85d9454ad5ff139be57a4db.png",
+    "assets/cim-native-placed/textures/block/native_cube/f5c8c4ff53b49e70b5b5f0cfca95dfb43fa6dc4972e3a75ebe2f868be95b7a19.png",
+    "assets/cim-native-placed/textures/block/native_cube/f967ff247354fbf90109fe0346ce3fdec89d10bd43a5db41ed9f557db3d2f4aa.png",
+    "assets/cim-native-placed/textures/block/native_cube/fb5671c40958d638bee611d6e5e7caced73c0e52ef25bacf9a0f794f51c10e6b.png",
+    "assets/cim-native-placed/textures/block/native_cube/fc78ef0e00f1c81f2d43a52b29b10bc568495f45846efef5ae285830541156dc.png"
+  ]
+}
