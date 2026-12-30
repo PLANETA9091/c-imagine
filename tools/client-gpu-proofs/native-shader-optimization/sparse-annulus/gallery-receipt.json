@@ -1,0 +1,347 @@
+{
+  "base_sha256": "86aed1c3118c32e838e0934db3adc2dbc1c28b9ecbc59e0e4a6fe9365d99967b",
+  "gallery_sha256": "bb31d77c2ec9f2653f74bf456f7cc2dedfd491aa732e163d681c427f4c428252",
+  "changed_entries": [
+    "dev/cim/f2v/NativeRawTilePublisher$Binding.class",
+    "dev/cim/f2v/NativeRawTilePublisher$PreparedFast.class",
+    "dev/cim/f2v/NativeRawTilePublisher$PreparedUpdate.class",
+    "dev/cim/f2v/NativeRawTilePublisher$Slot.class",
+    "dev/cim/f2v/NativeRawTilePublisher$Viewer.class",
+    "dev/cim/f2v/NativeRawTilePublisher.class",
+    "dev/cim/f2v/NativeFarPacketMapRelay.class",
+    "dev/cim/f2v/NativePackSingleLedger.class",
+    "dev/cim/f2v/NativeRawTrialConsole.class",
+    "dev/cim/f2v/NativeFarPacketMapRelay$WireUpdate.class"
+  ],
+  "added_entries": [
+    "dev/cim/f2v/NativeFarPacketMapRelay$ExtraMaps.class",
+    "dev/cim/f2v/NativeFarPacketMapRelay$FaceRoute.class",
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteEye.class",
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteUpdate.class",
+    "dev/cim/f2v/NativeRawTilePublisher$1.class",
+    "dev/cim/f2v/NativeRawTilePublisher$2.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Delta.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Eye.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Face.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Mode.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Plan.class",
+    "dev/cim/f2v/RawFaceCarrierPlan$Tile.class",
+    "dev/cim/f2v/RawFaceCarrierPlan.class",
+    "dev/cim/f2v/RawFacePieceFooter.class"
+  ],
+  "source_sha256": {
+    "NativeFarPacketMapRelay.java": "42b5a4d520f1b11347582fea309dada63e23fd97b3109b53f2e2f1ed6bd3daa2",
+    "NativePackSingleLedger.java": "afcf7543f35abdccae690ac6e4e04e99fa1e16b4e63c0f8524987cf99341d643",
+    "NativeRawTilePublisher.java": "a634221dfcfafe596c43af875000bda58a967c69db80a971ff5c6ef1eedef830",
+    "NativeRawTrialConsole.java": "47280d0bedd933360deb758f67b3a4df7d0927da5e4c24f825ca749adb8ece12",
+    "RawFaceCarrierPlan.java": "87cccc97b71d2a919c4dfbb32b30e12f3f69c495891d93b60498b78aa2ae2ee1",
+    "RawFacePieceFooter.java": "720ace5027b73d84b8e2f3660bff9cc561a71491da41daa7647baa59230eca77"
+  },
+  "collision_preserved": "All existing Shulker-compatible gallery class entries outside the exact raw transport/ledger/private-console splice remain byte-identical. No collision/marker/PDC/native source classes changed.",
+  "teleport_safety": "Discontinuous movement removes all current graphics carriers first, preserves canonical page IDs, rebuilds from actual post-move eye. Ordinary walking transitions remain atomic. No pre-teleport old-eye ring.",
+  "class_sha256": {
+    "dev/cim/f2v/NativeRawTilePublisher$Binding.class": "448ef340afb7062cdbe6c31f5d5eb2d3028138bb59e118dcd975ff10774f3a26",
+    "dev/cim/f2v/NativeRawTilePublisher$PreparedFast.class": "5a7c14117df3df3a0e13d77d5019afc7621e3ec53d2e194fbf98d9b3f592a76b",
+    "dev/cim/f2v/NativeRawTilePublisher$PreparedUpdate.class": "2d12e610b36f61a20fb9ec8a657909d9d68f77ab1e1afc945dfd04e54d62b2bd",
+    "dev/cim/f2v/NativeRawTilePublisher$Slot.class": "82a4da04793c6579aa5d3e95aa1406592bd9fe0bf7c73ad9259a588750dd738b",
+    "dev/cim/f2v/NativeRawTilePublisher$Viewer.class": "3c2f442bdf8da29b2fc41072fa98ccb0186832c1842c5ee5fbe07e0a9097aa48",
+    "dev/cim/f2v/NativeRawTilePublisher.class": "890c28e949feb4a9276074675a9055c31f37028a631b5d421e1b6343e1ea477b",
+    "dev/cim/f2v/NativeFarPacketMapRelay.class": "dfe6b5ab3bcbc1e8491ba1ec5d6e78e30135aa4ae3dd4d000aff05af7792ebc1",
+    "dev/cim/f2v/NativePackSingleLedger.class": "3c8352e9deac4b923a5f5c1919e28edbf5eed20ef78af47c537d20248964826b",
+    "dev/cim/f2v/NativeRawTrialConsole.class": "807d9718a5dadca54c65edb40505945ef15cb18961b412aece6643d306ec8f34",
+    "dev/cim/f2v/NativeFarPacketMapRelay$WireUpdate.class": "c57de5e9e1e9175a616c0fa17d6edc2af2dc8ed07952f575fdcd23fccd85498f",
+    "dev/cim/f2v/NativeFarPacketMapRelay$ExtraMaps.class": "9101bd2d68f9cfc91e03163bd9b02abe2f2d92241f7263772764b597292a71b2",
+    "dev/cim/f2v/NativeFarPacketMapRelay$FaceRoute.class": "4f581a566049a208f403fdd7e2624b4a411165e18e5e2f39e0d90ca4ca41b5e6",
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteEye.class": "706a57d54020252d342c0e858b221ea4faf68ae9893abcd11d767b9268b86800",
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteUpdate.class": "c522102de0df2a33a9c8f15596577d9cd6f3a180d355ccac79d65c447076e299",
+    "dev/cim/f2v/NativeRawTilePublisher$1.class": "9187a50e24c384f468a6aa4971d8ad3bd5408852fdfd07203df0d14e07a98168",
+    "dev/cim/f2v/NativeRawTilePublisher$2.class": "8768bb9b2dc2d216c6609104f8812ff271bc176f826f001156dc598b392e76e9",
+    "dev/cim/f2v/RawFaceCarrierPlan$Delta.class": "b1647b996fd0f1dfd8f0e5387284f60306fb23b1906fda0ac7b84aa10678bea5",
+    "dev/cim/f2v/RawFaceCarrierPlan$Eye.class": "dc3e10d105baff567cfd86f63469c252073e648ff2d30582717bca0eae060141",
+    "dev/cim/f2v/RawFaceCarrierPlan$Face.class": "391f6b716f14ffbd014b7ad536620308d7187ed33a0d7dc7df01da0106e5b4cb",
+    "dev/cim/f2v/RawFaceCarrierPlan$Mode.class": "9205af7c3604716173a6ab6244610e14dc36d5b747fc748ef9f22c7bb115a1bf",
+    "dev/cim/f2v/RawFaceCarrierPlan$Plan.class": "80bdcf0025b8600dab8d41f4b9a52f2ba14f02ee94006d69adc0be5bd7a89363",
+    "dev/cim/f2v/RawFaceCarrierPlan$Tile.class": "b780df532c17d88d7a3aa1367ca453d745a2512beb59f3b31a0da53e001fc1b0",
+    "dev/cim/f2v/RawFaceCarrierPlan.class": "eb4590d6780a92aeb8d278f63f07999d451ff5472b6253064b622a3a1fbe59b4",
+    "dev/cim/f2v/RawFacePieceFooter.class": "a51465df121fda8e51e273c5c15838e987ba1f754887961168764825236215aa"
+  },
+  "new_entry_metadata": {
+    "dev/cim/f2v/NativeFarPacketMapRelay$ExtraMaps.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/NativeFarPacketMapRelay$FaceRoute.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteEye.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/NativeFarPacketMapRelay$RouteUpdate.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/NativeRawTilePublisher$1.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/NativeRawTilePublisher$2.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Delta.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Eye.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Face.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Mode.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Plan.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan$Tile.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFaceCarrierPlan.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    },
+    "dev/cim/f2v/RawFacePieceFooter.class": {
+      "date_time": [
+        2026,
+        12,
+        30,
+        19,
+        45,
+        20
+      ],
+      "compress_type": 8,
+      "create_system": 3,
+      "create_version": 20,
+      "extract_version": 20,
+      "external_attr": 25165824,
+      "internal_attr": 0,
+      "extra": "",
+      "comment": "",
+      "flag_bits": 0
+    }
+  },
+  "base_source_sha256": {
+    "NativeFarPacketMapRelay.java": "47235792497546328150b52cc62be4d98603b35b0cb186f0b08763b8c64ff32a",
+    "NativeRawTilePublisher.java": "5760ef16b37642fe8a44a824589bc45643017f69be3d1643641fe7b6155e963e",
+    "NativePackSingleLedger.java": "8427a8ca204048edf595b6dfd8b0ac8a68f0f290379b1cbeb576ec94a7d8d410",
+    "NativeRawTrialConsole.java": "82f15f7484751ed85c0611a077f3e79901165b9474857b808ef047b705be42db"
+  },
+  "source_patch_sha256": "6358c16655921c588709ebee42db68918b2156d737faaccef9d12fabbce36ad1",
+  "runner_sha256": {
+    "run-private-sparse-face-server.sh": "3b04d6d5e9a1b36175dbe853d9f746e9f1ca6660011979a4d1464b027dd25f62",
+    "run-private-sparse-face-stock.sh": "0083c8e23ca226fb0376cb9aa2d2986e3a61c8c2032c9e6105060da3ae4bd570"
+  }
+}

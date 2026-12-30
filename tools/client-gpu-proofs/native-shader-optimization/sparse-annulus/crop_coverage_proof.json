@@ -1,0 +1,103 @@
+{
+  "scope": "Exact dyadic math for existing stock raw lane ccBox and ccCrop functions, all source panel/step state IDs, six directions; 1/32 face-center samples exclude shared edges. Validates source-crop face decomposition, not other mods or real gameplay acceptance.",
+  "rows": [
+    {
+      "wire_state": 48307,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48309,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48311,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48313,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48315,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48317,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48319,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48321,
+      "kind": 2,
+      "external_source_face_samples": 2560,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48323,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48325,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48327,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48329,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48331,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    },
+    {
+      "wire_state": 48333,
+      "kind": 1,
+      "external_source_face_samples": 2816,
+      "coverage_mismatch": 0,
+      "piece_overlap_excluding_boundaries": 0
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "scope": "Float32 decode simulation using exact actual native stock orientation-zero 6 map quads; random source-cell and fractional camera offsets. Not an engine camera test. All refused cases must retain raw fallback in eventual integration.",
+  "rows": [
+    {
+      "camera_relative_range": 32,
+      "samples": 12000,
+      "accepted": 12000,
+      "refused": 0,
+      "misdecoded": 0
+    },
+    {
+      "camera_relative_range": 512,
+      "samples": 12000,
+      "accepted": 12000,
+      "refused": 0,
+      "misdecoded": 0
+    },
+    {
+      "camera_relative_range": 1024,
+      "samples": 12000,
+      "accepted": 12000,
+      "refused": 0,
+      "misdecoded": 0
+    },
+    {
+      "camera_relative_range": 4096,
+      "samples": 12000,
+      "accepted": 12000,
+      "refused": 0,
+      "misdecoded": 0
+    },
+    {
+      "camera_relative_range": 16384,
+      "samples": 12000,
+      "accepted": 12000,
+      "refused": 0,
+      "misdecoded": 0
+    },
+    {
+      "camera_relative_range": 100000,
+      "samples": 12000,
+      "accepted": 11999,
+      "refused": 1,
+      "misdecoded": 0
+    }
+  ]
+}

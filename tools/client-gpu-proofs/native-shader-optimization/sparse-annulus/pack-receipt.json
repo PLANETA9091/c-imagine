@@ -1,0 +1,13 @@
+{
+  "base": "aad5d1af6aa243c5c0a684dda435cb2c2ce41fc6",
+  "pack": "532930f59497ef3a20a0ae2eeb3abab9d0c79856",
+  "changedEntries": [
+    "assets/minecraft/shaders/core/text.fsh",
+    "assets/minecraft/shaders/core/text.vsh"
+  ],
+  "shaderHashes": {
+    "assets/minecraft/shaders/core/text.vsh": "7bbc37d166c85a1facb40ff3c410d5ec82690de056517377cd7d1a70fc172d89",
+    "assets/minecraft/shaders/core/text.fsh": "c6863f9e491b509a79f932a694d0e39b2ab11cd1e8a34b9a85fa48c33d69118c"
+  },
+  "expectedNativeCarrierAudioReadyUUID": "5d0ee86e-3c59-3e49-9b3f-6247d4652eec"
+}
