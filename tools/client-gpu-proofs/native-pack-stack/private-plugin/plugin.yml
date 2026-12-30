@@ -1,0 +1,7 @@
+name: CIMNativePackStackPrivate
+version: 1.0
+main: NativePackStackPrivate
+api-version: '26.3'
+commands:
+  cimpackqa:
+    description: private native pack stack lifecycle
