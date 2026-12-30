@@ -29,3 +29,24 @@ local pose with original base quads. Actual in-world transformed/contextual
 geometry, source pose and raster boundaries, framebuffer blend rounding,
 native stage/expiry events and owner gameplay still require real paired
 render validation. No live server or current pack changes.
+
+## Sparse native stage event wire prototype
+Compile NativeCrackEventWireProof.java on JDK25 against the authorized
+local stock/Paper 26.3 classpath (including Gson and Netty). Run with the
+original raw native field witness JSON (1,728 rows in source order) and
+an output JSON path. It selects a known original 8³ subvolume and original
+Create casing wire state; the stage events and capacity stress are
+controlled test inputs, **not real mining observations**.
+
+Measured 73 native checks using actual ClientboundMapItemDataPacket
+STREAM_CODEC and MapItemSavedData.MapPatch application: first stage 5
+map-symbol bytes, each subsequent stage 1 byte and abort clear 1 byte,
+same-state replacement header+clear bounding patch 2,394 bytes; stay on the
+same native MapId. 256-byte reserved tag52 tail, versioned header, 40
+six-symbol rows, stable active slots, max stage per cell. Wrong generation,
+wrong raw state, stale/unprepared commit, generation mismatch, page
+overflow and duplicate references fail closed. Capacity test is synthetic.
+Real source mining, delivery/activation and native GPU visualization remain
+unproven; renderer must clear/replace the event page in the same atomic
+generation patch as actual geometry/raw-state edits and validate physical
+carrier identity before preparing events.
