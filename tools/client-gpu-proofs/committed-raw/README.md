@@ -21,3 +21,16 @@ The default, unmapped witness still requires original native registry identity.
 Compile the v2 mapping class alongside the source action closure.
 Actual private embedded runtime: 63,338 local states matched the 77,600-state
 atlas, with zero unknown local states; full raw visual activation remains pending.
+
+### Actual committed Copycat proof, static single-anchor trial
+A private source/target server and unmodified vanilla 26.3 client performed
+physical place, original Copycat material use, and mining. Exact typed
+saveWithoutMetadata → saveWithFullMetadata envelope completion binds the
+original action's independent NBT hash to the actual position/type. The
+pre-dispatch carrier witness is bounded, and source/physical identity remains
+strict. Original native material sequence: air → blank east panel → filled
+panel → air, final screenshot pixel-exact to initial. Same map and stable
+pack, committed runtime patch area sizes 3332, 3712, 1 bytes.
+The single-forward-anchor mode is an opt-in static diagnostic, not general
+multi-view coverage. Software-rendered screenshot samples were 1.45–1.70s
+after clicks. Do not equate packet acceptance with instant production pixels.

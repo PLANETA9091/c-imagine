@@ -17,10 +17,13 @@ final class NativeFarPacketMapRelay implements AutoCloseable{
  private final Player player;private final ServerLevel level;private final UUID world;
  private final Map<MapId,Binding> maps=new LinkedHashMap<>();
  private Vec3 anchor;
- NativeFarPacketMapRelay(Player player){main();this.player=player;level=((CraftWorld)player.getWorld()).getHandle();world=player.getWorld().getUID();anchor=quantized(eye());}
+ private final boolean single=Boolean.getBoolean("cim.rawRendererPrivateTrial")&&Boolean.getBoolean("cim.rawTrialSingleAnchor");
+ private Vec3 anchorDirection;
+ NativeFarPacketMapRelay(Player player){main();this.player=player;level=((CraftWorld)player.getWorld()).getHandle();world=player.getWorld().getUID();anchor=quantized(eye());anchorDirection=direction();}
  private static void main(){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("packet-only relay main thread");}
  private static Vec3 quantized(Vec3 q){return new Vec3(Math.rint(q.x),Math.rint(q.y),Math.rint(q.z));}
  private Vec3 eye(){var l=player.getEyeLocation();return new Vec3(l.getX(),l.getY(),l.getZ());}
+ private Vec3 direction(){var v=player.getEyeLocation().getDirection();return new Vec3(v.getX(),v.getY(),v.getZ()).normalize();}
  private boolean current(){return player.isOnline()&&player.getWorld().getUID().equals(world);}
  private static List<BlockPos> positions(Vec3 center){
   var out=new ArrayList<BlockPos>(ANCHORS);var seen=new HashSet<BlockPos>();double g=Math.PI*(3-Math.sqrt(5));
@@ -38,7 +41,8 @@ final class NativeFarPacketMapRelay implements AutoCloseable{
   if(!current())throw new IllegalStateException("stale far relay viewer");
   var stack=new ItemStack(Items.FILLED_MAP);stack.set(DataComponents.MAP_ID,map);
   var frames=new ArrayList<ItemFrame>(ANCHORS);
-  for(BlockPos pos:positions(center)){
+  var choices=positions(center);if(single){Vec3 look=direction();choices=List.of(choices.stream().max(Comparator.comparingDouble(p->new Vec3(p.getX()+.5-center.x,p.getY()+.5-center.y,p.getZ()+.5-center.z).normalize().dot(look))).orElseThrow());}
+  for(BlockPos pos:choices){
    // Never call level.addFreshEntity, start tracking, or insert frame into a
    // chunk. The original constructor allocates an unused native entity ID.
    var f=new ItemFrame(level,pos,Direction.SOUTH);f.fixed=true;f.persist=false;f.setInvisible(true);f.setNoGravity(true);f.setSilent(true);f.setItem(stack.copy(),false);f.setRotation(0);
@@ -61,12 +65,12 @@ final class NativeFarPacketMapRelay implements AutoCloseable{
  /** Reanchor only after observed server eye leaves the tested local envelope.
   * Send removals and new exact native spawn/metadata in ONE bundle, reuse MapId. */
  boolean updateAnchor(){
-  main();if(!current())return false;Vec3 now=eye();if(now.distanceTo(anchor)<=1.25)return true;
+  main();if(!current())return false;Vec3 now=eye();if(now.distanceTo(anchor)<=1.25&&(!single||direction().dot(anchorDirection)>.985))return true;
   now=quantized(now);if(maps.isEmpty()){anchor=now;return true;}
   var packets=new ArrayList<Packet<? super ClientGamePacketListener>>();
   int[] remove=maps.values().stream().flatMap(v->v.frames.stream()).mapToInt(ItemFrame::getId).toArray();packets.add(new ClientboundRemoveEntitiesPacket(remove));
   var rebuilt=new LinkedHashMap<MapId,Binding>();for(var m:maps.keySet())rebuilt.put(m,build(m,now,packets));
-  ((CraftPlayer)player).getHandle().connection.send(new ClientboundBundlePacket(packets));maps.clear();maps.putAll(rebuilt);anchor=now;return true;
+  ((CraftPlayer)player).getHandle().connection.send(new ClientboundBundlePacket(packets));maps.clear();maps.putAll(rebuilt);anchor=now;anchorDirection=direction();return true;
  }
  boolean contains(MapId id){return maps.containsKey(id);}
  int frames(){return maps.values().stream().mapToInt(v->v.frames.size()).sum();}

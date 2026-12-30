@@ -19,7 +19,7 @@ final class NativeRawCommitTap {
  private record Pending(LiveBridge.UseOn result,NativeRawPaperCommitAdapter.Before before,Controller controller){}
  private static Controller installed;
  private static final ThreadLocal<Pending> pending=new ThreadLocal<>();
- private record BreakRequest(UUID world,UUID nonce,int x,int y,int z,Controller controller){}
+ private record BreakRequest(UUID world,UUID nonce,int x,int y,int z,Controller controller,Map<OwnerRawTileGate.At,CommittedRawDelta.Fact> prior){}
  private static final ThreadLocal<BreakRequest> breakRequest=new ThreadLocal<>();
  static void install(Controller c){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("raw source commit tap main thread");installed=Objects.requireNonNull(c);}
  static void clear(){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("raw source commit tap main thread");installed=null;pending.remove();breakRequest.remove();}
@@ -47,7 +47,10 @@ final class NativeRawCommitTap {
  static void requestBreak(Block block,StringBuilder original){
   breakRequest.remove();Controller c=installed;
   if(c==null||!Boolean.getBoolean("cim.rawCommittedDelta")||!Bukkit.isPrimaryThread()||c.active(block.getWorld()).isEmpty())return;
-  UUID nonce=UUID.randomUUID();breakRequest.set(new BreakRequest(block.getWorld().getUID(),nonce,block.getX(),block.getY(),block.getZ(),c));
+  UUID nonce=UUID.randomUUID();Map<OwnerRawTileGate.At,CommittedRawDelta.Fact> prior=Map.of();
+  try{prior=c.adapter().preBreak(block.getWorld(),new OwnerRawTileGate.At(block.getX(),block.getY(),block.getZ()),c.active(block.getWorld()));}
+  catch(IOException|RuntimeException refused){if(Boolean.getBoolean("cim.rawRendererPrivateTrial"))Bukkit.getLogger().warning("CIM_RAW_BREAK_PRE_DISPATCH_REFUSED "+refused);}
+  breakRequest.set(new BreakRequest(block.getWorld().getUID(),nonce,block.getX(),block.getY(),block.getZ(),c,prior));
   original.append("\nraw-action\t").append(block.getWorld().getUID()).append('	').append(nonce);
  }
  /** Original source replied, but the Paper carrier/PDC is STILL the prior
@@ -63,13 +66,14 @@ final class NativeRawCommitTap {
   try{
    if(request!=null&&request.controller==c&&request.world.equals(world.getUID())&&request.x==center.x()&&request.y==center.y()&&request.z==center.z()){
     var receipt=NativeRawActionReceipt.parse(answer,request.world,request.nonce);
-    if(receipt!=null&&receipt.rows().stream().map(NativeRawActionReceipt.Row::at).collect(java.util.stream.Collectors.toSet()).equals(actual))captured=c.adapter().before(world,receipt,c.active(world));
+    if(receipt!=null&&receipt.rows().stream().map(NativeRawActionReceipt.Row::at).collect(java.util.stream.Collectors.toSet()).equals(actual))captured=c.adapter().bindPreBreak(receipt,request.prior());
    }
-  }catch(IOException|RuntimeException refused){}
+  }catch(IOException|RuntimeException refused){if(Boolean.getBoolean("cim.rawRendererPrivateTrial"))plugin.getLogger().warning("CIM_RAW_BREAK_CAPTURE_REFUSED "+refused);}
+  if(Boolean.getBoolean("cim.rawRendererPrivateTrial"))plugin.getLogger().info("CIM_RAW_BREAK_CAPTURE request="+(request!=null)+" sourceClosure="+answer.contains("native-raw-action\t")+" captured="+(captured!=null));
   var before=captured;
   Bukkit.getScheduler().runTask(plugin,()->{if(installed!=c||c.active(world).isEmpty())return;
    if(before==null||!world.isChunkLoaded(center.x()>>4,center.z()>>4)||!world.getBlockAt(center.x(),center.y(),center.z()).getType().isAir()){
-    c.unsupported(world,actual,"original break closure missing or actual Paper block not removed");return;
+    c.unsupported(world,actual,"original break closure or actual Paper removal refused (captured="+(before!=null)+", holder="+world.getBlockAt(center.x(),center.y(),center.z()).getType()+")");return;
    }
    try{c.publish(world,before,actual);}catch(RuntimeException refused){c.unsupported(world,actual,"accepted break publication refused");}
   });

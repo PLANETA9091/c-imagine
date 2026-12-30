@@ -95,6 +95,16 @@ final class NativeRawTilePublisher implements AutoCloseable {
         for(int i=0;i<PAGE;i++)if(s.data.colors[i]!=b[i])s.data.setColor(i%128,i/128,b[i]);
         if(!Arrays.equals(s.data.colors,b))throw new IllegalStateException("native map storage diverged");
     }
+    // Private QA only: actual sent map content, exact symbol/native bytes and send-clock receipt.
+    private void diagnostic(Binding binding,OwnerRawPagePlanner.TilePage page,byte[] nativeBytes,String label){
+        if(!Boolean.getBoolean("cim.rawRendererPrivateTrial"))return;String path=System.getProperty("cim.rawTrialPacketEvidence");if(path==null)return;
+        long ms=System.currentTimeMillis();
+        try{var dir=java.nio.file.Path.of(path);java.nio.file.Files.createDirectories(dir);String base=label+"-"+binding.slot.id.id()+"-"+ms;
+            java.nio.file.Files.write(dir.resolve(base+".native"),nativeBytes);
+            java.nio.file.Files.write(dir.resolve(base+".symbols"),page.page().symbols());
+            plugin.getLogger().info("CIM_RAW_TRIAL_PACKET_EVIDENCE label="+label+" map="+binding.slot.id.id()+" sentMs="+ms+" tile="+page.tile());
+        }catch(java.io.IOException e){plugin.getLogger().warning("raw diagnostic write refused "+e);}
+    }
     static MapPatch diff(byte[] a,byte[] b){
         if(a.length!=PAGE||b.length!=PAGE)throw new IllegalArgumentException("map extent");
         int x0=128,y0=128,x1=-1,y1=-1;for(int i=0;i<PAGE;i++)if(a[i]!=b[i]){int x=i&127,y=i>>7;x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);}
@@ -133,7 +143,7 @@ final class NativeRawTilePublisher implements AutoCloseable {
             byte[] active=b.page.nativePacked();if(active[VISIBILITY]!=planner.visibilityNative(true))throw new IllegalStateException("active visibility byte");
             MapPatch patch=diff(b.published,active);if(patch==null||patch.mapColors().length!=1)throw new IllegalStateException("activation not exactly one byte");
             int[] remove=legacy.stream().mapToInt(org.bukkit.entity.Entity::getEntityId).toArray();
-            sync(b.slot,active);connection(p).send(handoff(b.slot.id,patch,remove));
+            sync(b.slot,active);connection(p).send(handoff(b.slot.id,patch,remove));diagnostic(b,b.page,active,"initial");
             b.hidden=Map.copyOf(b.page.legacy());b.active=true;b.published=active;
             // Native bundle already handed off client visuals; sync Paper
             // recipient tracking immediately so it cannot re-show old display.
@@ -251,6 +261,7 @@ final class NativeRawTilePublisher implements AutoCloseable {
             for(var u:prepared)if(u.patch!=null){sync(u.binding.slot,u.nativeBytes);packets.add(packet(u.binding.slot.id,u.patch));}
             if(!remove.isEmpty())packets.add(new ClientboundRemoveEntitiesPacket(remove.keySet().stream().mapToInt(Integer::intValue).toArray()));
             if(!packets.isEmpty())connection(p).send(new ClientboundBundlePacket(packets));
+            for(var u:prepared)if(u.patch!=null)diagnostic(u.binding,u.next.encoded(),u.nativeBytes,"sequence-"+batch.after().sequence());
             for(var u:prepared){var b=u.binding;b.fast=u.next;b.page=u.next.encoded();b.published=u.nativeBytes.clone();
                 var hidden=new LinkedHashMap<>(b.hidden);hidden.putAll(b.page.legacy());b.hidden=Map.copyOf(hidden);for(var e:u.added)p.hideEntity(plugin,e);}
             v.fastSession=batch.after().sourceSession();v.fastSequence=batch.after().sequence();
