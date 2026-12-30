@@ -1,0 +1,137 @@
+{
+  "scope": "Minecraft 26.3 native shaderc -> PipelineBuilder resource remap -> stock RenderPearl GL3.3 translation; NVIDIA RTX 4050 GL3.3 hardware execution, no vendor extensions or subgroups. No game client join implied.",
+  "rgba_depth_640x360": {
+    "cases": 21,
+    "nonempty": 18,
+    "rgba_differences": 0,
+    "depth_differences": 0,
+    "native_safe_gpu_ms": 2.3232,
+    "palette_index_gpu_ms": 1.4645,
+    "median_paired_ratio": 1.489
+  },
+  "rgba_depth_1280x720": {
+    "cases": 16,
+    "rgba_differences": 0,
+    "depth_differences": 0,
+    "rows": [
+      {
+        "view": "distant",
+        "scene": "real_sparse",
+        "coverage_pct": 0.09,
+        "native_safe_ms": 0.266,
+        "palette_index_ms": 0.201
+      },
+      {
+        "view": "distant",
+        "scene": "solid_512",
+        "coverage_pct": 6.31,
+        "native_safe_ms": 8.112,
+        "palette_index_ms": 3.806
+      },
+      {
+        "view": "distant",
+        "scene": "mixed_355",
+        "coverage_pct": 5.62,
+        "native_safe_ms": 11.362,
+        "palette_index_ms": 4.248
+      },
+      {
+        "view": "distant",
+        "scene": "mixed_reindexed",
+        "coverage_pct": 5.62,
+        "native_safe_ms": 12.215,
+        "palette_index_ms": 3.917
+      },
+      {
+        "view": "medium",
+        "scene": "real_sparse",
+        "coverage_pct": 0.45,
+        "native_safe_ms": 0.813,
+        "palette_index_ms": 0.54
+      },
+      {
+        "view": "medium",
+        "scene": "solid_512",
+        "coverage_pct": 57.35,
+        "native_safe_ms": 56.921,
+        "palette_index_ms": 26.868
+      },
+      {
+        "view": "medium",
+        "scene": "mixed_355",
+        "coverage_pct": 49.14,
+        "native_safe_ms": 61.579,
+        "palette_index_ms": 25.72
+      },
+      {
+        "view": "medium",
+        "scene": "mixed_reindexed",
+        "coverage_pct": 49.14,
+        "native_safe_ms": 91.528,
+        "palette_index_ms": 27.95
+      },
+      {
+        "view": "close",
+        "scene": "real_sparse",
+        "coverage_pct": 1.08,
+        "native_safe_ms": 1.551,
+        "palette_index_ms": 1.065
+      },
+      {
+        "view": "close",
+        "scene": "solid_512",
+        "coverage_pct": 100.0,
+        "native_safe_ms": 104.563,
+        "palette_index_ms": 47.344
+      },
+      {
+        "view": "close",
+        "scene": "mixed_355",
+        "coverage_pct": 99.97,
+        "native_safe_ms": 105.439,
+        "palette_index_ms": 45.716
+      },
+      {
+        "view": "close",
+        "scene": "mixed_reindexed",
+        "coverage_pct": 99.97,
+        "native_safe_ms": 165.932,
+        "palette_index_ms": 49.86
+      },
+      {
+        "view": "within_tile",
+        "scene": "real_sparse",
+        "coverage_pct": 4.56,
+        "native_safe_ms": 4.992,
+        "palette_index_ms": 3.298
+      },
+      {
+        "view": "within_tile",
+        "scene": "solid_512",
+        "coverage_pct": 0.0,
+        "native_safe_ms": 15.803,
+        "palette_index_ms": 7.828
+      },
+      {
+        "view": "within_tile",
+        "scene": "mixed_355",
+        "coverage_pct": 33.02,
+        "native_safe_ms": 68.729,
+        "palette_index_ms": 23.35
+      },
+      {
+        "view": "within_tile",
+        "scene": "mixed_reindexed",
+        "coverage_pct": 33.02,
+        "native_safe_ms": 72.78,
+        "palette_index_ms": 24.588
+      }
+    ]
+  },
+  "actual_26_3_cpu_backend_unique_programs_emitted": 12,
+  "paired_fresh_driver_compile_link_s": {
+    "native_safe": 12.841,
+    "palette_index": 19.2929
+  },
+  "caveat": "Absolute draw times changed across independent sessions; compare simultaneous alternating programs only. No low-end hardware or game FPS claim."
+}

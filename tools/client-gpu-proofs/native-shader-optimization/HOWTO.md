@@ -38,3 +38,11 @@ normal geometry must preferentially use Minecraft native chunk meshes.
 Private single-anchor diagnostic is the next isolation test. Production
 scene scale, low-end client throughput, universal coverage and owner
 server deployment remain unverified.
+
+## Next palette-index optimization
+The independent pinned transform build_palette_index.py improves the
+resident palette lookup without an anchor election or shader extension.
+21 original gameplay views and 16 dense/sparse 720p conditions matched
+RGBA/depth exactly in actual stock-translated driver draws. See the two
+palette_index receipts. This candidate is not yet integrated in the real
+gameplay test and must be validated independently. No claim low-end FPS.

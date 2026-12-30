@@ -1,0 +1,19 @@
+{
+  "stock_26_3_pipeline_descriptors": 20,
+  "unique_pairs_linked_on_NVIDIA": 12,
+  "programs": {
+    "variant-0": "0.0566325",
+    "variant-1": "0.0435056",
+    "variant-2": "0.046445",
+    "variant-3": "0.0225583",
+    "variant-4": "0.0129217",
+    "variant-5": "0.00163598",
+    "variant-6": "0.000811138",
+    "world": "13.322",
+    "variant-8": "0.0131646",
+    "variant-9": "0.0153401",
+    "variant-10": "0.0133792",
+    "variant-11": "0.033843"
+  },
+  "limitations": "Actual native Remapped shader programs only; driver cache enabled for this ABI coverage test so times are not cold results."
+}
