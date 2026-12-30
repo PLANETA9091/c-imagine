@@ -1,0 +1,1 @@
+Palette verified sections=216 cells=884736 encodedBytes=1775791 uniform=203 canonicalStates=250 fallbackCells=11 baselineMs=510.799812 candidateMs=16.899537
