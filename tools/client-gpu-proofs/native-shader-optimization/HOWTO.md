@@ -21,3 +21,20 @@ hardware exists in the test environment. Shader-only dense coverage remains
 costly, so native Minecraft mesh rendering is the preferred path. The earlier
 subgroup/driver-pragma candidate was rejected by the actual game compiler
 and is not part of this source delivery. Full real gameplay gate still open.
+
+## Real stock gameplay gate
+Actual vanilla 26.3 on RTX 4050 at 720x405 passed pack loading (driver cache
+disabled; download-to-loaded 54s versus 83s for the preceding cache/pruned
+candidate in this shared host; not a controlled end-to-end startup speed
+benchmark). Real physical Copycat blank placement, original material
+copy, and mining all committed, with four exact image comparisons against
+the preceding in-game cache optimization, and exact initial/final restoration.
+4,020 continuous sampled frames, click-to-matching screen 296/118/220ms.
+Crucially, actual uncapped F3 in the same fixture was 532 FPS legacy vs
+104 FPS with the raw tile active and 103 FPS after mining (raw tile still
+active). A single-view GPU microbenchmark does NOT capture complete
+client cost. This is not suitable as a universal all-block rendering route;
+normal geometry must preferentially use Minecraft native chunk meshes.
+Private single-anchor diagnostic is the next isolation test. Production
+scene scale, low-end client throughput, universal coverage and owner
+server deployment remain unverified.

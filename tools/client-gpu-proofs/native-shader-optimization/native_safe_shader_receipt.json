@@ -1,0 +1,142 @@
+{
+  "profile": "CIM native-safe stock Minecraft 26.3 shader acceptance; private offscreen fixture, independent from gameplay acceptance. No owner assets or game sources embedded.",
+  "inputs_and_outputs": "See DIGESTS in build_native_safe_text.py",
+  "renderer": "RTX 4050 Laptop GPU",
+  "viewport": [
+    640,
+    360
+  ],
+  "backend": "Minecraft 26.3 native GLSL compiler -> PipelineBuilder resource remap -> stock OpenGL translation -> OpenGL 3.3 NVIDIA 620.70.06 hardware shader driver. No subgroup, vendor unroll pragma, or shader optimization extension.",
+  "sampling": "GL_TIME_ELAPSED, alternating original/candidate; six retained rounds x three draws per view; framebuffers RGBA8/DEPTH32F",
+  "cases": 21,
+  "nonempty_cases": 18,
+  "rgba_differences": 0,
+  "depth_differences": 0,
+  "original_median_gpu_draw_ms": 4.3253,
+  "optimized_median_gpu_draw_ms": 1.2363,
+  "median_paired_gpu_draw_speedup": 3.946,
+  "action_checks": [
+    {
+      "view": 0,
+      "stages_vs_initial_rgba_depth": [
+        [
+          0,
+          0
+        ],
+        [
+          3164,
+          3164
+        ],
+        [
+          3164,
+          3164
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "blank_to_filled_rgba": 3164
+    },
+    {
+      "view": 1,
+      "stages_vs_initial_rgba_depth": [
+        [
+          0,
+          0
+        ],
+        [
+          9475,
+          9475
+        ],
+        [
+          12481,
+          12482
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "blank_to_filled_rgba": 12482
+    },
+    {
+      "view": 2,
+      "stages_vs_initial_rgba_depth": [
+        [
+          0,
+          0
+        ],
+        [
+          2421,
+          2421
+        ],
+        [
+          2421,
+          2421
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "blank_to_filled_rgba": 2421
+    }
+  ],
+  "cold_world_compile_link_seconds": {
+    "old_ao": [
+      52.4825
+    ],
+    "native_safe": [
+      10.727,
+      23.0714
+    ]
+  },
+  "actual_pipeline_descriptors": 20,
+  "unique_translated_and_gl_linked_pairs": 12,
+  "nonworld_pair_max_seconds": 0.0744256,
+  "grayscale_smoke": {
+    "scope": "real 26.3 stock-translated grayscale shaders: original resident versus native-safe, native ASCII R8 alpha mask and synthetic CIM HUD anchors 9/13/0; independent RTX GL",
+    "rows": [
+      {
+        "mode": 0,
+        "visible_ink": 26794,
+        "rgba_diff": 0,
+        "depth_diff": 0
+      },
+      {
+        "mode": 1,
+        "visible_ink": 15020,
+        "rgba_diff": 0,
+        "depth_diff": 0
+      },
+      {
+        "mode": 2,
+        "visible_ink": 15020,
+        "rgba_diff": 0,
+        "depth_diff": 0
+      },
+      {
+        "mode": 3,
+        "visible_ink": 4891,
+        "rgba_diff": 0,
+        "depth_diff": 0
+      }
+    ],
+    "stage_and_link": [
+      "LINK 0 38.0253",
+      "LINK 1 0.0207874"
+    ],
+    "visible_ink_total": 61725
+  },
+  "software_portability": {
+    "scope": "Native 26.3 translated GLSL from same frontend/backend capability configuration, executed on independent Mesa llvmpipe GL3.3, explicit disabled subgroup; software portability only, not low-end GPU performance. 224x126 fixture three density cases, progam A/B",
+    "renderer": "MESA-EGL: warning: pci id for fd 3: 10de:28a1, driver (null)",
+    "matches": [
+      "MATCH 1 0 1 0 0 119",
+      "MATCH 1 1 1 0 0 16184",
+      "MATCH 1 2 1 0 0 13865"
+    ]
+  },
+  "limits": "An isolated shader draw is not whole-game FPS, input latency, or universal mod certification. 3 empty source views are expected. No physical low-end GPU tested."
+}
