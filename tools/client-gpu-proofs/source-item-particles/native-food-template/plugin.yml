@@ -1,0 +1,4 @@
+name: CIMNativeFoodParticlePrivateProof
+version: 1.0
+main: NativeFoodParticleTemplatePlugin
+api-version: '26.3'
