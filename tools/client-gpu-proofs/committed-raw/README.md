@@ -34,3 +34,16 @@ pack, committed runtime patch area sizes 3332, 3712, 1 bytes.
 The single-forward-anchor mode is an opt-in static diagnostic, not general
 multi-view coverage. Software-rendered screenshot samples were 1.45–1.70s
 after clicks. Do not equate packet acceptance with instant production pixels.
+
+### Actual original-source multi-anchor GPU proof
+The real stock vanilla 26.3 client on an RTX 4050 completed all three physical
+Copycat interactions with 80 far packet-only anchors, conservative cone and
+bounded raster, screen-coherent rays, AO reuse and exact cache optimization.
+The final image equals the initial image, and all four controlled stage
+screenshots match the preceding exact AO build. The last actual continuous
+capture contained 4,067 frames; click-to-matching-frame 261/143/237ms. Debug F3
+reported 120 FPS baseline, 116 FPS with raw active, 117 FPS restored at the
+120 FPS cap. No in-game pack reload. The shader-only dense-scene GPU cost
+remains significant and capped debug FPS is not evidence for low-end parity.
+A separate native static mesh proof handles eligible ordinary full-cube
+geometry without this shader path. See ../native-static.
