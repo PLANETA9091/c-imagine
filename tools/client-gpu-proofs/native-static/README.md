@@ -26,3 +26,18 @@ chunk unload/reload, reconnection, real vanilla note-state collision,
 allocator/general source coverage, and original-source dual-stack optical
 parity need independent validation before any owner deployment. The exact
 pack/registry inputs have to be provided from local authorized native assets.
+
+## Genuine chunk reload proof
+The immutable chunk packet projection uses native section codecs; copies
+unmodified sections byte-for-byte, preserves original heightmaps, block
+entities, additional packets, and native light data. Actual client traveled
+512 blocks away and returned. Both custom blocks and one genuine powered
+harp note were projected from the re-sent section. Genuine note remained its
+stock vanilla appearance. Pre/post 720x406 frames were exactly equal
+(292,320 compared pixels); actual mining then succeeded. Startup registry
+prewarming matched all 63,338 local states, zero unknown, before the first
+placement (245ms during startup). First actual source pre-action witness
+now 4.9ms, compared with 165ms before warming; complete first click-to-screen
+still 314ms, warm second click-to-screen 78ms. 3,377 continuous frames.
+Private only: reconnect/persistent adoption, broader source eligibility,
+multi-player and full dual-stack source optical parity remain open.

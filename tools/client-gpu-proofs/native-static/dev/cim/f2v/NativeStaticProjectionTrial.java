@@ -43,10 +43,17 @@ final class NativeStaticProjectionTrial implements Listener {
  private boolean qualified(Player p){return p!=null&&p.isOnline()&&p.getName().equals("cimviewer")&&p.getWorld().getName().equals("RawTrialWorld")&&NativePackSingleLedger.rawReady(p);}
  @EventHandler public void join(PlayerJoinEvent e){
   Player p=e.getPlayer();if(!p.getName().equals("cimviewer")||!p.getWorld().getName().equals("RawTrialWorld"))return;
-  viewer=p;Channel channel=((CraftPlayer)p).getHandle().connection.connection.channel;
+  viewer=p;var level=((CraftPlayer)p).getHandle().level();
+  var chunks=new NativeStaticChunkSnapshot(level.palettedContainerFactory(),level.getMinSectionY(),level.getSectionsCount(),calcite,andesite);
+  Channel channel=((CraftPlayer)p).getHandle().connection.connection.channel;
   channel.eventLoop().execute(()->{if(channel.pipeline().get(HANDLER)==null)channel.pipeline().addBefore("packet_handler",HANDLER,new ChannelDuplexHandler(){
    @Override public void write(ChannelHandlerContext context,Object msg,ChannelPromise promise)throws Exception{
-    if(msg instanceof ClientboundBlockUpdatePacket b){BlockState st=project(b.getPos(),b.getBlockState());if(st!=b.getBlockState())msg=new ClientboundBlockUpdatePacket(b.getPos(),st);}
+    if(msg instanceof ClientboundLevelChunkWithLightPacket chunk){
+     try {var result=chunks.project(chunk,Map.copyOf(projection));msg=result.packet();
+      if(result.sections()>0)plugin.getLogger().info("CIM_NATIVE_STATIC_CHUNK_SNAPSHOT chunk="+chunk.x()+","+chunk.z()+" sections="+result.sections()+" projected="+result.projected()+" ordinaryNotes="+result.ordinaryNotes());
+     } catch(RuntimeException e){plugin.getLogger().warning("CIM_NATIVE_STATIC_CHUNK_REFUSED "+e);throw e;}
+    }
+    else if(msg instanceof ClientboundBlockUpdatePacket b){BlockState st=project(b.getPos(),b.getBlockState());if(st!=b.getBlockState())msg=new ClientboundBlockUpdatePacket(b.getPos(),st);}
     else if(msg instanceof ClientboundSectionBlocksUpdatePacket section){
      Short2ObjectOpenHashMap<BlockState> states=new Short2ObjectOpenHashMap<>();SectionPos[] sp={null};boolean[] changes={false};
      section.runUpdates((pos,st)->{if(sp[0]==null)sp[0]=SectionPos.of(pos);BlockState s=project(pos,st);changes[0]|=s!=st;states.put(SectionPos.sectionRelativePos(pos),s);});

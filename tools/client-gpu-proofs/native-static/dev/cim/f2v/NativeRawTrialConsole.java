@@ -17,9 +17,9 @@ final class NativeRawTrialConsole implements AutoCloseable{
  private static NativeRawTrialConsole instance;
  private final HttpServer server;private final Plugin plugin;private final byte[] token;
  private final ExecutorService executor;
- private static final Set<String> ALLOWED=Set.of(
+ private static final Set<String> ALLOWED=Set.of("forceload add -2 -2 9 9","cimqa fixture_loaded",
  "gamerule minecraft:advance_time false","time set noon","weather clear",
- "gamemode creative cimviewer","tp cimviewer 3.5 100 0.5 90 24.1",
+ "gamemode creative cimviewer","tp cimviewer 3.5 100 0.5 90 24.1","tp cimviewer 512.5 100 512.5 90 24.1","setblock 0 101 0 minecraft:note_block[instrument=harp,note=0,powered=true]",
  "fill -2 94 -2 9 105 9 minecraft:air","fill -2 99 -2 9 99 9 minecraft:stone",
  "setblock 0 100 0 minecraft:stone","clear cimviewer","cim give cimviewer create:andesite_casing 2",
  "cim give cimviewer create:copycat_panel 2","cim give cimviewer create:cut_calcite_bricks 2","cim give cimviewer create:cut_andesite_bricks 2","cimrawqa cimviewer 0 96 0");
@@ -50,6 +50,7 @@ final class NativeRawTrialConsole implements AutoCloseable{
   }
  }
  private String run(String command){
+  if(command.equals("cimqa fixture_loaded")){var w=Bukkit.getWorld("RawTrialWorld");if(w==null)return "Fixture not loaded";for(int x=-1;x<=0;x++)for(int z=-1;z<=0;z++)if(!w.isChunkLoaded(x,z))return "Fixture not loaded";return "Fixture loaded";}
   if(command.equals("list")){return "There are "+Bukkit.getOnlinePlayers().size()+" of a max of "+Bukkit.getMaxPlayers()+" players online: "+String.join(",",Bukkit.getOnlinePlayers().stream().map(p->p.getName()).toList());}
   if(command.equals("execute if block 1 100 0 minecraft:barrier")){var w=Bukkit.getWorld("RawTrialWorld");return w!=null&&w.getBlockAt(1,100,0).getType()==Material.BARRIER?"Test passed":"Test failed";}
   var sender=Bukkit.getConsoleSender();var event=new ServerCommandEvent(sender,command);Bukkit.getPluginManager().callEvent(event);
