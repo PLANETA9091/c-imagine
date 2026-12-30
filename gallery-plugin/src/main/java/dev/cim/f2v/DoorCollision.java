@@ -15,6 +15,7 @@ import org.bukkit.util.BoundingBox;
 final class DoorCollision {
     record Proxy(ItemDisplay mount, Shulker shell) {
         void remove() {
+            ProxySpectatorVisibility.unregister(shell);
             pushTeam().removeEntry(shell.getUniqueId().toString());
             shell.remove();
             mount.remove();
@@ -50,6 +51,7 @@ final class DoorCollision {
                             throw new IllegalStateException("Could not mount shulker collision proxy");
                         }
                         positionProxy(mount, shell);
+                        ProxySpectatorVisibility.register(shell);
                     } catch (RuntimeException failure) {
                         mount.remove();
                         throw failure;
@@ -70,6 +72,9 @@ final class DoorCollision {
             team = scoreboard.registerNewTeam("cim_door_shell");
             team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
         }
+        // The dedicated collision-shell team never reveals its invisible
+        // shells to friendly non-spectator viewers.
+        if(team.canSeeFriendlyInvisibles())team.setCanSeeFriendlyInvisibles(false);
         return team;
     }
 
