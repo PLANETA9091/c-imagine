@@ -23,3 +23,17 @@ a controlled client-side placement prediction experiment.
 No claim of 79/79 visual parity, full arbitrary-angle original source
 comparison, production allocator, general state-transition/persisted
 adoption, or low-end performance. Existing owner server unchanged.
+
+## Delayed-case retest
+All four short-window cases subsequently produced their intended placed
+geometry in longer actual stock-client holds. Two A/B trials for each case
+showed identical settled images and exact final restore. All 79 tested
+static models now have actual stock visible evidence. The opt-in projected
+client note block item experiment left actual server PAPER unchanged, but
+did not establish an instant visual: measured zinc ore 120→64ms, deepslate
+zinc ore 68→144ms, zinc block 202→297ms, cut scoria 860→192ms in a same-scene
+A/B with variable source timing. A second real-client test delayed the
+private server's inbound use-on action by 300ms without blocking ticks;
+neither zinc nor cut scoria showed the correct model before server publish.
+The prediction experiment is not promoted, and no global gameplay or
+source-dual-stack parity is claimed.
