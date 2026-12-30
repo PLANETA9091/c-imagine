@@ -50,3 +50,16 @@ Real source mining, delivery/activation and native GPU visualization remain
 unproven; renderer must clear/replace the event page in the same atomic
 generation patch as actual geometry/raw-state edits and validate physical
 carrier identity before preparing events.
+
+NativeCrackSourceStageReplay.java adds an independent replay of an actual
+original source mining stage receipt, not invented stage progression.
+Compile alongside NativeCrackEventWireProof using the same actual stock
+26.3 classpath; pass the actual native registry JSON, actual original
+mining stages JSONL and output JSON. Original observed Create brass_block
+position (8,-59,9), global source wire49147, cell328 in its aligned 8³
+tile. 92 native codec checks, all 10 actual original stage records and
+terminal abort accepted; first patch6 bytes and every following stage or
+clear1 byte, exact world-coordinate header retained. The other raw cells
+are a controlled replay background, not a reconstruction of the original
+source world. This is native packet replay of authentic historical
+gameplay, not a new live source-to-target interaction or screenshot.
