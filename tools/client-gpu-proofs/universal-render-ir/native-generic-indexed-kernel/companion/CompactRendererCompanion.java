@@ -1,0 +1,179 @@
+package dev.cim.compact;
+
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import java.util.zip.ZipFile;
+import org.bukkit.*;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.MapMeta;
+import org.bukkit.map.MapView;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Additive compact native renderer receiver. Deliberately separate plugin
+ * and namespace: existing owner gameplay, collision, UI and pack serving
+ * remain untouched. Reuse the already offered exact pack; NEVER initiate a
+ * pack download or change it in response to raw data. Only independently
+ * admitted private material diagnostics are currently renderable. */
+public final class CompactRendererCompanion extends JavaPlugin implements Listener {
+    private record Page(World world,MapView map,Object nativeData,byte[] nativeColors,
+                        NativeCompactIndexedBank.Kind kind,List<ItemFrame> frames){}
+    private record Group(World world,List<String> keys,Set<UUID> viewers,NativeCompactActorCohort actors){}
+    private final Map<String,Page> pages=new LinkedHashMap<>();
+    private final Map<String,Group> groups=new LinkedHashMap<>();
+    private final Set<UUID> ready=new HashSet<>();
+    private NativeRenderPageSession session;
+    private NativeCompactPacketAccess nativePackets;
+    private String packSha1;
+    private UUID packId;
+    private boolean diagnostic;
+
+    @Override public void onEnable(){
+        try{
+            packSha1=System.getProperty("cim.compact.packSha1","");
+            if(!packSha1.matches("[0-9a-f]{40}"))throw new IllegalArgumentException("No exact compact pack SHA1 configured");
+            Path pack=Path.of(System.getProperty("cim.compact.packFile","c-imagine/f2v/pack.zip")).toAbsolutePath().normalize();
+            if(!hash(pack).equals(packSha1))throw new IllegalArgumentException("Served compact pack digest differs");
+            // Owner existing visual-pack handshake derives its UUID from the
+            // SHA1 when the carrier-audio manifest exists. Native private
+            // server.properties resource pack may specify an explicit id.
+            try(ZipFile zip=new ZipFile(pack.toFile())){
+                if(zip.getEntry("assets/cimhud/native-carrier-audio.json")!=null)
+                    packId=UUID.nameUUIDFromBytes(("cim-audio:"+packSha1).getBytes(StandardCharsets.UTF_8));
+            }
+            if(packId==null){
+                Properties p=new Properties();try(var in=Files.newInputStream(Path.of("server.properties"))){p.load(in);}
+                if(!packSha1.equals(p.getProperty("resource-pack-sha1")))throw new IllegalArgumentException("No verified native server pack offer");
+                packId=UUID.fromString(p.getProperty("resource-pack-id"));
+            }
+            nativePackets=new NativeCompactPacketAccess();session=new NativeRenderPageSession(packSha1);
+            diagnostic=Boolean.getBoolean("cim.compact.privateDiagnostic");
+            Bukkit.getPluginManager().registerEvents(this,this);
+            getLogger().info("CIM compact native receiver ready (no resource offer; private diagnostic="+diagnostic+")");
+        }catch(Exception|LinkageError failure){
+            getLogger().warning("Compact native receiver refused initialization: "+failure.getClass().getSimpleName()+" "+failure.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
+    }
+
+    private static String hash(Path path)throws Exception{
+        var d=MessageDigest.getInstance("SHA-1");try(var in=Files.newInputStream(path)){byte[] b=new byte[65536];int n;while((n=in.read(b))>=0)d.update(b,0,n);}return HexFormat.of().formatHex(d.digest());
+    }
+    private void mainThread(){if(!Bukkit.isPrimaryThread()||session==null||!isEnabled())throw new IllegalStateException("Compact source receiver must run on owner server thread");}
+    @EventHandler public void joined(PlayerJoinEvent e){ready.remove(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+    @EventHandler public void left(PlayerQuitEvent e){removeViewer(e.getPlayer().getUniqueId());}
+    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){for(var g:groups.values())g.viewers.remove(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+    @EventHandler public void packStatus(PlayerResourcePackStatusEvent e){
+        if(!packId.equals(e.getID()))return;
+        if(e.getStatus()==PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED)ready.add(e.getPlayer().getUniqueId());
+        else if(e.getStatus()!=PlayerResourcePackStatusEvent.Status.ACCEPTED&&e.getStatus()!=PlayerResourcePackStatusEvent.Status.DOWNLOADED){removeViewer(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+    }
+    private void removeViewer(UUID id){ready.remove(id);for(var g:groups.values())g.viewers.remove(id);}
+    private void hide(Player p){for(var b:pages.values())for(var f:b.frames)p.hideEntity(this,f);}
+    private Player viewer(UUID id,World w){
+        mainThread();Player p=Bukkit.getPlayer(id);if(p==null||!p.isOnline()||!ready.contains(id)||!p.getWorld().equals(w))
+            throw new IllegalStateException("Exact compact resource pack is not acknowledged in this world");return p;
+    }
+    private Page require(String key){var p=pages.get(key);if(p==null)throw new IllegalArgumentException("Unknown compact native source page");return p;}
+    private Group group(String key){var g=groups.get(key);if(g==null)throw new IllegalArgumentException("Unknown compact native source group");return g;}
+    private record Initial(String key,byte[] raw,int[] mutable,NativeCompactIndexedBank.Kind kind){}
+    private Map<String,Integer> register(World world,UUID viewer,String group,List<Initial> in,NativeCompactActorCohort actor)throws Exception{
+        Player player=viewer(viewer,world);
+        if(group==null||group.isEmpty()||groups.containsKey(group)||in.isEmpty()||in.size()>256||pages.size()+in.size()>4096)
+            throw new IllegalArgumentException("Compact source group extent");
+        Set<String> unique=new HashSet<>();for(var p:in){
+            if(p.key.isEmpty()||!unique.add(p.key)||pages.containsKey(p.key)||p.raw.length!=16384||
+               p.kind==NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL&&!diagnostic)throw new IllegalArgumentException("Unqualified compact source page");
+        }
+        Map<String,Integer> ids=new LinkedHashMap<>();
+        try{
+            for(var p:in){
+                MapView map=Bukkit.createMap(world); map.setLocked(true);map.setTrackingPosition(false);map.setUnlimitedTracking(false);
+                for(var renderer:List.copyOf(map.getRenderers()))map.removeRenderer(renderer);
+                int id=map.getId();Object saved=nativePackets.mapData(world,id);byte[] colors=nativePackets.colors(saved);
+                if(colors.length!=p.raw.length)throw new IllegalStateException("Native compact map ABI extent");
+                session.register(p.key,id,p.raw,p.mutable);ids.put(p.key,id);
+                System.arraycopy(p.raw,0,colors,0,p.raw.length);nativePackets.dirty(saved);
+                pages.put(p.key,new Page(world,map,saved,colors,p.kind,new ArrayList<>()));
+            }
+            List<Object> packets=new ArrayList<>();for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),session.snapshot(e.getKey())));
+            nativePackets.send(player,nativePackets.bundle(packets));
+            groups.put(group,new Group(world,List.copyOf(ids.keySet()),new HashSet<>(Set.of(viewer)),actor));
+            return Map.copyOf(ids);
+        }catch(Exception failure){for(String key:ids.keySet()){pages.remove(key);session.remove(key);}if(actor!=null)actor.retire();throw failure;}
+    }
+    /** Local compiler API only, no player-accessible commands. */
+    public Map<String,Integer> registerOriginalBanks(World world,UUID viewer,String group,
+            Map<String,NativeCompactIndexedBank.Admission> banks)throws Exception{
+        var in=new ArrayList<Initial>();for(var e:banks.entrySet()){
+            var a=e.getValue();in.add(new Initial(e.getKey(),a.nativeMap(),a.mutableRanges(),a.kind()));
+        }
+        return register(world,viewer,group,in,null);
+    }
+    public Map<String,Integer> registerOriginalActors(World world,UUID viewer,String group,
+            List<NativeCompactActorCohort.Input> input)throws Exception{
+        if(!diagnostic)throw new IllegalStateException("Compact original actor material-only diagnostic disabled");
+        var actor=new NativeCompactActorCohort(packSha1,input);var in=new ArrayList<Initial>();
+        for(var i:input)in.add(new Initial(i.key(),i.frame().snapshot(),i.frame().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
+        return register(world,viewer,group,in,actor);
+    }
+    /** Subscribe another same-world viewer without reallocating pages. */
+    public void subscribe(String id,UUID who)throws Exception{
+        Group g=group(id);Player p=viewer(who,g.world);List<Object> packets=new ArrayList<>();
+        for(String k:g.keys)packets.add(nativePackets.packet(session.mapId(k),session.snapshot(k)));
+        nativePackets.send(p,nativePackets.bundle(packets));g.viewers.add(who);
+        for(String k:g.keys)for(var f:require(k).frames)p.showEntity(this,f);
+    }
+    /** Fixed proxy is only a generic native map carrier; never a collision
+     * replacement and never an automatically guessed source model. */
+    public UUID attachCarrier(String id,String key,int x,int y,int z,String face)throws Exception{
+        mainThread();Group g=group(id);Page p=require(key);
+        if(!g.keys.contains(key)||p.kind!=NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL||!diagnostic||!p.frames.isEmpty()||
+            y<g.world.getMinHeight()||y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(face))
+            throw new IllegalArgumentException("Unqualified compact source native presentation");
+        ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);
+        ItemFrame f=nativePackets.frame(g.world,x,y,z,face,stack);
+        try{
+            f.setPersistent(false);f.setInvulnerable(true);f.setSilent(true);f.addScoreboardTag("cim_compact_native_render_carrier");
+            for(Player player:Bukkit.getOnlinePlayers())if(g.viewers.contains(player.getUniqueId())&&ready.contains(player.getUniqueId())&&g.world.equals(player.getWorld()))player.showEntity(this,f);else player.hideEntity(this,f);
+            p.frames.add(f);return f.getUniqueId();
+        }catch(RuntimeException failure){f.remove();throw failure;}
+    }
+    public NativeCompactActorCohort.Result updateOriginalActors(String id,List<NativeCompactActorCohort.Input> update)throws Exception{
+        mainThread();Group g=group(id);if(g.actors==null||!diagnostic)throw new IllegalArgumentException("Unknown source actor cohort");
+        return g.actors.publish(update,(pack,keys,revs,rect,bytes)->{
+            List<NativeRenderPageSession.SparseUpdate> next=new ArrayList<>();
+            for(int i=0;i<keys.length;i++){
+                if(!g.keys.contains(keys[i]))throw new IllegalArgumentException("Source actor page outside group");
+                List<NativeRenderPageSession.Patch> patches=new ArrayList<>();
+                for(int j=0;j<bytes[i].length;j++)patches.add(new NativeRenderPageSession.Patch(rect[i][j*4],rect[i][j*4+1],rect[i][j*4+2],rect[i][j*4+3],bytes[i][j]));
+                next.add(new NativeRenderPageSession.SparseUpdate(keys[i],revs[i],patches));
+            }
+            session.publishSparse(pack,next,deltas->send(g,deltas));
+            return Arrays.stream(keys).mapToLong(session::revision).toArray();
+        });
+    }
+    private void send(Group g,List<NativeRenderPageSession.Delta> deltas)throws Exception{
+        List<Object> packets=new ArrayList<>();
+        for(var d:deltas)for(var p:d.patches())packets.add(nativePackets.packet(d.mapId(),p));
+        Object b=nativePackets.bundle(packets);
+        for(UUID id:List.copyOf(g.viewers)){
+            Player player=Bukkit.getPlayer(id);
+            if(player==null||!player.isOnline()||!ready.contains(id)||!player.getWorld().equals(g.world)){g.viewers.remove(id);continue;}
+            try{nativePackets.send(player,b);}catch(Exception error){removeViewer(id);hide(player);}
+        }
+        // Native saved-map backing bytes reflect exactly accepted raw cohort.
+        for(var d:deltas){Page p=require(d.key());for(var rect:d.patches()){
+            byte[] data=rect.colors();for(int y=0;y<rect.height();y++)System.arraycopy(data,y*rect.width(),p.nativeColors,(rect.y()+y)*128+rect.x(),rect.width());
+        }nativePackets.dirty(p.nativeData);}
+    }
+    public void release(String id){
+        Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();
+        for(String k:g.keys){Page p=pages.remove(k);if(p!=null)for(var f:p.frames)f.remove();session.remove(k);}
+    }
+    @Override public void onDisable(){for(String id:List.copyOf(groups.keySet()))release(id);ready.clear();}
+}

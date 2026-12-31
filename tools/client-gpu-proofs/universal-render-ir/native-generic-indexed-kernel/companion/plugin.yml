@@ -1,0 +1,7 @@
+name: cim-compact-renderer
+version: 0.1.0
+main: dev.cim.compact.CompactRendererCompanion
+api-version: '1.21'
+softdepend: [cim-gallery]
+description: Compact original-source native raw map transport, opt-in and separate from legacy gameplay.
+author: PLANETA9091
