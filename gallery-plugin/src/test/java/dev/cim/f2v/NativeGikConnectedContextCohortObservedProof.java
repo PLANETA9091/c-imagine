@@ -8,7 +8,7 @@ public class NativeGikConnectedContextCohortObservedProof{
     static final String PACK="1234567890123456789012345678901234567890";
     static JsonObject read(Path p)throws Exception{return JsonParser.parseString(Files.readString(p)).getAsJsonObject();}
     static String str(JsonObject j,String k){return j.get(k).getAsString();}
-    static String sha(byte[] b)throws Exception{return NativeMovingAbi6EncoderObservedProof.hash(b);}
+    static String sha(byte[] b)throws Exception{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b));}
     static void denied(Throwing f)throws Exception{boolean no=false;try{f.run();}catch(IllegalArgumentException|IllegalStateException ex){no=true;}if(!no)throw new AssertionError("Invalid source CT context admitted");}
     @FunctionalInterface interface Throwing{void run()throws Exception;}
     static record Fixture(NativeRenderPageSession session,NativeGikConnectedContextCohort cohort){}
@@ -27,7 +27,8 @@ public class NativeGikConnectedContextCohortObservedProof{
         session.publishSparse(pack,updates,deltas->{if(deltas.size()!=updates.size())throw new AssertionError("Partial original source CT atomic transport");});
         return Arrays.stream(keys).mapToLong(session::revision).toArray();
     }
-    public static void main(String[] args)throws Exception{
+    record ActualFixture(List<NativeGikConnectedContextCohort.Input> frames,int refused){}
+    static ActualFixture load(String[] args)throws Exception{
         Path root=Path.of(args[0]);var r=read(root.resolve("receipt.json"));var pal=read(Path.of(args[1])).getAsJsonArray("packetBytes");byte[] palette=new byte[pal.size()];int[] inv=new int[256];Arrays.fill(inv,-1);for(int i=0;i<palette.length;i++){palette[i]=(byte)pal.get(i).getAsInt();inv[palette[i]&255]=i;}
         var identity=new NativeGikConnectedContextCohort.Identity(UUID.fromString(str(r,"sourceOriginalRawContextLifetime")),str(r,"sourceRegistryGeneration"),r.get("sourceActualOriginalRawRoot").getAsInt());
         List<NativeGikConnectedContextCohort.Input> frames=new ArrayList<>();
@@ -43,6 +44,11 @@ public class NativeGikConnectedContextCohortObservedProof{
             denied(()->NativeGikConnectedContextCohort.admit(forged,palette,changed));neg++;
         }
         if(index!=5)throw new AssertionError("Missing original source raw edit phases");
+        return new ActualFixture(frames,neg);
+    }
+    public static void main(String[] args)throws Exception{
+        var data=load(args);var frames=data.frames();int neg=data.refused();
+        int[] halo=new int[]{0,1,1,2,4};int[] changes={0,22,24,24,26};
         var fixture=fixture(List.of(frames.getFirst()));int total=0,patches=0,wire=0;
         for(int i=1;i<5;i++){
             var result=fixture.cohort.publish(List.of(frames.get(i)),(pack,keys,revisions,rect,bytes)->send(fixture.session,pack,keys,revisions,rect,bytes));

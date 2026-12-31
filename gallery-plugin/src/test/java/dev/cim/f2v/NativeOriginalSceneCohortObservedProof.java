@@ -9,7 +9,7 @@ public class NativeOriginalSceneCohortObservedProof{
     static final String PACK="1234567890123456789012345678901234567890";
     static JsonObject read(Path p)throws Exception{return JsonParser.parseString(Files.readString(p)).getAsJsonObject();}
     static String str(JsonObject j,String k){return j.get(k).getAsString();}
-    static String sha(byte[] b)throws Exception{return NativeMovingAbi6EncoderObservedProof.hash(b);}
+    static String sha(byte[] b)throws Exception{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b));}
     static String frameKey(JsonObject e,String uuid,String frame){return str(e,uuid)+":"+e.get(frame).getAsInt();}
     static void denied(Throwing f)throws Exception{boolean no=false;try{f.run();}catch(IllegalArgumentException|IllegalStateException ex){no=true;}if(!no)throw new AssertionError("Invalid source scene admitted");}
     @FunctionalInterface interface Throwing{void run()throws Exception;}
@@ -28,7 +28,8 @@ public class NativeOriginalSceneCohortObservedProof{
         }
         session.publishSparse(pack,updates,deltas->{if(deltas.size()!=updates.size())throw new AssertionError("Partial original source scene");});return Arrays.stream(keys).mapToLong(session::revision).toArray();
     }
-    public static void main(String[] args)throws Exception{
+    record ActualFixture(TreeMap<Integer,List<NativeOriginalSceneCohort.Input>> frames,Map<NativeCompactActorCohort.Actor,Integer> equipmentCounts,int refused){}
+    static ActualFixture load(String[] args)throws Exception{
         Path root=Path.of(args[0]),source=Path.of(args[1]);
         var pal=read(Path.of(args[2])).getAsJsonArray("packetBytes");byte[] palette=new byte[pal.size()];for(int i=0;i<palette.length;i++)palette[i]=(byte)pal.get(i).getAsInt();
         Map<String,byte[]> neutral=new HashMap<>();
@@ -68,6 +69,10 @@ public class NativeOriginalSceneCohortObservedProof{
             byte[] changed=raw.clone();changed[200]^=1;denied(()->NativeGikExtendedActorAdmission.admit(changed,palette,n,e));neg++;n6++;
         }
         if(n3!=84||n6!=186||frames.size()!=6||equipmentCounts.size()!=5||frames.values().stream().anyMatch(x->x.size()!=45))throw new AssertionError("Actual original full fixture census wrong");
+        return new ActualFixture(frames,equipmentCounts,neg);
+    }
+    public static void main(String[] args)throws Exception{
+        var data=load(args);var frames=data.frames();var equipmentCounts=data.equipmentCounts();int neg=data.refused();
         var f=fixture(frames.firstEntry().getValue(),equipmentCounts);int changed=0,patches=0,wire=0;
         denied(()->f.cohort.publish(frames.get(1).subList(1,45),(p,k,v,r,b)->{throw new AssertionError("Partial scene sent");}));
         for(int i=1;i<6;i++){

@@ -51,7 +51,10 @@ public final class NativeGikConnectedContextCohort {
             !a.identity.sourceRegistryGeneration.equals(b.identity.sourceRegistryGeneration))throw new IllegalArgumentException("Mixed source CT revision/lifetime/registry");}
     }
     public Result publish(List<Input> next,Sink sink)throws Exception{
-        live();Objects.requireNonNull(sink);
+        Objects.requireNonNull(sink);return prepare(next).publish(sink::publish);
+    }
+    public NativeSourceFramePlan<Result> prepare(List<Input> next){
+        live();
         if(next.isEmpty()||next.size()!=current.size())throw new IllegalArgumentException("Incomplete affected original CT native cohort");
         var rows=List.copyOf(next);completeScope(rows);Set<String> seen=new HashSet<>();
         List<String> keys=new ArrayList<>();List<Long> prior=new ArrayList<>();List<int[]> rectangles=new ArrayList<>();List<byte[][]> bytes=new ArrayList<>();
@@ -72,15 +75,11 @@ public final class NativeGikConnectedContextCohort {
             for(int j=0;j<patch.size();j++){var p=patch.get(j);coords[4*j]=p.x();coords[4*j+1]=p.y();coords[4*j+2]=p.width();coords[4*j+3]=p.height();raw[j]=p.colors();patchBytes+=raw[j].length;}
             keys.add(i.key);prior.add(revisions.get(i.key));rectangles.add(coords);bytes.add(raw);patchCount+=patch.size();
         }
-        publishing=true;
-        try{
-            long[] expected=prior.stream().mapToLong(Long::longValue).toArray();
-            long[] ack=sink.publish(pack,keys.toArray(String[]::new),expected,rectangles.toArray(int[][]::new),bytes.toArray(byte[][][]::new));
-            if(ack==null||ack.length!=keys.size())throw new IllegalStateException("Original CT atomic native ACK extent");
-            for(int i=0;i<ack.length;i++)if(ack[i]!=expected[i]+1)throw new IllegalStateException("Original CT atomic native ACK revision");
-            for(int i=0;i<ack.length;i++){current.put(keys.get(i),rows.get(i).frame);revisions.put(keys.get(i),ack[i]);}
-            return new Result(keys.size(),rawHalo,changed,patchCount,patchBytes,rows.getFirst().frame.expected.sourceRevision);
-        }catch(Exception e){uncertain=true;throw e;}finally{publishing=false;}
+        var result=new Result(keys.size(),rawHalo,changed,patchCount,patchBytes,rows.getFirst().frame.expected.sourceRevision);
+        NativeSourceFramePlan<Result> plan=new NativeSourceFramePlan<>(pack,keys,prior,rectangles,bytes,result,
+            ()->{for(int i=0;i<keys.size();i++){current.put(keys.get(i),rows.get(i).frame);revisions.put(keys.get(i),prior.get(i)+1);}publishing=false;},
+            ()->publishing=false,()->{uncertain=true;publishing=false;});
+        publishing=true;return plan;
     }
     /** Strict original source compiler map receipt, source static mesh and
      * per-root immutable raw relation/catalog/halo extent. No source-selected

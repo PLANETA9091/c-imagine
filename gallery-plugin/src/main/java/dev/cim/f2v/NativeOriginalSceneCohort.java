@@ -63,7 +63,10 @@ public final class NativeOriginalSceneCohort {
         }
     }
     public Result publish(List<Input> input,Sink sink)throws Exception{
-        live();Objects.requireNonNull(sink);
+        Objects.requireNonNull(sink);return prepare(input).publish(sink::publish);
+    }
+    public NativeSourceFramePlan<Result> prepare(List<Input> input){
+        live();
         if(input.size()!=pages.size()||input.isEmpty())throw new IllegalArgumentException("Original scene source frame incomplete");
         var rows=List.copyOf(input);complete(rows);
         Set<String> seen=new HashSet<>();List<String> keys=new ArrayList<>();List<Long> prior=new ArrayList<>();List<int[]> coords=new ArrayList<>();List<byte[][]> bytes=new ArrayList<>();
@@ -81,13 +84,10 @@ public final class NativeOriginalSceneCohort {
             for(int j=0;j<p.size();j++){var x=p.get(j);c[j*4]=x.x();c[j*4+1]=x.y();c[j*4+2]=x.width();c[j*4+3]=x.height();raw[j]=x.colors();wire+=raw[j].length;}
             keys.add(i.key);prior.add(revisions.get(i.key));coords.add(c);bytes.add(raw);patches+=p.size();
         }
-        publishing=true;try{
-            long[] expected=prior.stream().mapToLong(Long::longValue).toArray();
-            long[] ack=sink.publish(pack,keys.toArray(String[]::new),expected,coords.toArray(int[][]::new),bytes.toArray(byte[][][]::new));
-            if(ack==null||ack.length!=keys.size())throw new IllegalStateException("Original scene atomic frame ACK extent");
-            for(int i=0;i<ack.length;i++)if(ack[i]!=expected[i]+1)throw new IllegalStateException("Original source scene ACK revision");
-            for(int i=0;i<ack.length;i++){pages.put(keys.get(i),rows.get(i).page);revisions.put(keys.get(i),ack[i]);}
-            return new Result(keys.size(),changed,patches,wire,rows.getFirst().page.frame);
-        }catch(Exception e){uncertain=true;throw e;}finally{publishing=false;}
+        var result=new Result(keys.size(),changed,patches,wire,rows.getFirst().page.frame);
+        NativeSourceFramePlan<Result> plan=new NativeSourceFramePlan<>(pack,keys,prior,coords,bytes,result,
+            ()->{for(int i=0;i<keys.size();i++){pages.put(keys.get(i),rows.get(i).page);revisions.put(keys.get(i),prior.get(i)+1);}publishing=false;},
+            ()->publishing=false,()->{uncertain=true;publishing=false;});
+        publishing=true;return plan;
     }
 }
