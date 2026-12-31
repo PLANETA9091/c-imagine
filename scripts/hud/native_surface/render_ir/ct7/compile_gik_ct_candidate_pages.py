@@ -22,7 +22,7 @@ FACES=['down','up','north','south','west','east']
 def main():
  p=argparse.ArgumentParser(description=__doc__)
  for x in ('indexed-compiler','native-run','static-materials','random-materials','compact-material-bank','atlas','palette','out'):p.add_argument('--'+x,type=P,required=True)
- p.add_argument('--runtime-reserve',type=int,default=2000)
+ p.add_argument('--runtime-reserve',type=int,default=2000);p.add_argument('--opaque-authority',action='store_true')
  a=p.parse_args();a.out.mkdir(exist_ok=False);m=module(a.indexed_compiler)
  generation=load(a.native_run/'source-current-original-ct-nested-graph.json')['sourceGeneration']
  leafs={x['sourceChildId']:x for x in rows(a.native_run/'source-current-original-ct-inner-leaves.jsonl')}
@@ -32,7 +32,7 @@ def main():
  mats=rows(a.static_materials/'source-neutral-leaf-material-programs.jsonl')+rows(a.random_materials/'source-neutral-random-leaf-programs.jsonl')
  need(len(keys)==len(mats),'original compact source candidate universe')
  palette=load(a.palette)['packetBytes'];need(len(palette)==len(set(palette))==192,'original stock Map palette')
- inv={b:i for i,b in enumerate(palette)};result=[];refused=[];materialCache={};groupCache={}
+ inv={b:i for i,b in enumerate(palette)};result=[];refused=[];materialCache={};groupCache={};alphaCache={}
  def sourceSprite(mat,q):
   k=(mat['sourcePriorNativeAtlasSHA256'],tuple(q['atlasBoundsBits']))
   if k not in materialCache:
@@ -60,6 +60,18 @@ def main():
   blob,meta=encode_sheet(merged,grid*2)
   groupCache[k]=(blob,meta)
   return groupCache[k]
+ def opaque_mask(mid):
+  if mid in alphaCache:return alphaCache[mid]
+  if isinstance(mid,tuple):
+   blob,meta=groupedSheet(mid);grid=meta['tileGrid'];tw=meta['tileWidth'];th=meta['tileHeight']
+   mask=sum(1<<tile for tile in range(grid*grid) if all(decode_texel(blob,tile,x,y)[3]==255 for y in range(th)for x in range(tw)))
+  else:
+   row=materialDirectory[mid];grid=row['tileGrid'];tw=row['tileWidth'];th=row['tileHeight']
+   file=a.atlas/'sprites'/(row['sourceAtlasSHA256']+'.png');need(sha(file.read_bytes())==row['sourceAtlasSHA256'],'original native material alpha authority')
+   with Image.open(file)as im:
+    alpha=im.convert('RGBA').getchannel('A')
+    mask=sum(1<<tile for tile in range(grid*grid)if alpha.crop((tile%grid*tw,tile//grid*th,(tile%grid+1)*tw,(tile//grid+1)*th)).getextrema()==(255,255))
+  alphaCache[mid]=mask;return mask
  def part(r,key,qq,start,end):
   qmeta=r['sourceQMaterialBinding'];mat=r['sourceNativeMaterialRows'];mids=key['sourceOriginalMaterialIDs'];v=[];idx=[];tm=[];sprites=[];sheetIDs=[];metarows=[]
   random='sourceOriginalBehaviorClass'in r
@@ -93,19 +105,27 @@ def main():
      slots.append(sheetIDs.index(mid)+1)
    need(len(slots)<=4,'source ordered CT material candidates')
    face=q['faceOrdinal'];bucket=6 if q['bucket']=='unculled' else FACES.index(q['bucket'])
-   metarows.extend([bucket*8+face,kind,*slots,*([0]*(4-len(slots)))])
+   if a.opaque_authority:
+    # Last descriptor symbol records exact original neutral RGBA alpha
+    # authority, independent of source selected CT tile.
+    need(len(slots)<=3,'source compact grouped material slot count')
+    metarows.extend([bucket*8+face,kind,*slots,*([0]*(3-len(slots))),int(all(z==255 for z in tex[-1][3::4]))])
+   else:metarows.extend([bucket*8+face,kind,*slots,*([0]*(4-len(slots)))])
   V=np.array(v,dtype='<u4');IX=np.array(idx,dtype='<u4')
   meshsha=sha(V.tobytes());ixsha=sha(IX.tobytes());source=sha(canon({'key':key['key'],'q':(start,end),'geom':meshsha,'meta':metarows,'sheetIDs':sheetIDs}))
   cij,cirec=m.encoded_page(V,IX,sprites,tm,generation,meshsha,ixsha,source)
-  base=len(cij);meta=base+80;dirbase=meta+len(metarows);cursor=dirbase+15*len(sheetIDs)
+  base=len(cij);meta=base+80;dirbase=meta+len(metarows);dirStride=25 if a.opaque_authority else 15;cursor=dirbase+dirStride*len(sheetIDs)
   dr=[];sheets=bytearray()
   for mid in sheetIDs:
    if isinstance(mid,tuple):
     b,_=groupedSheet(mid);ident=int(sha(canon(mid))[:8],16)
    else:
     row=materialDirectory[mid];b=bank[row['offset']:row['offset']+row['symbols']];need(sha(b)==row['sha256'],'source compact sheet data identity');ident=mid
-   dr.extend([ident,cursor,len(b)]);cursor+=len(b);sheets.extend(b)
-  head=[0x43495443,1,int(key['key'][0]),int(sha(canon(key['key']))[:8],16),start,end-start,meta,dirbase,len(sheetIDs),cursor,int(source[:8],16),int(sourceProof['sourceMaterialBankSHA256'][:8],16),int(random),0,0]
+   dr.extend([ident,cursor,len(b)])
+   if a.opaque_authority:
+    op=opaque_mask(mid);dr.extend([op&0xffffffff,op>>32])
+   cursor+=len(b);sheets.extend(b)
+  head=[0x43495443,2 if a.opaque_authority else 1,int(key['key'][0]),int(sha(canon(key['key']))[:8],16),start,end-start,meta,dirbase,len(sheetIDs),cursor,int(source[:8],16),int(sourceProof['sourceMaterialBankSHA256'][:8],16),int(random),0,0]
   head.append(fnv(head));tail=words(head)+bytes(metarows)+words(dr)+sheets
   need(len(cij)+len(tail)==cursor,'source exact compact CT candidate page offsets')
   if cursor>15600-a.runtime_reserve:return None
@@ -114,7 +134,7 @@ def main():
   f=[0]*40;f[:6]=[0x4349474b,1,h[23],h[26],h[24],h[25]];f[35]=0x1bf;f[37]=int(source[:8],16);f[39]=fnv(f[:39])
   page[15600:15800]=words(f);native=bytes(palette[x]for x in page)
   need(bytes(inv[x]for x in native)==page,'source native map palette round trip')
-  return native,{'sourceCandidateKey':key['key'],'firstOriginalQuad':start,'endOriginalQuad':end,'sourceNativeQuadCount':end-start,'nativeCIJ1End':base,'sourceStaticCTBase':base,'sourceStaticCTEnd':cursor,'sourceSheetCount':len(sheetIDs),'sourceShiftMetadataSHA256':sha(bytes(metarows)),'sourceGeometrySHA256':meshsha,'sourceIndexSHA256':ixsha,'sourceStaticPageSHA256':sha(native),'runtimeReservedSymbols':15600-cursor,'sourceRawRuntimeAdmission':False,'sourceRandomMaterialProgram':random,'sourceSheetGroups':sheetIDs}
+  return native,{'sourceCandidateKey':key['key'],'firstOriginalQuad':start,'endOriginalQuad':end,'sourceNativeQuadCount':end-start,'nativeCIJ1End':base,'sourceStaticCTBase':base,'sourceStaticCTEnd':cursor,'sourceSheetCount':len(sheetIDs),'sourceShiftMetadataSHA256':sha(bytes(metarows)),'sourceGeometrySHA256':meshsha,'sourceIndexSHA256':ixsha,'sourceStaticPageSHA256':sha(native),'runtimeReservedSymbols':15600-cursor,'sourceRawRuntimeAdmission':False,'sourceRandomMaterialProgram':random,'sourceSheetGroups':sheetIDs,'sourceImmutableOpacityAuthority':a.opaque_authority}
  for r,k in zip(mats,keys):
   need(r['sourceLeafIdentity']==k['key'][0],'source candidate identity')
   l=leafs[r['sourceLeafIdentity']];need(l['sourceNeutralLeafComplete'],'original source neutral leaf')
@@ -134,6 +154,6 @@ def main():
     if end-start<=1:refused.append({'sourceCandidateKey':k['key'],'firstQ':start,'endQ':end,'reason':'exact static resource closure exceeds page capacity'});continue
     middle=(start+end)//2;todo[:0]=[(start,middle),(middle,end)];continue
    native,receipt=x;name=f'candidate-{len(result):04d}.map';(a.out/name).write_bytes(native);receipt['nativeMapFile']=name;result.append(receipt)
- report={'sourceActualCandidatePrograms':len(keys),'sourceOriginalNativeQuads':sum(x['sourceOriginalQuadCount']for x in keys),'exactNativeCandidatePages':len(result),'exactNativeQControls':sum(x['sourceNativeQuadCount']for x in result),'sourceStaticPageMaxSymbols':max(x['sourceStaticCTEnd']for x in result),'runtimeReserveSymbolsMinimum':min(x['runtimeReservedSymbols']for x in result),'sourceRefusedPartitions':refused,'sourceSelectedOutputTransported':False,'sourceRawRuntimeAdmission':False,'sourceSharedOrderedCandidateSheetGroups':len(groupCache),'sourceSharedOrderedCandidateSheetMaxSymbols':max((len(v[0])for v in groupCache.values()),default=0)}
+ report={'sourceActualCandidatePrograms':len(keys),'sourceOriginalNativeQuads':sum(x['sourceOriginalQuadCount']for x in keys),'exactNativeCandidatePages':len(result),'exactNativeQControls':sum(x['sourceNativeQuadCount']for x in result),'sourceStaticPageMaxSymbols':max(x['sourceStaticCTEnd']for x in result),'runtimeReserveSymbolsMinimum':min(x['runtimeReservedSymbols']for x in result),'sourceRefusedPartitions':refused,'sourceSelectedOutputTransported':False,'sourceRawRuntimeAdmission':False,'sourceImmutableOpacityAuthority':a.opaque_authority,'sourceSharedOrderedCandidateSheetGroups':len(groupCache),'sourceSharedOrderedCandidateSheetMaxSymbols':max((len(v[0])for v in groupCache.values()),default=0)}
  (a.out/'page-directory.json').write_text(json.dumps(result,separators=(',',':')));(a.out/'proof.json').write_text(json.dumps(report,indent=2));print(json.dumps(report))
 if __name__=='__main__':main()

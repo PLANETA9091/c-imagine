@@ -105,3 +105,58 @@ solid static material diagnostic samples: source lighting integration, native
 translucent ordering, source random material execution, and original dynamic
 BE callbacks remain separate activation requirements. No stock client or GPU
 launch or live resource pack publication occurs in any of these scripts.
+
+### Data-driven source rule compiler (compact GIK4/2)
+
+The first mode4 native stock proof was stopped at the hard memory floor while
+loading the expanded vertex source. Do not retry the expanded source. The
+new `compile_gik_ct_relation_lut.py` specializes immutable original source
+raw-state relations, never world positions or chosen neighbor/texture results.
+Its 73-symbol deduplicated action rows contain all face/side/copycat alternatives
+for a raw registered state. The original source type tables are data in the
+page, not expanded GLSL arrays. Runtime halo indices select raw registry facts;
+a single dynamic client interpreter loop evaluates native context structure,
+raw appearance/BE inputs, blocker/roof/cog continuations and original CT LUT.
+
+`compile_gik_ct_compact_actual_context.py` binds source ABI2 for private actual
+original source visual reference fixtures. `stage_gik_ct_compact_small_mode4.py`
+targets the small common indexed mode1 base, and
+`stage_gik_ct_compact_mode4.py` composes onto the existing lit common base.
+Keep the small shader-only native driver link gate separate from full native
+stock-world visual tests. Generic source material-only mode4 is not equivalent
+to original source lighting/translucent ordering until separately qualified.
+
+### Scheduled opaque CT path and fixed native optical rank transport
+
+The previous compact relation branch still exceeded the native driver link
+deadline. The scheduled ABI3 replaces its raw fact accesses with one packed
+12-symbol fact row and a single pair scheduler call site for fact retrieval,
+raw material lookup and relation row read. Source candidate ABI2 carries exact
+immutable original alpha255 authority for each native source texture tile and
+neutral fallback. A client-evaluated selected source tile is admitted only if
+its entire material tile is proven opaque; the vertex stage also emits the
+exact current source directional-visible q bitset. Only these proven opaque
+CT mode4 candidates skip material sampling during common BVH traversal. Their
+original source UV and CT material sample are evaluated once, after nearest
+geometry. Other GIK modes retain their native alpha-during-traversal path;
+unsupported source cutout/translucent material explicitly refuses mode4 fast.
+
+The fixed optical rank palette transport is independent of source CT:
+`compile_gik_native_palette_texture.py` removes the large native palette
+constant arrays, embeds the actual original native RGB displacement/key
+lookup into reserved GIK map tail [15800,16120), and permutes the packet
+palette by occupied slot rank. The base192 native logical payload words
+[0,15800) remain byte-exact. `transcode_gik_native_palette_pages.py` validates
+CIJ1 and GIK headers/checksums and strictly refuses occupied tails or arbitrary
+older ABI pages. The immutable source CT relation cache contains all raw
+registry property domains; runtime context publication only looks up cached
+original static rule rows and sends raw cell/BE operands.
+
+For the actual original source casing raw edit sequence,
+`compile_gik_ct_actual_raw_edits.py` builds invariant geometry/material/root
+banks and source raw state palette, `verify_gik_ct_actual_raw_edits.py`
+compares independently computed raw CT tile/visible q/UV to actual source
+original native output, and `compile_gik_ct_rank_edit_patches.py` emits exact
+same-map native patch rectangles. No current source chosen CT tile or source
+rendered mesh enters these pages. A source CPU proof or native driver link
+does not by itself prove actual stock-client visual/update latency.
