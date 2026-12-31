@@ -43,6 +43,7 @@ final class NativeRenderRuntime {
     private final Map<UUID, Map<String, String>> catalogBindings = new HashMap<>();
     private final Map<UUID, net.kyori.adventure.key.Key> ownedGuiEffects = new HashMap<>();
     private final Map<String, BoundPage> bound = new HashMap<>();
+    private final Map<String,NativeCompactIndexedBank.Kind> compactBanks=new HashMap<>();
     private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
     private final NativeRenderDirtyJournal dirty = new NativeRenderDirtyJournal();
     private final java.util.Map<UUID,NativeBehaviorIngress> behaviorSources = new java.util.HashMap<>();
@@ -407,6 +408,38 @@ final class NativeRenderRuntime {
         }
     }
 
+    /** Register compiler-authenticated compact banks atomically for a viewer
+     * that acknowledged the exact pack. This is separate from the legacy
+     * carrier renderer: data-only banks have no visible carrier, and private
+     * material QA is never enabled in an ordinary owner server session. */
+    Map<String,Integer> registerCompactBanks(String targetWorld,String viewerId,String packSha1,
+                    String[] keys,List<NativeCompactIndexedBank.Admission> admissions)throws Exception{
+        thread();Player viewer=viewer(viewerId);
+        if(!viewer.getWorld().getUID().toString().equals(targetWorld)||!pages.packSha1().equals(packSha1)||
+            keys.length==0||keys.length!=admissions.size()||keys.length>MAX_COHORT||bound.size()+keys.length>MAX_PAGES)
+            throw new IllegalArgumentException("Compact native page group scope");
+        Set<String> unique=new HashSet<>();
+        for(int i=0;i<keys.length;i++){
+            String k=keys[i];var a=admissions.get(i);
+            if(k==null||k.isEmpty()||k.startsWith("viewer:")||!unique.add(k)||bound.containsKey(k)||a==null||
+                a.kind()==NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL&&!Boolean.getBoolean("cim.nativeCompactDiagnostic"))
+                throw new IllegalArgumentException("Unqualified/duplicate compact source bank or diagnostic not enabled");
+        }
+        var ids=new LinkedHashMap<String,Integer>();
+        try{
+            for(int i=0;i<keys.length;i++){
+                var a=admissions.get(i);String k=keys[i];
+                ids.put(k,registerInitialized(viewerId,k,a.nativeMap(),a.mutableRanges(),false));
+                compactBanks.put(k,a.kind());
+            }
+            List<Object> packets=new ArrayList<>();
+            for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),pages.snapshot(e.getKey())));
+            nativePackets.send(viewer,nativePackets.bundle(packets));
+            for(String k:ids.keySet())require(k).viewers.add(viewer.getUniqueId());
+            return Map.copyOf(ids);
+        }catch(Exception e){for(String k:ids.keySet())release(k);throw e;}
+    }
+
     /** Join an existing shared raw page. Never allocate/adopt an unrelated map. */
     int subscribe(String viewerId, String key) throws Exception {
         thread();
@@ -429,6 +462,9 @@ final class NativeRenderRuntime {
     String attachCarrier(String pageKey, String carrierKey, int x, int y, int z, String face) throws Exception {
         thread();
         BoundPage p = require(pageKey);
+        var compact=compactBanks.get(pageKey);
+        if(compact==NativeCompactIndexedBank.Kind.DATA_ONLY||compact==NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL&&!Boolean.getBoolean("cim.nativeCompactDiagnostic"))
+            throw new IllegalArgumentException("Unadmitted compact native bank presentation");
         if (carrierKey == null || carrierKey.isEmpty() || p.carriers.containsKey(carrierKey)
                 || p.carriers.size() >= 64 || Math.abs((long)x) > 30_000_000L || Math.abs((long)z) > 30_000_000L
                 || y < p.world.getMinHeight() || y >= p.world.getMaxHeight()) {
@@ -848,7 +884,7 @@ final class NativeRenderRuntime {
 
     void release(String key) {
         thread();if(movingScenes.ownsPage(key))throw new IllegalStateException("Release original source scene before its pages");
-        rawTiles.remove(key); BoundPage p = bound.remove(key);
+        rawTiles.remove(key);compactBanks.remove(key); BoundPage p = bound.remove(key);
         if (p != null) {
             unindexTile(key,p.world);
             for (ItemFrame f : p.carriers.values()) f.remove();

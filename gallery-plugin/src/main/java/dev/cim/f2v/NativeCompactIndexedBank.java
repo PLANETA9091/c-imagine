@@ -19,11 +19,23 @@ public final class NativeCompactIndexedBank {
                 throw new IllegalArgumentException("Invalid compact source receipt");
         }
     }
-    public record Admission(Expected expected,int bankEnd,int vertexCount,int triangleCount,int materialCount,int colorCount,byte[] nativeMap){
-        public Admission{nativeMap=nativeMap.clone();}
-        @Override public byte[] nativeMap(){return nativeMap.clone();}
-        /** A data-only bank is immutable until a qualified runtime source
-         * adapter explicitly binds an authenticated original scene. */
+    public enum Kind {DATA_ONLY,PRIVATE_RAW_MATERIAL}
+    public static final class Admission {
+        private final Expected expected;private final Kind kind;
+        private final int bankEnd,vertexCount,triangleCount,materialCount,colorCount;
+        private final byte[] nativeMap;
+        private Admission(Expected e,Kind k,int end,int vertices,int triangles,int materials,int colors,byte[] nativeMap){
+            expected=e;kind=k;bankEnd=end;vertexCount=vertices;triangleCount=triangles;materialCount=materials;colorCount=colors;this.nativeMap=nativeMap.clone();
+        }
+        public Expected expected(){return expected;}
+        public Kind kind(){return kind;}
+        public int bankEnd(){return bankEnd;}
+        public int vertexCount(){return vertexCount;}
+        public int triangleCount(){return triangleCount;}
+        public int materialCount(){return materialCount;}
+        public int colorCount(){return colorCount;}
+        public byte[] nativeMap(){return nativeMap.clone();}
+        /** These two admitted modes are immutable—not an updated live source. */
         public int[] mutableRanges(){return new int[0];}
     }
     /** Exact compiler receipt, not a native player-supplied visual claim.
@@ -46,7 +58,7 @@ public final class NativeCompactIndexedBank {
         var p=parse(raw,palette,expected);long[] f=p.footer;
         if(f[36]!=0)throw new IllegalArgumentException("Compact data-only page has bound source state");
         for(int i=6;i<=34;i++)if(f[i]!=0)throw new IllegalArgumentException("Unqualified compact native visual footer");
-        return admission(raw,expected,p.bank);
+        return admission(raw,expected,Kind.DATA_ONLY,p.bank);
     }
     /** Strict separate private diagnostic gate; no production caller may
      * turn a source capture into a visible page merely using admission(). */
@@ -67,10 +79,10 @@ public final class NativeCompactIndexedBank {
         float cutoff=Float.intBitsToFloat((int)f[30]);
         if(!Double.isFinite(determinant)||Math.abs(determinant)<1e-10||!Float.isFinite(cutoff)||cutoff<0||cutoff>1)
             throw new IllegalArgumentException("Unqualified compact source transform or alpha rule");
-        return admission(raw,expected.bank,h);
+        return admission(raw,expected.bank,Kind.PRIVATE_RAW_MATERIAL,h);
     }
-    private static Admission admission(byte[] raw,Expected expected,long[] h){
-        return new Admission(expected,(int)h[22],exactCount(h[2]),exactCount(h[3]),exactCount(h[4]),exactCount(h[10]),raw);
+    private static Admission admission(byte[] raw,Expected expected,Kind kind,long[] h){
+        return new Admission(expected,kind,(int)h[22],exactCount(h[2]),exactCount(h[3]),exactCount(h[4]),exactCount(h[10]),raw);
     }
     private static Parsed parse(byte[] raw,byte[] palette,Expected expected){
         Objects.requireNonNull(expected);
