@@ -8,6 +8,7 @@ removed. A failed anchor refuses the candidate as source drift.
 import argparse,pathlib,re,hashlib,copy,json,zipfile,subprocess
 P=pathlib.Path
 EXPECTED='a900a4401bb58dd7d77dc9cd0aa89459ca4ea1d4'
+APPROVED_BASES={EXPECTED,'50ab1d8e05ad775bd31b78aad762f0123d6244d5','fd532f5f6e1965219728f55dacf8a9a6411814aa'}
 FP='assets/minecraft/shaders/core/text.fsh'
 def need(x,reason):
  if not x:raise ValueError(reason)
@@ -100,7 +101,10 @@ def patch(s,unify=True):
         vec4 farP=invProj*vec4(cimClusterNdc,0,1);cimNativeCommonRD=normalize((invView*vec4(farP.xyz,0)).xyz);
     }
     '''
-  s=replace_exact(s,'gl_FragDepth=gl_FragCoord.z;\n    if(cimClusterMeta2.w==CIM_VOXY_MODE)', 'gl_FragDepth=gl_FragCoord.z;\n    '+common+'if(cimClusterMeta2.w==CIM_VOXY_MODE)')
+  marker='gl_FragDepth=gl_FragCoord.z;\n    if(cimClusterMeta2.w==CIM_VOXY_MODE)'
+  indexed='gl_FragDepth=gl_FragCoord.z;\n    if(cimClusterMeta2.w==0xfffffff2u){cimIndexedCommonFragment();return;}\n    if(cimClusterMeta2.w==CIM_VOXY_MODE)'
+  anchor=marker if marker in s else indexed
+  s=replace_exact(s,anchor,anchor.replace('gl_FragDepth=gl_FragCoord.z;\n    ','gl_FragDepth=gl_FragCoord.z;\n    '+common,1))
   # Move camera expressions out only of exact target geometry branches.
   ray_pattern=r'mat4 invView=inverse\(ModelViewMat\),invProj=inverse\(ProjMat\);\s*vec3 ro=\(invView\*vec4\(0,0,0,1\)\)\.xyz;\s*vec4 farP=invProj\*vec4\(cimClusterNdc,0,1\);vec3 rd=normalize\(\(invView\*vec4\(farP.xyz,0\)\)\.xyz\);'
   m=list(re.finditer(ray_pattern,s));need(len(m)==6,'native exact camera reconstruction count')
@@ -116,8 +120,8 @@ def patch(s,unify=True):
  proof.update(sourceBytesBefore=len(before.encode()),sourceBytesAfter=len(s.encode()),removedOriginalFunctionSHA256=removed,sourceOnly=True)
  return s,proof
 def main():
- a=argparse.ArgumentParser(description=__doc__);a.add_argument('--base',type=P,required=True);a.add_argument('--linked-dir',type=P,required=True);a.add_argument('--out',type=P,required=True);a.add_argument('--primitive-only',action='store_true');a=a.parse_args()
- need(hashlib.sha1(a.base.read_bytes()).hexdigest()==EXPECTED,'unrecognized frozen candidate');a.out.mkdir(parents=True,exist_ok=False)
+ a=argparse.ArgumentParser(description=__doc__);a.add_argument('--base',type=P,required=True);a.add_argument('--linked-dir',type=P,required=True);a.add_argument('--out',type=P,required=True);a.add_argument('--primitive-only',action='store_true');a.add_argument('--exact-base-sha1',default=EXPECTED);a=a.parse_args()
+ need(a.exact_base_sha1 in APPROVED_BASES and hashlib.sha1(a.base.read_bytes()).hexdigest()==a.exact_base_sha1,'unrecognized frozen candidate');a.out.mkdir(parents=True,exist_ok=False)
  with zipfile.ZipFile(a.base) as z:
   sf,proof=patch(z.read(FP).decode(),not a.primitive_only);(a.out/'text.fsh').write_text(sf)
   dest=a.out/'CIM-LIVE-NATIVE-RENDERER-GEOMETRY-CONVERGED-QA.zip'
@@ -134,6 +138,6 @@ def main():
    vv=a.out/vert.name;ff=a.out/frag.name;vv.write_bytes(vert.read_bytes());f,_=patch(frag.read_text(),not a.primitive_only);ff.write_text(f)
    r=subprocess.run(['glslangValidator','-l',str(vv),str(ff)],capture_output=True,text=True,timeout=60);(a.out/(vert.stem+'.log')).write_text(r.stdout+r.stderr);links.append({'variant':vert.stem,'exit':r.returncode});need(r.returncode==0,r.stdout+r.stderr)
   need(len(links)==8,'exact eight native variants required')
-  proof.update(basePackSHA1=EXPECTED,candidatePackSHA1=hashlib.sha1(dest.read_bytes()).hexdigest(),candidatePackSHA256=sha(dest.read_bytes()),unchangedResourceEntries=unchanged,allEightNativeLinked=True,actualStockGPUorVisualMeasured=False)
+  proof.update(basePackSHA1=a.exact_base_sha1,candidatePackSHA1=hashlib.sha1(dest.read_bytes()).hexdigest(),candidatePackSHA256=sha(dest.read_bytes()),unchangedResourceEntries=unchanged,allEightNativeLinked=True,actualStockGPUorVisualMeasured=False)
   (a.out/'proof.json').write_text(json.dumps(proof,indent=2)+'\n');print(json.dumps(proof))
 if __name__=='__main__':main()
