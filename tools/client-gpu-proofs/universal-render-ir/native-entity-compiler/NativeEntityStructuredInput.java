@@ -24,7 +24,9 @@ public final class NativeEntityStructuredInput {
    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
   }
  }
- public static Optional<Map<String,Object>> capture(Field sourceField,Object sourceEntity)throws Exception {
+ public static Optional<Map<String,Object>> capture(Field sourceField,Object sourceEntity)throws Exception{return capture(sourceField,sourceEntity,false);}
+ /** Call only inside original native renderer-thread source snapshot. */
+ public static Optional<Map<String,Object>> capture(Field sourceField,Object sourceEntity,boolean synchronizedSourceSnapshot)throws Exception {
   if(Modifier.isStatic(sourceField.getModifiers())||!sourceField.getDeclaringClass().isInstance(sourceEntity))return Optional.empty();
   Class<?> declared=sourceField.getType();
   if(declared.isPrimitive()||declared.isEnum()||declared==String.class)return Optional.empty();
@@ -39,14 +41,14 @@ public final class NativeEntityStructuredInput {
   // Inspect declared field class shape only before reading actual field object.
   // Never descend into maps, arbitrary object graphs, or reflected user records.
   if(declared.getSuperclass()!=Object.class||declared.getName().startsWith("java."))return Optional.empty();
-  List<Field> fields=new ArrayList<>();
+  List<Field> fields=new ArrayList<>();boolean immutable=true;
   for(Field f:declared.getDeclaredFields())if(!Modifier.isStatic(f.getModifiers())){
-   if(!Modifier.isFinal(f.getModifiers())||!f.getType().isPrimitive())return Optional.empty();fields.add(f);
+   if(!f.getType().isPrimitive())return Optional.empty();if(!Modifier.isFinal(f.getModifiers()))immutable=false;fields.add(f);
   }
-  if(fields.isEmpty()||fields.size()>16)return Optional.empty();
+  if(fields.isEmpty()||fields.size()>16||!immutable&&!synchronizedSourceSnapshot)return Optional.empty();
   if(!sourceField.trySetAccessible())return Optional.empty();Object v=sourceField.get(sourceEntity);if(v==null||v.getClass()!=declared)return Optional.empty();
   TreeMap<String,Object> values=new TreeMap<>();TreeMap<String,String> types=new TreeMap<>();
   for(Field f:fields){if(!f.trySetAccessible())return Optional.empty();values.put(f.getName(),bits(f.get(v)));types.put(f.getName(),f.getType().getName());}
-  return Optional.of(Map.of("sourceField",key,"sourceDeclaredType",declared.getName(),"sourceDeclaringClassSHA256",classSHA(sourceField.getDeclaringClass()),"sourceValueClassSHA256",classSHA(declared),"kind","native-immutable-primitive-value","rawValues",values,"primitiveTypes",types));
+  return Optional.of(Map.of("sourceField",key,"sourceDeclaredType",declared.getName(),"sourceDeclaringClassSHA256",classSHA(sourceField.getDeclaringClass()),"sourceValueClassSHA256",classSHA(declared),"kind",immutable?"native-immutable-primitive-value":"native-render-thread-primitive-snapshot","rawValues",values,"primitiveTypes",types));
  }
 }
