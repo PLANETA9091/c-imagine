@@ -1,0 +1,20 @@
+{
+  "scope": "Exact source-derived patched NeoForge AO fallback pair selection; both fragment and cached vertex paths, no deployment/GPU. Prior actual pack unchanged except these two shader entries.",
+  "basePackSha1": "532930f59497ef3a20a0ae2eeb3abab9d0c79856",
+  "candidatePackSha1": "c9f425211a00d0f31f9fcfad0878a6bef6103200",
+  "candidatePackSha256": "06896af90615f46cea0715c0233c6b6ec01e1c16877e01d7222ccdc794bf76b5",
+  "changed": [
+    "assets/minecraft/shaders/core/text.fsh",
+    "assets/minecraft/shaders/core/text.vsh"
+  ],
+  "unchangedEntryCount": 29638,
+  "shaderInputSha256": {
+    "assets/minecraft/shaders/core/text.vsh": "7bbc37d166c85a1facb40ff3c410d5ec82690de056517377cd7d1a70fc172d89",
+    "assets/minecraft/shaders/core/text.fsh": "c6863f9e491b509a79f932a694d0e39b2ab11cd1e8a34b9a85fa48c33d69118c"
+  },
+  "shaderOutputSha256": {
+    "assets/minecraft/shaders/core/text.fsh": "e0a4d1938f67c83699c80f1039064885ca6923d4ad4a91a258ec7c0fda904dfa",
+    "assets/minecraft/shaders/core/text.vsh": "f2aefad6c996c7216f0e98a94ee31b33d98b0a0726b4e25c1c5494a725cf1e93"
+  },
+  "nativeNeoForgeClientJarSha256": "d0451b18ef65bad17170cebdee4684bbde840adc9161117bcfecd76cdc5390f2"
+}

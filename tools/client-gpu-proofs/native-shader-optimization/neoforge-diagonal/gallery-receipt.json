@@ -1,0 +1,13 @@
+{
+  "baseGallerySha256": "32ead9b8fa3d4c9890d722fa29dad8189b6500fc538ba11101d0aefcce1cfd83",
+  "candidateGallerySha256": "fce76c7a8118d6d71e3a4373472bd748434af3ff5890a498963323d93e4a4580",
+  "changedEntries": [
+    "dev/cim/f2v/NativePackSingleLedger.class"
+  ],
+  "unchangedEntryCount": 1002,
+  "oldLedgerSha256": "3c8352e9deac4b923a5f5c1919e28edbf5eed20ef78af47c537d20248964826b",
+  "newLedgerSha256": "36c0594af2975f07ab6fe3b2558becc8d053a104ca732e39b3bf9bd7887fd9e7",
+  "candidatePackSha1": "c9f425211a00d0f31f9fcfad0878a6bef6103200",
+  "candidateNativeCarrierAudioReadyUUID": "703950e4-4f76-3b68-94a4-e321f4e40f4e",
+  "scope": "One actual ledger class only, exact equal-length constants; all physical/source/fixture classes untouched. Private candidate for ordinary first join only; no gameplay pack reload."
+}
