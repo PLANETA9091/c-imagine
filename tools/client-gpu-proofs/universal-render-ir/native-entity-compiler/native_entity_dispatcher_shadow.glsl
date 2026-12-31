@@ -55,6 +55,7 @@ bool cimEntityNativeShadowRadiusProgram(uint z,uint program,float base,float sou
 // independently required; this helper does not enable a post effect.
 bool cimEntityNativeShadowReceiverLocal(uint z,vec3 casterCurrentCamera,vec3 casterInterpolatedAnchor,vec3 cameraFrac,
  float radius,float rendererStrength,float ambient,CimNativeEntityShadowReceiver r,
+ bool sourceExactNativeShapeBounds,bool sourceBoundedRawPositionSplit,bool sourceExactNativeSearchMembership,
  vec3 rayOriginAnchor,vec3 rayDirection,out float hitT,out vec2 shadowUV,out uint alphaByte,out vec2 receiverUV){
  if(z!=0u||!cimSourceEntityFinite(radius)||radius<=0.||radius>32.||
  !cimSourceEntityFinite(rendererStrength)||rendererStrength<=0.||rendererStrength>1.||
@@ -62,7 +63,7 @@ bool cimEntityNativeShadowReceiverLocal(uint z,vec3 casterCurrentCamera,vec3 cas
  any(isnan(casterCurrentCamera))||any(isinf(casterCurrentCamera))||any(greaterThan(abs(casterCurrentCamera),vec3(16.)))||
  any(isnan(casterInterpolatedAnchor))||any(isinf(casterInterpolatedAnchor))||any(greaterThan(abs(casterInterpolatedAnchor),vec3(33.)))||
  any(isnan(cameraFrac))||any(isinf(cameraFrac))||any(lessThan(cameraFrac,vec3(0)))||any(greaterThanEqual(cameraFrac,vec3(1)))||
- !r.sourceRenderVisible||!r.sourceCollisionFull||!r.sourceShapeKnown||r.rawSky>15u||r.rawBlock>15u||r.sourceSkyDarken>15u||
+ !sourceExactNativeShapeBounds||!sourceBoundedRawPositionSplit||!r.sourceRenderVisible||!r.sourceCollisionFull||!r.sourceShapeKnown||r.rawSky>15u||r.rawBlock>15u||r.sourceSkyDarken>15u||
  any(lessThan(r.shapeLo,vec3(0)))||any(greaterThan(r.shapeHi,vec3(1)))||
  any(greaterThanEqual(r.shapeLo.xz,r.shapeHi.xz))||r.shapeLo.y>r.shapeHi.y||abs(rayDirection.y)<1.e-12)return false;
  uint sky=r.rawSky>r.sourceSkyDarken?r.rawSky-r.sourceSkyDarken:0u,brightness=max(sky,r.rawBlock);if(brightness<=3u)return false;
@@ -75,8 +76,8 @@ bool cimEntityNativeShadowReceiverLocal(uint z,vec3 casterCurrentCamera,vec3 cas
  // change under f32 uncertainty; reject unless external exact source interval
  // confirms source membership. Here only admit non-ambiguous interior cells.
  for(int i=0;i<3;i++){
-  if(cell[i]==lo[i]&&abs(fLo[i]-round(fLo[i]))<.00004)return false;
-  if(cell[i]==hi[i]&&abs(fHi[i]-round(fHi[i]))<.00004)return false;
+  if(!sourceExactNativeSearchMembership&&cell[i]==lo[i]&&abs(fLo[i]-round(fLo[i]))<.00004)return false;
+  if(!sourceExactNativeSearchMembership&&cell[i]==hi[i]&&abs(fHi[i]-round(fHi[i]))<.00004)return false;
  }
  float rawAlpha=cimSourceRoundStock(z,strength-cimSourceRoundStock(z,(casterInterpolatedAnchor.y-float(cell.y))*.5));
  rawAlpha=cimSourceRoundStock(z,cimSourceRoundStock(z,rawAlpha*.5)*cimEntityNativeShadowBrightness(z,brightness,ambient));
