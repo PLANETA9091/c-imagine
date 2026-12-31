@@ -821,6 +821,9 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
     /** Registry must be independently loaded/validated off the server main thread. */
     public void nativeRendererBindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){nativeRendererRequired().bindBehaviorRegistry(targetWorld,registry);}
+    /** Call only after the complete authentic source section has been installed atomically in host world. */
+    public void nativeRendererInstallBehaviorWorldSection(String targetWorld,String originalSection){nativeRendererRequired().installBehaviorWorldSection(targetWorld,originalSection);}
+    public void nativeRendererReleaseBehaviorWorldSection(String targetWorld,String dimension,int sx,int sy,int sz){nativeRendererRequired().releaseBehaviorWorldSection(targetWorld,dimension,sx,sy,sz);}
     public long nativeRendererBehaviorCursor(String targetWorld){return nativeRendererRequired().behaviorCursor(targetWorld);}
     /** Returns one complete original source tick cohort, or null until commit arrives. */
     public String nativeRendererAdmitBehavior(String targetWorld,String originalBatch){return nativeRendererRequired().admitBehavior(targetWorld,originalBatch);}

@@ -245,6 +245,8 @@ final class NativeRenderRuntime {
         thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;
     }
     void bindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){behavior(targetWorld).bindRegistry(registry);}
+    void installBehaviorWorldSection(String targetWorld,String originalSection){behavior(targetWorld).installWorldSection(originalSection);}
+    void releaseBehaviorWorldSection(String targetWorld,String dimension,int sx,int sy,int sz){behavior(targetWorld).releaseWorldSection(new NativeBehaviorWorldMirrorIndex.SectionKey(dimension,sx,sy,sz));}
     long behaviorCursor(String targetWorld){return behavior(targetWorld).cursor();}
     String admitBehavior(String targetWorld,String originalBatch){return behavior(targetWorld).admit(originalBatch);}
     void acknowledgeBehavior(String targetWorld,long committedThrough){behavior(targetWorld).applied(committedThrough);}

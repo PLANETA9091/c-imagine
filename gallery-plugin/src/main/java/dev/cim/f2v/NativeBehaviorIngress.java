@@ -35,6 +35,8 @@ final class NativeBehaviorIngress {
     private NativeBehaviorOpticalTileIndex.Plan opticalPlan;
     private NativeBehaviorSourceRegistry registry;
     private boolean liveProtocolVerified;
+    private NativeBehaviorWorldMirrorIndex worldMirror;
+    private NativeBehaviorWorldMirrorIndex.Plan worldPlan;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
     private long cursor, applied, offered, lastServerTick=-1;
     private int pendingChars;
@@ -50,8 +52,10 @@ final class NativeBehaviorIngress {
         if(fullSceneSnapshot!=null){for(var value:fullSceneSnapshot)scope.check(value.getAsJsonObject());var snapshot=sceneIndex.prepare(fullSceneSnapshot);sceneIndex.commit(snapshot);}
     }
     void bindRegistry(NativeBehaviorSourceRegistry registry){
-        if(this.registry!=null||!scope.equals(registry.scope()))throw new IllegalArgumentException("Wrong native source registry binding");this.registry=registry;
+        if(this.registry!=null||!scope.equals(registry.scope()))throw new IllegalArgumentException("Wrong native source registry binding");this.registry=registry;this.worldMirror=new NativeBehaviorWorldMirrorIndex(registry);
     }
+    void installWorldSection(String exactSourceSection){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.install(exactSourceSection);}
+    void releaseWorldSection(NativeBehaviorWorldMirrorIndex.SectionKey section){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.release(section);}
     boolean registryBound(){return registry!=null;}
     void authorizeLiveProtocol(String authenticatedSourceInfo){
         if(!registryBound()||authenticatedSourceInfo==null||authenticatedSourceInfo.length()>64*1024)throw new IllegalArgumentException("Unverified native source handshake");
@@ -69,7 +73,8 @@ final class NativeBehaviorIngress {
     /** Acknowledge only after the external source compiler commits all scene/block/menu changes together. */
     void applied(long through){
         if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
-        sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;applied=through;commit=null;pending.clear();pendingChars=0;
+        sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;
+        if(worldPlan!=null){worldMirror.applied(worldPlan);worldPlan=null;}applied=through;commit=null;pending.clear();pendingChars=0;
     }
     /** Returns the next complete commit; unconsumed rows must be re-polled. */
     String admit(String raw){
@@ -101,6 +106,7 @@ final class NativeBehaviorIngress {
                     opticalPlan=opticalTiles.prepare(rows,row,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
                     if(liveProtocolVerified){
                         var world=NativeBehaviorWorldCommit.decode(rows,registry,serverTick);
+                        worldPlan=worldMirror.prepare(world,serverTick);
                         result.addProperty("finalOriginalWorldCommitCount",world.size());
                         result.addProperty("finalOriginalNativeWorldMetadataVerified",true);
                     }
@@ -114,6 +120,7 @@ final class NativeBehaviorIngress {
             return null;
         }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;
             if(scenePlan!=null){sceneIndex.abort(scenePlan);scenePlan=null;}
-            if(opticalPlan!=null){opticalTiles.abort(opticalPlan);opticalPlan=null;}throw refused;}
+            if(opticalPlan!=null){opticalTiles.abort(opticalPlan);opticalPlan=null;}
+            if(worldPlan!=null){worldMirror.abort(worldPlan);worldPlan=null;}throw refused;}
     }
 }
