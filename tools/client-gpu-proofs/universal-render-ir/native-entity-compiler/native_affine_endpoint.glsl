@@ -45,3 +45,38 @@ vec3 cimNativeAffineSourceNudge(uint sourceRuntimeID){
  vec3 v=vec3((m>>16u)&7u,(m>>20u)&7u,(m>>24u)&7u);
  return ((v+vec3(.5))/8.-vec3(.5))*.004;
 }
+// Source Catnip shortest-angle interpolation, *only* for native input angles
+// already exactly on a 1/128-degree grid. No server approximation/rounding of
+// source input. Binary64 native modulo and shortest diff are exact in this
+// range as integers; source final float cast uses compensated product/sum.
+// Source actual JVM CPU controls exact in this declared subset, but actual
+// target shader driver and real native transform linkage not yet qualified.
+float cimAffineRound(uint z,float x){return uintBitsToFloat(floatBitsToUint(x)^z);}
+vec2 cimAffineTwoSum(uint z,float a,float b){
+ float s=cimAffineRound(z,a+b),bv=cimAffineRound(z,s-a);
+ return vec2(s,cimAffineRound(z,cimAffineRound(z,a-cimAffineRound(z,s-bv))+cimAffineRound(z,b-bv)));
+}
+vec2 cimAffineTwoAdd(uint z,vec2 a,float b){vec2 t=cimAffineTwoSum(z,a.x,b);return cimAffineTwoSum(z,t.x,cimAffineRound(z,t.y+a.y));}
+vec2 cimAffineTwoProduct(uint z,float a,float b){
+ float p=cimAffineRound(z,a*b);
+ float t=cimAffineRound(z,4097.*a),ah=cimAffineRound(z,t-cimAffineRound(z,t-a)),al=cimAffineRound(z,a-ah);
+ float u=cimAffineRound(z,4097.*b),bh=cimAffineRound(z,u-cimAffineRound(z,u-b)),bl=cimAffineRound(z,b-bh);
+ float e=cimAffineRound(z,cimAffineRound(z,ah*bh)-p);
+ e=cimAffineRound(z,e+cimAffineRound(z,ah*bl));e=cimAffineRound(z,e+cimAffineRound(z,al*bh));e=cimAffineRound(z,e+cimAffineRound(z,al*bl));
+ return vec2(p,e);
+}
+bool cimNativeAffineSourceAngleLerpQuantized(uint z,float partial,float previous,float current,out float angle){
+ if(z!=0u||!cimNativeAffineFinite(previous)||!cimNativeAffineFinite(current)||!cimNativeAffineFinite(partial)||
+ abs(previous)>65536.||abs(current)>65536.||partial<0.||partial>1.||
+ (partial!=0.&&partial<1./16777216.))return false;
+ // Current exact original getAngle(partial==1) branch is independent of angle interpolation.
+ if(partial==1.){angle=current;return true;}
+ float a=previous*128.,b=current*128.;
+ if(a!=trunc(a)||b!=trunc(b)||floatBitsToUint(previous)==0x80000000u||floatBitsToUint(current)==0x80000000u)return false;
+ int ar=int(a)%46080,br=int(b)%46080;
+ // Original JVM drem truncates toward zero (GLSL signed integer % same sign).
+ int d=((br-ar)%46080+69120)%46080-23040;
+ float shortest=float(d)/128.;
+ vec2 res=cimAffineTwoAdd(z,cimAffineTwoProduct(z,shortest,partial),previous);
+ angle=cimAffineRound(z,res.x+res.y);return true;
+}
