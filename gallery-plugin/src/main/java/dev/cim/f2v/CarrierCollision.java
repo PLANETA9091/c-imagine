@@ -73,6 +73,40 @@ final class CarrierCollision {
         spawn(at);
     }
 
+    /** New source-authoritative route: pre-admit exact original source shape
+     * and retain every OLD proxy until new native entity bounds actually
+     * match the requested axis-aligned original shape. Unknown source shape
+     * never invokes this route. Existing legacy placement is untouched. */
+    static void applyNative(Block at,NativeSourceCollisionPlan.Plan plan){
+        if(!org.bukkit.Bukkit.isPrimaryThread()||!at.getWorld().isChunkLoaded(at.getX()>>4,at.getZ()>>4)
+                ||!DisplayCarriers.isDisplayCarrier(at.getType()))throw new IllegalStateException("Native source collision requires a loaded projected host carrier");
+        var oldData=at.getBlockData().clone();var pdc=at.getChunk().getPersistentDataContainer();
+        String oldText=pdc.get(key(at),PersistentDataType.STRING);
+        List<DoorCollision.Proxy> old=PROXIES.get(at),next=List.of();
+        try{
+            if(plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES){
+                next=DoorCollision.spawn(at,plan.boxes());
+                if(next.size()!=plan.cubes().size())throw new IllegalStateException("Native source proxy extent");
+                for(int i=0;i<next.size();i++){
+                    var cube=plan.cubes().get(i).clone().shift(at.getX(),at.getY(),at.getZ());
+                    var shell=next.get(i).shell();
+                    if(!shell.isValid()||!NativeSourceCollisionPlan.sameBounds(shell.getBoundingBox(),cube,1e-6))
+                        throw new IllegalStateException("Actual native Shulker bounds differ from original source box");
+                }
+            }
+            yieldHolder(at,plan.mode()!=NativeSourceCollisionPlan.Mode.FULL_NATIVE_CELL);
+            if(plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES)store(at,plan.boxes());
+            else pdc.remove(key(at));
+        }catch(RuntimeException refused){
+            for(var proxy:next)proxy.remove();
+            at.setBlockData(oldData,false);
+            if(oldText==null)pdc.remove(key(at));else pdc.set(key(at),PersistentDataType.STRING,oldText);
+            throw refused;
+        }
+        if(next.isEmpty())PROXIES.remove(at);else PROXIES.put(at,next);
+        if(old!=null)for(var proxy:old)proxy.remove();
+    }
+
     /** The holder material per shape class: a non-full-cell shape yields to the level-0 light, a full cell keeps the barrier. */
     static Material holderFor(boolean yield) {
         return yield ? Material.LIGHT : Material.BARRIER;
@@ -235,16 +269,10 @@ final class CarrierCollision {
         at.getChunk().getPersistentDataContainer().set(key(at), PersistentDataType.STRING, sb.toString());
     }
 
-    /** A box coordinate as short decimal text (three places, trailing zeros and the bare dot trimmed). */
+    /** Binary64 round-trip text: preserve original coordinates on reload.
+     * Older saved three-decimal values remain readable; no reconstruction. */
     private static String num(double v) {
-        String s = String.format(java.util.Locale.ROOT, "%.3f", v);
-        if (s.indexOf('.') >= 0) {
-            s = s.replaceAll("0+$", "");
-            if (s.endsWith(".")) {
-                s = s.substring(0, s.length() - 1);
-            }
-        }
-        return s;
+        return Double.toString(v);
     }
 
     /** The boxes' PDC text back to boxes; malformed fragments are skipped. */
