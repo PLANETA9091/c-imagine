@@ -43,7 +43,7 @@ def main():
     global BASE,PACK,EXPECTED_PACK,EXPECTED
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument('--run',action='store_true')
-    a.add_argument('--candidate',choices=('frozen-a900','reserved-alpha-rename-v1','final-main-sine-stream','generic-indexed-small','generic-indexed-lit','generic-indexed-lit-legacy'),default='frozen-a900')
+    a.add_argument('--candidate',choices=('frozen-a900','reserved-alpha-rename-v1','final-main-sine-stream','generic-indexed-small','generic-indexed-lit','generic-indexed-lit-legacy','generic-indexed-moving-lit-recipe','generic-indexed-raw-scene-pose'),default='frozen-a900')
     a=a.parse_args()
     if a.candidate=='reserved-alpha-rename-v1':
         BASE=D/'reserved-alpha-rename-v1'
@@ -75,6 +75,18 @@ def main():
         EXPECTED_PACK='855c8afae136ed7ad25193f144f602cda82d9526'
         EXPECTED={'text-7.vert':'170ea84985328c1165ee93b4627aa872194e3c15fe9d96829870bccc8ad3916c',
                   'text-7.frag':'642d1986ebf4ed357e9b4c16d943c756403c4435cacde76d906c4b4c9222f88c'}
+    if a.candidate=='generic-indexed-moving-lit-recipe':
+        BASE=T/'generic-native-indexed-kernel-v1'/'source-light-recipe-speed-v1'/'stage'
+        PACK=BASE/'CIM-GENERIC-NATIVE-MOVING-LIT-RECIPE-SPEED-QA.zip'
+        EXPECTED_PACK='33f595550fbadc5ee1d280ef0e14349b7043351b'
+        EXPECTED={'text-7.vert':'64150d932f00ff41c2b2cbab226a451e9540c8be7acc574a8cb082cdd1dd23be',
+                  'text-7.frag':'11e324fc430543431faf54c6fe40cea6a683e0e4ff59fb2ef9abcf9b7ede3100'}
+    if a.candidate=='generic-indexed-raw-scene-pose':
+        BASE=T/'generic-native-indexed-kernel-v1'/'raw-source-pose-v1'/'stage'
+        PACK=BASE/'CIM-GENERIC-NATIVE-RAW-SCENE-POSE-QA.zip'
+        EXPECTED_PACK='ace57cc0509f2210728b2e2103ef95cda23ad2ef'
+        EXPECTED={'text-7.vert':'f2a1a115e8f1e1c3c1a1ca4809b38776d1562363f6b13d425605bf7f1a3f0f09',
+                  'text-7.frag':'11e324fc430543431faf54c6fe40cea6a683e0e4ff59fb2ef9abcf9b7ede3100'}
     report=preflight();report['candidate']=a.candidate;print(json.dumps(report,indent=2),flush=True)
     (D/(a.candidate+'-preflight.json')).write_text(json.dumps(report,indent=2)+'\n')
     if not a.run:return

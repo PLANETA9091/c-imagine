@@ -53,3 +53,19 @@ evidence of an original installed callback, not a bespoke runtime renderer.
 Only source-only scripts and authored GLSL are committed; original source
 native jars, disassembly, textures, game captures, generated packs and data
 are not included. Numeric projection arrays are QA, never game screenshots.
+
+## Source moving render pose input authority
+The original installed Sable render-pose operation is observed separately
+from its adaptive client network interpolation clock. The actual original
+source captured logical tick endpoints and source-native partial phase
+provide a private frozen-frame QA clock. GKP1 retained raw binary64 endpoint
+words and evaluated their GPU conversion, source SLERP and source matrix
+in the vertex; the actual native stock visual gate failed and must not be
+treated as admitted. GKP2 is a separate compact, exact-to-GPU input-mirror
+candidate (raw integer/fraction, original f32 quaternion/scale and exact
+rebased pivot). Authenticated original binary64 source receipt is retained
+upstream, and target shader still computes lerp/SLERP and affine. Neither
+candidate sends a server-computed pose/affine, nor admits an invented live
+target/source adaptive interpolation clock. Current actual lit GKL33f
+source proof (with separate previously qualified affine input) remains
+unchanged. No owner deployment is implied.
