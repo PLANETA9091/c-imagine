@@ -44,6 +44,9 @@ final class NativeRenderRuntime {
     private final Map<UUID, net.kyori.adventure.key.Key> ownedGuiEffects = new HashMap<>();
     private final Map<String, BoundPage> bound = new HashMap<>();
     private final Map<String,NativeCompactIndexedBank.Kind> compactBanks=new HashMap<>();
+    private record CompactActorBinding(String world,String pack,NativeCompactActorCohort cohort,List<String> pages){}
+    private final Map<String,CompactActorBinding> compactActors=new HashMap<>();
+    private final Map<String,String> compactActorPageGroups=new HashMap<>();
     private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
     private final NativeRenderDirtyJournal dirty = new NativeRenderDirtyJournal();
     private final java.util.Map<UUID,NativeBehaviorIngress> behaviorSources = new java.util.HashMap<>();
@@ -440,6 +443,45 @@ final class NativeRenderRuntime {
         }catch(Exception e){for(String k:ids.keySet())release(k);throw e;}
     }
 
+    /** Material-only, independently authenticated private actor fixture.
+     * Original source pose/VM data lives in the map; no solved transforms,
+     * no entity/spawn simulation and no production visual claim. */
+    Map<String,Integer> registerCompactActorCohort(String targetWorld,String viewerId,String pack,String group,
+            List<NativeCompactActorCohort.Input> original)throws Exception{
+        thread();Player viewer=viewer(viewerId);
+        if(!Boolean.getBoolean("cim.nativeCompactDiagnostic")||group==null||group.isEmpty()||compactActors.containsKey(group)||
+            !viewer.getWorld().getUID().toString().equals(targetWorld)||!pages.packSha1().equals(pack)||
+            original.isEmpty()||original.size()>MAX_COHORT||bound.size()+original.size()>MAX_PAGES)
+            throw new IllegalArgumentException("Compact original actor group scope; private diagnostic only");
+        var cohort=new NativeCompactActorCohort(pack,original);
+        for(var i:original)if(i.key().startsWith("viewer:")||bound.containsKey(i.key()))throw new IllegalArgumentException("Compact original actor page already bound");
+        var ids=new LinkedHashMap<String,Integer>();
+        try{
+            for(var i:original){
+                ids.put(i.key(),registerInitialized(viewerId,i.key(),i.frame().snapshot(),i.frame().mutableRanges(),false));
+                compactBanks.put(i.key(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL);
+            }
+            List<Object> packets=new ArrayList<>();
+            for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),pages.snapshot(e.getKey())));
+            nativePackets.send(viewer,nativePackets.bundle(packets));
+            for(String k:ids.keySet())require(k).viewers.add(viewer.getUniqueId());
+            var keys=List.copyOf(ids.keySet());compactActors.put(group,new CompactActorBinding(targetWorld,pack,cohort,keys));
+            for(String k:keys)compactActorPageGroups.put(k,group);
+            return Map.copyOf(ids);
+        }catch(Exception e){for(String k:ids.keySet())release(k);throw e;}
+    }
+    NativeCompactActorCohort.Result publishCompactActorCohort(String targetWorld,String pack,String group,
+            List<NativeCompactActorCohort.Input> updates)throws Exception{
+        thread();var b=compactActors.get(group);
+        if(!Boolean.getBoolean("cim.nativeCompactDiagnostic")||b==null||!b.world.equals(targetWorld)||!b.pack.equals(pack))
+            throw new IllegalArgumentException("Unbound or unqualified original compact actor group");
+        return b.cohort.publish(updates,this::publishSparseInternal);
+    }
+    void releaseCompactActorCohort(String group){
+        thread();var b=compactActors.remove(group);if(b==null)return;
+        b.cohort.retire();for(String k:b.pages)compactActorPageGroups.remove(k);for(String k:b.pages)release(k);
+    }
+
     /** Join an existing shared raw page. Never allocate/adopt an unrelated map. */
     int subscribe(String viewerId, String key) throws Exception {
         thread();
@@ -513,6 +555,7 @@ final class NativeRenderRuntime {
         for (int i = 0; i < keys.length; i++) {
             require(keys[i]);
             if (rawTiles.containsKey(keys[i])) throw new IllegalStateException("Use authenticated native raw tile encoder");
+            if(compactActorPageGroups.containsKey(keys[i]))throw new IllegalStateException("Use authenticated original compact actor cohort");
             if (movingScenes.ownsPage(keys[i])) throw new IllegalStateException("Use original native moving scene cohort");
             updates.add(new NativeRenderPageSession.Update(keys[i], expected[i], raw[i]));
         }
@@ -527,6 +570,7 @@ final class NativeRenderRuntime {
         thread();
         for(String key:keys) {
             if(rawTiles.containsKey(key)) throw new IllegalStateException("Use authenticated native raw tile encoder");
+            if(compactActorPageGroups.containsKey(key))throw new IllegalStateException("Use authenticated original compact actor cohort");
             if(movingScenes.ownsPage(key)) throw new IllegalStateException("Use original native moving scene cohort");
         }
         return publishSparseInternal(packSha1, keys, expected, rectangles, raw);
@@ -884,6 +928,7 @@ final class NativeRenderRuntime {
 
     void release(String key) {
         thread();if(movingScenes.ownsPage(key))throw new IllegalStateException("Release original source scene before its pages");
+        String actor=compactActorPageGroups.get(key);if(actor!=null){releaseCompactActorCohort(actor);return;}
         rawTiles.remove(key);compactBanks.remove(key); BoundPage p = bound.remove(key);
         if (p != null) {
             unindexTile(key,p.world);

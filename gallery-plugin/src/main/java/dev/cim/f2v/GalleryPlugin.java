@@ -724,6 +724,16 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         return nativeRendererRequired().registerCompactBanks(targetWorld,viewerUuid,packSha1,logicalKeys,banks);
     }
 
+    public java.util.Map<String,Integer> nativeRendererRegisterCompactActorCohort(String targetWorld,String viewerUuid,
+            String packSha1,String group,java.util.List<NativeCompactActorCohort.Input> original)throws Exception{
+        return nativeRendererRequired().registerCompactActorCohort(targetWorld,viewerUuid,packSha1,group,original);
+    }
+    public NativeCompactActorCohort.Result nativeRendererPublishCompactActorCohort(String targetWorld,String packSha1,String group,
+            java.util.List<NativeCompactActorCohort.Input> updates)throws Exception{
+        return nativeRendererRequired().publishCompactActorCohort(targetWorld,packSha1,group,updates);
+    }
+    public void nativeRendererReleaseCompactActorCohort(String group){nativeRendererRequired().releaseCompactActorCohort(group);}
+
     public int nativeRendererSubscribePage(String viewerUuid, String logicalKey) throws Exception {
         return nativeRendererRequired().subscribe(viewerUuid, logicalKey);
     }
