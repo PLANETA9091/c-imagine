@@ -41,7 +41,9 @@ final class NativeRenderRuntime {
     private final UUID packId;
     private final NativeRenderCatalog catalog;
     private final Map<UUID, Map<String, String>> catalogBindings = new HashMap<>();
+    private final Map<UUID, net.kyori.adventure.key.Key> ownedGuiEffects = new HashMap<>();
     private final Map<String, BoundPage> bound = new HashMap<>();
+    private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
     private final Set<UUID> offered = new HashSet<>(), ready = new HashSet<>();
 
     private record BoundPage(World world, MapView map, Object savedData, byte[] colors, Set<UUID> viewers, Map<String, ItemFrame> carriers) { }
@@ -68,7 +70,10 @@ final class NativeRenderRuntime {
         for (BoundPage p : bound.values()) for (ItemFrame f : p.carriers.values()) player.hideEntity(plugin, f);
     }
 
-    void offered(Player player) { thread(); offered.add(player.getUniqueId()); ready.remove(player.getUniqueId()); }
+    void offered(Player player) {
+        thread(); UUID uuid=player.getUniqueId(); hideSubscriptions(uuid); releaseGuiEffectIfOwned(uuid);
+        offered.add(uuid); ready.remove(uuid);
+    }
 
     void packStatus(Player player, UUID id, String status) {
         thread();
@@ -106,13 +111,53 @@ final class NativeRenderRuntime {
 
     void removeViewer(UUID uuid) {
         thread(); ready.remove(uuid); offered.remove(uuid);
-        removeSubscriptions(uuid);
+        removeSubscriptions(uuid); releaseGuiEffectIfOwned(uuid);
     }
 
     /** Do not release a page inside an in-flight publish transaction. The
      * viewer is untrusted until re-ack, then full stable page snapshots sync. */
     private void suspendViewer(UUID uuid) {
-        ready.remove(uuid); offered.remove(uuid); hideSubscriptions(uuid);
+        ready.remove(uuid); offered.remove(uuid); hideSubscriptions(uuid); releaseGuiEffectIfOwned(uuid);
+    }
+
+    /** Exact viewer-scoped native post-effect ownership, never removes another plugin's effects. */
+    boolean acquireGuiEffect(String viewerId, String effect) {
+        thread(); Player p=viewer(viewerId); UUID uuid=p.getUniqueId();
+        if (!Set.of("c-imagine:gui/raw_panel", "c-imagine:gui/blur_raw_panel").contains(effect)) {
+            throw new IllegalArgumentException("Unqualified native GUI effect");
+        }
+        var key=net.kyori.adventure.key.Key.key(effect);
+        if(ownedGuiEffects.containsKey(uuid) || p.postEffects().values().stream().anyMatch(k ->
+                k.asString().equals("c-imagine:gui/raw_panel") || k.asString().equals("c-imagine:gui/blur_raw_panel"))) {
+            return false;
+        }
+        if(!p.postEffects().add(key))return false;
+        try {
+            ownedGuiEffects.put(uuid,key);
+            p.postEffects().update();
+            return true;
+        } catch(RuntimeException failure) {
+            releaseGuiEffectIfOwned(uuid); throw failure;
+        }
+    }
+
+    void releaseGuiEffect(String viewerId, String effect) {
+        thread(); UUID uuid=UUID.fromString(viewerId);
+        var key=ownedGuiEffects.get(uuid);
+        if(key!=null && key.asString().equals(effect))releaseGuiEffectIfOwned(uuid);
+    }
+
+    private void releaseGuiEffectIfOwned(UUID uuid) {
+        var key=ownedGuiEffects.remove(uuid);
+        if(key==null)return;
+        Player p=Bukkit.getPlayer(uuid);
+        if(p==null)return;
+        try {
+            if(p.postEffects().values().contains(key))p.postEffects().remove(key);
+            if(p.isOnline())p.postEffects().update();
+        } catch(RuntimeException failure) {
+            log.warning("Owned native GUI effect removal failed: "+failure.getClass().getSimpleName());
+        }
     }
 
     /** Exact compiler catalog initial pages; never replay precomputed visual
@@ -222,9 +267,11 @@ final class NativeRenderRuntime {
                 || y < p.world.getMinHeight() || y >= p.world.getMaxHeight()) {
             throw new IllegalArgumentException("Invalid or duplicate native renderer carrier");
         }
-        // Native source shader carrier capabilities certify orientation; refuse
-        // unsupported direction rather than silently rotate a model.
-        if (!"SOUTH".equals(face)) throw new IllegalArgumentException("Native carrier orientation not certified");
+        // The compiler must qualify its shader's visual orientation. Transport
+        // accepts actual native cardinal Direction values without rotating data.
+        if (!Set.of("DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST").contains(face)) {
+            throw new IllegalArgumentException("Invalid native carrier direction");
+        }
         ItemStack stack = new ItemStack(Material.FILLED_MAP);
         MapMeta meta = (MapMeta) stack.getItemMeta();
         meta.setMapView(p.map);
@@ -262,6 +309,7 @@ final class NativeRenderRuntime {
         List<NativeRenderPageSession.Update> updates = new ArrayList<>(keys.length);
         for (int i = 0; i < keys.length; i++) {
             require(keys[i]);
+            if (rawTiles.containsKey(keys[i])) throw new IllegalStateException("Use authenticated native raw tile encoder");
             updates.add(new NativeRenderPageSession.Update(keys[i], expected[i], raw[i]));
         }
         pages.publish(packSha1, updates, this::sendCohort);
@@ -271,6 +319,13 @@ final class NativeRenderRuntime {
     }
 
     long[] publishSparse(String packSha1, String[] keys, long[] expected,
+                         int[][] rectangles, byte[][][] raw) throws Exception {
+        thread();
+        for(String key:keys) if(rawTiles.containsKey(key)) throw new IllegalStateException("Use authenticated native raw tile encoder");
+        return publishSparseInternal(packSha1, keys, expected, rectangles, raw);
+    }
+
+    private long[] publishSparseInternal(String packSha1, String[] keys, long[] expected,
                          int[][] rectangles, byte[][][] raw) throws Exception {
         thread();
         if (keys.length != expected.length || keys.length != raw.length || keys.length != rectangles.length
@@ -293,6 +348,125 @@ final class NativeRenderRuntime {
         long[] revisions = new long[keys.length];
         for (int i = 0; i < keys.length; i++) revisions[i] = pages.revision(keys[i]);
         return revisions;
+    }
+
+    /** Bind an actual compiler-authorized original raw source tile to its existing stable map. */
+    void bindRawTile(String key, String worldUuid, String dimension, String sourceLifetime, String registrySha,
+                     int registryCount, String resourceGenerationSha, byte[] palette, int[] mutableRanges,
+                     String staticBankSha, String[] channelNames, int[][] channelSpecs) {
+        thread();
+        BoundPage p = require(key);
+        if (!p.world.getUID().toString().equals(worldUuid) || !p.world.getKey().toString().equals(dimension)
+                || rawTiles.containsKey(key) || channelNames.length != channelSpecs.length || channelNames.length > 64) {
+            throw new IllegalArgumentException("Native raw tile world/source/channel binding");
+        }
+        var id = new NativeRawTileEncoder.Identity(worldUuid, dimension, sourceLifetime, registrySha,
+                registryCount, resourceGenerationSha, key);
+        List<NativeRawTileEncoder.Channel> channels = new ArrayList<>();
+        for(int i=0;i<channelNames.length;i++){
+            int[] spec=channelSpecs[i];
+            if(spec.length!=6)throw new IllegalArgumentException("Native raw channel spec");
+            channels.add(new NativeRawTileEncoder.Channel(channelNames[i],spec[0],spec[1],spec[2],spec[3],spec[4],spec[5]));
+        }
+        var tile = new NativeRawTileEncoder(id, pages.snapshot(key).colors(), palette, mutableRanges,
+                staticBankSha, channels, pages.revision(key));
+        rawTiles.put(key, tile);
+    }
+
+    /**
+     * New immutable source program bank is needed (e.g. original new state not
+     * resident or optical dictionary full). Verify new bank against the same
+     * compiler source identity; replace exactly one native map generation
+     * atomically. No pack reload or frame/carrier recreation.
+     */
+    long rebindRawTile(String expectedPackSha1,String key,String worldUuid,String dimension,
+                      String sourceLifetime,String registrySha,int registryCount,String resourceGenerationSha,
+                      long expectedRevision,byte[] newPage,byte[] palette,int[] mutableRanges,
+                      String staticBankSha,String[] channelNames,int[][] channelSpecs)throws Exception {
+        thread();BoundPage p=require(key);
+        NativeRawTileEncoder old=rawTiles.get(key);
+        if(old==null||old.transportRevision()!=expectedRevision||pages.revision(key)!=expectedRevision
+                ||!p.world.getUID().toString().equals(worldUuid)||!p.world.getKey().toString().equals(dimension)
+                ||channelNames.length!=channelSpecs.length||channelNames.length>64)
+            throw new IllegalArgumentException("Native raw tile rebind authority/revision");
+        var identity=new NativeRawTileEncoder.Identity(worldUuid,dimension,sourceLifetime,registrySha,
+                registryCount,resourceGenerationSha,key);
+        if(!old.identity().equals(identity))throw new IllegalArgumentException("Original source resource generation mismatch");
+        List<NativeRawTileEncoder.Channel> channels=new ArrayList<>();
+        for(int i=0;i<channelNames.length;i++){
+            int[] spec=channelSpecs[i];if(spec.length!=6)throw new IllegalArgumentException("Native raw channel spec");
+            channels.add(new NativeRawTileEncoder.Channel(channelNames[i],spec[0],spec[1],spec[2],spec[3],spec[4],spec[5]));
+        }
+        // Constructor authenticates the immutable new source bank, dictionary,
+        // native palette, header and every source raw channel before sending.
+        var next=new NativeRawTileEncoder(identity,newPage,palette,mutableRanges,staticBankSha,channels,expectedRevision+1);
+        if(next.sourceEpoch()<=old.sourceEpoch())throw new IllegalArgumentException("New source bank epoch must advance");
+        if(!next.extent().equals(old.extent()))throw new IllegalArgumentException("Changed tile extent requires explicit new logical tile");
+        long rev=pages.replaceVerifiedProgram(expectedPackSha1,key,expectedRevision,newPage,mutableRanges,this::sendCohort);
+        if(rev!=next.transportRevision())throw new IllegalStateException("Native program rebind acknowledgement");
+        rawTiles.put(key,next);
+        return rev;
+    }
+
+    /**
+     * Live event path. Raw fields come from the original source authority:
+     * x,y,z,state+1,sky,block,lightBlock,emission,flags,shadeBrightness raw bits.
+     * Each page encoder prepares exact changed native symbols; commit only
+     * after the actual stable native map cohort acknowledges all revisions.
+     */
+    String publishRawTiles(String packSha1,String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                           int registryCount,String resourceGenerationSha,String[] keys,long[] priorEpochs,long[] nextEpochs,
+                           int[][][] rows,String[][] channelNames,long[][][] rawChannelWords) throws Exception {
+        thread();
+        int n=keys.length;
+        if(n==0||n>MAX_COHORT||priorEpochs.length!=n||nextEpochs.length!=n||rows.length!=n
+                ||channelNames.length!=n||rawChannelWords.length!=n)throw new IllegalArgumentException("Native source tile cohort extent");
+        var planned=new ArrayList<NativeRawTileEncoder.Plan>();
+        var tiles=new ArrayList<NativeRawTileEncoder>();
+        long[] revisions=new long[n];int[][] rects=new int[n][];byte[][][] values=new byte[n][][];
+        Set<String> seen=new HashSet<>();
+        try {
+            for(int i=0;i<n;i++){
+                if(!seen.add(keys[i])||rows[i].length>16384||channelNames[i].length!=rawChannelWords[i].length||channelNames[i].length>64)
+                    throw new IllegalArgumentException("Native source tile cells/channels");
+                var tile=rawTiles.get(keys[i]);if(tile==null)throw new IllegalArgumentException("Unknown authenticated native raw tile");
+                var identity=new NativeRawTileEncoder.Identity(worldUuid,dimension,sourceLifetime,registrySha,registryCount,resourceGenerationSha,keys[i]);
+                List<NativeRawTileEncoder.CellUpdate> cells=new ArrayList<>(rows[i].length);
+                for(int[] r:rows[i]){
+                    if(r.length!=10)throw new IllegalArgumentException("Original source optical row extent");
+                    cells.add(new NativeRawTileEncoder.CellUpdate(new NativeRawTileEncoder.Pos(r[0],r[1],r[2]),
+                            new NativeRawTileEncoder.Cell(r[3],r[4],r[5],r[6],r[7],r[8],r[9])));
+                }
+                List<NativeRawTileEncoder.ChannelUpdate> inputs=new ArrayList<>(channelNames[i].length);
+                for(int j=0;j<channelNames[i].length;j++)inputs.add(new NativeRawTileEncoder.ChannelUpdate(channelNames[i][j],rawChannelWords[i][j]));
+                var plan=tile.prepare(identity,priorEpochs[i],nextEpochs[i],cells,inputs);
+                tiles.add(tile);planned.add(plan);revisions[i]=plan.expectedTransportRevision();
+                rects[i]=plan.rectangles();values[i]=plan.rawRectangles();
+            }
+            long[] actual=publishSparseInternal(packSha1,keys,revisions,rects,values);
+            var out=new com.google.gson.JsonObject();out.addProperty("schema","cim-native-source-tile-cohort-v1");
+            var result=new com.google.gson.JsonArray();var unbound=new com.google.gson.JsonArray();
+            for(int i=0;i<n;i++){
+                var plan=planned.get(i);var tile=tiles.get(i);tile.commit(plan,actual[i]);
+                var row=new com.google.gson.JsonObject();row.addProperty("key",keys[i]);row.addProperty("mapId",pages.mapId(keys[i]));
+                row.addProperty("sourceEpoch",plan.nextSourceEpoch());row.addProperty("transportRevision",actual[i]);
+                row.addProperty("changedNativeBytes",plan.changedNativeBytes());row.addProperty("rectangles",plan.rectangleCount());result.add(row);
+                for(var gap:plan.unboundRoots()){
+                    var g=new com.google.gson.JsonObject();g.addProperty("key",keys[i]);g.addProperty("x",gap.position().x());
+                    g.addProperty("y",gap.position().y());g.addProperty("z",gap.position().z());g.addProperty("statePlusOne",gap.rawSourceStatePlusOne());unbound.add(g);
+                }
+            }
+            out.add("pages",result);out.add("unboundRoots",unbound);return out.toString();
+        } catch(Exception failure) {
+            // Any not-yet-committed encoder plan is rolled back. If a hardware
+            // transport was already accepted and a later invariant fails,
+            // its encoder must be rebound before publishing any more input.
+            for(int i=0;i<planned.size();i++){
+                try{tiles.get(i).abort(planned.get(i));}catch(RuntimeException ignored){}
+                if(pages.revision(keys[i])!=tiles.get(i).transportRevision())rawTiles.remove(keys[i]);
+            }
+            throw failure;
+        }
     }
 
     private void sendCohort(List<NativeRenderPageSession.Delta> deltas) throws Exception {
@@ -358,13 +532,14 @@ final class NativeRenderRuntime {
     }
 
     void release(String key) {
-        thread(); BoundPage p = bound.remove(key);
+        thread(); rawTiles.remove(key); BoundPage p = bound.remove(key);
         if (p != null) for (ItemFrame f : p.carriers.values()) f.remove();
         pages.remove(key);
     }
     void close() {
         thread();
         for (String key : List.copyOf(bound.keySet())) release(key);
+        for(UUID uuid:List.copyOf(ownedGuiEffects.keySet()))releaseGuiEffectIfOwned(uuid);
         ready.clear(); offered.clear(); catalogBindings.clear();
     }
 

@@ -745,8 +745,77 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         nativeRendererRequired().detachCarrier(pageKey, carrierKey);
     }
 
+    /** Bind a compiler-certified native raw optical tile to the live map session. */
+    public void nativeRendererBindRawTile(String key,String worldUuid,String dimension,String sourceLifetime,
+                                          String registrySha,int registryCount,String resourceGenerationSha,
+                                          byte[] palette,int[] mutableRanges,String staticBankSha,
+                                          String[] channelNames,int[][] channelSpecs) {
+        nativeRendererRequired().bindRawTile(key,worldUuid,dimension,sourceLifetime,registrySha,registryCount,
+                resourceGenerationSha,palette,mutableRanges,staticBankSha,channelNames,channelSpecs);
+    }
+
+    /** New authenticated source program bank on existing native map and pack; never a normal raw update bypass. */
+    public long nativeRendererRebindRawTile(String packSha1,String key,String worldUuid,String dimension,
+                                            String sourceLifetime,String registrySha,int registryCount,String resourceGenerationSha,
+                                            long expectedRevision,byte[] newPage,byte[] palette,int[] mutableRanges,
+                                            String staticBankSha,String[] channelNames,int[][] channelSpecs)throws Exception {
+        return nativeRendererRequired().rebindRawTile(packSha1,key,worldUuid,dimension,sourceLifetime,registrySha,
+                registryCount,resourceGenerationSha,expectedRevision,newPage,palette,mutableRanges,staticBankSha,channelNames,channelSpecs);
+    }
+
+    /** Source raw cell/data event; no source-selected geometry or shader output. */
+    public String nativeRendererPublishRawTiles(String packSha1,String worldUuid,String dimension,String sourceLifetime,
+                                                String registrySha,int registryCount,String resourceGenerationSha,
+                                                String[] keys,long[] priorEpochs,long[] nextEpochs,int[][][] rows,
+                                                String[][] channelNames,long[][][] rawChannelWords) throws Exception {
+        return nativeRendererRequired().publishRawTiles(packSha1,worldUuid,dimension,sourceLifetime,registrySha,
+                registryCount,resourceGenerationSha,keys,priorEpochs,nextEpochs,rows,channelNames,rawChannelWords);
+    }
+
+    /** Original registered source inputs only, with explicit raw light authority. */
+    public String nativeRendererReadRawSourceDelta(String worldUuid, String dimension, long revision,
+                                                    long certifiedLightRevision, int[][] positions,
+                                                    String[] rawStates, int[] skyLight, int[] blockLight) {
+        nativeRendererRequired();
+        return NativeRawSourceBridge.read(worldUuid, dimension, revision, certifiedLightRevision,
+                positions, rawStates, skyLight, blockLight);
+    }
+
     public String nativeRendererCatalogKey(String viewerUuid, String compilerLogicalKey) {
         return nativeRendererRequired().catalogKey(viewerUuid, compilerLogicalKey);
+    }
+
+    /** Values-only owned modal effect controls; source modal closes carrier first. */
+    public boolean nativeRendererAcquireGuiEffect(String viewerUuid,String effect) {
+        return nativeRendererRequired().acquireGuiEffect(viewerUuid,effect);
+    }
+
+    public void nativeRendererReleaseOwnedGuiEffect(String viewerUuid,String effect) {
+        nativeRendererRequired().releaseGuiEffect(viewerUuid,effect);
+    }
+
+    /** Plugin-local source modal adapter. It requires separately qualified native carrier geometry. */
+    public dev.cim.hud.NativeGuiSessionPublisher.Bridge nativeGuiSessionBridge() {
+        return new dev.cim.hud.NativeGuiSessionPublisher.Bridge() {
+            @Override public String acknowledgedCatalogKey(String viewer,String logicalKey) {
+                return nativeRendererCatalogKey(viewer,logicalKey);
+            }
+            @Override public boolean acquireEffect(String viewer,String effect) {
+                return nativeRendererAcquireGuiEffect(viewer,effect);
+            }
+            @Override public void releaseOwnedEffect(String viewer,String effect) {
+                nativeRendererReleaseOwnedGuiEffect(viewer,effect);
+            }
+            @Override public void attachCarrier(String page,String carrier,int x,int y,int z,String face) throws Exception {
+                nativeRendererAttachCarrier(page,carrier,x,y,z,face);
+            }
+            @Override public void detachCarrier(String page,String carrier) {
+                nativeRendererDetachCarrier(page,carrier);
+            }
+            @Override public long publish(String hash,String page,long revision,byte[] raw) throws Exception {
+                return nativeRendererPublishCohort(hash,new String[]{page},new long[]{revision},new byte[][]{raw})[0];
+            }
+        };
     }
 
     public void nativeRendererReleasePage(String logicalKey) {

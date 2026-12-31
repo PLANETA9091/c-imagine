@@ -96,7 +96,7 @@ final class NativeRenderCatalog {
                     var q = carrier.getAsJsonObject();
                     String ck = text(q, "carrierKey"), face = text(q, "face");
                     int x = q.get("x").getAsInt(), y = q.get("y").getAsInt(), z = q.get("z").getAsInt();
-                    need(carrierKeys.add(ck) && "SOUTH".equals(face)
+                    need(carrierKeys.add(ck) && Set.of("DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST").contains(face)
                         && Math.abs((long)x) <= 30_000_000L && Math.abs((long)z) <= 30_000_000L && y >= -2048 && y <= 2048,
                         "Native carrier key or orientation/extent");
                     carriers.add(new Carrier(ck, x, y, z, face));

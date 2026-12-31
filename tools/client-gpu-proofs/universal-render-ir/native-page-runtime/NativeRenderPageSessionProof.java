@@ -36,6 +36,11 @@ public final class NativeRenderPageSessionProof {
   var snap=s.snapshot("world/tile-0").colors();check(snap[2174]==8&&snap[2175]==9,"sparse exact shadow");
   try{s.publishSparse(sha,List.of(new NativeRenderPageSession.SparseUpdate("world/tile-0",2,List.of(new NativeRenderPageSession.Patch(0,0,1,1,new byte[]{1})))),ignored->{throw new AssertionError("immutable must not send");});throw new AssertionError();}catch(IllegalArgumentException ok){}
   try{s.publishSparse(sha,List.of(new NativeRenderPageSession.SparseUpdate("world/tile-0",2,List.of(new NativeRenderPageSession.Patch(2174%128,2174/128,2,1,new byte[]{1,2}),new NativeRenderPageSession.Patch(2174%128,2174/128,1,1,new byte[]{3})))),ignored->{throw new AssertionError("overlap must not send");});throw new AssertionError();}catch(IllegalArgumentException ok){}
+  byte[] replacement=s.snapshot("world/tile-0").colors();replacement[0]=42;
+  try{s.replaceVerifiedProgram(sha,"world/tile-0",2,replacement,new int[]{2000,3100},ignored->{throw new java.io.IOException("failed full map");});throw new AssertionError();}catch(java.io.IOException ok){}
+  check(s.revision("world/tile-0")==2&&s.snapshot("world/tile-0").colors()[0]==0,"program rebind failed sink atomic");
+  long rebound=s.replaceVerifiedProgram(sha,"world/tile-0",2,replacement,new int[]{2000,3100},ds->{check(ds.size()==1&&ds.getFirst().mapId()==37&&ds.getFirst().patches().size()==1&&ds.getFirst().patches().getFirst().colors().length==16384,"atomic full native map same ID");});
+  check(rebound==3&&s.snapshot("world/tile-0").colors()[0]==42&&s.mapId("world/tile-0")==37,"explicit program bank rebind exact");
   System.out.println("PASS "+cases+" randomized exact patch plans; native IDs stable, shared cohort, immutable guard, failed sink, pack identity and no-op exact");
  }
 }

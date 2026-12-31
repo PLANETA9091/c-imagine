@@ -61,7 +61,7 @@ public final class NativeRenderPageSession {
 
     private static final class Page {
         final int mapId;
-        final BitSet mutable;
+        BitSet mutable;
         byte[] raw;
         long revision;
         Page(int mapId, byte[] raw, BitSet mutable) {
@@ -88,18 +88,42 @@ public final class NativeRenderPageSession {
                 || pages.containsKey(key) || ids.contains(mapId)) {
             throw new IllegalArgumentException("Invalid or duplicate native renderer page");
         }
-        BitSet mutable = new BitSet(PAGE_BYTES);
-        int prior = 0;
-        for (int i = 0; i < mutableRanges.length; i += 2) {
-            int from = mutableRanges[i], to = mutableRanges[i + 1];
-            if (from < prior || to <= from || to > PAGE_BYTES) {
-                throw new IllegalArgumentException("Invalid mutable raw-input ranges");
-            }
-            mutable.set(from, to);
-            prior = to;
-        }
+        BitSet mutable = mutableBits(mutableRanges);
         pages.put(key, new Page(mapId, raw, mutable));
         ids.add(mapId);
+    }
+
+    private static BitSet mutableBits(int[] ranges) {
+        if(ranges.length%2!=0)throw new IllegalArgumentException("Invalid mutable range pairs");
+        BitSet mutable=new BitSet(PAGE_BYTES);int prior=0;
+        for(int i=0;i<ranges.length;i+=2){
+            int from=ranges[i],to=ranges[i+1];
+            if(from<prior||to<=from||to>PAGE_BYTES)throw new IllegalArgumentException("Invalid mutable raw-input ranges");
+            mutable.set(from,to);prior=to;
+        }
+        return mutable;
+    }
+
+    /**
+     * Explicit program-bank generation transition. Package-local only: the
+     * production caller must independently verify a new source-authoritative
+     * immutable program bank, not use this as a normal raw update bypass.
+     * One FULL native map packet, existing map ID/frame/served pack unchanged.
+     */
+    synchronized long replaceVerifiedProgram(String expectedPackSha1,String key,long expectedRevision,
+                                             byte[] newPage,int[] newMutableRanges,Sink sink)throws Exception {
+        if(!packSha1.equals(expectedPackSha1))throw new IllegalArgumentException("Renderer pack identity mismatch");
+        Page p=require(key);
+        if(newPage.length!=PAGE_BYTES||expectedRevision!=p.revision||p.revision==Long.MAX_VALUE)
+            throw new IllegalArgumentException("Native program rebind revision/extent mismatch");
+        BitSet mutable=mutableBits(newMutableRanges);
+        byte[] raw=newPage.clone();
+        if(Arrays.equals(raw,p.raw)&&mutable.equals(p.mutable))
+            throw new IllegalArgumentException("Native program rebind is a no-op");
+        Delta d=new Delta(key,p.mapId,p.revision,p.revision+1,List.of(new Patch(0,0,WIDTH,WIDTH,raw)));
+        sink.send(List.of(d));
+        p.raw=raw;p.mutable=mutable;p.revision++;
+        return p.revision;
     }
 
     public synchronized void remove(String key) {
