@@ -36,3 +36,12 @@ bool cimNativeAffineRootIdentityLerp(ivec3 pi,vec3 pf,ivec3 ni,vec3 nf,
  vec3 delta=vec3(di)+(nf-pf);if(any(greaterThan(abs(delta),vec3(maxDelta))))return false;
  relativeOrigin=t+nativePartial*delta;return true;
 }
+// Original pure native Translate.nudge(int) source method. JVM long multiplies
+// and adds are modulo 2^64; only bits16..26 are observed, so uint modulo2^32
+// exactly retains them. Source renderer object runtime ID is authoritative.
+vec3 cimNativeAffineSourceNudge(uint sourceRuntimeID){
+ uint m=sourceRuntimeID*31u*493286711u;
+ m=m*m*97199825u+m*98761u;
+ vec3 v=vec3((m>>16u)&7u,(m>>20u)&7u,(m>>24u)&7u);
+ return ((v+vec3(.5))/8.-vec3(.5))*.004;
+}
