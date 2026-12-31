@@ -36,13 +36,14 @@ public final class NativeSourceFramePlan<R> {
   * resource generation/scope. This cannot conjure a shared source clock
   * or certify an unobserved source renderer. */
  public static void publishAll(List<NativeSourceFramePlan<?>> supplied,Sink sink)throws Exception{
-  var plans=List.copyOf(supplied);Objects.requireNonNull(sink);
+  var plans=new ArrayList<>(Objects.requireNonNull(supplied));
   if(plans.isEmpty())throw new IllegalArgumentException("Empty source frame transaction");
-  String pack=plans.getFirst().pack;Set<String> seen=new HashSet<>();Set<NativeSourceFramePlan<?>> owners=Collections.newSetFromMap(new IdentityHashMap<>());
+  Set<String> seen=new HashSet<>();Set<NativeSourceFramePlan<?>> owners=Collections.newSetFromMap(new IdentityHashMap<>());
   List<String> key=new ArrayList<>();List<Long> prior=new ArrayList<>();List<int[]> rect=new ArrayList<>();List<byte[][]> raw=new ArrayList<>();
   boolean sent=false;
   try {
-   for(var p:plans){p.requireOpen();if(!owners.add(p)||!pack.equals(p.pack)||p.keys.length==0||p.keys.length!=p.revisions.length||p.keys.length!=p.rectangles.length||p.keys.length!=p.bytes.length)throw new IllegalArgumentException("Mixed renderer generation or invalid plan extent");
+   Objects.requireNonNull(sink);String pack=Objects.requireNonNull(plans.getFirst()).pack;
+   for(var p:plans){Objects.requireNonNull(p);p.requireOpen();if(!owners.add(p)||!pack.equals(p.pack)||p.keys.length==0||p.keys.length!=p.revisions.length||p.keys.length!=p.rectangles.length||p.keys.length!=p.bytes.length)throw new IllegalArgumentException("Mixed renderer generation or invalid plan extent");
     for(int i=0;i<p.keys.length;i++){
      if(!seen.add(p.keys[i])||p.revisions[i]<0||p.revisions[i]==Long.MAX_VALUE||p.rectangles[i].length!=4*p.bytes[i].length||p.bytes[i].length==0)throw new IllegalArgumentException("Duplicate/invalid original source update");
      for(int j=0;j<p.bytes[i].length;j++)new NativeRenderPageSession.Patch(p.rectangles[i][4*j],p.rectangles[i][4*j+1],p.rectangles[i][4*j+2],p.rectangles[i][4*j+3],p.bytes[i][j]);
@@ -54,6 +55,6 @@ public final class NativeSourceFramePlan<R> {
    if(ack==null||ack.length!=expected.length)throw new IllegalStateException("Incomplete native frame ACK");
    for(int i=0;i<ack.length;i++)if(ack[i]!=expected[i]+1)throw new IllegalStateException("Incorrect native frame ACK revision");
    for(var p:plans){p.commit.run();p.open=false;}
-  }catch(Exception e){for(var p:new LinkedHashSet<>(plans))if(p.open){if(sent)p.fail();else if(Thread.currentThread()==p.owner)p.abandon();}throw e;}
+  }catch(Exception e){for(var p:new LinkedHashSet<>(plans))if(p!=null&&p.open){if(sent)p.fail();else if(Thread.currentThread()==p.owner)p.abandon();}throw e;}
  }
 }
