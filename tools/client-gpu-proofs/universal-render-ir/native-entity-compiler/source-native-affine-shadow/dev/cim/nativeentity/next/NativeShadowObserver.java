@@ -23,6 +23,13 @@ public final class NativeShadowObserver{
  private static final Gson JSON=new Gson();
  private static final ThreadLocal<Scope> SCOPE=new ThreadLocal<>();
  private static long seq=0; private static boolean refused=false;
+ private static final ThreadLocal<JsonArray> PENDING=ThreadLocal.withInitial(JsonArray::new);
+ public static JsonArray takePendingDrawCasters(){
+  var a=PENDING.get();PENDING.remove();return a;
+ }
+ public static String sourceObserverLifetime(){return LIFETIME;}
+ public static boolean active(){return OUTPUT!=null&&!refused;}
+
  private static final int CAP_RECEIVERS=32768, CAP_CASTER_EVENTS=512;
  private record Scope(JsonObject row,JsonArray cells,JsonArray vertices,int casterId){}
  private static String d(double x){return String.format("%016x",Double.doubleToRawLongBits(x));}
@@ -64,6 +71,7 @@ public final class NativeShadowObserver{
  }
  public static void end(){
   var s=SCOPE.get();SCOPE.remove();if(s==null||refused)return;
+  if(s.vertices.size()>0){var c=new JsonObject();c.add("sourceSequence",s.row.get("sourceSequence"));c.add("sourceEntityUUID",s.row.get("sourceEntityUUID"));c.addProperty("vertexCount",s.vertices.size());PENDING.get().add(c);}
   s.row.addProperty("actualNativeMethodCompleted",true);s.row.addProperty("receiverCount",s.cells.size());s.row.addProperty("shadowVertexCount",s.vertices.size());
   try{var p=Path.of(OUTPUT).toRealPath();if(!Files.isRegularFile(p.resolve(".cim-private-shadow-observer")))throw new IllegalArgumentException("private marker missing");Files.writeString(p.resolve("native-shadow-original.jsonl"),JSON.toJson(s.row)+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);}catch(Exception failure){refused=true;}
  }
