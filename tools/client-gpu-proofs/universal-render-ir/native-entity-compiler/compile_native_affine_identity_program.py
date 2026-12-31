@@ -22,7 +22,7 @@ def method_code(s,signature):
 def ops(code):return [a for a,b in code]
 def member(code,name):return sum(name in b for a,b in code)
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('create',type=pathlib.Path);p.add_argument('native',type=pathlib.Path);p.add_argument('source_graphs',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--native-axis-proof',type=pathlib.Path);p.add_argument('--angle-proof',type=pathlib.Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('create',type=pathlib.Path);p.add_argument('native',type=pathlib.Path);p.add_argument('source_graphs',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--native-axis-proof',type=pathlib.Path);p.add_argument('--angle-proof',type=pathlib.Path);p.add_argument('--native-ordered-proof',type=pathlib.Path);a=p.parse_args()
  with zipfile.ZipFile(a.create) as z,zipfile.ZipFile(a.native) as n:
   matrix_cls='com.simibubi.create.content.contraptions.render.ContraptionMatrices'
   mat=javap(a.create,matrix_cls)
@@ -47,6 +47,10 @@ def main():
   if axis_ok:
    native_proof=json.loads(a.native_axis_proof.read_text());angle_proof=json.loads(a.angle_proof.read_text())
    axis_ok=(native_proof.get('actualOriginalNativeMatrixWordsExact')==600150 and native_proof.get('nativeJomlFma') is False and native_proof.get('nativeJomlFastMath') is False and angle_proof.get('quantizedIntegerExact')==200000 and angle_proof.get('quantizedEdgeExact')==1350)
+  ordered_ok=axis_ok and a.native_ordered_proof
+  if ordered_ok:
+   p0=json.loads(a.native_ordered_proof.read_text())
+   ordered_ok=(p0.get('actualOriginalNativeMatrixWordsExact')==600300 and p0.get('nativeJomlFma') is False and p0.get('nativeJomlFastMath') is False)
   rows=[]
   for file in sorted(x for x in z.namelist() if x.endswith('ContraptionEntity.class') and x.startswith('com/simibubi/create/')):
    c=file[:-6].replace('/','.');b=z.read(file);s=javap(a.create,c);r={'nativeEntityClass':c,'originalClassSHA256':sha(b),'sourceClassResource':'authorized local exact original mod jar','actualNativeSceneDraw':False}
@@ -63,7 +67,14 @@ def main():
      r['program']='NATIVE_ROOT_LERP_TYPED_NUDGE_CENTER_AXIS_UNCENTER';r['rawSourceInputs']=['source native xOld/yOld/zOld f64','source native getX/Y/Z f64','original source float partial','original source runtime entity id',c+'.prevAngle:F',c+'.angle:F',c+'.rotationAxis:enum/null']
      r['rendererAdmission']='source-only candidate; exact current/quantized angle domain; original native runtime renderer graph, source backend/plottable geometry plus device sine and source pixel/clock proof still required'
      r['sourceAngleInputRule']='native raw unmodified multiples 1/128 degree, |a|<=65536, partial0 or >=2^-24; exact partial1 current special branch'
-    else:r['rendererAdmission']='REFUSED_NONTRIVIAL_VIRTUAL_LOCAL_TRANSFORMS'
+    elif ordered_ok and ops(code)==['aload_0','invokevirtual','fstore_3','aload_0','fload_2','invokevirtual','fstore','aload_0','fload_2','invokevirtual','fstore','aload_1','ldc_w','fconst_0','ldc_w','invokevirtual','aload_0','invokevirtual','astore','aload','instanceof','ifeq','aload_0','aload_1','fload_2','aload','invokevirtual','goto','aload','instanceof','ifeq','aload','invokevirtual','instanceof','ifeq','aload_0','aload_1','fload_2','aload','invokevirtual','invokevirtual','goto','aload_0','aload_1','fload_2','aload','invokevirtual','aload_1','invokestatic','aload_0','invokevirtual','invokevirtual','checkcast','invokevirtual','checkcast','fload','invokevirtual','checkcast','fload','invokevirtual','checkcast','fload_3','invokevirtual','checkcast','invokevirtual','pop','return'] and all(member(code,k)==count for k,count in (('Method getInitialYaw:()F',1),('Method getViewYRot:(F)F',1),('Method getViewXRot:(F)F',1),('PoseStack.translate:(FFF)',1),('Method repositionOnCart:',2),('Method repositionOnContraption:',1),('PoseTransformStack.nudge:',1),('PoseTransformStack.center:',1),('PoseTransformStack.rotateYDegrees:',2),('PoseTransformStack.rotateZDegrees:',1),('PoseTransformStack.uncenter:',1))):
+     y=method_code(s,'float getViewYRot(float)');x=method_code(s,'float getViewXRot(float)');init=method_code(s,'float getInitialYaw()');present=method_code(s,'boolean isInitialOrientationPresent()')
+     common=['fload_1','fconst_1','fcmpl','ifne','aload_0','getfield','goto','fload_1','f2d','aload_0','getfield','f2d','aload_0','getfield','f2d','invokestatic']
+     require(ops(y)==common+['fneg','freturn'] and ops(x)==common+['freturn'],'native ordered angle source op changed')
+     require(member(y,'Field yaw:F')==2 and member(y,'Field prevYaw:F')==1 and member(x,'Field pitch:F')==2 and member(x,'Field prevPitch:F')==1 and member(x,'AngleHelper.angleLerp:(DDD)F')==1 and member(y,'AngleHelper.angleLerp:(DDD)F')==1,'native ordered source field changed')
+     require(member(init,'Field INITIAL_ORIENTATION:')==1 and member(init,'Direction.SOUTH:')==1 and member(init,'Direction.toYRot:()F')==1 and member(present,'Field INITIAL_ORIENTATION:')==1 and member(present,'Direction$Axis.isHorizontal:()Z')==1,'native orientation source accessor changed')
+     r['program']='NATIVE_ROOT_LERP_TYPED_ORDERED_NO_RIDER';r['rawSourceInputs']=['source native xOld/yOld/zOld f64','source native getX/Y/Z f64','original source float partial','original source runtime entity id',c+'.prevYaw:F',c+'.yaw:F',c+'.prevPitch:F',c+'.pitch:F',c+'.INITIAL_ORIENTATION:synched accessor enum','original source vehicle explicitly absent'];r['rendererAdmission']='source-only explicit no-rider branch; dynamic minecart/nested contraption/source vehicle branches refused; actual draw, native device trig, clock and binding required'
+    else:r['rendererAdmission']='REFUSED_NONTRIVIAL_VIRTUAL_LOCAL_TRANSFORMS' 
    except ValueError:r['rendererAdmission']='REFUSED_INHERITED_OR_ABSTRACT_SOURCE_PATH_UNQUALIFIED'
    rows.append(r)
   graph=json.loads((a.source_graphs/'renderer-source-graph-catalog.json').read_text())

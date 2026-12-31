@@ -37,4 +37,12 @@ class TestRawAffine(unittest.TestCase):
   h=HEADER.unpack(self.make()[:HEADER.size]);self.assertEqual(h[2:4],(2,2))
   self.setup['sourceNativeRawPrimitiveEnumFields'][1]['rawF32']=1
   with self.assertRaises(ValueError): self.make()
+ def test_ordered_no_rider(self):
+  self.cat['rows'][0]['program']='NATIVE_ROOT_LERP_TYPED_ORDERED_NO_RIDER'
+  n=self.setup['sourceNativeEntityClass'];self.setup['sourceVehiclePresent']=False
+  self.setup['sourceNativeRawPrimitiveEnumFields']=[dict(owner=n,field=k,type='float',rawF32=0x42b40000) for k in ('prevYaw','yaw','prevPitch','pitch')]
+  self.setup['sourceNativeRawSynchedAccessors']=[dict(owner=n,field='INITIAL_ORIENTATION',nativeEnumType='net.minecraft.core.Direction',nativeEnumName='NORTH',nativeDataAccessorId=10)]
+  payload=gpu_payload(self.make());self.assertEqual(len(payload),128);self.assertEqual(GPU.unpack(payload[:GPU.size])[:4],(b'CIGF',2,3,0));self.assertEqual(EXTRA.unpack(payload[GPU.size:]),(0x42b40000,0x42b40000,2,0,10,0))
+  self.setup['sourceVehiclePresent']=True
+  with self.assertRaises(ValueError):self.make()
 if __name__=='__main__':unittest.main()

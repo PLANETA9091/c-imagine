@@ -187,3 +187,20 @@ bool cimNativeAffineOrderedNoRiderPose(uint z,uint runtimeID,bool sourceVehicleP
  t=vec3(cimNativeAffineNativeTranslateUncenter(z,localNormal,t,0),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,1),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,2));
  localPose=mat4(vec4(localNormal[0],0),vec4(localNormal[1],0),vec4(localNormal[2],0),vec4(t,1));return true;
 }
+// Extended raw source event for explicit non-rider ordered program. Raw source
+// synched direction accessor ID retained as provenance metadata; shader checks
+// code only. No fallback if native rider state present.
+bool cimNativeAffineCompactHeldV2(uint z,uint w[32],uvec2 actualTrackingTick,ivec3 cameraI,vec3 cameraF,
+ out mat4 pose,out mat3 normal){
+ if(z!=0u||w[0]!=0x46474943u||w[1]!=0x302u||w[29]!=0u||w[30]>=255u||w[31]!=0u)return false;
+ uvec2 begin=uvec2(w[20],w[21]),end=uvec2(w[22],w[23]);
+ if(cimAffineU64Less(actualTrackingTick,begin)||cimAffineU64Less(end,actualTrackingTick))return false;
+ uint span=end.x-begin.x,borrow=end.x<begin.x?1u:0u;
+ if(end.y-begin.y-borrow!=0u||span>6000u)return false;
+ ivec3 pi=ivec3(w[4],w[5],w[6]),ni=ivec3(w[10],w[11],w[12]);
+ vec3 pf=uintBitsToFloat(uvec3(w[7],w[8],w[9])),nf=uintBitsToFloat(uvec3(w[13],w[14],w[15]));
+ float p=uintBitsToFloat(w[3]);vec3 root;
+ if(!cimNativeAffineRootIdentityLerp(pi,pf,ni,nf,cameraI,cameraF,p,64.,root))return false;
+ if(!cimNativeAffineOrderedNoRiderPose(z,w[2],false,w[28],uintBitsToFloat(w[16]),uintBitsToFloat(w[17]),uintBitsToFloat(w[26]),uintBitsToFloat(w[27]),p,pose,normal))return false;
+ pose[3].xyz+=root;return true;
+}
