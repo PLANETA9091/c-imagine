@@ -19,11 +19,11 @@ bool cimNativeEntityRayTriangle(vec3 ro,vec3 rd,vec3 a,vec3 b,vec3 c,float cap,o
  float u=dot(s,p)*inv;if(u<0.||u>1.)return false;vec3 q=cross(s,e1);float v=dot(rd,q)*inv;if(v<0.||u+v>1.)return false;
  float t=dot(e2,q)*inv;if(t<.00001||t>cap)return false;hit=vec3(t,u,v);return true;
 }
-bool cimNativeEntityRayTriangleColor(sampler2D raw,CimCompressedMaterial tex,vec2 uv[4],ivec3 corners,vec3 hit,vec3 normal,float sourceDiffuse,vec3 sourceLight,uint quad,inout CimNativeEntityHit best){
+bool cimNativeEntityRayTriangleColor(sampler2D raw,CimCompressedMaterial tex,vec2 uv[4],ivec3 corners,vec3 hit,vec3 normal,float sourceDiffuse,vec3 sourceLight,float fogDistances[4],float fogStart,uint quad,inout CimNativeEntityHit best){
  vec3 b=vec3(1.-hit.y-hit.z,hit.y,hit.z);vec2 uv0=uv[corners.x]*b.x+uv[corners.y]*b.y+uv[corners.z]*b.z;
  uvec2 pixel=uvec2(clamp(floor(uv0*vec2(tex.width,tex.height)),vec2(0),vec2(tex.width-1u,tex.height-1u)));
  uint rgba;if(!cimCompressedMaterialPixel(raw,ivec2(0),tex,pixel,rgba))return false;
- vec4 color=cimCompressedRGBA(rgba);if(color.a<.1)return true;
+ vec4 color=cimCompressedRGBA(rgba);if(color.a<.1)return true;if(dot(vec3(fogDistances[corners.x],fogDistances[corners.y],fogDistances[corners.z]),b)>fogStart)return false;
  // Native source entity_cutout_no_cull: vertex diffuse (white source vertex
  // color) and default NO_OVERLAY, then original source LightTexture sample.
  color.rgb*=sourceDiffuse;color.rgb*=sourceLight;best=CimNativeEntityHit(hit.x,color,quad+1u);return true;
@@ -32,17 +32,16 @@ bool cimNativeEntityOriginalRay(sampler2D raw,CimNativeEntityPage h,mat4 poses[1
  if(!cimNativeEntitySourceGeometryEnvironmentCandidate(raw,h))return false;vec3 ld0,ld1,sourceLight;
  if(!cimNativeEntitySourceLight(raw,h,light,ld0,ld1,sourceLight))return false;
  CimCompressedMaterial tex;if(!cimNativeEntityOriginalMaterial(raw,h,tex))return false;
+ uint rawState[81];if(!cimNativeEntityRawState(raw,h,rawState))return false;float fogStart=uintBitsToFloat(rawState[78]);
  best=CimNativeEntityHit(1.e20,vec4(0),0u);
  for(uint i=0u;i<h.quads;i++){
   uint part;vec3 rawNormal,p[4];vec2 uv[4];if(!cimNativeEntityQuad(raw,h,i,part,rawNormal,p,uv))return false;
   vec3 n=normals[int(part)]*rawNormal;vec3 nativeNormal=vec3(ivec3(clamp(n,vec3(-1.),vec3(1.))*127.))/127.;
   float diffuse=min(1.,(max(0.,dot(ld0,nativeNormal))+max(0.,dot(ld1,nativeNormal)))*.6+.4);
-  for(int j=0;j<4;j++)p[j]=(poses[int(part)]*vec4(p[j],1.)).xyz;
-  vec3 hit;if(cimNativeEntityRayTriangle(ro,rd,p[0],p[1],p[2],best.t,hit)&&!cimNativeEntityRayTriangleColor(raw,tex,uv,ivec3(0,1,2),hit,nativeNormal,diffuse,sourceLight,i,best))return false;
-  if(cimNativeEntityRayTriangle(ro,rd,p[2],p[3],p[0],best.t,hit)&&!cimNativeEntityRayTriangleColor(raw,tex,uv,ivec3(2,3,0),hit,nativeNormal,diffuse,sourceLight,i,best))return false;
+  float fogDistances[4];for(int j=0;j<4;j++){p[j]=(poses[int(part)]*vec4(p[j],1.)).xyz;fogDistances[j]=rawState[79]==1u?max(length(p[j].xz),abs(p[j].y)):length(p[j]);}
+  vec3 hit;if(cimNativeEntityRayTriangle(ro,rd,p[0],p[1],p[2],best.t,hit)&&!cimNativeEntityRayTriangleColor(raw,tex,uv,ivec3(0,1,2),hit,nativeNormal,diffuse,sourceLight,fogDistances,fogStart,i,best))return false;
+  if(cimNativeEntityRayTriangle(ro,rd,p[2],p[3],p[0],best.t,hit)&&!cimNativeEntityRayTriangleColor(raw,tex,uv,ivec3(2,3,0),hit,nativeNormal,diffuse,sourceLight,fogDistances,fogStart,i,best))return false;
  }
  if(best.quad==0u)return false;
- uint rawState[81];if(!cimNativeEntityRawState(raw,h,rawState))return false;
- vec3 hitPos=ro+rd*best.t;float d=rawState[79]==1u?max(length(hitPos.xz),abs(hitPos.y)):length(hitPos);
- return d<=uintBitsToFloat(rawState[78]); // exact original near fog identity only; distant original fog separate
+ return true; // source per-vertex native fog-distance interpolation qualified near identity
 }

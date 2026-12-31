@@ -62,7 +62,7 @@ for row in rows:
   pg=(a.pose_bank/mp['file']).read_bytes();sg=(a.scalar_bank/sp['file']).read_bytes();need(sha(pg)==mp['sha256']and sha(sg)==sp['sha256'],'immutable original source method ops digest')
   paths=mp['nativePartPoseSchema'];need(1<=len(paths)<=16,'source part count');parts={x['path']:x for x in gm['nativeStaticPartGeometry']};need(set(paths)==set(parts),'source original model path schema differs')
   tx=row['sourceRendererTextureLocationQuery'];textureHash=tx['sourceTextureSha256'];textureFile=a.source/'textures'/(textureHash+'.bin');need(sha(textureFile.read_bytes())==textureHash,'source renderer texture source bytes')
-  image=Image.open(textureFile).convert('RGBA');need(image.width<=256 and image.height<=256,'source texture dimensions')
+  image=Image.open(textureFile).convert('RGBA');need(image.width<=256 and image.height<=256,'source texture dimensions');need(set(image.getchannel('A').get_flattened_data())<={0,255},'source true alpha requires original blending lane')
   comp,compProof=compress(np.asarray(image,dtype=np.uint8));sourceRGBA=sha(image.tobytes());need(len(comp)<=12000,'source texture page capacity')
   layers=row['actualNativeSourceRendererOracles'];need(len(layers)==1 and layers[0]['sourceRenderType'].startswith('RenderType[entity_cutout_no_cull:CompositeState') and layers[0]['sourceNativeTextureResource']['sourceTextureSha256']==textureHash,'original source renderer layer not qualified')
   cmds=row['actualSourceCubeDrawCommands'];need(all(x['sourceActualARGB']==-1 and x['sourceActualPackedOverlay']==655360 and x['sourceActualPackedLight']==row['actualNativeRendererPackedLight'] for x in cmds),'original native renderer per-cube tint/overlay/light differs')
