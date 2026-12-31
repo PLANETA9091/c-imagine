@@ -58,12 +58,13 @@ public final class DiscoverNativeEntityRendererGraph {
  static JsonObject call(MethodInsnNode m){
   JsonObject j=new JsonObject();j.addProperty("owner",dot(m.owner));j.addProperty("name",m.name);j.addProperty("descriptor",m.desc);j.addProperty("opcode",m.getOpcode());j.addProperty("lane",lane(m.owner,m.name,m.desc));j.addProperty("dynamicReceiver",m.getOpcode()==Opcodes.INVOKEVIRTUAL||m.getOpcode()==Opcodes.INVOKEINTERFACE);return j;
  }
- static JsonObject discover(String registered,List<String> owners)throws Exception{
-  LinkedHashSet<MethodKey> roots=new LinkedHashSet<>();Set<String> names=Set.of("render","shouldRender","getRenderOffset","getTextureLocation","getShadowRadius");
+ static JsonObject discover(String registered,List<String> owners)throws Exception{return discover(registered,owners,Set.of("render","shouldRender","getRenderOffset","getTextureLocation","getShadowRadius"));}
+ static JsonObject discover(String registered,List<String> owners,Set<String> names)throws Exception{
+  LinkedHashSet<MethodKey> roots=new LinkedHashSet<>();
   for(String owner:owners){ClassNode c=node(owner);if(c==null)continue;for(var m:c.methods)if(names.contains(m.name))roots.add(resolve(owners.getFirst(),m.name,m.desc)==null?new MethodKey(owner,m.name,m.desc):resolve(owners.getFirst(),m.name,m.desc));}
   ArrayDeque<Map.Entry<MethodKey,Integer>> queue=new ArrayDeque<>();roots.forEach(x->queue.add(Map.entry(x,0)));HashSet<MethodKey> visited=new HashSet<>();JsonArray graph=new JsonArray();Map<String,Integer> lanes=new TreeMap<>();int dynamic=0,unresolved=0,depthBound=0;
   while(!queue.isEmpty()&&visited.size()<256){
-   var work=queue.remove();MethodKey k=work.getKey();int depth=work.getValue();if(!visited.add(k))continue;Resource r=classes.get(k.owner);MethodNode m=method(k);JsonObject row=new JsonObject();row.addProperty("owner",dot(k.owner));row.addProperty("name",k.name);row.addProperty("desc",k.desc);row.addProperty("originalSourceClassSHA256",r.hash);row.addProperty("actualLoadedSourceResource",r.actualLoaded);row.addProperty("resourceProvenance",r.provenance);row.addProperty("depth",depth);JsonArray calls=new JsonArray();
+   var work=queue.remove();MethodKey k=work.getKey();int depth=work.getValue();if(!visited.add(k))continue;Resource r=classes.get(k.owner);MethodNode m=method(k);JsonObject row=new JsonObject();row.addProperty("owner",dot(k.owner));row.addProperty("name",k.name);row.addProperty("desc",k.desc);row.addProperty("originalSourceClassSHA256",r.hash);row.addProperty("actualLoadedSourceResource",r.actualLoaded);row.addProperty("resourceProvenance",r.provenance);row.addProperty("depth",depth);JsonArray calls=new JsonArray();JsonArray fields=new JsonArray();
    for(AbstractInsnNode ins=m.instructions.getFirst();ins!=null;ins=ins.getNext()){
     if(ins instanceof MethodInsnNode x){
      JsonObject j=call(x);String lane=j.get("lane").getAsString();lanes.merge(lane,1,Integer::sum);
@@ -73,9 +74,10 @@ public final class DiscoverNativeEntityRendererGraph {
       if(custom(target.owner)&&depth<6)queue.add(Map.entry(target,depth+1));else if(custom(target.owner)&&depth>=6)depthBound++;
      }else unresolved++;
      calls.add(j);
+    }else if(ins instanceof FieldInsnNode x){JsonObject f=new JsonObject();f.addProperty("owner",dot(x.owner));f.addProperty("field",x.name);f.addProperty("descriptor",x.desc);f.addProperty("opcode",x.getOpcode());f.addProperty("primitiveRawField",x.desc.length()==1);f.addProperty("nativeStructuredOrResourceField",x.desc.length()>1);fields.add(f);
     }else if(ins instanceof InvokeDynamicInsnNode x){JsonObject j=new JsonObject();j.addProperty("name",x.name);j.addProperty("descriptor",x.desc);j.addProperty("bootstrapOwner",dot(x.bsm.getOwner()));j.addProperty("bootstrapName",x.bsm.getName());j.addProperty("lane","source-invokedynamic-unlowered");calls.add(j);lanes.merge("source-invokedynamic-unlowered",1,Integer::sum);unresolved++;}
    }
-   row.add("calls",calls);graph.add(row);
+   row.add("calls",calls);row.add("originalFieldDependencies",fields);graph.add(row);
   }
   JsonObject out=new JsonObject();out.addProperty("entityId",registered);out.addProperty("actualRegisteredRenderer",dot(owners.getFirst()));out.addProperty("methodGraphNodes",graph.size());out.addProperty("unresolvedSymbolicCalls",unresolved);out.addProperty("dynamicDispatchCalls",dynamic);out.addProperty("depthBoundEdges",depthBound);out.addProperty("nodeBoundPending",queue.size());out.add("nativeApiLaneCalls",new Gson().toJsonTree(lanes));out.add("sourceSymbolicGraph",graph);out.addProperty("scope","Actual source registered renderer owner and exact original source class resources. Symbolic source code graph only; dynamic receivers and native draw events must be independently captured; no runtime feature support claim.");return out;
  }
