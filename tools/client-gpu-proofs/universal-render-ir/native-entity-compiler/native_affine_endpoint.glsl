@@ -125,3 +125,27 @@ bool cimNativeAffineAxisLocalPose(uint z,uint sourceRuntimeID,uint axis,float na
  }
  localPose=mat4(vec4(localNormal[0],0),vec4(localNormal[1],0),vec4(localNormal[2],0),vec4(t,1));return true;
 }
+// Fixed 26-u32 compact raw event projection (104 bytes) from CIAF authenticated
+// original source render admission. Full lifetime/provenance and independent
+// clock receipt checked OUTSIDE shader by actual native relay. No final matrix,
+// no source mesh or computed angle in event. This draws exactly one held source
+// partial; continuous source clock acceptance must use bounded clock program.
+bool cimAffineU64Less(uvec2 a,uvec2 b){return a.y<b.y||(a.y==b.y&&a.x<b.x);}
+bool cimNativeAffineCompactHeld(uint z,uint w[26],uvec2 actualTrackingTick,ivec3 cameraI,vec3 cameraF,
+ out mat4 pose,out mat3 normal){
+ if(z!=0u||w[0]!=0x46474943u||(w[1]&255u)!=1u)return false;
+ uint program=(w[1]>>8u)&255u,axis=w[1]>>16u;
+ if(program<1u||program>2u||axis>3u||(program==1u&&axis!=0u))return false;
+ uvec2 begin=uvec2(w[20],w[21]),end=uvec2(w[22],w[23]);
+ if(cimAffineU64Less(actualTrackingTick,begin)||cimAffineU64Less(end,actualTrackingTick))return false;
+ // Bounded lease difference with carry; no wrap acceptance from low bits.
+ uint span=end.x-begin.x,borrow=end.x<begin.x?1u:0u;
+ if(end.y-begin.y-borrow!=0u||span>6000u)return false;
+ ivec3 pi=ivec3(w[4],w[5],w[6]),ni=ivec3(w[10],w[11],w[12]);
+ vec3 pf=uintBitsToFloat(uvec3(w[7],w[8],w[9])),nf=uintBitsToFloat(uvec3(w[13],w[14],w[15]));
+ float p=uintBitsToFloat(w[3]);vec3 root;
+ if(!cimNativeAffineRootIdentityLerp(pi,pf,ni,nf,cameraI,cameraF,p,64.,root))return false;
+ if(program==1u){normal=mat3(1);pose=mat4(vec4(1,0,0,0),vec4(0,1,0,0),vec4(0,0,1,0),vec4(root,1));return true;}
+ if(!cimNativeAffineAxisLocalPose(z,w[2],axis,uintBitsToFloat(w[16]),uintBitsToFloat(w[17]),p,pose,normal))return false;
+ pose[3].xyz+=root;return true;
+}
