@@ -10,6 +10,8 @@ import argparse,hashlib,json,pathlib,re,subprocess,zipfile
 P=pathlib.Path
 V='assets/minecraft/shaders/core/text.vsh'
 F='assets/minecraft/shaders/core/text.fsh'
+IV='assets/minecraft/shaders/core/item.vsh'
+IF='assets/minecraft/shaders/core/item.fsh'
 WORLD='!defined(IS_GUI) && !defined(IS_SEE_THROUGH) && !defined(IS_GRAYSCALE)'
 MAIN='void main() {'
 sha=lambda b:hashlib.sha256(b).hexdigest()
@@ -22,8 +24,16 @@ def splice(legacy,generic,vertex):
     i=generic.index(start);j=generic.index(MAIN,i);module=generic[i:j]
     begin=j+len(MAIN)+1
     need(generic[begin:].startswith('#if '+WORLD+'\n'),'Missing compact marker branch')
-    end=generic.index('\n#endif\n',begin)+len('\n#endif\n')
-    branch=generic[begin:end]
+    # Consecutive source entry branches share one native text pass. Preserve
+    # all of them (including depth-only), respecting nested preprocessor guards.
+    end=begin;guards=0
+    while generic.startswith('#if '+WORLD+'\n',end):
+        level=0;finish=None
+        for m in re.finditer(r'^\s*#(if|ifdef|ifndef|endif)\b[^\n]*\n',generic[end:],re.M):
+            level+=-1 if m[1]=='endif' else 1
+            if level==0:finish=end+m.end();break
+        need(finish is not None,'Unterminated source marker branch');end=finish;guards+=1
+    need(guards>0,'Missing compact source branches');branch=generic[begin:end]
     old=legacy
     direction='out' if vertex else 'in'
     a=f'layout(location = 4) {direction} vec3 cimWashAdd;'
@@ -45,8 +55,28 @@ def splice(legacy,generic,vertex):
     reverse=once(reverse,b,a)
     need(reverse==old,'Original legacy fallback changed')
     return result
+def splice_opaque_item(legacy,candidate,vertex):
+    old=legacy;direction='out' if vertex else 'in';vary=f'layout(location=12) flat {direction} float cimOpaqueActorFog;\n'
+    need(vary in candidate and not re.search(r'layout\s*\(\s*location\s*=\s*12\s*\)',legacy),'Original item varying collision')
+    changes=[(MAIN,vary+MAIN)]
+    if vertex:
+        start=candidate.index('// CIMQ generic original immutable fixed-branch opaque draw.')
+        end=candidate.index('    cimCrackStage =',start)
+        module=candidate[start:end]
+        need('cimOpaqueActorFog=cimOpaqueActorFogStart;' in module,'Missing exact source opaque vertex hook')
+        changes.extend([('    cimCrackStage =',module+'    cimCrackStage ='),
+            ('if(cimSurface) vertexColor=cimColor*sample_lightmap(Sampler2,cimLight);','if(cimSurface && !cimOpaqueActor) vertexColor=cimColor*sample_lightmap(Sampler2,cimLight);'),
+            ('lightMapColor = cimSurface ? vec4(1.0) :','lightMapColor = cimOpaqueActor ? vec4(cimOpaqueActorLight,1.0) : cimSurface ? vec4(1.0) :')])
+    else:
+        anchor='    vec4 color = texture(Sampler0, texCoord0);';start=candidate.index('    if(cimDirectCutout==259){');end=candidate.index(anchor,start);hook=candidate[start:end]
+        need('cylindricalVertexDistance>cimOpaqueActorFog' in hook,'Missing exact source opaque fragment hook');changes.append((anchor,hook+anchor))
+    out=legacy
+    for a,b in changes:out=once(out,a,b)
+    reverse=out
+    for a,b in reversed(changes):reverse=once(reverse,b,a)
+    need(reverse==old,'Original legacy item fallback changed');return out
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('legacy',type=P);a.add_argument('compact',type=P);a.add_argument('stock',type=P);a.add_argument('out',type=P);a=a.parse_args()
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('legacy',type=P);a.add_argument('compact',type=P);a.add_argument('stock',type=P);a.add_argument('out',type=P);a.add_argument('--allow-physical-opaque',action='store_true');a=a.parse_args()
     o=a.out;o.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(a.legacy) as old,zipfile.ZipFile(a.compact) as g,zipfile.ZipFile(a.stock) as stock:
         need(len(old.namelist())==len(set(old.namelist())),'Duplicate legacy paths')
@@ -55,13 +85,20 @@ def main():
         # Native ResourceLocation is lowercase; normalize both paths and
         # exact custom include declarations, never rewrite stock includes.
         def lower_imports(t):return re.sub(r'#include <cim:([^>]+)>',lambda m:'#include <cim:'+m[1].lower()+'>',t)
+        item_pair={IV,IF};has_item=item_pair.issubset(g.namelist())
+        need(not (item_pair.intersection(g.namelist()) and not has_item),'Partial source item shader pair')
+        need(not has_item or a.allow_physical_opaque,'Physical opaque source requires explicit composition flag')
         for n in g.namelist():
-            if n in (V,F,'pack.mcmeta'):continue
+            if n in (V,F,IV,IF,'pack.mcmeta'):continue
+            if has_item and re.fullmatch(r'assets/c-imagine/(items|models|textures/block)/cim_opaque_actor/[a-f0-9]{24}\.(json|png)',n):
+                need(n not in resources,'Original opaque immutable source resource collision');resources[n]=g.read(n);continue
             need(n.startswith('assets/cim/shaders/include/'),'Unexpected compact source pack entry')
             lower=n.lower();need(lower not in resources,'Compact native include collision')
             resources[lower]=lower_imports(g.read(n).decode()).encode()
         for n,vertex in ((V,True),(F,False)):
             resources[n]=splice(old_resources[n].decode(),lower_imports(g.read(n).decode()),vertex).encode()
+        if has_item:
+            for n,vertex in ((IV,True),(IF,False)):resources[n]=splice_opaque_item(old_resources[n].decode(),g.read(n).decode(),vertex).encode()
         def expand(t,stack=()):
             def inc(m):
                 n='assets/'+m[1]+'/shaders/include/'+m[2]
@@ -77,16 +114,23 @@ def main():
             vv=o/f'text-{i}.vert';ff=o/f'text-{i}.frag';vv.write_text(inject(ve,defs));ff.write_text(inject(fe,defs))
             p=subprocess.run(['glslangValidator','-l',str(vv),str(ff)],capture_output=True,text=True)
             (o/f'text-{i}.link.log').write_text(p.stdout+p.stderr);need(p.returncode==0,'Native offline link '+str(i))
-        need(all(resources[n]==b for n,b in old_resources.items() if n not in (V,F)),'Legacy resource loss')
+        item_links=0
+        if has_item:
+            item_variants=[('ALPHA_CUTOUT .1',),('ALPHA_CUTOUT .1','GLINT'),('ALPHA_CUTOUT .1','GLINT','GLINT_SPECIAL'),common+('OIT_ALPHA_ONLY','OIT_DEPTH_BOUNDS'),common+('OIT_ALPHA_ONLY','OIT_TRANSMITTANCE'),common+('OIT_ACCUMULATE',)]
+            ive,ife=expand(resources[IV].decode()),expand(resources[IF].decode())
+            for i,defs in enumerate(item_variants):
+                vv=o/f'item-{i}.vert';ff=o/f'item-{i}.frag';vv.write_text(inject(ive,defs));ff.write_text(inject(ife,defs));p=subprocess.run(['glslangValidator','-l',str(vv),str(ff)],capture_output=True,text=True);(o/f'item-{i}.link.log').write_text(p.stdout+p.stderr);need(p.returncode==0,'Native original item link '+str(i));item_links+=1
+        modified=(V,F,IV,IF) if has_item else (V,F)
+        need(all(resources[n]==b for n,b in old_resources.items() if n not in modified),'Legacy resource loss')
         pack=o/'CIM-LEGACY-HUD-COMPACT-QA.zip'
         with zipfile.ZipFile(pack,'w',zipfile.ZIP_DEFLATED,compresslevel=3)as z:
             for n,b in sorted(resources.items()):z.writestr(n,b)
         with zipfile.ZipFile(pack)as z:
-            need(all(z.read(n)==b for n,b in old_resources.items() if n not in (V,F)),'Legacy ZIP entry movement')
+            need(all(z.read(n)==b for n,b in old_resources.items() if n not in modified),'Legacy ZIP entry movement')
         r={'schema':'cim.compact-native-legacy-hud-composition.v1','legacyPackSHA1':hashlib.sha1(a.legacy.read_bytes()).hexdigest(),
            'compactPackSHA1':hashlib.sha1(a.compact.read_bytes()).hexdigest(),'candidatePackSHA1':hashlib.sha1(pack.read_bytes()).hexdigest(),
-           'unchangedLegacyEntries':len(old_resources)-2,'totalEntries':len(resources),'originalLegacyFallbackExactReverse':True,
+           'unchangedLegacyEntries':len(old_resources)-len(modified),'totalEntries':len(resources),'originalLegacyFallbackExactReverse':True,
            'nativeLowercaseIncludes':True,'original13VariantOfflineLinks':len(variants),'actualNativeVisual':False,'productionVisualAdmission':False,
-           'candidateVSBytes':len(resources[V]),'candidateFSBytes':len(resources[F])}
+           'candidateVSBytes':len(resources[V]),'candidateFSBytes':len(resources[F]),'originalOpaqueItemVariantOfflineLinks':item_links,'physicalOpaqueItemSourceReversible':has_item}
         (o/'receipt.json').write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r,indent=2))
 if __name__=='__main__':main()
