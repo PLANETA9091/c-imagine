@@ -53,7 +53,7 @@ for asset in r['assets']:
  texsha=asset['originalTextureSHA256'];rawtex=(a.sourceFixture/'textures'/(texsha+'.bin')).read_bytes();assert sha(rawtex)==texsha;im=Image.open(io.BytesIO(rawtex)).convert('RGBA');assert list(im.size)==asset['textureWH'];sprite=(texsha,texsha,(fb(0),fb(0),fb(1),fb(1)),im.size,im.tobytes());meshsha=sha(Q.tobytes());indexsha=sha(IX.tobytes());cap=sha(json.dumps({'actualActorSourceModel':asset['originalModelSHA256'],'nativeOriginalActorTexture':texsha,'originalPoseSSA':asset['sourcePoseSSA']['sha256'],'originalScalarSSA':asset['sourceScalarSSA']['sha256'],'nativeOriginalForest':'CIGD v1'},sort_keys=True).encode());generation=sha(('data-only-unbound-original-actor-forest-'+asset['sourceStaticBankSHA256']).encode());raw,rr=m.encoded_page(V,IX,[sprite],[0]*len(IX),generation,meshsha,indexsha,cap);m.bvh=orig_bvh
  h,vv,ii,mat,sp=g.decode_bank(raw);assert np.array_equal(vv,V)and np.array_equal(ii,IX)and mat==[0]*len(IX)and sp[0][1]==im.tobytes()
  assert h[22]<10000;directory=[0x43494744,1,len(forest),len(nodes),len(ords),int(meshsha[:8],16),int(cap[:8],16),len(raw)+45+75*len(forest)]
- directory.append(m.fnv(directory));assert all(len(x)==15 for x in forest)
+ directory.append(m.fnv(directory+[x for row in forest for x in row]));assert all(len(x)==15 for x in forest)
  ext=m.words(directory)+m.words([x for row in forest for x in row]);assert len(raw)+len(ext)==directory[7]<=10000
  # Source-neutral data-only GIK footer remains refused (mode0). No current
  # shader is permitted to treat forest as one rigid source geometry object.
