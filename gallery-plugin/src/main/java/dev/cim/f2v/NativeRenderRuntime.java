@@ -233,10 +233,12 @@ final class NativeRenderRuntime {
         thread();if(!interested(world,x,z).isEmpty())dirty.mark(world.getUID(),x,y,z,null);
     }
     int dirtyCount(String worldId) {thread();return dirty.count(UUID.fromString(worldId));}
-    void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor){
+    void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor){bindBehaviorSource(targetWorld,sourceWorld,lifetime,registry,resource,snapshotCursor,null);}
+    void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor,String completeSourceSnapshot){
         thread();UUID target=UUID.fromString(targetWorld);if(Bukkit.getWorld(target)==null)throw new IllegalArgumentException("Unknown target world");
         if(behaviorSources.containsKey(target))throw new IllegalStateException("Authoritative behavior source already bound");
-        behaviorSources.put(target,new NativeBehaviorIngress(new NativeBehaviorIngress.Scope(UUID.fromString(sourceWorld),lifetime,registry,resource),snapshotCursor));
+        if(completeSourceSnapshot!=null&&completeSourceSnapshot.length()>16*1024*1024)throw new IllegalArgumentException("Original source snapshot extent");
+        behaviorSources.put(target,new NativeBehaviorIngress(new NativeBehaviorIngress.Scope(UUID.fromString(sourceWorld),lifetime,registry,resource),snapshotCursor,completeSourceSnapshot==null?null:com.google.gson.JsonParser.parseString(completeSourceSnapshot).getAsJsonArray()));
     }
     private NativeBehaviorIngress behavior(String targetWorld){
         thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;

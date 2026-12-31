@@ -29,16 +29,21 @@ final class NativeBehaviorIngress {
         }
     }
     private final Scope scope;
+    private final NativeBehaviorSceneIndex sceneIndex=new NativeBehaviorSceneIndex();
+    private NativeBehaviorSceneIndex.Plan scenePlan;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
     private long cursor, applied, offered, lastServerTick=-1;
     private int pendingChars;
     private boolean requiresSnapshot;
     private final ArrayList<JsonObject> pending=new ArrayList<>();
     private JsonObject commit;
-    NativeBehaviorIngress(Scope scope,long verifiedSnapshotCursor) {
+    NativeBehaviorIngress(Scope scope,long verifiedSnapshotCursor) {this(scope,verifiedSnapshotCursor,null);}
+    NativeBehaviorIngress(Scope scope,long verifiedSnapshotCursor,JsonArray fullSceneSnapshot) {
         this.scope=scope;
         if(verifiedSnapshotCursor<0)throw new IllegalArgumentException("Invalid verified snapshot cursor");
         cursor=applied=offered=verifiedSnapshotCursor;
+        if(verifiedSnapshotCursor>0&&fullSceneSnapshot==null)throw new IllegalArgumentException("Resumed source requires exact full scene snapshot");
+        if(fullSceneSnapshot!=null){for(var value:fullSceneSnapshot)scope.check(value.getAsJsonObject());var snapshot=sceneIndex.prepare(fullSceneSnapshot);sceneIndex.commit(snapshot);}
     }
     long cursor(){return cursor;}
     long applied(){return applied;}
@@ -46,7 +51,7 @@ final class NativeBehaviorIngress {
     /** Acknowledge only after the external source compiler commits all scene/block/menu changes together. */
     void applied(long through){
         if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
-        applied=through;commit=null;pending.clear();pendingChars=0;
+        sceneIndex.commit(scenePlan);scenePlan=null;applied=through;commit=null;pending.clear();pendingChars=0;
     }
     /** Returns the next complete commit; unconsumed rows must be re-polled. */
     String admit(String raw){
@@ -73,7 +78,9 @@ final class NativeBehaviorIngress {
                     var result=new JsonObject();result.addProperty("schema","cim-native-behavior-cohort-v1");
                     result.addProperty("through",seq);result.addProperty("sourceTick",tick);
                     var rows=new JsonArray();pending.forEach(rows::add);result.add("events",rows);
-                    result.add("commit",row.deepCopy());offered=seq;commit=result;
+                    result.add("commit",row.deepCopy());
+                    scenePlan=sceneIndex.prepare(rows);result.add("rawSceneDeltas",NativeBehaviorSceneIndex.toJson(scenePlan));
+                    offered=seq;commit=result;
                     return result.toString();
                 }
                 pendingChars=Math.addExact(pendingChars,row.toString().length());
@@ -81,6 +88,7 @@ final class NativeBehaviorIngress {
                 pending.add(row.deepCopy());
             }
             return null;
-        }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;throw refused;}
+        }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;
+            if(scenePlan!=null){sceneIndex.abort(scenePlan);scenePlan=null;}throw refused;}
     }
 }
