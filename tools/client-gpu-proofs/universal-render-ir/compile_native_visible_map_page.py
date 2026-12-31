@@ -11,6 +11,7 @@ from compile_resource_ir import load,write,file_sha
 from compile_native_context_quad_programs import local_uv,FACES,BUCKETS,LAYERS
 from scene_optical_context_wire import source_cell,encode_cells,decode_pages
 from compile_scene_optical_field import word,checksum,BASE
+from resolve_native_atlas_uv import AtlasResolver
 MAGIC=0x43494d56;ABI=1;HDR=2688;QOFFSET=2816;QWORDS=48;MWORDS=6;POSE_OFFSET=16000
 def U(x):return x&0xffffffff
 def align128(v):return (v+127)&~127
@@ -20,6 +21,7 @@ def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',type=pathlib.Path);p.add_argument('context',type=pathlib.Path);p.add_argument('base_bank',type=pathlib.Path);p.add_argument('native_atlas',type=pathlib.Path);p.add_argument('palette',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args()
  comp=load(a.source/'complete.json');assert comp['actualNativeSource']and comp['sourceRegistryVerified']and not comp['ownerWorldModified']
  manifest=load(a.base_bank/'manifest.json');sprites={r['name']:r for r in load(a.base_bank/'sprites.json')}
+ resolver=AtlasResolver(a.native_atlas,sprites)
  ctx=load(a.context/'contextual-bindings-unbound.json');ctxindex={(r['capture'],r['sourceState']):r for r in ctx}
  pal=load(a.palette);packet=pal['packetBytes'];assert pal['actualStockMapPatchCodec'] and len(set(packet))==BASE;inverse={x:i for i,x in enumerate(packet)}
  stable_dicts={};receipt=[];stable_geo={};max_used=0;allq=0
@@ -43,17 +45,13 @@ def main():
    # Contextual exact source visible primitive list, not arbitrary hidden mesh.
    qs=l['sourceBakedQuads'];assert len(qs)>0
    center=fields[0,0,0];ao=l['sourceGlobalAO'] and (l['modelAmbientTriState']=='TRUE' or l['modelAmbientTriState']=='DEFAULT' and center['lightEmission']==0)
-   names=sorted({q['sprite']for q in qs});matid={v:i for i,v in enumerate(names)}
+   resolved=[resolver.resolve(q)for q in qs];names=sorted({r[0]for r in resolved});matid={v:i for i,v in enumerate(names)}
    material_table=[];material_pixels=[];quadwords=[]
    mtable=align128(QOFFSET+len(qs)*QWORDS*5);pixoff=align128(mtable+len(names)*MWORDS*5)
-   for sprite in names:
-    sp=sprites[sprite];assert not sp['nativeAnimation'],'source animated sheet needs explicit phase-capable map schema'
-    path=a.native_atlas/'sprites'/(sp['nativeSheetSha256']+'.png');assert file_sha(path)==sp['nativeSheetSha256']
-    with Image.open(path) as im:
-     im=im.convert('RGBA');w,h=im.size;assert [w,h]==sp['nativeSheetSize'] and [w,h]==sp['nativeFrameSize']
-     data=im.tobytes();assert sha(data)==sp['nativeDecodedRGBAHash']
+   for key in names:
+    slot,w,h,data=resolver.material(key)
     opaque=all(v==255 for v in data[3::4])
-    material_table.extend((sp['denseSlot'],w,h,pixoff+len(material_pixels),int(opaque),int(sha(data)[:8],16)))
+    material_table.extend((slot,w,h,pixoff+len(material_pixels),int(opaque),int(sha(data)[:8],16)))
     material_pixels.extend(v for k in range(0,len(data),4)for v in word(rgbword(data[k:k+4])))
    for i,q in enumerate(qs):
     face=FACES.index(q['face']);bucket=-1 if q['bucket']=='unculled'else FACES.index(q['bucket'])
@@ -65,9 +63,9 @@ def main():
     rows.extend(U(raw[v*8+6])for v in range(4))
     tint=q['tintRGB'];rows.extend(((tint>>16)&255,(tint>>8)&255,tint&255,layer))
     rows.extend((q['flatCenterStateEmissionAtSample'],int(q['flatCenterStateEmissiveAtSample']),q['flatAdjacentCenterStateEmissionAtSample'],int(q['flatAdjacentCenterStateEmissiveAtSample'])))
-    for v in range(4):rows.extend(local_uv(raw[v*8+4],raw[v*8+5],q['atlasBoundsBits']))
+    for uv in resolved[i][1]:rows.extend(uv)
     rows.extend(U(raw[v*8+7])for v in range(4))
-    rows.extend((matid[q['sprite']],i,U(q['tintIndex'])))
+    rows.extend((matid[resolved[i][0]],i,U(q['tintIndex'])))
     assert len(rows)==47
     quadwords.extend(rows+[checksum(rows)])
    assert len(quadwords)==len(qs)*QWORDS and len(material_table)==len(names)*MWORDS
@@ -102,11 +100,11 @@ def main():
    max_used=max(max_used,end);allq+=len(qs)
    filename=f'{phase}-sample{sample_id}.map';(a.out/filename).write_bytes(encoded)
    receipt.append({'capture':phase,'sample':sample_id,'source_state':s['sourceState'],'source_position':s['sourcePosition'],'source_epoch':s['sourceEpoch'],
-    'quad_count':len(qs),'material_count':len(names),'material_names':names,'material_table_offset':mtable,'material_pixel_offset':pixoff,'used_end':end,
+    'quad_count':len(qs),'material_count':len(names),'material_names':[key[0]for key in names],'source_material_bindings':[r[2]for r in resolved],'material_table_offset':mtable,'material_pixel_offset':pixoff,'used_end':end,
     'source_program_hash':program,'raw_native_context_SHA':source_hash,'page_sha256':sha(encoded),'immutable_geometry_material_sha256':sha(geo)})
  rec={'scope':'Actual source contextual visible original BakedQuad data, raw source optical context and original static RGBA materials in native map page. Client calculations/render not yet measured. Current source program selection explicit; no arbitrary world parity.',
  'header_offset':HDR,'quad_offset':QOFFSET,'quad_words':QWORDS,'material_words':MWORDS,'pose_offset_reserved':POSE_OFFSET,'pages':len(receipt),'actual_source_quad_occurrences':allq,
  'stable_geometry_across_light_phases':len(stable_geo),'max_used_symbols':max_used,'native_map_capacity':16384,'raw_bytes_per_map':16384,'palette_sha':file_sha(a.palette),'scene_pose':'static source position, dynamic pose row reserved and not admitted',
- 'page_receipts':receipt}
+ 'effective_atlas_uv_bindings':resolver.resolved,'relocated_native_uv_bindings':resolver.relocated,'texel_sample_controls':resolver.sample_controls,'page_receipts':receipt}
  write(a.out/'visible-map-page-receipt.json',rec);print(json.dumps({k:v for k,v in rec.items()if k!='page_receipts'},indent=2))
 if __name__=='__main__':main()
