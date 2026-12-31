@@ -824,6 +824,11 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     public String nativeRendererAdmitBehavior(String targetWorld,String originalBatch){return nativeRendererRequired().admitBehavior(targetWorld,originalBatch);}
     /** Call after successful atomic host application; then acknowledge the source ledger. */
     public void nativeRendererAcknowledgeBehavior(String targetWorld,long committedThrough){nativeRendererRequired().acknowledgeBehavior(targetWorld,committedThrough);}
+    /** Local trusted compiler starts async authenticated source polling, never from untrusted player input. */
+    public void nativeRendererStartBehaviorPump(String targetWorld,java.util.function.Function<String,String> authenticatedTransport,
+            java.util.function.Consumer<String> atomicSourceCompiler,java.util.function.Consumer<Throwable> onFailure){
+        nativeRendererRequired().startBehaviorPump(targetWorld,authenticatedTransport,atomicSourceCompiler,onFailure);
+    }
     public void nativeRendererReleaseBehaviorSource(String targetWorld){nativeRendererRequired().releaseBehaviorSource(targetWorld);}
 
     public int nativeRendererDirtyCount(String worldUuid) { return nativeRendererRequired().dirtyCount(worldUuid); }

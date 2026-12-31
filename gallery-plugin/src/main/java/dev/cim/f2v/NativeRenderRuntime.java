@@ -46,6 +46,7 @@ final class NativeRenderRuntime {
     private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
     private final NativeRenderDirtyJournal dirty = new NativeRenderDirtyJournal();
     private final java.util.Map<UUID,NativeBehaviorIngress> behaviorSources = new java.util.HashMap<>();
+    private final java.util.Map<UUID,NativeBehaviorSourcePump> behaviorPumps=new java.util.HashMap<>();
     private final NativeMovingSceneLifecycle movingScenes = new NativeMovingSceneLifecycle();
     private final Map<UUID,Map<Long,Set<String>>> activeRawTileChunks=new HashMap<>();
     private final Map<String,List<Long>> tileChunkKeys=new HashMap<>();
@@ -246,7 +247,14 @@ final class NativeRenderRuntime {
     long behaviorCursor(String targetWorld){return behavior(targetWorld).cursor();}
     String admitBehavior(String targetWorld,String originalBatch){return behavior(targetWorld).admit(originalBatch);}
     void acknowledgeBehavior(String targetWorld,long committedThrough){behavior(targetWorld).applied(committedThrough);}
-    void releaseBehaviorSource(String targetWorld){thread();behaviorSources.remove(UUID.fromString(targetWorld));}
+    void releaseBehaviorSource(String targetWorld){thread();UUID id=UUID.fromString(targetWorld);var pump=behaviorPumps.remove(id);if(pump!=null)pump.close();behaviorSources.remove(id);}
+    void startBehaviorPump(String targetWorld,java.util.function.Function<String,String> authenticatedTransport,
+                           java.util.function.Consumer<String> atomicSourceCompiler,java.util.function.Consumer<Throwable> onFailure){
+        thread();UUID id=UUID.fromString(targetWorld);if(behaviorPumps.containsKey(id))throw new IllegalStateException("Native source pump already active");
+        var ingress=behavior(targetWorld);
+        var pump=new NativeBehaviorSourcePump(task->Bukkit.getScheduler().runTask(plugin,task),authenticatedTransport,ingress::cursor,ingress::admit,atomicSourceCompiler,ingress::applied,onFailure);
+        behaviorPumps.put(id,pump);pump.start();
+    }
 
     String drainDirty(String worldId,int budget) {
         thread();UUID world=UUID.fromString(worldId);var changes=dirty.drain(world,budget);
@@ -696,7 +704,7 @@ final class NativeRenderRuntime {
         pages.remove(key);
     }
     void close() {
-        behaviorSources.clear();
+        behaviorPumps.values().forEach(NativeBehaviorSourcePump::close);behaviorPumps.clear();behaviorSources.clear();
         thread();movingScenes.close();
         for (String key : List.copyOf(bound.keySet())) release(key);
         for(UUID uuid:List.copyOf(ownedGuiEffects.keySet()))releaseGuiEffectIfOwned(uuid);
