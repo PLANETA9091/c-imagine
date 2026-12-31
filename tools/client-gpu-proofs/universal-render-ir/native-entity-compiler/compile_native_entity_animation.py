@@ -86,7 +86,7 @@ def evalprog(pr,args,state):
    u,w=(v[i]for i in x);r=f({'add':lambda:u+w,'sub':lambda:u-w,'mul':lambda:u*w,'div':lambda:u/w}[op]())
   v.append(r)
  return poses
-programs={};obs=[];refused={}
+programs={};obs=[];refused={};transformWitnesses=[]
 for row in rows:
  for e in row['actualOriginalSourceModelAnimationCalls']:
   model=e['actualOriginalModelClass'];name=e['originalNativeMethod'];args=e['actualSourceMethodArgumentF32Bits'];key=(model,name,len(args));status={'model':model,'method':name,'sourceFrame':row['sourceFrame'],'sourceUUID':row['sourceUUID'],'rawArgumentF32Bits':args}
@@ -111,6 +111,10 @@ for row in rows:
       fromRest=evalprog(pr,args,{'sourceActualPartPoseState':pose})
       if fromRest.keys()==expected.keys() and all((x&0xffffffff)==(y&0xffffffff)for k in fromRest for x,y in zip(fromRest[k],expected[k])):
        status.update(immutableRestOnlyExact=True,immutableRestModelSHA256=h,immutableRestExactFloatBits=sum(map(len,expected.values())))
+       for p in matching[0]['actualPostRenderSourcePartPoses']:
+        path=p['path'];actualPose=p['sourcePostRenderPoseF32Bits']
+        if path in fromRest and all((x&0xffffffff)==(y&0xffffffff)for x,y in zip(fromRest[path],actualPose)):
+         transformWitnesses.append({'sourceFrame':row['sourceFrame'],'sourceUUID':row['sourceUUID'],'model':model,'path':path,'sourceProgramSHA256':h,'calculatedPoseBits':fromRest[path],'nativeOriginalLocalMatrixBits':p['nativeLocalTransformF32Bits'],'nativeOriginalNormalMatrixBits':p['nativeLocalNormalF32Bits']})
   except Exception as ex:
    refused[str(key)]=str(ex);status.update(admitted=False,reason=str(ex))
   obs.append(status)
@@ -121,4 +125,4 @@ programs={str(k):v for k,v in programs.items()if k in admitted}
 for e in obs:
  if e['admitted'] and (e['model'],e['method'],len(e['rawArgumentF32Bits']))not in admitted:e['admitted']=False;e['reason']='program revoked after another actual native invocation failed'
 proof={'scope':'Original source class-resource pure f32 model pose SSA, no source output keyframes. Native actual method raw arguments; pre-pose and exact source native sine LUT. Unknown dynamic calls refused.','nativeSineTableSHA256':sha(sinbytes),'programs':programs,'observations':obs,'refusedPrograms':refused,'admittedCalls':sum(e['admitted']for e in obs),'totalCalls':len(obs),'immutableRestOnlyExactSetupCalls':sum(e.get('immutableRestOnlyExact',False) and e['admitted']for e in obs),'immutableRestOnlyExactFloatBits':sum(e.get('immutableRestExactFloatBits',0)for e in obs if e['admitted']),'admittedPoseFloatBits':sum(e.get('posedFloatBits',0)for e in obs if e['admitted'])}
-(a.out/'entity-animation-ssa-proof.json').write_text(json.dumps(proof,indent=2));print({k:v for k,v in proof.items()if k not in ('programs','observations')})
+(a.out/'entity-local-transform-witnesses.json').write_text(json.dumps(transformWitnesses,indent=2));(a.out/'entity-animation-ssa-proof.json').write_text(json.dumps(proof,indent=2));print({k:v for k,v in proof.items()if k not in ('programs','observations')})
