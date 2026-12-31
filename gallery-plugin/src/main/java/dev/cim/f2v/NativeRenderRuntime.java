@@ -44,6 +44,12 @@ final class NativeRenderRuntime {
     private final Map<UUID, net.kyori.adventure.key.Key> ownedGuiEffects = new HashMap<>();
     private final Map<String, BoundPage> bound = new HashMap<>();
     private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
+    private final NativeRenderDirtyJournal dirty = new NativeRenderDirtyJournal();
+    private final java.util.Map<UUID,NativeBehaviorIngress> behaviorSources = new java.util.HashMap<>();
+    private final NativeMovingSceneLifecycle movingScenes = new NativeMovingSceneLifecycle();
+    private final Map<UUID,Map<Long,Set<String>>> activeRawTileChunks=new HashMap<>();
+    private final Map<String,List<Long>> tileChunkKeys=new HashMap<>();
+
     private final Set<UUID> offered = new HashSet<>(), ready = new HashSet<>();
 
     private record BoundPage(World world, MapView map, Object savedData, byte[] colors, Set<UUID> viewers, Map<String, ItemFrame> carriers) { }
@@ -195,6 +201,77 @@ final class NativeRenderRuntime {
         return catalogBindings.getOrDefault(uuid, Map.of()).get(logicalKey);
     }
 
+    private static long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
+    private Set<String> interested(World world,int x,int z){
+        var m=activeRawTileChunks.get(world.getUID());
+        if(m==null)return Set.of();
+        return m.getOrDefault(chunkKey(x>>4,z>>4),Set.of());
+    }
+    private void indexTile(String key,World world,NativeRawTileEncoder.Extent e){
+        var m=activeRawTileChunks.computeIfAbsent(world.getUID(),ignored->new HashMap<>());
+        var list=new ArrayList<Long>();
+        int minX=e.origin().x()>>4,maxX=(e.origin().x()+e.width()-1)>>4;
+        int minZ=e.origin().z()>>4,maxZ=(e.origin().z()+e.depth()-1)>>4;
+        for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++){
+            long k=chunkKey(x,z);m.computeIfAbsent(k,ignored->new HashSet<>()).add(key);list.add(k);
+        }
+        tileChunkKeys.put(key,List.copyOf(list));
+    }
+    private void unindexTile(String key,World world){
+        var keys=tileChunkKeys.remove(key);var m=activeRawTileChunks.get(world.getUID());
+        if(keys==null||m==null)return;
+        for(long k:keys){var set=m.get(k);if(set!=null){set.remove(key);if(set.isEmpty())m.remove(k);}}
+        if(m.isEmpty())activeRawTileChunks.remove(world.getUID());
+    }
+
+    /** Explicit actual source layer event; includes source creations outside a loaded tile. */
+    void markDirty(World world,int x,int y,int z,String originalCanonical) {
+        thread();dirty.mark(world.getUID(),x,y,z,originalCanonical);
+    }
+    /** Broad host physics events only invalidate active raw tile chunks; do not scan the world. */
+    void markHostDirty(World world,int x,int y,int z){
+        thread();if(!interested(world,x,z).isEmpty())dirty.mark(world.getUID(),x,y,z,null);
+    }
+    int dirtyCount(String worldId) {thread();return dirty.count(UUID.fromString(worldId));}
+    void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor){
+        thread();UUID target=UUID.fromString(targetWorld);if(Bukkit.getWorld(target)==null)throw new IllegalArgumentException("Unknown target world");
+        if(behaviorSources.containsKey(target))throw new IllegalStateException("Authoritative behavior source already bound");
+        behaviorSources.put(target,new NativeBehaviorIngress(new NativeBehaviorIngress.Scope(UUID.fromString(sourceWorld),lifetime,registry,resource),snapshotCursor));
+    }
+    private NativeBehaviorIngress behavior(String targetWorld){
+        thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;
+    }
+    long behaviorCursor(String targetWorld){return behavior(targetWorld).cursor();}
+    String admitBehavior(String targetWorld,String originalBatch){return behavior(targetWorld).admit(originalBatch);}
+    void acknowledgeBehavior(String targetWorld,long committedThrough){behavior(targetWorld).applied(committedThrough);}
+    void releaseBehaviorSource(String targetWorld){thread();behaviorSources.remove(UUID.fromString(targetWorld));}
+
+    String drainDirty(String worldId,int budget) {
+        thread();UUID world=UUID.fromString(worldId);var changes=dirty.drain(world,budget);
+        var out=new com.google.gson.JsonObject();out.addProperty("schema","cim-native-source-dirty-v1");
+        out.addProperty("world",world.toString());out.addProperty("highWatermark",changes.highWatermark());
+        out.addProperty("resyncRequired",changes.resyncRequired());
+        var cells=new com.google.gson.JsonArray();
+        for(var c:changes.changes()){
+            var row=new com.google.gson.JsonObject();row.addProperty("x",c.at().x());row.addProperty("y",c.at().y());row.addProperty("z",c.at().z());
+            row.addProperty("revision",c.revision());
+            if(c.originalCanonical()==null)row.add("originalCanonical",com.google.gson.JsonNull.INSTANCE);
+            else row.addProperty("originalCanonical",c.originalCanonical());
+            var active=new com.google.gson.JsonArray();World w=Bukkit.getWorld(world);
+            if(w!=null)for(String key:interested(w,c.at().x(),c.at().z())){
+                var encoder=rawTiles.get(key);
+                if(encoder==null)continue;var extent=encoder.extent();
+                if(c.at().x()>=extent.origin().x()&&c.at().x()<extent.origin().x()+extent.width()
+                    &&c.at().y()>=extent.origin().y()&&c.at().y()<extent.origin().y()+extent.height()
+                    &&c.at().z()>=extent.origin().z()&&c.at().z()<extent.origin().z()+extent.depth())active.add(key);
+            }
+            row.add("activeRawTiles",active);cells.add(row);
+        }
+        out.add("cells",cells);return out.toString();
+    }
+    void acknowledgeDirty(String worldId,long revision){thread();dirty.acknowledge(UUID.fromString(worldId),revision);}
+    void acknowledgeDirtyResync(String worldId,long revision){thread();dirty.acknowledgeResync(UUID.fromString(worldId),revision);}
+
     private Player viewer(String id) {
         Player p = Bukkit.getPlayer(UUID.fromString(id));
         if (p == null || !p.isOnline() || !ready.contains(p.getUniqueId())) {
@@ -310,6 +387,7 @@ final class NativeRenderRuntime {
         for (int i = 0; i < keys.length; i++) {
             require(keys[i]);
             if (rawTiles.containsKey(keys[i])) throw new IllegalStateException("Use authenticated native raw tile encoder");
+            if (movingScenes.ownsPage(keys[i])) throw new IllegalStateException("Use original native moving scene cohort");
             updates.add(new NativeRenderPageSession.Update(keys[i], expected[i], raw[i]));
         }
         pages.publish(packSha1, updates, this::sendCohort);
@@ -321,7 +399,10 @@ final class NativeRenderRuntime {
     long[] publishSparse(String packSha1, String[] keys, long[] expected,
                          int[][] rectangles, byte[][][] raw) throws Exception {
         thread();
-        for(String key:keys) if(rawTiles.containsKey(key)) throw new IllegalStateException("Use authenticated native raw tile encoder");
+        for(String key:keys) {
+            if(rawTiles.containsKey(key)) throw new IllegalStateException("Use authenticated native raw tile encoder");
+            if(movingScenes.ownsPage(key)) throw new IllegalStateException("Use original native moving scene cohort");
+        }
         return publishSparseInternal(packSha1, keys, expected, rectangles, raw);
     }
 
@@ -350,6 +431,75 @@ final class NativeRenderRuntime {
         return revisions;
     }
 
+    private NativeMovingSceneLifecycle.Identity sceneIdentity(String worldUuid,String dimension,String sourceLifetime,
+                String registrySha,String resourceGeneration,String scene,String parent){
+        UUID world=UUID.fromString(worldUuid);
+        World actual=Bukkit.getWorld(world);
+        if(actual==null||!actual.getKey().toString().equals(dimension))throw new IllegalArgumentException("Native moving scene world");
+        return new NativeMovingSceneLifecycle.Identity(world,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
+    }
+    private void verifyScenePages(NativeMovingSceneLifecycle.Identity identity,String[] keys){
+        for(String key:keys){
+            BoundPage page=require(key);
+            if(!page.world.getUID().equals(identity.world())||key.startsWith("viewer:")||rawTiles.containsKey(key))
+                throw new IllegalArgumentException("Native moving scene page must be a shared world original source pose page");
+        }
+    }
+
+    void registerMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
+                             String scene,String parent,long sourceTick,long sequence,String[] keys){
+        thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
+        verifyScenePages(id,keys);movingScenes.register(id,List.of(keys),sourceTick,sequence);
+    }
+    void attachMovingScenePages(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
+                                String scene,String parent,long sequence,String[] keys){
+        thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
+        verifyScenePages(id,keys);movingScenes.attachPages(id,sequence,List.of(keys));
+    }
+
+    /**
+     * Atomically send original source independent root/sublevel pose page
+     * updates. A client renderer may compute hierarchical transforms later;
+     * this bridge just validates original source scene membership/time and
+     * native page revisions. No geometry or collision is simulated here.
+     */
+    long[] publishMovingScenes(String packSha1,String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                               String resourceGeneration,String[] scenes,String[] parents,long[] priorSequence,long[] nextSequence,
+                               long[] sourceTick,String[] keys,int[] pageSceneSlots,long[] pageRevisions,
+                               int[][] rectangles,byte[][][] bytes)throws Exception{
+        thread();int n=scenes.length;
+        if(!pages.packSha1().equals(packSha1)||n==0||n>MAX_COHORT||parents.length!=n||priorSequence.length!=n||
+                nextSequence.length!=n||sourceTick.length!=n||pageSceneSlots.length!=keys.length||
+                keys.length!=pageRevisions.length||keys.length!=rectangles.length||keys.length!=bytes.length)
+            throw new IllegalArgumentException("Original source scene cohort extent/pack");
+        List<List<String>> pageKeys=new ArrayList<>(n);for(int i=0;i<n;i++)pageKeys.add(new ArrayList<>());
+        for(int i=0;i<keys.length;i++){
+            int slot=pageSceneSlots[i];if(slot<0||slot>=n)throw new IllegalArgumentException("Native source scene slot");
+            pageKeys.get(slot).add(keys[i]);
+        }
+        List<NativeMovingSceneLifecycle.Frame> frames=new ArrayList<>(n);
+        for(int i=0;i<n;i++){
+            var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scenes[i],parents[i]);
+            verifyScenePages(id,pageKeys.get(i).toArray(String[]::new));
+            frames.add(new NativeMovingSceneLifecycle.Frame(id,priorSequence[i],nextSequence[i],sourceTick[i],pageKeys.get(i)));
+        }
+        var plan=movingScenes.prepare(frames);
+        try{
+            long[] ack=publishSparseInternal(packSha1,keys,pageRevisions,rectangles,bytes);
+            movingScenes.commit(plan);return ack;
+        }catch(Exception failure){movingScenes.abort(plan);throw failure;}
+    }
+    void reparentMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
+                             String scene,String parent,String nextParent,long expectedSequence,long nextSequence,long tick){
+        thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
+        movingScenes.reparent(id,nextParent,expectedSequence,nextSequence,tick);
+    }
+    void releaseMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
+                            String scene,String parent,long sequence){
+        thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
+        for(String key:movingScenes.release(id,sequence))release(key);
+    }
+
     /** Bind an actual compiler-authorized original raw source tile to its existing stable map. */
     void bindRawTile(String key, String worldUuid, String dimension, String sourceLifetime, String registrySha,
                      int registryCount, String resourceGenerationSha, byte[] palette, int[] mutableRanges,
@@ -357,7 +507,7 @@ final class NativeRenderRuntime {
         thread();
         BoundPage p = require(key);
         if (!p.world.getUID().toString().equals(worldUuid) || !p.world.getKey().toString().equals(dimension)
-                || rawTiles.containsKey(key) || channelNames.length != channelSpecs.length || channelNames.length > 64) {
+                || movingScenes.ownsPage(key) || rawTiles.containsKey(key) || channelNames.length != channelSpecs.length || channelNames.length > 64) {
             throw new IllegalArgumentException("Native raw tile world/source/channel binding");
         }
         var id = new NativeRawTileEncoder.Identity(worldUuid, dimension, sourceLifetime, registrySha,
@@ -371,6 +521,7 @@ final class NativeRenderRuntime {
         var tile = new NativeRawTileEncoder(id, pages.snapshot(key).colors(), palette, mutableRanges,
                 staticBankSha, channels, pages.revision(key));
         rawTiles.put(key, tile);
+        indexTile(key,p.world,tile.extent());
     }
 
     /**
@@ -463,7 +614,9 @@ final class NativeRenderRuntime {
             // its encoder must be rebound before publishing any more input.
             for(int i=0;i<planned.size();i++){
                 try{tiles.get(i).abort(planned.get(i));}catch(RuntimeException ignored){}
-                if(pages.revision(keys[i])!=tiles.get(i).transportRevision())rawTiles.remove(keys[i]);
+                if(pages.revision(keys[i])!=tiles.get(i).transportRevision()){
+                    rawTiles.remove(keys[i]);unindexTile(keys[i],require(keys[i]).world);
+                }
             }
             throw failure;
         }
@@ -532,15 +685,20 @@ final class NativeRenderRuntime {
     }
 
     void release(String key) {
-        thread(); rawTiles.remove(key); BoundPage p = bound.remove(key);
-        if (p != null) for (ItemFrame f : p.carriers.values()) f.remove();
+        thread();if(movingScenes.ownsPage(key))throw new IllegalStateException("Release original source scene before its pages");
+        rawTiles.remove(key); BoundPage p = bound.remove(key);
+        if (p != null) {
+            unindexTile(key,p.world);
+            for (ItemFrame f : p.carriers.values()) f.remove();
+        }
         pages.remove(key);
     }
     void close() {
-        thread();
+        behaviorSources.clear();
+        thread();movingScenes.close();
         for (String key : List.copyOf(bound.keySet())) release(key);
         for(UUID uuid:List.copyOf(ownedGuiEffects.keySet()))releaseGuiEffectIfOwned(uuid);
-        ready.clear(); offered.clear(); catalogBindings.clear();
+        ready.clear(); offered.clear(); catalogBindings.clear(); dirty.close(); activeRawTileChunks.clear(); tileChunkKeys.clear();
     }
 
     /**

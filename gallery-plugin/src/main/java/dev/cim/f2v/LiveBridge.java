@@ -156,14 +156,22 @@ final class LiveBridge {
             forgetPlacedState(block);
             return;
         }
-        placedStates.put(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()), state);
+        String previous=placedStates.put(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()), state);
         block.getChunk().getPersistentDataContainer().set(stateKey(block), PersistentDataType.STRING, state);
+        if (!java.util.Objects.equals(previous,state) && plugin instanceof GalleryPlugin gallery && gallery.nativeRendererEnabled()) {
+            gallery.nativeRendererMarkSourceDirty(block.getWorld().getUID().toString(),block.getX(),block.getY(),block.getZ(),state);
+        }
     }
 
     /** The block at {@code block} is broken, replaced or gone: its kept state goes with it. */
     void forgetPlacedState(org.bukkit.block.Block block) {
-        placedStates.remove(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
-        block.getChunk().getPersistentDataContainer().remove(stateKey(block));
+        String previous=placedStates.remove(where(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
+        var pdc=block.getChunk().getPersistentDataContainer();
+        boolean persisted=pdc.has(stateKey(block),PersistentDataType.STRING);
+        pdc.remove(stateKey(block));
+        if((previous!=null||persisted)&&plugin instanceof GalleryPlugin gallery&&gallery.nativeRendererEnabled()){
+            gallery.nativeRendererMarkSourceDirty(block.getWorld().getUID().toString(),block.getX(),block.getY(),block.getZ(),null);
+        }
     }
 
     /** The state the layer's facade holds at {@code block} (its full state text), or null when it holds none. */

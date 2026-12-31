@@ -1,0 +1,86 @@
+package dev.cim.f2v;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Scoped, authentic native simulation delta admission. The host cannot turn
+ * a partial assembly or partial block transaction into a visible commit.
+ * Does not simulate source physics or replace native collision carriers.
+ */
+final class NativeBehaviorIngress {
+    record Scope(UUID sourceWorld,String lifetime,String registrySha,String resourceSha) {
+        Scope {
+            if(sourceWorld==null||lifetime==null||lifetime.isBlank()||lifetime.length()>128
+                    ||registrySha==null||!registrySha.matches("[0-9a-f]{64}")
+                    ||resourceSha==null||!resourceSha.matches("[0-9a-f]{64}"))
+                throw new IllegalArgumentException("Invalid authoritative behavior identity");
+        }
+        void check(JsonObject row) {
+            if(!sourceWorld.toString().equals(row.get("worldUUID").getAsString())
+                    ||!lifetime.equals(row.get("sourceLifetime").getAsString())
+                    ||!registrySha.equals(row.get("registrySHA256").getAsString())
+                    ||!resourceSha.equals(row.get("resourceGenerationSHA256").getAsString()))
+                throw new IllegalArgumentException("Foreign native simulation identity");
+        }
+    }
+    private final Scope scope;
+    private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
+    private long cursor, applied, offered, lastServerTick=-1;
+    private int pendingChars;
+    private boolean requiresSnapshot;
+    private final ArrayList<JsonObject> pending=new ArrayList<>();
+    private JsonObject commit;
+    NativeBehaviorIngress(Scope scope,long verifiedSnapshotCursor) {
+        this.scope=scope;
+        if(verifiedSnapshotCursor<0)throw new IllegalArgumentException("Invalid verified snapshot cursor");
+        cursor=applied=offered=verifiedSnapshotCursor;
+    }
+    long cursor(){return cursor;}
+    long applied(){return applied;}
+    boolean requiresSnapshot(){return requiresSnapshot;}
+    /** Acknowledge only after the external source compiler commits all scene/block/menu changes together. */
+    void applied(long through){
+        if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
+        applied=through;commit=null;pending.clear();pendingChars=0;
+    }
+    /** Returns the next complete commit; unconsumed rows must be re-polled. */
+    String admit(String raw){
+        if(requiresSnapshot)throw new IllegalStateException("Native behavior requires scoped resnapshot");
+        if(commit!=null)return commit.toString();
+        try {
+            if(raw==null||raw.length()>MAX_JSON)throw new IllegalArgumentException("Native source batch extent");
+            JsonObject batch=JsonParser.parseString(raw).getAsJsonObject();
+            if(!"cim.native-behavior-delta.v1".equals(batch.get("schema").getAsString())
+                    ||!"ok".equals(batch.get("status").getAsString())||batch.get("after").getAsLong()!=cursor)
+                throw new IllegalArgumentException("Native source cursor or source gap");
+            JsonArray events=batch.getAsJsonArray("events");
+            long high=batch.get("highWater").getAsLong();
+            if(events.size()>MAX_BATCH||high<cursor)throw new IllegalArgumentException("Native source range");
+            for(var value:events){
+                JsonObject row=value.getAsJsonObject();scope.check(row);
+                long seq=row.get("sequence").getAsLong(),tick=row.get("sourceTick").getAsLong(), serverTick=row.get("sourceServerTick").getAsLong();
+                String event=row.get("event").getAsString();
+                if(seq!=cursor+1||seq>high||tick<0||serverTick<lastServerTick||event.isBlank()||event.equals("gap"))
+                    throw new IllegalArgumentException("Invalid native behavior sequence");
+                cursor=seq;lastServerTick=serverTick;
+                if(event.equals("tick-commit")){
+                    if(!row.has("cohortComplete")||!row.get("cohortComplete").getAsBoolean())throw new IllegalArgumentException("Incomplete native tick cohort");
+                    var result=new JsonObject();result.addProperty("schema","cim-native-behavior-cohort-v1");
+                    result.addProperty("through",seq);result.addProperty("sourceTick",tick);
+                    var rows=new JsonArray();pending.forEach(rows::add);result.add("events",rows);
+                    result.add("commit",row.deepCopy());offered=seq;commit=result;
+                    return result.toString();
+                }
+                pendingChars=Math.addExact(pendingChars,row.toString().length());
+                if(pending.size()>=CAP||pendingChars>MAX_JSON)throw new IllegalArgumentException("Native behavior cohort overflow");
+                pending.add(row.deepCopy());
+            }
+            return null;
+        }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;throw refused;}
+    }
+}

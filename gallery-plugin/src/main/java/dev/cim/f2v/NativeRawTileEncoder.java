@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Source-authoritative native renderer ABI4 raw tile values publisher.
+ * Source-authoritative native renderer ABI4/5 raw tile values publisher.
  *
  * The source adapter supplies original registry state IDs (+1), exact native
  * sky/block, light-block/emission/optical flags and raw source shade float
@@ -33,7 +33,8 @@ import java.util.TreeMap;
 public final class NativeRawTileEncoder {
     public static final int PAGE_BYTES = 16384, MAP_WIDTH = 128, BASE = 192;
     private static final long U32 = 0xffffffffL;
-    private static final int MAGIC = 0x43494d43, RESIDENT = 0x43495253;
+    private static final int MAGIC = 0x43494d43, RESIDENT = 0x43495253, POSE_MAGIC = 0x43494d53;
+    private static final int[] POSE_GUARDS={191,42,157,83,3,179,62,7};
     private static final int MAX_RECTANGLES = 128;
 
     public record Identity(String worldUuid, String dimension, String sourceLifetime,
@@ -74,6 +75,7 @@ public final class NativeRawTileEncoder {
     }
     public record Pos(int x, int y, int z) { }
     public record Extent(Pos origin,int width,int height,int depth) { }
+    public Extent extent(){return new Extent(new Pos(ox,oy,oz),nx,ny,nz);}
     public record CellUpdate(Pos position, Cell cell) {
         public CellUpdate { Objects.requireNonNull(position); Objects.requireNonNull(cell); }
     }
@@ -126,12 +128,13 @@ public final class NativeRawTileEncoder {
         private final Map<Integer,Integer> cellIndexes;
         private final List<UnboundRoot> unbound;
         private final int nextCount;
+        private final long[] nextPose;
         private Plan(NativeRawTileEncoder owner, long old, long next, long rev,
                      List<Rect> rectangles, Map<Integer,Byte> writes, List<Cell> appended,
-                     Map<Integer,Integer> indexes, List<UnboundRoot> unbound, int nextCount) {
+                     Map<Integer,Integer> indexes, List<UnboundRoot> unbound, int nextCount, long[] pose) {
             this.owner=owner;priorEpoch=old;nextEpoch=next;expectedTransportRevision=rev;
             this.writes=Map.copyOf(writes);this.appended=List.copyOf(appended);
-            cellIndexes=Map.copyOf(indexes);this.unbound=List.copyOf(unbound);this.nextCount=nextCount;
+            cellIndexes=Map.copyOf(indexes);this.unbound=List.copyOf(unbound);this.nextCount=nextCount;nextPose=pose==null?null:pose.clone();
             rectangleRows=new int[rectangles.size()][4];rectangleBytes=new byte[rectangles.size()][];
             for(int i=0;i<rectangles.size();i++){Rect r=rectangles.get(i);rectangleRows[i]=new int[]{r.x,r.y,r.w,r.h};rectangleBytes[i]=r.bytes.clone();}
         }
@@ -158,6 +161,8 @@ public final class NativeRawTileEncoder {
     private final long[] header = new long[25];
     private final int ox,oy,oz,nx,ny,nz,cellCount,dictStart,dictCapacity,staticStart,staticEnd;
     private final int[] indexes;
+    private int poseOffset=-1;
+    private long[] lastPose;
     private final List<Cell> dictionary = new ArrayList<>();
     private final Map<Cell,Integer> dictionaryIds = new HashMap<>();
     private final Map<Integer,Set<Integer>> roots = new HashMap<>();
@@ -170,14 +175,14 @@ public final class NativeRawTileEncoder {
                                 List<Channel> compilerRawChannels, long initialTransportRevision) {
         this.identity=Objects.requireNonNull(identity);requireDigest(expectedStaticProgramSha256);
         Objects.requireNonNull(baselineNativeBytes);Objects.requireNonNull(nativePalette);
-        if(baselineNativeBytes.length!=PAGE_BYTES||nativePalette.length!=BASE||initialTransportRevision<0) fail("Native ABI4 page/palette/revision extent");
+        if(baselineNativeBytes.length!=PAGE_BYTES||nativePalette.length!=BASE||initialTransportRevision<0) fail("Native ABI4/5 page/palette/revision extent");
         palette=nativePalette.clone();raw=baselineNativeBytes.clone();
         Arrays.fill(inverse,-1);for(int i=0;i<BASE;i++){int b=palette[i]&255;if(inverse[b]>=0)fail("Native palette not bijective");inverse[b]=i;}
         for(byte b:raw)if(inverse[b&255]<0)fail("Unknown native packet palette byte");
         if(mutableRanges.length%2!=0)fail("Invalid raw mutable ranges");ranges=mutableRanges.clone();
         int last=0;for(int i=0;i<ranges.length;i+=2){int a=ranges[i],b=ranges[i+1];if(a<last||a<0||b<=a||b>PAGE_BYTES)fail("Invalid raw mutable ranges order");mutable.set(a,b);last=b;}
         for(int i=0;i<25;i++)header[i]=decode(raw,5*i,5);
-        if(header[0]!=MAGIC||header[1]!=4||header[10]!=1||header[2]==0||header[24]!=fnv(header,24))fail("Native ABI4 header/checksum/index width");
+        if(header[0]!=MAGIC||(header[1]!=4&&header[1]!=5)||header[10]!=1||header[2]==0||header[24]!=fnv(header,24))fail("Native ABI4/5 header/checksum/index width");
         epoch=header[2];transportRevision=initialTransportRevision;
         ox=(int)header[3];oy=(int)header[4];oz=(int)header[5];
         nx=dimension(header[6]);ny=dimension(header[7]);nz=dimension(header[8]);
@@ -219,10 +224,17 @@ public final class NativeRawTileEncoder {
     }
 
     private void parseResidentRoots(){
-        int dispatch=bound(decode(raw,125,3));if(dispatch<staticStart||dispatch+65>staticEnd)fail("Native resident dispatch extent");
-        long[] r=new long[13];for(int i=0;i<13;i++)r[i]=decode(raw,dispatch+i*5,5);
-        if(r[0]!=RESIDENT||r[1]!=2||r[12]!=fnv(r,12)||r[2]<1||r[2]>6||r[3]<1||r[3]>192||r[10]!=staticEnd)fail("Native resident table identity/extent");
-        int inst=bound(r[6]),variants=bound(r[7]);if(inst!=dispatch+65||variants!=inst+25*(int)r[2]||variants+25*(int)r[3]>staticEnd)fail("Native resident row extent");
+        int dispatch=bound(decode(raw,125,3));boolean moving=header[1]==5;int words=moving?16:13;
+        if(dispatch<staticStart||dispatch+5*words>staticEnd)fail("Native resident dispatch extent");
+        long[] r=new long[words];for(int i=0;i<words;i++)r[i]=decode(raw,dispatch+i*5,5);
+        if(r[0]!=RESIDENT||r[1]!=(moving?3:2)||r[words-1]!=fnv(r,words-1)||r[2]<1||r[2]>6||r[3]<1||r[3]>192||r[10]!=staticEnd)fail("Native resident table identity/extent");
+        if(moving){poseOffset=bound(r[12]);if(poseOffset%128!=0||poseOffset<128+cellCount||poseOffset+256>dictStart||r[13]==0||r[14]==0)fail("Native scene pose row extent/binding");
+            // Fixed guards and the full source pose row are transport data;
+            // immutable program identity separately binds this scene lifetime.
+            requireMutable(poseOffset+8,poseOffset+248);lastPose=decodePose(Arrays.copyOfRange(raw,poseOffset,poseOffset+256));
+            if(lastPose[46]!=r[13]||lastPose[11]!=r[14])fail("Native scene pose generation/binding differs from immutable program bank");
+        }
+        int inst=bound(r[6]),variants=bound(r[7]);if(inst!=dispatch+5*words||variants!=inst+25*(int)r[2]||variants+25*(int)r[3]>staticEnd)fail("Native resident row extent");
         for(int i=0;i<(int)r[2];i++){
             int at=inst+25*i;Pos p=new Pos((int)decode(raw,at,5),(int)decode(raw,at+5,5),(int)decode(raw,at+10,5));
             int first=(int)decode(raw,at+15,5),n=(int)decode(raw,at+20,5);if(first<0||n<=0||first+n>r[3])fail("Native resident variant extent");
@@ -232,12 +244,40 @@ public final class NativeRawTileEncoder {
         }
     }
     public Identity identity(){return identity;}
-    public Extent extent(){return new Extent(new Pos(ox,oy,oz),nx,ny,nz);}
     public synchronized long sourceEpoch(){return epoch;}
     public synchronized long transportRevision(){return transportRevision;}
     public synchronized byte[] rawSnapshot(){return raw.clone();}
     public int[] mutableRanges(){return ranges.clone();}
+    public boolean contains(Pos p){long x=(long)p.x-ox,y=(long)p.y-oy,z=(long)p.z-oz;return x>=0&&x<nx&&y>=0&&y<ny&&z>=0&&z<nz;}
+    public int cellCount(){return cellCount;}
+    public Pos coordinate(int i){if(i<0||i>=cellCount)fail("Source tile cell ordinal");return position(i);}
+    public synchronized Cell rawCell(Pos p){return dictionary.get(indexes[cellIndex(p)]);}
+
     public synchronized int opticalDictionarySize(){return dictionary.size();}
+    public boolean moving(){return poseOffset>=0;}
+    public int poseOffset(){return poseOffset;}
+    public synchronized long[] rawPoseWords(){if(lastPose==null)throw new IllegalStateException("Not a moving source page");return lastPose.clone();}
+    // Current stock moving shader explicitly admits native headless physical
+    // endpoints and exact held original rendered endpoints, not an invented
+    // clock or arbitrary nested parent transform. New live interpolating ABI
+    // must be separately capability-admitted.
+    private long[] decodePose(byte[] b){
+        if(b.length!=256)fail("Native moving pose extent");
+        for(int i=0;i<8;i++)if(inverse[b[i]&255]!=POSE_GUARDS[i]||inverse[b[248+i]&255]!=POSE_GUARDS[7-i])fail("Native moving pose guards");
+        long[] q=new long[48];for(int i=0;i<48;i++)q[i]=decode(b,8+5*i,5);
+        if(q[0]!=POSE_MAGIC||q[1]!=1||q[2]==0||q[2]==U32||q[3]!=U32||q[4]==0||q[6]!=0||q[8]!=0||q[5]>q[7]||q[10]!=U32||q[11]==0||q[46]==0||q[47]!=fnv(q,47))fail("Native moving pose identity/clock/checksum");
+        if(q[9]!=0xa01&&q[9]!=0xf03)fail("Unsupported native moving pose operation");
+        if(q[9]==0xf03)for(int i=0;i<16;i++)if(q[12+i]!=q[28+i])fail("Native held source pose endpoints differ");
+        for(int off:new int[]{12,28}){
+            int x=(int)q[off],y=(int)q[off+1],z=(int)q[off+2];if(x< -30000000||x>30000000||y< -4096||y>4096||z< -30000000||z>30000000)fail("Native source absolute position domain");
+            for(int i=3;i<6;i++){float f=Float.intBitsToFloat((int)q[off+i]);if(!Float.isFinite(f)||f<0||f>1)fail("Native source position fraction");}
+            double norm=0;for(int i=6;i<10;i++){float f=Float.intBitsToFloat((int)q[off+i]);if(!Float.isFinite(f))fail("Native source quaternion");norm+=(double)f*f;}
+            if(Math.abs(norm-1)>5e-7)fail("Native source quaternion norm domain");
+            for(int i=10;i<13;i++)if(q[off+i]!=Float.floatToRawIntBits(1f))fail("Unqualified moving source scale");
+            for(int i=13;i<16;i++){float f=Float.intBitsToFloat((int)q[off+i]);if(!Float.isFinite(f)||Math.abs(f)>32768)fail("Native source rebased pivot domain");}
+        }
+        return q;
+    }
     /** All resident source raw state candidate IDs, not currently selected programs. */
     public Map<Pos,Set<Integer>> residentStateCandidates(){
         Map<Pos,Set<Integer>> out=new LinkedHashMap<>();roots.forEach((i,set)->out.put(position(i),set));return Collections.unmodifiableMap(out);
@@ -245,15 +285,33 @@ public final class NativeRawTileEncoder {
 
     public synchronized Plan prepare(Identity sourceAuthority,long expectedSourceEpoch,long nextSourceEpoch,
                                      List<CellUpdate> sourceCells,List<ChannelUpdate> sourceRawInputs) {
+        return prepare(sourceAuthority,expectedSourceEpoch,nextSourceEpoch,sourceCells,sourceRawInputs,null);
+    }
+    /** Raw source pose bytes use exact authenticated ABI5 original scene
+     * generation, root alias and original endpoint inputs. Pose-only changes
+     * keep the raw geometry revision, yet advance the native map transport. */
+    public synchronized Plan prepare(Identity sourceAuthority,long expectedSourceEpoch,long nextSourceEpoch,
+                                     List<CellUpdate> sourceCells,List<ChannelUpdate> sourceRawInputs,byte[] nativePose) {
         if(pending!=null)throw new IllegalStateException("Native raw source cohort already prepared");
         if(!identity.equals(sourceAuthority))fail("Source world/lifetime/registry/resource identity mismatch");
-        if(expectedSourceEpoch!=epoch||nextSourceEpoch<=epoch||nextSourceEpoch>U32)fail("Stale/nonmonotonic native source epoch");
+        Objects.requireNonNull(sourceCells);Objects.requireNonNull(sourceRawInputs);
+        boolean poseOnly=nextSourceEpoch==epoch&&nativePose!=null&&sourceCells.isEmpty();
+        if(expectedSourceEpoch!=epoch||(!poseOnly&&nextSourceEpoch<=epoch)||nextSourceEpoch>U32)fail("Stale/nonmonotonic native source epoch");
+        if(nativePose!=null&&lastPose==null)fail("Source pose outside admitted moving native tile");
+        if(lastPose!=null&&nativePose==null)fail("Moving native tile requires one atomic current raw pose receipt");
+        long[] q=null;if(nativePose!=null){q=decodePose(nativePose);
+            if(q[2]!=lastPose[2]||q[3]!=lastPose[3]||q[11]!=lastPose[11]||q[46]!=lastPose[46]||q[9]!=lastPose[9])fail("Moving source lifetime/root/operation changed");
+            if(q[4]<lastPose[4]||q[7]<lastPose[7]||(poseOnly&&q[7]==lastPose[7])||q[5]<lastPose[5])fail("Stale movement source revision/tick");
+            if(poseOnly&&q[4]!=lastPose[4])fail("Moving geometry changed without source raw epoch");
+        }
         Objects.requireNonNull(sourceCells);Objects.requireNonNull(sourceRawInputs);
         // Sort by native cell order: deterministic dictionary append even if
         // source events arrive in arbitrary position order.
         TreeMap<Integer,Cell> changed=new TreeMap<>();
-        for(CellUpdate q:sourceCells){int i=cellIndex(q.position);if(changed.put(i,q.cell)!=null)fail("Duplicate source cell update");}
-        TreeMap<Integer,Byte> writes=new TreeMap<>();Map<Cell,Integer> newIds=new HashMap<>();
+        for(CellUpdate cellUpdate:sourceCells){int i=cellIndex(cellUpdate.position);if(changed.put(i,cellUpdate.cell)!=null)fail("Duplicate source cell update");}
+        TreeMap<Integer,Byte> writes=new TreeMap<>();
+        if(nativePose!=null)for(int i=8;i<248;i++)putByte(writes,poseOffset+i,nativePose[i]);
+        Map<Cell,Integer> newIds=new HashMap<>();
         List<Cell> appended=new ArrayList<>();Map<Integer,Integer> indexWrites=new HashMap<>();List<UnboundRoot> unbound=new ArrayList<>();
         for(var e:changed.entrySet()){
             int i=e.getKey();Cell c=e.getValue();if(c.statePlusOne()>identity.sourceRegistryStateCount())fail("Source raw state outside authenticated original registry");Integer id=dictionaryIds.get(c);
@@ -284,7 +342,7 @@ public final class NativeRawTileEncoder {
         long[] h=header.clone();h[2]=nextSourceEpoch;h[11]=dictionary.size()+appended.size();h[24]=fnv(h,24);
         putWord(writes,10,5,h[2]);putWord(writes,55,5,h[11]);putWord(writes,120,5,h[24]);
         List<Rect> rects=rectangles(writes);
-        pending=new Plan(this,epoch,nextSourceEpoch,transportRevision,rects,writes,appended,indexWrites,unbound,(int)h[11]);return pending;
+        pending=new Plan(this,epoch,nextSourceEpoch,transportRevision,rects,writes,appended,indexWrites,unbound,(int)h[11],q);return pending;
     }
 
     /** Only call after successful exact native Gallery sparse cohort acknowledgement. */
@@ -295,7 +353,7 @@ public final class NativeRawTileEncoder {
         for(var e:p.writes.entrySet())raw[e.getKey()]=e.getValue();
         for(Cell c:p.appended){dictionaryIds.put(c,dictionary.size());dictionary.add(c);}
         p.cellIndexes.forEach((i,v)->indexes[i]=v);
-        epoch=p.nextEpoch;transportRevision=actualTransportRevision;header[2]=epoch;header[11]=p.nextCount;header[24]=fnv(header,24);pending=null;
+        epoch=p.nextEpoch;transportRevision=actualTransportRevision;header[2]=epoch;header[11]=p.nextCount;header[24]=fnv(header,24);if(p.nextPose!=null)lastPose=p.nextPose.clone();pending=null;
     }
     public synchronized void abort(Plan p){if(p!=pending||p==null||p.owner!=this)fail("Native raw source plan ownership");pending=null;}
 
@@ -320,7 +378,13 @@ public final class NativeRawTileEncoder {
         List<Span> spans=new ArrayList<>();int start=-1,last=-1;
         for(int at:writes.keySet()){
             if(start<0){start=last=at;continue;}
-            if(at==last+1&&at/MAP_WIDTH==start/MAP_WIDTH){last=at;continue;}
+            // Moving pose/environment words have scattered base192 digits.
+            // Merge only short gaps inside an admitted raw range; a native
+            // patch header costs at least several bytes, so this avoids
+            // dozens of tiny native map packets per source motion cohort.
+            // Preserve exact single-byte static raw ABI4 behavior.
+            boolean near=at==last+1||(moving()&&at-last-1<=12&&mutable.nextClearBit(last+1)>=at);
+            if(near&&at/MAP_WIDTH==start/MAP_WIDTH){last=at;continue;}
             spans.add(new Span(start%MAP_WIDTH,start/MAP_WIDTH,last-start+1,1));start=last=at;
         }
         if(start>=0)spans.add(new Span(start%MAP_WIDTH,start/MAP_WIDTH,last-start+1,1));

@@ -745,6 +745,36 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         nativeRendererRequired().detachCarrier(pageKey, carrierKey);
     }
 
+    /** Original Sable/Create moving scene lease; server physics remains original-source authoritative. */
+    public void nativeRendererRegisterMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                                                   String resourceGeneration,String scene,String parent,long sourceTick,
+                                                   long sequence,String[] pageKeys){
+        nativeRendererRequired().registerMovingScene(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,
+                scene,parent,sourceTick,sequence,pageKeys);
+    }
+    public void nativeRendererAttachMovingScenePages(String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                                                      String resourceGeneration,String scene,String parent,long sequence,String[] pageKeys){
+        nativeRendererRequired().attachMovingScenePages(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,
+                scene,parent,sequence,pageKeys);
+    }
+    public long[] nativeRendererPublishMovingScenes(String packSha1,String worldUuid,String dimension,String sourceLifetime,
+                                                   String registrySha,String resourceGeneration,String[] scenes,String[] parents,
+                                                   long[] priorSequence,long[] nextSequence,long[] sourceTick,String[] pageKeys,
+                                                   int[] pageSceneSlots,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
+        return nativeRendererRequired().publishMovingScenes(packSha1,worldUuid,dimension,sourceLifetime,registrySha,
+                resourceGeneration,scenes,parents,priorSequence,nextSequence,sourceTick,pageKeys,pageSceneSlots,pageRevisions,rectangles,bytes);
+    }
+    public void nativeRendererReparentMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                                                   String resourceGeneration,String scene,String parent,String nextParent,
+                                                   long expectedSequence,long nextSequence,long tick){
+        nativeRendererRequired().reparentMovingScene(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,
+                scene,parent,nextParent,expectedSequence,nextSequence,tick);
+    }
+    public void nativeRendererReleaseMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,
+                                                  String resourceGeneration,String scene,String parent,long sequence){
+        nativeRendererRequired().releaseMovingScene(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent,sequence);
+    }
+
     /** Bind a compiler-certified native raw optical tile to the live map session. */
     public void nativeRendererBindRawTile(String key,String worldUuid,String dimension,String sourceLifetime,
                                           String registrySha,int registryCount,String resourceGenerationSha,
@@ -770,6 +800,67 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                                                 String[][] channelNames,long[][][] rawChannelWords) throws Exception {
         return nativeRendererRequired().publishRawTiles(packSha1,worldUuid,dimension,sourceLifetime,registrySha,
                 registryCount,resourceGenerationSha,keys,priorEpochs,nextEpochs,rows,channelNames,rawChannelWords);
+    }
+
+    /** Actual source/world mutation event. Null source state is a re-read, never fabricated air. */
+    public void nativeRendererMarkSourceDirty(String worldUuid,int x,int y,int z,String originalCanonical) {
+        if(nativeRenderer==null)return;
+        World world=Bukkit.getWorld(java.util.UUID.fromString(worldUuid));
+        if(world==null)throw new IllegalArgumentException("Unknown native raw source world");
+        nativeRenderer.markDirty(world,x,y,z,originalCanonical);
+    }
+
+    /** Bind only after the external compiler verifies and installs a complete authoritative source snapshot. */
+    public void nativeRendererBindBehaviorSource(String targetWorld,String sourceWorld,String sourceLifetime,
+                                                 String registrySha,String resourceGeneration,long verifiedSnapshotCursor) {
+        nativeRendererRequired().bindBehaviorSource(targetWorld,sourceWorld,sourceLifetime,registrySha,resourceGeneration,verifiedSnapshotCursor);
+    }
+    public long nativeRendererBehaviorCursor(String targetWorld){return nativeRendererRequired().behaviorCursor(targetWorld);}
+    /** Returns one complete original source tick cohort, or null until commit arrives. */
+    public String nativeRendererAdmitBehavior(String targetWorld,String originalBatch){return nativeRendererRequired().admitBehavior(targetWorld,originalBatch);}
+    /** Call after successful atomic host application; then acknowledge the source ledger. */
+    public void nativeRendererAcknowledgeBehavior(String targetWorld,long committedThrough){nativeRendererRequired().acknowledgeBehavior(targetWorld,committedThrough);}
+    public void nativeRendererReleaseBehaviorSource(String targetWorld){nativeRendererRequired().releaseBehaviorSource(targetWorld);}
+
+    public int nativeRendererDirtyCount(String worldUuid) { return nativeRendererRequired().dirtyCount(worldUuid); }
+
+    public String nativeRendererDrainSourceDirty(String worldUuid,int budget) {
+        return nativeRendererRequired().drainDirty(worldUuid,budget);
+    }
+
+    public void nativeRendererAcknowledgeSourceDirty(String worldUuid,long revision) {
+        nativeRendererRequired().acknowledgeDirty(worldUuid,revision);
+    }
+
+    public void nativeRendererAcknowledgeSourceResync(String worldUuid,long revision) {
+        nativeRendererRequired().acknowledgeDirtyResync(worldUuid,revision);
+    }
+
+    /** Ordinary game world changes invalidate raw tile inputs without scanning the world. */
+    @EventHandler(priority=org.bukkit.event.EventPriority.MONITOR,ignoreCancelled=true)
+    public void onNativeRendererBlockPlaced(org.bukkit.event.block.BlockPlaceEvent event) {
+        if(nativeRenderer!=null){
+            Block at=event.getBlockPlaced();nativeRenderer.markDirty(at.getWorld(),at.getX(),at.getY(),at.getZ(),null);
+        }
+    }
+
+    @EventHandler(priority=org.bukkit.event.EventPriority.MONITOR,ignoreCancelled=true)
+    public void onNativeRendererBlockBroken(org.bukkit.event.block.BlockBreakEvent event) {
+        if(nativeRenderer!=null){
+            Block at=event.getBlock();nativeRenderer.markDirty(at.getWorld(),at.getX(),at.getY(),at.getZ(),null);
+        }
+    }
+
+    /** Native host state/light invalidation on active raw tiles only. */
+    @EventHandler(priority=org.bukkit.event.EventPriority.MONITOR,ignoreCancelled=true)
+    public void onNativeRendererPhysics(org.bukkit.event.block.BlockPhysicsEvent event) {
+        if(nativeRenderer!=null){Block at=event.getBlock();nativeRenderer.markHostDirty(at.getWorld(),at.getX(),at.getY(),at.getZ());}
+    }
+    @EventHandler(priority=org.bukkit.event.EventPriority.MONITOR)
+    public void onNativeRendererRedstone(org.bukkit.event.block.BlockRedstoneEvent event) {
+        if(nativeRenderer!=null&&event.getOldCurrent()!=event.getNewCurrent()){
+            Block at=event.getBlock();nativeRenderer.markHostDirty(at.getWorld(),at.getX(),at.getY(),at.getZ());
+        }
     }
 
     /** Original registered source inputs only, with explicit raw light authority. */
