@@ -3,7 +3,7 @@
 // Caller supplies certified native visibility and source context, material,
 // alpha/layer/cull/depth/lighting policy. Never guess a missing world program.
 struct CimOriginalRayHit {
-    float distance;uint ordinal;uint triangle;vec2 uv;uint sprite;uint layer;uint bucket;uint direction;uint shade;int tint;
+    float distance;uint ordinal;uint triangle;vec2 uv;vec3 barycentric;uint sprite;uint layer;uint bucket;uint direction;uint shade;int tint;
 };
 bool cimTriangleRay(vec3 o,vec3 d,vec3 a,vec3 b,vec3 c,float nearT,float farT,out vec3 tuv){
     vec3 e1=b-a,e2=c-a,p=cross(d,e2);float det=dot(e1,p);
@@ -49,7 +49,7 @@ bool cimOriginalQuadRay(sampler2D geometry,ivec2 gOrigin,uint model,uint ordinal
         uv[k]=uintBitsToFloat(cimIRWords2(geometry,gOrigin,CIM_IR_UV_OFFSET+3u*ui));
     }
     hit.distance=tuv.x;hit.ordinal=ordinal;hit.triangle=tri;
-    hit.uv=uv[0]*(1.0-tuv.y-tuv.z)+uv[1]*tuv.y+uv[2]*tuv.z;return true;
+    hit.barycentric=vec3(1.0-tuv.y-tuv.z,tuv.y,tuv.z);hit.uv=uv[0]*hit.barycentric.x+uv[1]*hit.barycentric.y+uv[2]*hit.barycentric.z;return true;
 }
 bool cimRayBetter(CimOriginalRayHit a,CimOriginalRayHit b){return a.distance<b.distance||(a.distance==b.distance&&a.ordinal<b.ordinal);}
 bool cimNearestOriginalGeometry(sampler2D geometry,ivec2 gOrigin,sampler2D bvh,ivec2 bOrigin,uint model,uint visibleFaces,
