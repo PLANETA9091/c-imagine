@@ -12,7 +12,7 @@ def main():
  out=a.out;out.mkdir(parents=True,exist_ok=True);sources=out/'source';sources.mkdir(exist_ok=True);classes=out/'classes';classes.mkdir(exist_ok=True)
  d=P(__file__).parent;src=a.repo/'gallery-plugin/src/main/java/dev/cim/f2v'
  files=[]
- for f in ('NativeRenderPageSession.java','NativeCompactIndexedBank.java','NativeCompactActorCohort.java','NativeGikRankPaletteTransport.java'):
+ for f in ('NativeRenderPageSession.java','NativeCompactIndexedBank.java','NativeCompactActorCohort.java','NativeGikRankPaletteTransport.java','NativeGikRawPoseAdmission.java','NativeGikConnectedContextCohort.java'):
   t=(src/f).read_text();assert t.startswith('package dev.cim.f2v;')
   p=sources/f;p.write_text(t.replace('package dev.cim.f2v;','package dev.cim.compact;',1));files.append(p)
  for f in ('CompactRendererCompanion.java','NativeCompactPacketAccess.java'):
