@@ -19,7 +19,7 @@ final class NativeLightMixedPaletteProof {
   var idx=CraftChunkSnapshot.class.getDeclaredMethod("getSectionIndex",int.class);idx.setAccessible(true);
   int y=96,section=(Integer)idx.invoke(snapshot,y);
   @SuppressWarnings("unchecked") var source=(PalettedContainer<BlockState>[])get(CraftChunkSnapshot.class,snapshot,"blockIds");
-  Random rand=new Random(9091);int checks=0;var metrics=new ArrayList<String>();long totalOld=0,totalNew=0;
+  Random rand=new Random(9091);int checks=0,denseFallback=0;var metrics=new ArrayList<String>();long totalOld=0,totalNew=0;
   for(int distinct:new int[]{1,8,64,256,1024,4096}){
    long oldNs=0,newNs=0;
    for(int iteration=0;iteration<3;iteration++){
@@ -30,10 +30,12 @@ final class NativeLightMixedPaletteProof {
     int count=0;for(int yy=0;yy<16;yy++)for(int z=0;z<16;z++)for(int x=0;x<16;x++){int i=count<distinct?count:rand.nextInt(distinct);palette.set(x,yy,z,states.get(i));count++;}
     var s=cloneSnapshot(snapshot,snapCtor,copied);
     Object synthetic=colCtor.newInstance(get(col,column,"cx"),get(col,column,"cz"),s,Map.of(),Map.of(),Map.of(),List.of());
-    byte[] expected;NativeLightSectionFastTrial.FastResult found;
-    if((iteration&1)==0){long t=System.nanoTime();expected=(byte[])original.invoke(null,synthetic,y,Map.of());oldNs+=System.nanoTime()-t;t=System.nanoTime();found=NativeLightSectionFastTrial.encode(synthetic,y,Map.of());newNs+=System.nanoTime()-t;}
-    else{long t=System.nanoTime();found=NativeLightSectionFastTrial.encode(synthetic,y,Map.of());newNs+=System.nanoTime()-t;t=System.nanoTime();expected=(byte[])original.invoke(null,synthetic,y,Map.of());oldNs+=System.nanoTime()-t;}
-    if(found==null||!Arrays.equals(expected,found.data()))throw new AssertionError("mixed native palette mismatch "+distinct+" "+iteration);
+    byte[] expected,routed;NativeLightSectionFastTrial.FastResult found;
+    if((iteration&1)==0){long t=System.nanoTime();expected=(byte[])original.invoke(null,synthetic,y,Map.of());oldNs+=System.nanoTime()-t;t=System.nanoTime();found=NativeLightSectionFastTrial.encode(synthetic,y,Map.of());routed=found==null?(byte[])original.invoke(null,synthetic,y,Map.of()):found.data();newNs+=System.nanoTime()-t;}
+    else{long t=System.nanoTime();found=NativeLightSectionFastTrial.encode(synthetic,y,Map.of());routed=found==null?(byte[])original.invoke(null,synthetic,y,Map.of()):found.data();newNs+=System.nanoTime()-t;t=System.nanoTime();expected=(byte[])original.invoke(null,synthetic,y,Map.of());oldNs+=System.nanoTime()-t;}
+    if(!Arrays.equals(expected,routed))throw new AssertionError("routed native bytes mismatch "+distinct+" "+iteration);
+    if(distinct==4096){if(found!=null)throw new AssertionError("high-cardinality native section did not return exact baseline fallback");denseFallback++;}
+    else if(found==null)throw new AssertionError("unexpected mixed fallback "+distinct+" "+iteration);
     checks++;
    }
    metrics.add(distinct+":"+String.format(Locale.ROOT,"%.3f/%.3f",oldNs/3e6,newNs/3e6));totalOld+=oldNs;totalNew+=newNs;
@@ -48,7 +50,7 @@ final class NativeLightMixedPaletteProof {
   String key=F2vPack.carrierKeyOf(s.getBlockData(0,y,0).getAsString());if(key==null)throw new AssertionError("native carrier key unavailable");
   Object carrier=colCtor.newInstance(get(col,column,"cx"),get(col,column,"cz"),s,Map.of(),Map.of(),Map.of(),List.of());
   checkRefusedBoth(original,carrier,y,Map.of(key,"create:andesite_casing"));
-  return " mixedSyntheticNativeSections="+checks+" invalidControls=2/2 mixedMsPerCaseOld/New="+String.join(",",metrics)+" mixedTotalMs="+totalOld/1e6+"/"+totalNew/1e6;
+  return " mixedSyntheticNativeSections="+checks+" denseFallback="+denseFallback+" invalidControls=2/2 mixedMsPerCaseOld/New="+String.join(",",metrics)+" mixedTotalMs="+totalOld/1e6+"/"+totalNew/1e6;
  }
  static Object get(Class<?> c,Object o,String field)throws Exception{var f=c.getDeclaredField(field);f.setAccessible(true);return f.get(o);}
  static CraftChunkSnapshot cloneSnapshot(CraftChunkSnapshot s,Constructor<?> ctor,PalettedContainer<BlockState>[] blocks)throws Exception{

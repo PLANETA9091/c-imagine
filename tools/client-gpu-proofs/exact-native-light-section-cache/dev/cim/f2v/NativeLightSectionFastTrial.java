@@ -41,6 +41,11 @@ final class NativeLightSectionFastTrial {
    int section=(Integer)l.sectionIndex.invoke(snap,y);
    if(section<0||section>=blocks.length||blocks[section]==null)return null;
    @SuppressWarnings("unchecked") var palette=(PalettedContainer<BlockState>)blocks[section];
+   // Only globally paletted/high-cardinality immutable snapshots need this
+   // fast cardinality census. Dense pathological sections made the memoized
+   // route slower than baseline in real native registry synthetic controls.
+   // Revert to exactly the original encoder, not a second approximate route.
+   if(excessDensity(palette))return null;
    var marked=new BitSet(4096);
    for(Field f:List.of(l.states,l.displays,l.doors))for(Object q:((Map<?,?>)f.get(column)).keySet()){
     int py=l.py.getInt(q);if(py<y||py>=y+16)continue;
@@ -79,6 +84,12 @@ final class NativeLightSectionFastTrial {
    }
    return new FastResult(serialize(outputPalette,ids),false,cache.size(),fallbackCells);
   }catch(ReflectiveOperationException|ClassCastException|LinkageError mismatch){return null;}
+ }
+ static boolean excessDensity(PalettedContainer<BlockState> palette){
+  var data=palette.data;var storage=data.storage();
+  if(storage.getSize()!=4096||storage.getBits()<=8||data.palette().getSize()<=2048)return false;
+  var seen=new BitSet();storage.getAll(seen::set);
+  return seen.cardinality()>2048;
  }
  private static String old(Layout l,Object column,int x,int y,int z,Map<String,String> carriers)throws IOException,ReflectiveOperationException{
   try{return (String)l.original.invoke(null,column,x,y,z,carriers);}
