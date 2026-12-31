@@ -98,7 +98,7 @@ def main():
   assert [decode(HDR+5*j)for j in range(24)]==h
   assert [decode(off+5*j)for j in range(len(bw))]==bw
   assert page[:HDR]==old[:HDR] and page[QOFFSET:off]==old[QOFFSET:off] and page[end:]==old[end:]
-  geo=sha(page[QOFFSET:end]);assert stable.setdefault(r['sample'],geo)==geo
+  geo=sha(page[QOFFSET:end]);assert src.get('allow_context_variants') or stable.setdefault(r['sample'],geo)==geo
   (a.out/name).write_bytes(page);receipts.append(dict(r,used_end=end,bvh_offset=off,node_count=len(nodes),leaf_ordinal_count=len(ids),model_bounds=root,page_sha256=sha(page),immutable_geometry_material_bvh_sha256=geo))
  rec=dict(src,scope='Actual native source page ABI2 with exact bounds and conservative compact BVH; CPU roundtrip and broadphase certification, not a rendered-world claim.',abi=2,page_receipts=receipts,max_used_symbols=max(r['used_end']for r in receipts),broadphase_rays=rays)
  (a.out/'visible-map-page-receipt.json').write_text(json.dumps(rec,indent=2)+'\n')

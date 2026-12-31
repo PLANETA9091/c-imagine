@@ -28,14 +28,15 @@ def geomkey(sprite,bucket,face,layer,shade,tint,bounds,vertices):
  return tuple(src)
 def keyhash(q):return hashlib.sha256(struct.pack('<6i32I',*q)).hexdigest()
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',type=pathlib.Path);p.add_argument('base_bank',type=pathlib.Path);p.add_argument('base_raw',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',type=pathlib.Path);p.add_argument('base_bank',type=pathlib.Path);p.add_argument('base_raw',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--phases',nargs='+',default=['day','night','interior-dark','interior-torch']);p.add_argument('--samples',nargs='+',type=int);p.add_argument('--include-neighbors',action='store_true');a=p.parse_args()
  comp=load(a.source/'complete.json');assert comp['actualNativeSource']and comp['sourceRegistryVerified']and not comp['ownerWorldModified']
  manifest=load(a.base_bank/'manifest.json');sprites=load(a.base_bank/'sprites.json');assert file_sha(a.base_bank/'sprites.json')==manifest['files']['sprites.json']
  byname={s['name']:s for s in sprites};source_sprite_ids={s['nativeSpriteId']for s in sprites}
  program_data={};keys={};contexts=[];crosswalk=collections.Counter();n=0;refused=[];statesets=collections.defaultdict(set);tints=collections.Counter()
- for phase in ('day','night','interior-dark','interior-torch'):
+ for phase in a.phases:
   f0=a.source/(phase+'-native-context.json');x=load(f0);assert x['sourceRegistrySha256']==manifest['nativeRegistry']
-  for s in x['samples']:
+  for sample_id,s in enumerate(x['samples']+(x.get('vanillaNeighborSamples',[])if a.include_neighbors else [])):
+   if a.samples is not None and sample_id not in a.samples:continue
    for l in s['sourceLayers']:
     mt=re.match(r'RenderType\[([a-z_]+):',l['layer']);assert mt
     layer=LAYERS.index(mt.group(1));quadseq=[];valid=True;tintinputs=[]
@@ -53,7 +54,7 @@ def main():
        'modelAmbientOcclusion':bool(l['modelAmbientOcclusion']),'visibleOnly':True,'orderedQuadPrograms':quadseq}
     ph=hashlib.sha256(json.dumps(material_program,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     program_data.setdefault(ph,material_program);statesets[s['sourceState']].add(ph)
-    contexts.append({'capture':phase,'sourceState':s['sourceState'],'sourceNativeId':s['sourceNativeId'],'sourcePosition':s['sourcePosition'],
+    contexts.append({'capture':phase,'sample':sample_id,'layer':layer,'sourceState':s['sourceState'],'sourceNativeId':s['sourceNativeId'],'sourcePosition':s['sourcePosition'],
       'sourceEpoch':s['sourceEpoch'],'sourceSeed':l['sourceSeed'],'sourceContextSHA':file_sha(f0),'visibleProgram':ph,'sourceTintRGB':tintinputs,
       'world_binding':'UNBOUND actual context variant program not automatically selected yet'})
  # Exact base payload match ignoring source per-quad AO (not in old base schema).
@@ -76,7 +77,7 @@ def main():
  a.out.mkdir(parents=True,exist_ok=False)
  write(a.out/'contextual-programs.json',program_data);write(a.out/'contextual-quad-payloads.json',{k:{'payload':v,'reusedExistingBaseQuad':match.get(k)}for k,v in keys.items()});write(a.out/'contextual-bindings-unbound.json',contexts)
  rec={'scope':'Actual original contextual visible quad programs extracted automatically; no final world lighting stored, no automatic source context rule/scene runtime binding claim.',
- 'source_original_registry':manifest['nativeRegistry'],'source_capture_count':4,'actual_layer_contexts_admitted':len(contexts),'refused_contexts':refused,
+ 'source_original_registry':manifest['nativeRegistry'],'source_capture_count':len(a.phases),'actual_layer_contexts_admitted':len(contexts),'refused_contexts':refused,
  'unique_contextual_quad_payloads':len(keys),'existing_base_quad_payloads_reused':len(match),'new_unique_quad_payloads':len(keys)-len(match),
  'unique_contextual_visible_programs':len(program_data),'source_state_program_counts':{k:len(v)for k,v in statesets.items()},
  'all_context_tint_inputs':dict(tints),'source_occurrences':dict(crosswalk),'source_geometry_manifest_sha':file_sha(a.base_bank/'manifest.json')}
