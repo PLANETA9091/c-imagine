@@ -48,3 +48,12 @@ reinterpret an older generation's object identity.
 Run `python -m unittest discover -s tests -v`. CLI help for each source compiler
 lists its explicitly required inputs. All source-derived binary inputs and outputs
 should remain in private QA. This source module never publishes or installs a pack.
+
+ABI 3 extends the same resident source profile with exact source-native roof
+collision-height cache operands, slab class and SoundType identity facts.
+Supply --roof-physical-proof to the root compiler and --roof-physical-facts
+to resident tail assembly. Existing ABI 2 and ABI 3 facts are not interchangeable.
+upgrade_generic_native_ct7_v3.py upgrades only the vertex CT raw-context module
+in an already merged CT7 v2 source directory; the fragment and remaining merged
+modes are unchanged. Cache-absent, non-binary-exact height and unqualified sound
+identity remain explicit unknowns.

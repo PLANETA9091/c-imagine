@@ -6,7 +6,7 @@ from compile_wrapper_profile import digits4,profile
 P=argparse.ArgumentParser(description=__doc__)
 for n in ('native-run','wrapper-proof','ct-proof','appearance-proof','custom-pair-proof','shift-proof','out'):
  P.add_argument('--'+n,type=pathlib.Path,required=True)
-a=P.parse_args();R=a.native_run;B=a.wrapper_proof;OUT=a.out;OUT.mkdir(exist_ok=False)
+P.add_argument('--roof-physical-proof',type=pathlib.Path);a=P.parse_args();abi=3 if a.roof_physical_proof else 2;R=a.native_run;B=a.wrapper_proof;OUT=a.out;OUT.mkdir(exist_ok=False)
 read=lambda p:json.load(open(p));sha=lambda b:hashlib.sha256(b).hexdigest(); rows=lambda p:[json.loads(l)for l in p.open()]
 G=read(R/'source-current-original-ct-nested-graph.json');proof=read(B/'proof.json');assert sha((R/'source-current-original-ct-nested-graph.json').read_bytes())==proof['sourceCurrentOriginalGraphSHA256']
 leaves={x['sourceChildId']:x for x in rows(R/'source-current-original-ct-inner-leaves.jsonl')};nodes={int(k):v for k,v in G['sourceObjectNodes'].items()}; states=G['sourceNativeStateRoots']; types=rows(R/'source-current-original-ct-type-bindings.jsonl')
@@ -21,10 +21,13 @@ rawfacts=(a.appearance_proof/'source-raw-appearance-outline-facts.bin').read_byt
 copycat={r:(m,f,h) for r,m,f,h in struct.iter_unpack('<IBBBx',(a.appearance_proof/'source-raw-copycat-appearance-state-map.bin').read_bytes())}
 casing={x['sourceRawNativeStatePlusOne']:x for x in rows(R/'source-current-original-casing-connectivity-registry.jsonl')}
 custom={r:(m,p) for r,m,p in struct.iter_unpack("<IBB",(a.custom_pair_proof/"source-raw-custom-pair-properties.bin").read_bytes())}
+roofPhysical=list(struct.iter_unpack("<IBB",(a.roof_physical_proof/"source-raw-roof-physical-facts.bin").read_bytes()))if abi==3 else None
 def facts(raw):
  if not 1<=raw<=len(rawfacts)//4:raise ValueError('unknown original raw state')
  block,flags,outline=struct.unpack_from('<HBB',rawfacts,(raw-1)*4);m,f,h=copycat.get(raw,(0,0,0));c=casing.get(raw,{})
- return [raw,block,flags,outline,c.get('sourceOriginalRegistryGroupId',0),c.get('sourceOriginalSideValidMask',0),m|(f<<2)|(h<<5), (custom.get(raw,(0,0))[0]<<8)|custom.get(raw,(0,0))[1]]
+ base=[raw,block,flags,outline,c.get('sourceOriginalRegistryGroupId',0),c.get('sourceOriginalSideValidMask',0),m|(f<<2)|(h<<5), (custom.get(raw,(0,0))[0]<<8)|custom.get(raw,(0,0))[1]]
+ if roofPhysical is not None:base.extend([roofPhysical[raw-1][0],roofPhysical[raw-1][1]|(roofPhysical[raw-1][2]<<2)])
+ return base
 def words_to_symbols(w):return b''.join(digits4(x) for x in w)
 def local_source_facts(raw_ids,materials=()):
  # Material rows are raw source block-entity state, in native coordinates relative
@@ -32,7 +35,7 @@ def local_source_facts(raw_ids,materials=()):
  material_rows=[];raw_ids=set(raw_ids)
  for x,y,z,raw in materials:
   assert all(-32<=v<32 for v in (x,y,z));raw_ids.add(raw);material_rows.extend([((x+32)<<12)|((y+32)<<6)|(z+32),raw])
- fs=[v for r in sorted(raw_ids)for v in facts(r)];header=[0x434354,2,len(raw_ids),len(material_rows)//2,8,8+len(fs),8+len(fs)+len(material_rows),0]
+ fs=[v for r in sorted(raw_ids)for v in facts(r)];header=[0x434354,abi,len(raw_ids),len(material_rows)//2,8,8+len(fs),8+len(fs)+len(material_rows),0]
  return words_to_symbols(header+fs+material_rows)
 def candidates(root):
  n=nodes[root]
@@ -49,6 +52,8 @@ def qualify(row,canonical):
   p=dict(x.split('=')for x in canonical.split('[')[1][:-1].split(',')); shapes={'straight':0,'inner_left':1,'inner_right':2,'outer_left':3,'outer_right':4}
   if p.get('shape') in shapes:
    mode=4;props={'south':0,'west':1,'north':2,'east':3}[p['facing']]|(shapes[p['shape']]<<2)
+ if roofPhysical is not None and owners('buildContext')=={'RoofBlockCTBehaviour'} and mode==0:
+  raw=row['sourceNativeStatePlusOne'];h,slab,sound=roofPhysical[raw-1];assert h and sound==2;mode=8;props=0
  if row['sourceNativeStatePlusOne'] in custom:
   mode,props=custom[row['sourceNativeStatePlusOne']]
  if mode:reason=''
@@ -70,12 +75,12 @@ for row in types:
  # Static source material graph is separate; no claim it is linked yet.
  recipe=oldrow.get('sourceShiftRecipeIndex',0)if oldrow.get('sourceRawStaticShiftResourceQualified')and oldrow.get('sourceOriginalBehavior')==row['sourceBehaviorClass'] else 0
  if len(faceWords)!=6: assert mode==0;faceWords=[0]*6
- ctWords=[0x435437,2,raw,mode,props,recipe,*faceWords]
+ ctWords=[0x435437,abi,raw,mode,props,recipe,*faceWords]
  off=len(blob); data=payload+words_to_symbols(ctWords);blob.extend(data)
  rootdir.append({'raw':raw,'root':root,'offset':off,'symbols':len(data),'wrapperSymbols':len(payload),'ctWords':len(ctWords),'mode':mode,'props':props,'recipe':recipe,'refusal':reason,'leafIDs':p['actualLocalLeafIdentityOrder']})
 assert len(rootdir)==len(types)
 (OUT/'source-root-programs.optical-symbols.u8').write_bytes(blob);(OUT/'source-root-program-directory.json').write_text(json.dumps(rootdir,separators=(',',':')))
 # Local fact pages permit generic raw-neighbor states without transport of computed appearance.
 full=local_source_facts(range(1,33));(OUT/'source-facts-example.optical-symbols.u8').write_bytes(full)
-result={'sourceGeneration':G['sourceGeneration'],'sourceCurrentNeutralGraphSHA256':proof['sourceCurrentOriginalGraphSHA256'],'sourceRootProfiles':len(rootdir),'sourceRootProfileBytes':len(blob),'sourceRootProfileSHA256':sha(blob),'sourceNativePredicateModes':dict(collections.Counter(x['mode']for x in rootdir)),'sourceRawStaticShiftRecipeReferences':sum(bool(x['recipe'])for x in rootdir),'sourceNoCurrentSelectedOutputTransported':True,'sourceShaderMaterialBankLinked':False,'sourceMaximumOneRootProfileSymbols':max(x['symbols']for x in rootdir)}
+result={'sourceRootProfileABI':abi,'sourceGeneration':G['sourceGeneration'],'sourceCurrentNeutralGraphSHA256':proof['sourceCurrentOriginalGraphSHA256'],'sourceRootProfiles':len(rootdir),'sourceRootProfileBytes':len(blob),'sourceRootProfileSHA256':sha(blob),'sourceNativePredicateModes':dict(collections.Counter(x['mode']for x in rootdir)),'sourceRawStaticShiftRecipeReferences':sum(bool(x['recipe'])for x in rootdir),'sourceNoCurrentSelectedOutputTransported':True,'sourceShaderMaterialBankLinked':False,'sourceMaximumOneRootProfileSymbols':max(x['symbols']for x in rootdir)}
 (OUT/'proof.json').write_text(json.dumps(result,indent=2));print(result)

@@ -14,21 +14,24 @@ def fnv(ws):
  h=0x811c9dc5
  for w in ws:h=((h^w)*0x1000193)&0xffffffff
  return h
-def make(raw,rawHalo,rawMaterials,cfm3Symbols,leafProgramBase,tailBase,materialBankSHA,*,root_profiles,material_links,appearance_facts,native_run,custom_pair_facts,sourceDefaultSeedProved,sourceParentAOProved):
+def make(raw,rawHalo,rawMaterials,cfm3Symbols,leafProgramBase,tailBase,materialBankSHA,*,root_profiles,material_links,appearance_facts,native_run,custom_pair_facts,roof_physical_facts=None,sourceDefaultSeedProved,sourceParentAOProved):
  G=root_profiles;L=material_links;F=appearance_facts;R=native_run
  assert sourceDefaultSeedProved and sourceParentAOProved
- roots=load(G/'source-root-program-directory.json');p=next(x for x in roots if x['raw']==raw);profile=(G/'source-root-programs.optical-symbols.u8').read_bytes();assert sha(profile)==load(G/'proof.json')['sourceRootProfileSHA256']
+ roots=load(G/'source-root-program-directory.json');p=next(x for x in roots if x['raw']==raw);abi=load(G/'proof.json').get('sourceRootProfileABI',2);assert abi in (2,3) and (abi==3)==(roof_physical_facts is not None);profile=(G/'source-root-programs.optical-symbols.u8').read_bytes();assert sha(profile)==load(G/'proof.json')['sourceRootProfileSHA256']
  binding=next(x for x in load(L/'source-root-material-bindings.json')if x['sourceRawState']==raw);assert [x[0]for x in binding['sourceLeafProgramKeys']]==p['leafIDs']
  assert p['mode']and p['recipe'] and len(cfm3Symbols)%4==0 and len(cfm3Symbols)>0 and 0<=leafProgramBase<255
  rawbits=(F/'source-raw-appearance-outline-facts.bin').read_bytes();copycat={r:(m,f,h) for r,m,f,h in struct.iter_unpack('<IBBBx',(F/'source-raw-copycat-appearance-state-map.bin').read_bytes())};casing={x['sourceRawNativeStatePlusOne']:x for l in (R/'source-current-original-casing-connectivity-registry.jsonl').open()if(x:=json.loads(l))}
  custom={r:(m,p) for r,m,p in struct.iter_unpack("<IBB",(custom_pair_facts/"source-raw-custom-pair-properties.bin").read_bytes())}
+ roofPhysical=list(struct.iter_unpack("<IBB",(roof_physical_facts/"source-raw-roof-physical-facts.bin").read_bytes()))if abi==3 else None
  def facts(raw):
   assert 1<=raw<=len(rawbits)//4;b,flags,outline=struct.unpack_from('<HBB',rawbits,(raw-1)*4);m,f,h=copycat.get(raw,(0,0,0));c=casing.get(raw,{})
-  return [raw,b,flags,outline,c.get('sourceOriginalRegistryGroupId',0),c.get('sourceOriginalSideValidMask',0),m|(f<<2)|(h<<5), (custom.get(raw,(0,0))[0]<<8)|custom.get(raw,(0,0))[1]]
+  base=[raw,b,flags,outline,c.get('sourceOriginalRegistryGroupId',0),c.get('sourceOriginalSideValidMask',0),m|(f<<2)|(h<<5), (custom.get(raw,(0,0))[0]<<8)|custom.get(raw,(0,0))[1]]
+  if roofPhysical is not None:base.extend([roofPhysical[raw-1][0],roofPhysical[raw-1][1]|(roofPhysical[raw-1][2]<<2)])
+  return base
  rawStates=set(rawHalo)|{raw};mrows=[];seen=set()
  for x,y,z,r in rawMaterials:
   assert all(-32<=v<32 for v in (x,y,z));key=((x+32)<<12)|((y+32)<<6)|(z+32);assert key not in seen;seen.add(key);mrows.extend([key,r]);rawStates.add(r)
- frows=[x for r in sorted(rawStates)for x in facts(r)];header=[0x434354,2,len(rawStates),len(mrows)//2,8,8+len(frows),8+len(frows)+len(mrows),0];fs=words(header+frows+mrows,4)
+ frows=[x for r in sorted(rawStates)for x in facts(r)];header=[0x434354,abi,len(rawStates),len(mrows)//2,8,8+len(frows),8+len(frows)+len(mrows),0];fs=words(header+frows+mrows,4)
  segment=profile[p['offset']:p['offset']+p['symbols']];w=segment[:p['wrapperSymbols']];ct=segment[p['wrapperSymbols']:];assert len(ct)==48
  off=tailBase;sections={}
  def add(n,b):
@@ -41,6 +44,6 @@ if __name__=="__main__":
  import argparse
  q=argparse.ArgumentParser(description=__doc__)
  for n in ("root-profiles","material-links","appearance-facts","native-run","custom-pair-facts","raw-input","cfm3-symbols","out"):q.add_argument("--"+n,type=pathlib.Path,required=True)
- a=q.parse_args();x=load(a.raw_input);a.out.mkdir(exist_ok=False)
- sections,v,end=make(x["sourceRawState"],x["sourceRawHalo"],x.get("sourceRawMaterials",[]),a.cfm3_symbols.read_bytes(),x["leafProgramBase"],x["tailBase"],x["materialBankSHA"],root_profiles=a.root_profiles,material_links=a.material_links,appearance_facts=a.appearance_facts,native_run=a.native_run,custom_pair_facts=a.custom_pair_facts,sourceDefaultSeedProved=x["sourceDefaultSeedProved"],sourceParentAOProved=x["sourceParentAOProved"])
+ q.add_argument("--roof-physical-facts",type=pathlib.Path);a=q.parse_args();x=load(a.raw_input);a.out.mkdir(exist_ok=False)
+ sections,v,end=make(x["sourceRawState"],x["sourceRawHalo"],x.get("sourceRawMaterials",[]),a.cfm3_symbols.read_bytes(),x["leafProgramBase"],x["tailBase"],x["materialBankSHA"],root_profiles=a.root_profiles,material_links=a.material_links,appearance_facts=a.appearance_facts,native_run=a.native_run,custom_pair_facts=a.custom_pair_facts,roof_physical_facts=None,sourceDefaultSeedProved=x["sourceDefaultSeedProved"],sourceParentAOProved=x["sourceParentAOProved"])
  data=b"".join(v for _,v in sections.values());(a.out/"source-tail.optical-symbols.u8").write_bytes(data);(a.out/"source-variant.optical-symbols.u8").write_bytes(v);(a.out/"receipt.json").write_text(json.dumps({"sourceRawState":x["sourceRawState"],"sourceTailSHA256":sha(data),"sourceVariantSHA256":sha(v),"sourceTailEnd":end,"sourceSections":{k:[off,len(b)]for k,(off,b)in sections.items()}},indent=2))

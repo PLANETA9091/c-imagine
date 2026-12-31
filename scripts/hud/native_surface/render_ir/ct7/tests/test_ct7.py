@@ -3,6 +3,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from compile_wrapper_profile import digits4,profile
 from compile_native_ct_resident_tail import digits,words,fnv
 import compose_generic_native_ct7_v2 as compose
+import upgrade_generic_native_ct7_v3 as upgrade
 def dec(b):
  out=0
  for x in b:out=out*192+x
@@ -36,6 +37,9 @@ class CT7Pure(unittest.TestCase):
   self.assertRaises(AssertionError,compose.once,'aa','a','z')
   self.assertEqual(compose.once('abc','b','z'),'azc')
   self.assertRaises(AssertionError,compose.v,'#version 330\n')
+ def test_strict_v3_upgrade_and_unchanged_sections(self):
+  m=(ROOT/"native-original-ctmodel-neutral-v2/native_ct_context_profile_v2.glsl").read_text();s="before\n"+m+"\n"+upgrade.END+"\nafter"
+  n=upgrade.upgrade(s);self.assertTrue(n.startswith("before\n"));self.assertTrue(n.endswith(upgrade.END+"\nafter"));self.assertIn("uint roofHeight;",n);self.assertRaises(AssertionError,upgrade.upgrade,n)
  def test_no_inplace_stage(self):
   with tempfile.TemporaryDirectory()as d:
    r=subprocess.run([sys.executable,str(ROOT/'compose_generic_native_ct7_v2.py'),'--parent',d,'--out',d],capture_output=True);self.assertNotEqual(r.returncode,0)
