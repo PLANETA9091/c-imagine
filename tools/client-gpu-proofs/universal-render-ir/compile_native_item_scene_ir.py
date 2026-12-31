@@ -46,7 +46,7 @@ def main():
   key=sha(json.dumps(geom,separators=(',',':')).encode())
   model_binding=(r['sourceItemId'],r['nativeModelClass'],r['nativeModelGui3d'],r['nativeModelUsesBlockLight'],tuple(r['actualNativeGroundMatrixF32Bits']),tuple(r['actualNativeGroundNormalF32Bits']))
   program_key=sha(json.dumps([key,model_binding],separators=(',',':')).encode())
-  programs.setdefault(program_key,{'geometryHash':key,'sourceItemId':r['sourceItemId'],'nativeModelClass':r['nativeModelClass'],'nativeRenderLayer':m['renderType'].split(':CompositeState',1)[0].split('[',1)[1] if '['in m['renderType']else m['renderType'],'nativeModelGui3d':r['nativeModelGui3d'],'nativeModelUsesBlockLight':r['nativeModelUsesBlockLight'],'sourceGroundMatrixF32Bits':r['actualNativeGroundMatrixF32Bits'],'sourceGroundNormalF32Bits':r['actualNativeGroundNormalF32Bits'],'sourceOriginalVertexAttributes':geom})
+  programs.setdefault(program_key,{'geometryHash':key,'sourceItemId':r['sourceItemId'],'nativeModelClass':r['nativeModelClass'],'nativeRenderLayer':m['renderType'].split(':CompositeState',1)[0].split('[',1)[1] if '['in m['renderType']else m['renderType'],'nativeModelGui3d':r['nativeModelGui3d'],'nativeModelUsesBlockLight':r['nativeModelUsesBlockLight'],'sourceGroundMatrixF32Bits':r['actualNativeGroundMatrixF32Bits'],'sourceGroundNormalF32Bits':r['actualNativeGroundNormalF32Bits'],'sourceGroundScaleF32Bits':r['nativeGroundTransform']['scaleBits'],'sourceOriginalVertexAttributes':geom})
   assert programs[program_key]['sourceOriginalVertexAttributes']==geom
   offkey=sha(json.dumps(r['nativeStaticCopyOffsetBits'],separators=(',',':')).encode());copy_offsets.setdefault(offkey,r['nativeStaticCopyOffsetBits'])
   # Actual entity authority: no final per-frame transformed vertices.
