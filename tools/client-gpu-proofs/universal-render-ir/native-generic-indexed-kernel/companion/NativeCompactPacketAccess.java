@@ -15,6 +15,7 @@ final class NativeCompactPacketAccess {
     private final Method dirty,getMapData,send,setInvisible,setItem,getId,getUUID,getAddEntityPacket,getEntityData,getNonDefaultValues,lookupEntity;
     private final Class<?> direction;
     private final int bundleLimit;
+    private final Constructor<?> nativeMapStack;private final Method getFreeMapId,mapIdValue,setComponent;private final Object filledMapItem,mapIdComponent;
     NativeCompactPacketAccess()throws ReflectiveOperationException{
         Class<?> mid=Class.forName("net.minecraft.world.level.saveddata.maps.MapId"),md=Class.forName("net.minecraft.world.level.saveddata.maps.MapItemSavedData"),
             mp=Class.forName("net.minecraft.world.level.saveddata.maps.MapItemSavedData$MapPatch"),pp=Class.forName("net.minecraft.network.protocol.game.ClientboundMapItemDataPacket"),
@@ -25,11 +26,16 @@ final class NativeCompactPacketAccess {
         mapId=mid.getConstructor(int.class);patch=mp.getConstructor(int.class,int.class,int.class,int.class,byte[].class);
         packet=pp.getConstructor(mid,byte.class,boolean.class,Optional.class,Optional.class);bundle=bp.getConstructor(Iterable.class);
         colors=md.getField("colors");dirty=md.getMethod("setDirty");getMapData=level.getMethod("getMapData",mid);
+        getFreeMapId=level.getMethod("getFreeMapId");mapIdValue=mid.getMethod("id");
         connection=sp.getField("connection");send=connection.getType().getMethod("send",basePacket);
         Class<?> levelBase=Class.forName("net.minecraft.world.level.Level"),pos=Class.forName("net.minecraft.core.BlockPos"),
             frame=Class.forName("net.minecraft.world.entity.decoration.ItemFrame"),entity=Class.forName("net.minecraft.world.entity.Entity"),
             stack=Class.forName("net.minecraft.world.item.ItemStack"),synch=Class.forName("net.minecraft.network.syncher.SynchedEntityData"),
             serverEntity=Class.forName("net.minecraft.server.level.ServerEntity");
+        nativeMapStack=stack.getConstructor(Class.forName("net.minecraft.world.level.ItemLike"));
+        filledMapItem=Class.forName("net.minecraft.world.item.Items").getField("FILLED_MAP").get(null);
+        mapIdComponent=Class.forName("net.minecraft.core.component.DataComponents").getField("MAP_ID").get(null);
+        setComponent=stack.getMethod("set",Class.forName("net.minecraft.core.component.DataComponentType"),Object.class);
         direction=Class.forName("net.minecraft.core.Direction");blockPos=pos.getConstructor(int.class,int.class,int.class);
         itemFrame=frame.getConstructor(levelBase,pos,direction);fixed=frame.getField("fixed");
         setInvisible=entity.getMethod("setInvisible",boolean.class);setItem=frame.getMethod("setItem",stack,boolean.class,boolean.class);
@@ -39,14 +45,29 @@ final class NativeCompactPacketAccess {
         entityDataPacket=Class.forName("net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket").getConstructor(int.class,List.class);
         removeEntities=Class.forName("net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket").getConstructor(int[].class);
     }
-    @SuppressWarnings({"rawtypes","unchecked"})
+    /** Use the real native global map counter to reserve a collision-free ID,
+     * without calling MapItem.createNewSavedData or allocating a saved map.
+     * Packet-only client data still arrives before the carrier entity. */
+    int allocatePacketMapId(World world)throws ReflectiveOperationException{
+        Object level=world.getClass().getMethod("getHandle").invoke(world);
+        Object nativeId=getFreeMapId.invoke(level);int id=(Integer)mapIdValue.invoke(nativeId);
+        if(id<0||getMapData.invoke(level,nativeId)!=null)throw new IllegalStateException("Native packet-only map ID not uniquely reserved");return id;
+    }
+    PacketCarrier packetFrame(World world,int x,int y,int z,String face,int nativeId)throws ReflectiveOperationException{
+        Object nms=nativeMapStack.newInstance(filledMapItem);setComponent.invoke(nms,mapIdComponent,mapId.newInstance(nativeId));
+        return packetFrameWithNativeStack(world,x,y,z,face,nms);
+    }
     PacketCarrier packetFrame(World world,int x,int y,int z,String face,ItemStack stack)throws ReflectiveOperationException{
+        Object nms=Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack").getMethod("asNMSCopy",ItemStack.class).invoke(null,stack);
+        return packetFrameWithNativeStack(world,x,y,z,face,nms);
+    }
+    @SuppressWarnings({"rawtypes","unchecked"})
+    private PacketCarrier packetFrameWithNativeStack(World world,int x,int y,int z,String face,Object nms)throws ReflectiveOperationException{
         Object level=world.getClass().getMethod("getHandle").invoke(world);
         Object f=itemFrame.newInstance(level,blockPos.newInstance(x,y,z),Enum.valueOf((Class<? extends Enum>)direction.asSubclass(Enum.class),face));
         int id=(Integer)getId.invoke(f);UUID uuid=(UUID)getUUID.invoke(f);
         if(lookupEntity.invoke(level,id)!=null)throw new IllegalStateException("Compact packet-only carrier ID already exists in native world");
         fixed.setBoolean(f,true);setInvisible.invoke(f,true);
-        Object nms=Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack").getMethod("asNMSCopy",ItemStack.class).invoke(null,stack);
         // Original 26.3 setItem(stack,false,false) explicitly skips redstone
         // neighbor notifications and playSound. Original native default
         // rotation is zero; no setRotation call with update side effects.
@@ -61,6 +82,9 @@ final class NativeCompactPacketAccess {
         return new PacketCarrier(id,uuid,spawn,metadata);
     }
     Object remove(int[] ids)throws ReflectiveOperationException{return removeEntities.newInstance((Object)ids);}
+    boolean hasNativeMapData(World world,int id)throws ReflectiveOperationException{
+        return getMapData.invoke(world.getClass().getMethod("getHandle").invoke(world),mapId.newInstance(id))!=null;
+    }
     Object mapData(World world,int id)throws ReflectiveOperationException{
         Object result=getMapData.invoke(world.getClass().getMethod("getHandle").invoke(world),mapId.newInstance(id));
         if(result==null)throw new IllegalStateException("Native locked map data not allocated");return result;

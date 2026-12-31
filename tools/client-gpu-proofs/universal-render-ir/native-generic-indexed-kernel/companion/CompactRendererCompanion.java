@@ -33,6 +33,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private boolean diagnostic;
     private NativeGikRankPaletteTransport.Generation rankGeneration;
     private boolean endpointWire;
+    private boolean transientMaps;
 
     @Override public void onEnable(){
         try{
@@ -54,6 +55,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             }
             nativePackets=new NativeCompactPacketAccess();session=new NativeRenderPageSession(packSha1);
             diagnostic=Boolean.getBoolean("cim.compact.privateDiagnostic");
+            transientMaps=diagnostic&&Boolean.getBoolean("cim.compact.privatePacketMapIds");
             Bukkit.getPluginManager().registerEvents(this,this);
             getLogger().info("CIM compact native receiver ready (no resource offer; private diagnostic="+diagnostic+")");
         }catch(Exception|LinkageError failure){
@@ -103,12 +105,16 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         Map<String,Integer> ids=new LinkedHashMap<>();
         try{
             for(var p:in){
-                MapView map=Bukkit.createMap(world); map.setLocked(true);map.setTrackingPosition(false);map.setUnlimitedTracking(false);
-                for(var renderer:List.copyOf(map.getRenderers()))map.removeRenderer(renderer);
-                int id=map.getId();Object saved=nativePackets.mapData(world,id);byte[] colors=nativePackets.colors(saved);
-                if(colors.length!=p.raw.length)throw new IllegalStateException("Native compact map ABI extent");
+                MapView map=null;Object saved=null;byte[] colors;int id;
+                if(transientMaps){id=nativePackets.allocatePacketMapId(world);colors=p.raw.clone();}
+                else{
+                    map=Bukkit.createMap(world);map.setLocked(true);map.setTrackingPosition(false);map.setUnlimitedTracking(false);
+                    for(var renderer:List.copyOf(map.getRenderers()))map.removeRenderer(renderer);
+                    id=map.getId();saved=nativePackets.mapData(world,id);colors=nativePackets.colors(saved);
+                    if(colors.length!=p.raw.length)throw new IllegalStateException("Native compact map ABI extent");
+                    System.arraycopy(p.raw,0,colors,0,p.raw.length);nativePackets.dirty(saved);
+                }
                 session.register(p.key,id,p.raw,p.mutable);ids.put(p.key,id);
-                System.arraycopy(p.raw,0,colors,0,p.raw.length);nativePackets.dirty(saved);
                 pages.put(p.key,new Page(world,map,saved,colors,p.kind,new ArrayList<>(),p.wireDescriptor));
             }
             List<Object> packets=new ArrayList<>();for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),session.snapshot(e.getKey())));
@@ -245,8 +251,9 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         if(!g.keys.contains(key)||p.kind!=NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL||!diagnostic||!p.frames.isEmpty()||
             Math.abs((long)x)>30000000L||Math.abs((long)z)>30000000L||y<g.world.getMinHeight()||y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(face))
             throw new IllegalArgumentException("Unqualified compact source native presentation");
-        ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);
-        var f=nativePackets.packetFrame(g.world,x,y,z,face,stack);
+        NativeCompactPacketAccess.PacketCarrier f;
+        if(p.nativeData==null)f=nativePackets.packetFrame(g.world,x,y,z,face,session.mapId(key));
+        else{ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);f=nativePackets.packetFrame(g.world,x,y,z,face,stack);}
         Object bundle=nativePackets.bundle(List.of(f.spawn(),f.metadata()));
         p.frames.add(f);
         for(UUID who:List.copyOf(g.viewers)){
@@ -292,7 +299,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         // Native saved-map backing bytes reflect exactly accepted raw cohort.
         for(var d:deltas){Page p=require(d.key());for(var rect:d.patches()){
             byte[] data=rect.colors();for(int y=0;y<rect.height();y++)System.arraycopy(data,y*rect.width(),p.nativeColors,(rect.y()+y)*128+rect.x(),rect.width());
-        }nativePackets.dirty(p.nativeData);}
+        }if(p.nativeData!=null)nativePackets.dirty(p.nativeData);}
     }
     public void release(String id){
         Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
