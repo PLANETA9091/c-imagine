@@ -1,0 +1,195 @@
+package dev.cim.f2v;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Stable raw native-map transport shared by renderer lanes. The caller owns
+ * the renderer's immutable resource program and raw inputs; this class does
+ * not select models, compute lighting, build geometry or update a resource
+ * pack. All pages in a cohort are validated before sending; no map IDs change.
+ */
+public final class NativeRenderPageSession {
+    public static final int WIDTH = 128, PAGE_BYTES = WIDTH * WIDTH;
+    private static final int PATCH_OVERHEAD_ESTIMATE = 12;
+
+    public record Patch(int x, int y, int width, int height, byte[] colors) {
+        public Patch {
+            if (x < 0 || y < 0 || width < 1 || height < 1 || x + width > WIDTH
+                    || y + height > WIDTH || colors.length != width * height) {
+                throw new IllegalArgumentException("Invalid native map rectangle");
+            }
+            colors = colors.clone();
+        }
+        @Override public byte[] colors() { return colors.clone(); }
+    }
+
+    public record Delta(String key, int mapId, long priorRevision, long nextRevision, List<Patch> patches) {
+        public Delta { patches = List.copyOf(patches); }
+    }
+
+    public record Update(String key, long expectedRevision, byte[] raw) {
+        public Update { raw = raw.clone(); }
+        @Override public byte[] raw() { return raw.clone(); }
+    }
+
+    @FunctionalInterface public interface Sink {
+        /** Send one coherent native packet cohort, or throw before committing the session. */
+        void send(List<Delta> deltas) throws Exception;
+    }
+
+    private record Rect(int x0, int y0, int x1, int y1) {
+        int area() { return (x1 - x0) * (y1 - y0); }
+        int cost() { return area() + PATCH_OVERHEAD_ESTIMATE; }
+        Rect union(Rect b) {
+            return new Rect(Math.min(x0, b.x0), Math.min(y0, b.y0),
+                    Math.max(x1, b.x1), Math.max(y1, b.y1));
+        }
+    }
+
+    private static final class Page {
+        final int mapId;
+        final BitSet mutable;
+        byte[] raw;
+        long revision;
+        Page(int mapId, byte[] raw, BitSet mutable) {
+            this.mapId = mapId; this.raw = raw.clone(); this.mutable = mutable;
+        }
+    }
+    private final String packSha1;
+    private final Map<String, Page> pages = new LinkedHashMap<>();
+    private final Set<Integer> ids = new HashSet<>();
+
+    public NativeRenderPageSession(String packSha1) {
+        if (packSha1 == null || !packSha1.matches("[0-9a-f]{40}")) {
+            throw new IllegalArgumentException("Exact immutable renderer pack SHA-1 required");
+        }
+        this.packSha1 = packSha1;
+    }
+
+    public String packSha1() { return packSha1; }
+
+    /** Ranges are half-open offsets in the raw native page, not model IDs. */
+    public synchronized void register(String key, int mapId, byte[] raw, int[] mutableRanges) {
+        Objects.requireNonNull(key); Objects.requireNonNull(raw); Objects.requireNonNull(mutableRanges);
+        if (key.isEmpty() || mapId < 0 || raw.length != PAGE_BYTES || mutableRanges.length % 2 != 0
+                || pages.containsKey(key) || ids.contains(mapId)) {
+            throw new IllegalArgumentException("Invalid or duplicate native renderer page");
+        }
+        BitSet mutable = new BitSet(PAGE_BYTES);
+        int prior = 0;
+        for (int i = 0; i < mutableRanges.length; i += 2) {
+            int from = mutableRanges[i], to = mutableRanges[i + 1];
+            if (from < prior || to <= from || to > PAGE_BYTES) {
+                throw new IllegalArgumentException("Invalid mutable raw-input ranges");
+            }
+            mutable.set(from, to);
+            prior = to;
+        }
+        pages.put(key, new Page(mapId, raw, mutable));
+        ids.add(mapId);
+    }
+
+    public synchronized void remove(String key) {
+        Page p = pages.remove(key);
+        if (p != null) ids.remove(p.mapId);
+    }
+
+    public synchronized int mapId(String key) { return require(key).mapId; }
+    public synchronized long revision(String key) { return require(key).revision; }
+
+    public synchronized Patch snapshot(String key) {
+        return new Patch(0, 0, WIDTH, WIDTH, require(key).raw);
+    }
+
+    private Page require(String key) {
+        Page p = pages.get(key);
+        if (p == null) throw new IllegalArgumentException("Unknown native renderer page: " + key);
+        return p;
+    }
+
+    /**
+     * Publish raw input bytes. Immutable program/atlas/footer bytes cannot
+     * change in a live cohort. A pack change is a distinct, explicit lifecycle.
+     * Revision mismatch is fail-closed, not a reset or frame recreation.
+     */
+    public synchronized List<Delta> publish(String expectedPackSha1, List<Update> updates, Sink sink)
+            throws Exception {
+        if (!packSha1.equals(expectedPackSha1)) throw new IllegalArgumentException("Renderer pack identity mismatch");
+        Objects.requireNonNull(sink);
+        Set<String> seen = new HashSet<>();
+        List<Delta> deltas = new ArrayList<>();
+        Map<Page, byte[]> replacements = new HashMap<>();
+        for (Update u : updates) {
+            if (!seen.add(u.key)) throw new IllegalArgumentException("Duplicate cohort page");
+            Page p = require(u.key);
+            if (u.expectedRevision != p.revision || u.raw.length != PAGE_BYTES) {
+                throw new IllegalArgumentException("Native page revision or extent mismatch");
+            }
+            int first = Arrays.mismatch(p.raw, u.raw);
+            if (first < 0) continue;
+            for (int i = first; i < PAGE_BYTES; i++) {
+                if (p.raw[i] != u.raw[i] && !p.mutable.get(i)) {
+                    throw new IllegalArgumentException("Immutable native program/material byte changed");
+                }
+            }
+            if (p.revision == Long.MAX_VALUE) throw new IllegalStateException("Native page revision exhausted");
+            List<Patch> patches = patches(p.raw, u.raw);
+            deltas.add(new Delta(u.key, p.mapId, p.revision, p.revision + 1, patches));
+            replacements.put(p, u.raw);
+        }
+        if (deltas.isEmpty()) return List.of();
+        List<Delta> immutable = List.copyOf(deltas);
+        sink.send(immutable);
+        // Actual native sink now accepted. Commit local shadow/revisions together.
+        replacements.forEach((p, raw) -> { p.raw = raw.clone(); p.revision++; });
+        return immutable;
+    }
+
+    /** Compare candidate row rectangles vs one bounding rectangle. Never send a no-op. */
+    static List<Patch> patches(byte[] before, byte[] after) {
+        if (before.length != PAGE_BYTES || after.length != PAGE_BYTES) {
+            throw new IllegalArgumentException("Native map page extent");
+        }
+        List<Rect> rows = new ArrayList<>();
+        Rect all = null;
+        for (int y = 0; y < WIDTH; y++) {
+            int base = y * WIDTH, min = WIDTH, max = -1;
+            for (int x = 0; x < WIDTH; x++) {
+                if (before[base + x] != after[base + x]) { min = Math.min(min, x); max = x; }
+            }
+            if (max < 0) continue;
+            Rect row = new Rect(min, y, max + 1, y + 1);
+            all = all == null ? row : all.union(row);
+            if (!rows.isEmpty()) {
+                Rect prior = rows.getLast(), merged = prior.union(row);
+                if (merged.cost() <= prior.cost() + row.cost()) {
+                    rows.set(rows.size() - 1, merged);
+                    continue;
+                }
+            }
+            rows.add(row);
+        }
+        if (all == null) return List.of();
+        int sum = rows.stream().mapToInt(Rect::cost).sum();
+        if (all.cost() <= sum) rows = List.of(all);
+        List<Patch> result = new ArrayList<>(rows.size());
+        for (Rect r : rows) {
+            int w = r.x1 - r.x0, h = r.y1 - r.y0;
+            byte[] colors = new byte[w * h];
+            for (int y = 0; y < h; y++) {
+                System.arraycopy(after, (r.y0 + y) * WIDTH + r.x0, colors, y * w, w);
+            }
+            result.add(new Patch(r.x0, r.y0, w, h, colors));
+        }
+        return List.copyOf(result);
+    }
+}

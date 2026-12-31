@@ -70,6 +70,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     /** F2V 2.0 visual pipeline state (M5.2). */
     private F2vState f2v;
     private dev.cim.f2v.PackHttp visualPack;
+    private NativeRenderRuntime nativeRenderer;
     /** cim.f2v.autoOffer resolved AND server.properties does not pin a resource-pack. */
     private Map<String, String> commandItems = Map.of();
     private java.util.Set<String> blockDisplays = java.util.Set.of();
@@ -188,6 +189,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         bootPhase("f2v-init");
         f2vAutoOfferInit();
         bootPhase("f2v-offer");
+        nativeRendererInit();
         liveLaneInit();
         bootPhase("live-lane");
         log().info(LOG_PREFIX + "boot phase: onEnable total="
@@ -681,6 +683,52 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 Path.of(System.getProperty("user.dir"), "server.properties"));
     }
 
+    /**
+     * Explicit opt-in renderer identity. Never change the existing pack or
+     * enable an experimental program on an unrelated client. The source
+     * layer may only publish stable raw pages after the exact pack succeeds.
+     */
+    private void nativeRendererInit() {
+        String expected = System.getProperty("cim.nativeRenderer.packSha1", "");
+        if (expected.isEmpty()) return;
+        if (visualPack == null || !expected.equals(visualPack.sha1())) {
+            log().warning(LOG_PREFIX + "native renderer disabled: served pack identity mismatch");
+            return;
+        }
+        try {
+            nativeRenderer = new NativeRenderRuntime(expected, log());
+            log().info(LOG_PREFIX + "native renderer raw page ingress enabled; exact pack " + expected);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            log().warning(LOG_PREFIX + "native renderer disabled: native map ABI unavailable");
+        }
+    }
+
+    /** Values-only bridge across the source layer classloader boundary. */
+    public boolean nativeRendererEnabled() { return nativeRenderer != null; }
+
+    private NativeRenderRuntime nativeRendererRequired() {
+        if (nativeRenderer == null) throw new IllegalStateException("Native renderer not enabled");
+        return nativeRenderer;
+    }
+
+    public int nativeRendererRegisterPage(String viewerUuid, String logicalKey, byte[] raw,
+                                          int[] mutableRanges) throws Exception {
+        return nativeRendererRequired().register(viewerUuid, logicalKey, raw, mutableRanges);
+    }
+
+    public int nativeRendererSubscribePage(String viewerUuid, String logicalKey) throws Exception {
+        return nativeRendererRequired().subscribe(viewerUuid, logicalKey);
+    }
+
+    public long[] nativeRendererPublishCohort(String packSha1, String[] logicalKeys,
+                                               long[] expectedRevisions, byte[][] rawPages) throws Exception {
+        return nativeRendererRequired().publish(packSha1, logicalKeys, expectedRevisions, rawPages);
+    }
+
+    public void nativeRendererReleasePage(String logicalKey) {
+        nativeRendererRequired().release(logicalKey);
+    }
+
     /** Offer the served pack to one player; logs the deterministic offer marker. */
     private void offerVisualPack(Player player, boolean required) {
         String url = visualPack.url();
@@ -693,8 +741,18 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
                 url = visualPack.localUrl();
             }
         }
-        player.setResourcePack(url,
-                java.util.HexFormat.of().parseHex(visualPack.sha1()), required);
+        byte[] hash = java.util.HexFormat.of().parseHex(visualPack.sha1());
+        if (nativeRenderer != null) {
+            nativeRenderer.offered(player);
+            try {
+                player.setResourcePack(nativeRenderer.packId(), url, hash, (String) null, required);
+            } catch (RuntimeException failure) {
+                nativeRenderer.removeViewer(player.getUniqueId());
+                throw failure;
+            }
+        } else {
+            player.setResourcePack(url, hash, required);
+        }
         log().info(LOG_PREFIX + "f2v pack: offered " + player.getName() + " url=" + url);
     }
 
@@ -709,6 +767,9 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     public void onResourcePackStatus(org.bukkit.event.player.PlayerResourcePackStatusEvent event) {
         log().info(LOG_PREFIX + "f2v pack: status " + event.getPlayer().getName()
                 + "=" + event.getStatus());
+        if (nativeRenderer != null) {
+            nativeRenderer.packStatus(event.getPlayer(), event.getID(), event.getStatus().name());
+        }
     }
 
 
@@ -728,6 +789,16 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
 
     @EventHandler
+    public void onNativeRendererQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (nativeRenderer != null) nativeRenderer.removeViewer(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onNativeRendererWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        if (nativeRenderer != null) nativeRenderer.removeSubscriptions(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
     public void onServerLoad(ServerLoadEvent event) {
         worldReady = true;
         log().info(LOG_PREFIX + "world ready (ServerLoadEvent " + event.getType()
@@ -736,6 +807,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (nativeRenderer != null) nativeRenderer.close();
         log().info(LOG_PREFIX + "paper plugin disabled");
     }
 
