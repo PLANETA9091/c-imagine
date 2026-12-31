@@ -65,6 +65,7 @@ vec2 cimAffineTwoProduct(uint z,float a,float b){
  e=cimAffineRound(z,e+cimAffineRound(z,ah*bl));e=cimAffineRound(z,e+cimAffineRound(z,al*bh));e=cimAffineRound(z,e+cimAffineRound(z,al*bl));
  return vec2(p,e);
 }
+int cimNativeAffineSignedRem360(int x){uint r=uint(abs(x))%46080u;return x<0?-int(r):int(r);}
 bool cimNativeAffineSourceAngleLerpQuantized(uint z,float partial,float previous,float current,out float angle){
  if(z!=0u||!cimNativeAffineFinite(previous)||!cimNativeAffineFinite(current)||!cimNativeAffineFinite(partial)||
  abs(previous)>65536.||abs(current)>65536.||partial<0.||partial>1.||
@@ -73,9 +74,9 @@ bool cimNativeAffineSourceAngleLerpQuantized(uint z,float partial,float previous
  if(partial==1.){angle=current;return true;}
  float a=previous*128.,b=current*128.;
  if(a!=trunc(a)||b!=trunc(b)||floatBitsToUint(previous)==0x80000000u||floatBitsToUint(current)==0x80000000u)return false;
- int ar=int(a)%46080,br=int(b)%46080;
- // Original JVM drem truncates toward zero (GLSL signed integer % same sign).
- int d=((br-ar)%46080+69120)%46080-23040;
+ int ar=cimNativeAffineSignedRem360(int(a)),br=cimNativeAffineSignedRem360(int(b));
+ // Original JVM drem truncates toward zero; GLSL negative % is not used.
+ int d=int(uint(cimNativeAffineSignedRem360(br-ar)+69120)%46080u)-23040;
  float shortest=float(d)/128.;
  vec2 res=cimAffineTwoAdd(z,cimAffineTwoProduct(z,shortest,partial),previous);
  angle=cimAffineRound(z,res.x+res.y);return true;

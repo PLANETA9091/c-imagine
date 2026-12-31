@@ -3,6 +3,8 @@ package dev.cim.nativeentity.next;
 import com.google.gson.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.LightLayer;
@@ -33,6 +35,11 @@ public final class NativeShadowObserver{
   if(SCOPE.get()!=null){refused=true;SCOPE.remove();return;}
   var r=new JsonObject();r.addProperty("captureKind","native-dispatcher-shadow-entry");
   r.addProperty("sourceObserverLifetime",LIFETIME);r.addProperty("sourceSequence",++seq);r.addProperty("sourceEntityUUID",e.getUUID().toString());r.addProperty("sourceNativeEntityClass",e.getClass().getName());r.addProperty("sourceGameTime",e.level().getGameTime());r.addProperty("sourceDimension",e.level().dimension().location().toString());
+  var mc=Minecraft.getInstance();var camera=mc.gameRenderer.getMainCamera().getPosition();
+  r.add("sourceCameraPositionF64",ds(camera.x,camera.y,camera.z));r.addProperty("sourceLocalPlayerTick",mc.player==null?-1:mc.player.tickCount);
+  r.addProperty("sourceEntityInvisible",e.isInvisible());
+  try{var renderer=mc.getEntityRenderDispatcher().getRenderer(e);r.addProperty("sourceNativeRendererClass",renderer.getClass().getName());var rad=EntityRenderer.class.getDeclaredField("shadowRadius");var str=EntityRenderer.class.getDeclaredField("shadowStrength");rad.setAccessible(true);str.setAccessible(true);r.addProperty("sourceRawRendererRadiusF32",f(rad.getFloat(renderer)));r.addProperty("sourceRawRendererStrengthF32",f(str.getFloat(renderer)));}
+  catch(ReflectiveOperationException ex){refused=true;SCOPE.remove();return;}
   r.add("sourcePreviousPositionF64",ds(e.xOld,e.yOld,e.zOld));r.add("sourceCurrentPositionF64",ds(e.getX(),e.getY(),e.getZ()));r.addProperty("sourcePartialF32",f(partial));r.addProperty("actualDispatcherStrengthF32",f(strength));r.addProperty("actualDispatcherRadiusF32",f(radius));r.addProperty("sourceDimensionAmbientF32",f(level.dimensionType().ambientLight()));r.add("actualDispatcherPoseF32",matrix(pose.last()));
   var cells=new JsonArray();var vertices=new JsonArray();r.add("sourceRawReceiverFacts",cells);r.add("originalShadowVerticesOracleOnly",vertices);
   SCOPE.set(new Scope(r,cells,vertices,e.getId()));
