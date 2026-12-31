@@ -20,7 +20,7 @@ public final class ResidentSceneAdoptionGate {
   public State {Objects.requireNonNull(path);}
  }
  private State state=new State(RenderPath.LEGACY_CURRENT_SOURCE,null,0,null,"initial source fallback");
- private ResidentScenePage pending;
+ private ResidentScenePage pending,active;
  /** Source change invalidates pending/old revision. Current source fallback
   * must be reconciled using exact existing engine source context, not stale
   * display data. Shulker collision lifecycle is entirely outside this class.
@@ -29,7 +29,7 @@ public final class ResidentSceneAdoptionGate {
   Objects.requireNonNull(id);if(epoch<0||epoch>0xffffffffL)throw new IllegalArgumentException("source epoch domain");
   if(state.identity!=null&&state.identity.equals(id)&&epoch<state.sourceEpoch)throw new IllegalArgumentException("stale source authority");
   if(Objects.equals(state.identity,id)&&state.sourceEpoch==epoch)return state;
-  pending=null;state=new State(RenderPath.LEGACY_CURRENT_SOURCE,id,epoch,null,"current source epoch fallback");return state;
+  pending=null;active=null;state=new State(RenderPath.LEGACY_CURRENT_SOURCE,id,epoch,null,"current source epoch fallback");return state;
  }
  public synchronized State prepare(ResidentScenePage page,Admission a){
   Objects.requireNonNull(page);Objects.requireNonNull(a);Identity id=page.identity();
@@ -46,7 +46,7 @@ public final class ResidentSceneAdoptionGate {
   */
  public synchronized State prepareUpdate(ResidentScenePage next,Admission a){
   Objects.requireNonNull(next);Objects.requireNonNull(a);Identity id=next.identity();
-  if(state.path!=RenderPath.RESIDENT_ACTIVE||!Objects.equals(state.identity,id)||next.epoch()<=state.sourceEpoch)
+  if(state.path!=RenderPath.RESIDENT_ACTIVE||active==null||!Objects.equals(state.identity,id)||!next.newerThan(active))
    throw new IllegalArgumentException("resident update stale/no active lineage");
   if(!id.equals(a.identity)||!next.immutableSha256().equals(a.immutableProgramSha)||!a.eligible()){
    pending=null;state=new State(RenderPath.LEGACY_CURRENT_SOURCE,id,next.epoch(),null,"unsupported source raw update; reconcile current fallback first");return state;
@@ -61,10 +61,10 @@ public final class ResidentSceneAdoptionGate {
  public synchronized State commit(Identity id,long epoch,String rawPageSha,String actualPublishedSha){
   if(pending==null||state.path!=RenderPath.RESIDENT_PENDING||!id.equals(pending.identity())||epoch!=pending.epoch()||
       !Objects.equals(rawPageSha,pending.sha256())||!Objects.equals(rawPageSha,actualPublishedSha))throw new IllegalArgumentException("resident publication stale or unqualified");
-  state=new State(RenderPath.RESIDENT_ACTIVE,id,epoch,rawPageSha,"actual tracked resident packet enqueued");pending=null;return state;
+  state=new State(RenderPath.RESIDENT_ACTIVE,id,epoch,rawPageSha,"actual tracked resident packet enqueued");active=pending;pending=null;return state;
  }
  public synchronized State lostTracking(){
-  pending=null;state=new State(RenderPath.LEGACY_CURRENT_SOURCE,state.identity,state.sourceEpoch,null,"native recipient tracking lost; current source fallback");return state;
+  pending=null;active=null;state=new State(RenderPath.LEGACY_CURRENT_SOURCE,state.identity,state.sourceEpoch,null,"native recipient tracking lost; current source fallback");return state;
  }
  public synchronized State state(){return state;}
 }

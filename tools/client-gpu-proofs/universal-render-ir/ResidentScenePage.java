@@ -34,13 +34,14 @@ public final class ResidentScenePage {
  private final List<Optical> dictionary;private final Map<Optical,Integer> dictIds;
  private final Cell origin;private final int sx,sy,sz,width,capacity,count,stateLimit;
  private final String rawSha,immutableSha;
+ private final int poseOffset;private final int[] poseWords;
  private ResidentScenePage(Identity id,byte[] raw,byte[] palette,int stateLimit){
   this.id=Objects.requireNonNull(id);this.raw=raw.clone();this.palette=palette.clone();this.stateLimit=stateLimit;
   require(raw.length==SIZE&&palette.length==BASE&&stateLimit>0&&stateLimit<=0x1ffff,"invalid native map/state domain");
   Arrays.fill(inverse,-1);for(int i=0;i<BASE;i++){int b=palette[i]&255;require(inverse[b]<0,"duplicate actual native palette");inverse[b]=i;}
   for(int i=0;i<SIZE;i++){int v=inverse[raw[i]&255];require(v>=0,"unknown native map symbol");symbols[i]=v;}
   for(int i=0;i<25;i++)h[i]=word(i*5,5);
-  require(h[0]==MAGIC&&(h[1]==1||h[1]==3||h[1]==4)&&h[24]==checksum(h,24),"native resident header");
+  require(h[0]==MAGIC&&(h[1]==1||h[1]==3||h[1]==4||h[1]==5)&&h[24]==checksum(h,24),"native resident header");
   require(h[23]>h[22]&&h[23]<=SIZE,"invalid used range");
   for(int i=14;i<23;i++)require(h[i]>=128&&h[i]<h[i+1],"invalid page table ordering");
   origin=new Cell(h[3],h[4],h[5]);sx=h[6];sy=h[7];sz=h[8];width=h[10];capacity=(h[15]-h[14])/12;
@@ -51,7 +52,17 @@ public final class ResidentScenePage {
   for(int i=0;i<h[11];i++){int off=h[14]+12*i;Optical cell=new Optical(word(off,4),word(off+4,3),word(off+7,5));require(cell.statePlusOne()<=stateLimit,"raw state outside admitted source registry");require(di.put(cell,i)==null,"duplicate source optical dictionary cell");d.add(cell);}
   require(d.get(0).equals(new Optical(0,0,0)),"zero unknown optical row");
   for(int i=0;i<count;i++)require(word(128+i*width,width)<d.size(),"unbound raw optical dictionary index");
-  if(h[1]>=3){int tail=word(125,3);require(tail>=h[22]&&tail+60<=h[23]&&word(tail,5)==0x43495253,"invalid resident dispatch pointer");}
+  int po=-1;int[] pw=null;
+  if(h[1]>=3){int tail=word(125,3);require(tail>=h[22]&&tail+60<=h[23]&&word(tail,5)==0x43495253,"invalid resident dispatch pointer");
+   if(h[1]==5){
+    require(word(tail+5,5)==3&&tail+80<=h[23],"invalid moving dispatch ABI");
+    int[] dh=new int[16];for(int i=0;i<16;i++)dh[i]=word(tail+5*i,5);
+    require(dh[15]==checksum(dh,15),"moving dispatch checksum");
+    po=dh[12];require(po>=128+count*width&&po+256<=h[14],"moving pose overlaps raw context/program");
+    pw=poseAt(symbols,po);require(pw[46]==dh[13]&&pw[11]==dh[14],"moving pose lifetime/generation bind");
+   }
+  }
+  poseOffset=po;poseWords=pw;
   dictionary=List.copyOf(d);dictIds=Map.copyOf(di);
   rawSha=sha(raw);immutableSha=sha(Arrays.copyOfRange(raw,h[15],SIZE));
  }
@@ -65,14 +76,37 @@ public final class ResidentScenePage {
  public Optical optical(Cell p){return dictionary.get(word(128+index(p)*width,width));}
  private int word(int off,int n){require(off>=0&&n>=1&&off+n<=SIZE,"symbol read range");long v=0;for(int i=0;i<n;i++)v=v*BASE+symbols[off+i];require(v<=0xffffffffL,"unsigned native word overflow");return (int)v;}
  private static void set(int[] a,int off,int n,int value){long v=Integer.toUnsignedLong(value);for(int i=n-1;i>=0;i--){a[off+i]=(int)(v%BASE);v/=BASE;}require(v==0,"native word insufficient digits");}
+ private static int[] poseAt(int[] syms,int off){
+  int[] guard={191,42,157,83,3,179,62,7};
+  for(int i=0;i<8;i++)require(syms[off+i]==guard[i]&&syms[off+248+i]==guard[7-i],"moving native pose row guard");
+  int[] w=new int[48];for(int j=0;j<48;j++){long x=0;for(int i=0;i<5;i++)x=x*BASE+syms[off+8+5*j+i];require(x<=0xffffffffL,"moving pose word overflow");w[j]=(int)x;}
+  require(w[0]==0x43494d53&&w[1]==1&&w[47]==checksum(w,47),"moving native pose row checksum");
+  return w;
+ }
+ public Optional<byte[]> rawPoseRow(){return poseOffset<0?Optional.empty():Optional.of(Arrays.copyOfRange(raw,poseOffset,poseOffset+256));}
+ public boolean newerThan(ResidentScenePage old){
+  if(!id.equals(old.id)||!immutableSha.equals(old.immutableSha))return false;
+  return epoch()>old.epoch()||(epoch()==old.epoch()&&poseWords!=null&&old.poseWords!=null&&Long.compareUnsigned(tick(poseWords,7),tick(old.poseWords,7))>0);
+ }
+ private static long tick(int[] w,int lo){return Integer.toUnsignedLong(w[lo])|(Integer.toUnsignedLong(w[lo+1])<<32);}
  private static int checksum(int[] a,int n){int v=0x811c9dc5;for(int i=0;i<n;i++)v=(v^a[i])*0x01000193;return v;}
  private static void require(boolean v,String info){if(!v)throw new IllegalArgumentException(info);}
  private static String sha(byte[] b){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}catch(Exception e){throw new IllegalStateException(e);}}
- public ResidentScenePage update(long sourceEpoch,Collection<Update> changes){
-  require(sourceEpoch>epoch()&&sourceEpoch<=0xffffffffL,"stale/rebound source epoch");
+ public ResidentScenePage update(long sourceEpoch,Collection<Update> changes){return update(sourceEpoch,changes,null);}
+ public ResidentScenePage update(long sourceEpoch,Collection<Update> changes,byte[] newPoseRow){
+  boolean poseOnly=sourceEpoch==epoch()&&newPoseRow!=null&&changes.isEmpty();
+  require((sourceEpoch>epoch()||poseOnly)&&sourceEpoch<=0xffffffffL,"stale/rebound source epoch");
   var ordered=new TreeMap<Integer,Optical>();
   for(Update u:changes){require(u.facts.statePlusOne()<=stateLimit,"raw state outside admitted registry");require(ordered.put(index(u.position),u.facts)==null,"duplicate source raw change");}
-  int[] n=symbols.clone(),header=h.clone();var ids=new HashMap<>(dictIds);var values=new ArrayList<>(dictionary);
+  int[] n=symbols.clone(),header=h.clone();
+  if(newPoseRow!=null){
+   require(poseOffset>=0&&newPoseRow.length==256,"moving raw pose outside admitted source scene");
+   for(int i=0;i<256;i++){int v=inverse[newPoseRow[i]&255];require(v>=0,"unknown native pose palette symbol");n[poseOffset+i]=v;}
+   int[] next=poseAt(n,poseOffset);
+   require(next[2]==poseWords[2]&&next[3]==poseWords[3]&&next[11]==poseWords[11]&&next[46]==poseWords[46],"moving pose source entity/generation/lifetime changed");
+   require(Integer.compareUnsigned(next[4],poseWords[4])>=0&&Long.compareUnsigned(tick(next,7),tick(poseWords,7))>=0&&(!poseOnly||Long.compareUnsigned(tick(next,7),tick(poseWords,7))>0)&&Long.compareUnsigned(tick(next,7),tick(next,5))>=0,"stale/reversed source native pose");
+  }
+  var ids=new HashMap<>(dictIds);var values=new ArrayList<>(dictionary);
   for(var e:ordered.entrySet()){
    Optical v=e.getValue();Integer slot=ids.get(v);
    if(slot==null){require(values.size()<capacity,"raw optical page full: split/rebind tile, retain old generation");slot=values.size();values.add(v);ids.put(v,slot);int at=h[14]+12*slot;set(n,at,4,v.packedStateSkyBlock);set(n,at+4,3,v.packedProperties);set(n,at+7,5,v.shadeBits);}
@@ -126,12 +160,12 @@ public final class ResidentScenePage {
   public Publication(Identity identity,UUID frameUuid,int nativeMapId){this.identity=Objects.requireNonNull(identity);this.frameUuid=Objects.requireNonNull(frameUuid);this.nativeMapId=nativeMapId;}
   public synchronized Plan prepare(ResidentScenePage next){
    require(identity.equals(next.id),"publication source tile identity changed");
-   if(last!=null)require(last.immutableSha.equals(next.immutableSha)&&next.epoch()>last.epoch(),"stale/changed publication generation");
+   if(last!=null)require(next.newerThan(last),"stale/changed publication generation");
    List<Patch> patches=last==null?List.of(new Patch(0,0,128,128,next.raw)):patches(last.raw,next.raw);
    return new Plan(identity,frameUuid,nativeMapId,last==null?null:last.rawSha,next,patches);
   }
   public synchronized boolean admits(Plan p){
-   return p!=null&&identity.equals(p.identity)&&frameUuid.equals(p.frameUuid)&&nativeMapId==p.nativeMapId&&Objects.equals(last==null?null:last.rawSha,p.previousSha)&&identity.equals(p.next.id)&&(last==null||last.immutableSha.equals(p.next.immutableSha)&&p.next.epoch()>last.epoch());
+   return p!=null&&identity.equals(p.identity)&&frameUuid.equals(p.frameUuid)&&nativeMapId==p.nativeMapId&&Objects.equals(last==null?null:last.rawSha,p.previousSha)&&identity.equals(p.next.id)&&(last==null||p.next.newerThan(last));
   }
   public synchronized void commit(Plan p){
    require(admits(p),"publication superseded/wrong viewer lineage");
