@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One raw original actor state per CIJ1 forest page. Mode4 reserved; no shader admission."""
+"""One raw original actor state per CIJ1 forest page. Mode5 reserved; no shader admission."""
 import argparse,pathlib,json,hashlib,collections
 p=argparse.ArgumentParser();p.add_argument('forests',type=pathlib.Path);p.add_argument('partpages',type=pathlib.Path);p.add_argument('palette',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
 sha=lambda x:hashlib.sha256(x).hexdigest();pal=json.loads(a.palette.read_bytes())['packetBytes'];inv={b:i for i,b in enumerate(pal)}
@@ -29,7 +29,7 @@ for (actor,frame),rs in sorted(by.items()):
  # Preserve source original geometry and per-part directory exactly. Copy one
  # original source actor raw state/SSA/light row; no output pose/matrix.
  q=bytearray(b);q[h[4]:h[15]]=orig[h[4]:h[15]];h[2]=0xffffffff;h[27]=foot[4];h[31]=fnv(h[:31]);q[10000:10160]=enc(h)
- foot[1]=4;foot[6:11]=rawfoot[6:11];foot[29:35]=[0,rawfoot[30],1,2,4,1];foot[35:38]=rawfoot[35:38];foot[38]=10000;foot[39]=fnv(foot[:39]);q[15600:15800]=enc(foot)
+ foot[1]=5;foot[6:11]=rawfoot[6:11];foot[29:35]=[0,rawfoot[30],1,2,5,1];foot[35:38]=rawfoot[35:38];foot[38]=10000;foot[39]=fnv(foot[:39]);q[15600:15800]=enc(foot)
  assert q[:f['staticEnd']]==b[:f['staticEnd']];assert words(q,10000,32)==h
  name=f'{actor}-{frame:02}-forest.map';(a.out/name).write_bytes(q);cohorts.setdefault(actor,[]).append((frame,bytes(q),h));rows.append({'sourceUUID':actor,'sourceFrame':frame,'sourceType':rs[0]['sourceType'],'sourcePartCount':len(rs),'nativeMapFile':name,'nativeMapSHA256':sha(q),'staticGeometryAndForestEnd':f['staticEnd'],'originalRawMutableRange':rs[0]['mutableRawSymbolRange'],'sourceGeomAlreadyAdmittedPartMode':False,'runtimeVisibleAdmission':False})
 def patch(a,b):
@@ -44,4 +44,4 @@ for actor,seq in cohorts.items():
  for r0 in by[(actor,0)]:
   r1=next(r for r in by[(actor,5)]if r['sourcePart']==r0['sourcePart']);z=patch((a.partpages/r0['nativeMapFile']).read_bytes(),(a.partpages/r1['nativeMapFile']).read_bytes());old=[x+y for x,y in zip(old,z)]
  results.append({'sourceUUID':actor,'oldPartMaps':len(by[(actor,0)]),'newActorMaps':1,'oldChangedSymbols':old[0],'newChangedSymbols':new[0],'oldNativePatchRectangles':old[1],'newNativePatchRectangles':new[1],'oldNativePatchPayloadBytes':old[2],'newNativePatchPayloadBytes':new[2]})
-receipt={'schema':'cim.gik-original-actor-forest-raw.v1','actualSourceOriginalActorFrames':len(rows),'oldPartResidentMaps':14,'candidateActorResidentMaps':2,'rawOnlySameActorProgram':True,'targetMode4ExplicitUnadmitted':True,'actualNativeGraphics':False,'frame00To05RawPatchComparison':results,'rows':rows};(a.out/'receipt.json').write_text(json.dumps(receipt,indent=2));print(json.dumps({k:v for k,v in receipt.items()if k!='rows'},indent=2))
+receipt={'schema':'cim.gik-original-actor-forest-raw.v1','actualSourceOriginalActorFrames':len(rows),'oldPartResidentMaps':14,'candidateActorResidentMaps':2,'rawOnlySameActorProgram':True,'targetMode5ExplicitUnadmitted':True,'actualNativeGraphics':False,'frame00To05RawPatchComparison':results,'rows':rows};(a.out/'receipt.json').write_text(json.dumps(receipt,indent=2));print(json.dumps({k:v for k,v in receipt.items()if k!='rows'},indent=2))
