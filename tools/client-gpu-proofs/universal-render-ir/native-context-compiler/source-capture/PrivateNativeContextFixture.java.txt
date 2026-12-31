@@ -1,0 +1,218 @@
+package dev.cim.nativelightingfixture;
+import com.google.gson.*;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.*;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.util.RandomSource;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import dev.cim.renderir.NativeOpticalContextFacts;
+import java.nio.*;
+import java.nio.file.*;
+import java.util.*;
+import java.security.*;
+import java.nio.charset.StandardCharsets;
+
+@Mod("cim_native_lighting_fixture")
+public final class NativeLightingFixture {
+    private static final Gson JSON=new GsonBuilder().setPrettyPrinting().create();
+    private final String output=System.getProperty("cim.nativeLightingFixture"),registry=System.getProperty("cim.sourceMaterialRegistry");
+    private Path out;private int stage=-1,delay;private volatile boolean serverReady;private volatile Throwable failure;private boolean done;
+    private static final UUID FIXTURE_LIFETIME=UUID.randomUUID();
+    private static final String[] IDS={"ae2:quartz_bricks","biomesoplenty:fir_planks","biomesoplenty:white_sandstone_stairs","create:andesite_casing","create:andesite_ladder","minecraft:grass_block"};
+    private static final List<BlockPos> SAMPLE=List.of(new BlockPos(2,100,-12),new BlockPos(4,100,-12),new BlockPos(6,100,-12),new BlockPos(8,100,-12),new BlockPos(10,100,-12),new BlockPos(12,100,-12));
+    private static final List<BlockPos> NEIGHBOR=List.of(new BlockPos(6,99,-12),new BlockPos(8,99,-12),new BlockPos(10,99,-12),new BlockPos(6,99,-11),new BlockPos(8,99,-11),new BlockPos(7,100,-13),new BlockPos(9,99,-11));
+    public NativeLightingFixture(){if(output!=null&&registry!=null&&net.neoforged.fml.loading.FMLEnvironment.dist.isClient())NeoForge.EVENT_BUS.addListener(this::tick);}
+    private static String sha(byte[] b)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}
+    private static int[] xyz(BlockPos p){return new int[]{p.getX(),p.getY(),p.getZ()};}
+    private static BlockState nativeState(int i){
+        var s=BuiltInRegistries.BLOCK.get(ResourceLocation.parse(IDS[i])).defaultBlockState();
+        if(s.isAir())throw new IllegalStateException("unknown original block "+IDS[i]);
+        if(i==2){if(s.hasProperty(BlockStateProperties.HORIZONTAL_FACING))s=s.setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.NORTH);if(s.hasProperty(BlockStateProperties.HALF))s=s.setValue(BlockStateProperties.HALF,net.minecraft.world.level.block.state.properties.Half.TOP);}
+        if(i==4&&s.hasProperty(BlockStateProperties.HORIZONTAL_FACING))s=s.setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.SOUTH);
+        return s;
+    }
+    private static BlockState expectedState(int i,int stage){var s=nativeState(i);if(i==2&&stage>=1&&stage<=3){s=s.setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.EAST).setValue(BlockStateProperties.HALF,net.minecraft.world.level.block.state.properties.Half.BOTTOM);}return s;}
+    private void verifyRegistry()throws Exception{
+        byte[] raw=Files.readAllBytes(Path.of(registry));String sha=sha(raw);
+        if(!sha.equals("a1b1eddc6f9a308cd1581daec40f0d7a2b654c352a90c910b609767cd96131f5"))throw new IllegalStateException("source registry manifest SHA mismatch");
+        var ids=JsonParser.parseString(new String(raw,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("byNativeId");int n=0;
+        for(BlockState state:Block.BLOCK_STATE_REGISTRY){int id=Block.BLOCK_STATE_REGISTRY.getId(state);if(!BlockStateParser.serialize(state).equals(ids.get(Integer.toString(id)).getAsString()))throw new IllegalStateException("source registry mismatch "+id);n++;}
+        if(n!=77600||n!=ids.size())throw new IllegalStateException("source registry count mismatch "+n);
+        Files.writeString(out.resolve("registry-verified.json"),JSON.toJson(Map.of("registrySha256",sha,"states",n,"originalSourceSessionMatched",true)));
+    }
+    private ServerPlayer player(Minecraft mc){var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());if(p==null)throw new IllegalStateException("source player not ready");return p;}
+    private void launchServer(Minecraft mc,Runnable task){serverReady=false;mc.getSingleplayerServer().execute(()->{try{task.run();}catch(Throwable e){failure=e;}finally{serverReady=true;}});}
+    private void roof(Minecraft mc,boolean on){
+        var l=player(mc).serverLevel();var s=on?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState();
+        for(int x=-2;x<=16;x++)for(int z=-17;z<=-6;z++)for(int y=97;y<=105;y++)
+            if(y==105||x==-2||x==16||z==-17||z==-6)l.setBlockAndUpdate(new BlockPos(x,y,z),s);
+    }
+    private void setup(Minecraft mc)throws Exception{
+        out=Path.of(output).toAbsolutePath();Files.createDirectory(out);verifyRegistry();
+        mc.options.hideGui=true;mc.options.setCameraType(CameraType.FIRST_PERSON);mc.options.fov().set(70);mc.options.fovEffectScale().set(0.0);mc.options.bobView().set(false);mc.options.cloudStatus().set(CloudStatus.OFF);mc.options.ambientOcclusion().set(true);
+        launchServer(mc,()->{
+            var p=player(mc);var l=p.serverLevel();p.setGameMode(GameType.SPECTATOR);
+            l.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false,l.getServer());l.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false,l.getServer());l.setDayTime(6000);l.setWeatherParameters(6000,0,false,false);
+            for(int y=95;y<=107;y++)for(int z=-19;z<=-4;z++)for(int x=-4;x<=18;x++){
+                var q=new BlockPos(x,y,z);var s=y==96?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState();if(!l.getBlockState(q).equals(s))l.setBlockAndUpdate(q,s);
+            }
+            // Native actual support, all scene blocks physically exist on source level.
+            for(int i=0;i<SAMPLE.size();i++){var pos=SAMPLE.get(i);l.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState());if(i==4)l.setBlockAndUpdate(pos.north(),Blocks.STONE.defaultBlockState());l.setBlockAndUpdate(pos,nativeState(i));}
+            // Authoritative opaque/cutout/diagonal sources in local AO samples.
+            l.setBlockAndUpdate(new BlockPos(3,99,-12),Blocks.STONE.defaultBlockState());
+            l.setBlockAndUpdate(new BlockPos(5,99,-13),Blocks.GLASS.defaultBlockState());
+            l.setBlockAndUpdate(new BlockPos(7,100,-13),Blocks.STONE_SLAB.defaultBlockState());
+            l.setBlockAndUpdate(new BlockPos(9,99,-11),Blocks.STONE.defaultBlockState());
+            l.setBlockAndUpdate(new BlockPos(6,99,-11),Blocks.GRASS_BLOCK.defaultBlockState());
+            l.setBlockAndUpdate(new BlockPos(8,99,-11),Blocks.GRASS_BLOCK.defaultBlockState());
+            // Real support for actual torch blocks during later capture.
+            for(var q:List.of(new BlockPos(3,98,-10),new BlockPos(8,98,-10),new BlockPos(12,98,-10)))l.setBlockAndUpdate(q,Blocks.STONE.defaultBlockState());
+            p.teleportTo(l,7,102.2,-7.2,180,13);
+        });stage=0;delay=70;
+    }
+    private List<Map<String,Object>> descriptors(Minecraft mc,net.minecraft.world.level.BlockAndTintGetter view,BlockPos pos,BlockState s,net.minecraft.client.resources.model.BakedModel model,ModelData md,RenderType layer,long seed){
+        var l=mc.level;var out=new ArrayList<Map<String,Object>>();var dirs=new ArrayList<Direction>(Arrays.asList(Direction.values()));dirs.add(null);
+        for(Direction bucket:dirs){
+            if(bucket!=null&&!Block.shouldRenderFace(s,view,pos,bucket,pos.relative(bucket)))continue;
+            var quads=model.getQuads(s,bucket,RandomSource.create(seed),md,layer);
+            for(BakedQuad q:quads){
+                var r=new LinkedHashMap<String,Object>();var sprite=q.getSprite();r.put("bucket",bucket==null?"unculled":bucket.getName());r.put("face",q.getDirection().getName());r.put("shade",q.isShade());r.put("quadHasAO",q.hasAmbientOcclusion());r.put("tintIndex",q.getTintIndex());
+                r.put("tintRGB",q.isTinted()?mc.getBlockColors().getColor(s,l,pos,q.getTintIndex())&0xffffff:0xffffff);
+                r.put("rawPackedVertices",q.getVertices());r.put("sprite",sprite.contents().name().toString());r.put("atlasBoundsBits",new int[]{Float.floatToRawIntBits(sprite.getU0()),Float.floatToRawIntBits(sprite.getV0()),Float.floatToRawIntBits(sprite.getU1()),Float.floatToRawIntBits(sprite.getV1())});
+                // Actual source flat path state emission context at both positions, record
+                // raw authoritative inputs separately; native packed source oracle may compare.
+                r.put("flatCenterPacked",LevelRenderer.getLightColor(l,s,pos));var adjacent=pos.relative(q.getDirection());r.put("flatAdjacentPacked",LevelRenderer.getLightColor(l,s,adjacent));
+                r.put("flatCenterStateEmissionAtSample",s.getLightEmission(l,pos));r.put("flatCenterStateEmissiveAtSample",s.emissiveRendering(l,pos));
+                r.put("flatAdjacentCenterStateEmissionAtSample",s.getLightEmission(l,adjacent));r.put("flatAdjacentCenterStateEmissiveAtSample",s.emissiveRendering(l,adjacent));
+                out.add(r);
+            }
+        }
+        return out;
+    }
+    private List<Map<String,Object>> layers(Minecraft mc,BlockPos pos,BlockState s,String prefix)throws Exception{
+        var l=mc.level;var model=mc.getBlockRenderer().getBlockModel(s);long seed=s.getSeed(pos);var md=model.getModelData(l,pos,s,l.getModelDataManager().getAt(pos));var rr=model.getRenderTypes(s,RandomSource.create(seed),md);var rows=new ArrayList<Map<String,Object>>();int layerIndex=0;
+        for(RenderType layer:rr){
+            var descriptors=descriptors(mc,l,pos,s,model,md,layer,seed);var r=new LinkedHashMap<String,Object>();
+            r.put("layer",layer.toString());r.put("layerIndex",layerIndex);r.put("modelAmbientOcclusion",model.useAmbientOcclusion());r.put("modelAmbientTriState",model.useAmbientOcclusion(s,md,layer).name());r.put("sourceGlobalAO",Minecraft.useAmbientOcclusion());r.put("sourceSeed",Long.toString(seed));r.put("sourceNativeModel",model.getClass().getName());r.put("sourceBakedQuads",descriptors);r.put("actualSourceModelBinding",RuntimeModelIdentity.model(model,md));
+            var offset=s.getOffset(l,pos);r.put("sourceOffset",List.of(offset.x,offset.y,offset.z));
+            try(var nativeMemory=new ByteBufferBuilder(65536)){
+                var builder=new BufferBuilder(nativeMemory,VertexFormat.Mode.QUADS,DefaultVertexFormat.BLOCK);
+                mc.getBlockRenderer().getModelRenderer().tesselateBlock(l,model,s,pos,new PoseStack(),builder,true,RandomSource.create(seed),seed,OverlayTexture.NO_OVERLAY,md,layer);
+                var mesh=builder.build();if(mesh==null){if(!descriptors.isEmpty())throw new IllegalStateException("source descriptor/mesh disagreement");continue;}
+                try(mesh){
+                    ByteBuffer buf=mesh.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());byte[] raw=new byte[buf.remaining()];buf.get(raw);
+                    int stride=DefaultVertexFormat.BLOCK.getVertexSize();if(stride!=32||raw.length!=descriptors.size()*4*stride)throw new IllegalStateException("native final buffer/layout does not match descriptors "+pos+" "+raw.length+" vs "+descriptors.size());
+                    var payload=prefix+"-layer"+layerIndex+".bin";Files.write(out.resolve(payload),raw);r.put("vertexStride",stride);r.put("vertexCount",raw.length/stride);r.put("meshFile",payload);r.put("meshSha256",sha(raw));r.put("nativeByteOrder",ByteOrder.nativeOrder().toString());
+                }
+            }
+            rows.add(r);layerIndex++;
+        }
+        return rows;
+    }
+    private Map<String,Object> observedDependencies(Minecraft mc,BlockPos pos,BlockState state,List<Map<String,Object>> actualLayers)throws Exception{
+       var l=mc.level;var model=mc.getBlockRenderer().getBlockModel(state);long seed=state.getSeed(pos);var input=l.getModelDataManager().getAt(pos);
+       var id=new ContextDependencyTrace.SourceIdentity("private-original-resource-generation:"+FIXTURE_LIFETIME,"NeoForge21.1.265/Minecraft1.21.1/sourceRegistry-a1b1eddc","private-CimQuery",FIXTURE_LIFETIME.toString(),stage,l.getGameTime(),BlockStateParser.serialize(state),model.getClass().getName(),seed,new ContextDependencyTrace.Cell(pos.getX(),pos.getY(),pos.getZ()));
+       var trace=new ContextDependencyTrace(id,10000);var view=new NativeContextReadCapture(l,trace);boolean nativeDone=false,same=false;String refusal="";var observed=new ArrayList<Map<String,Object>>();
+       try{
+         ModelData md;
+         try(var scope=trace.enter(ContextDependencyTrace.Phase.MODEL_DATA)){if(!input.getProperties().isEmpty())trace.opaque("centerIncomingModelData",new ContextDependencyTrace.Cell(pos.getX(),pos.getY(),pos.getZ()),"", "nonempty source input, typed property capture required");md=model.getModelData(view,pos,state,input);scope.complete();}
+         net.neoforged.neoforge.client.ChunkRenderTypeSet types;
+         try(var scope=trace.enter(ContextDependencyTrace.Phase.RENDER_TYPES)){types=model.getRenderTypes(state,RandomSource.create(seed),md);scope.complete();}
+         for(RenderType layer:types){var rr=new LinkedHashMap<String,Object>();rr.put("layer",layer.toString());
+           try(var scope=trace.enter(ContextDependencyTrace.Phase.MODEL_QUADS)){rr.put("sourceBakedQuads",descriptors(mc,view,pos,state,model,md,layer,seed));scope.complete();}
+           try(var scope=trace.enter(ContextDependencyTrace.Phase.MODEL_AMBIENT)){rr.put("modelAmbientTriState",model.useAmbientOcclusion(state,md,layer).name());scope.complete();}
+           if(!((List<?>)rr.get("sourceBakedQuads")).isEmpty())observed.add(rr);
+         }
+         var oracle=new ArrayList<Map<String,Object>>();for(var a:actualLayers)oracle.add(Map.of("layer",a.get("layer"),"sourceBakedQuads",a.get("sourceBakedQuads"),"modelAmbientTriState",a.get("modelAmbientTriState")));
+         // Compare type-independent native ordered geometry JSON; map key order normalized.
+         same=JSON.toJsonTree(oracle).equals(JSON.toJsonTree(observed));if(!same)trace.refuse("wrapper original native geometry/flags differ");
+         nativeDone=true;
+       }catch(Throwable ex){refusal=ex.getClass().getName()+": "+ex.getMessage();trace.refuse("wrapper path refused: "+refusal);}
+       var receipt=trace.seal(nativeDone,EnumSet.of(ContextDependencyTrace.Phase.MODEL_DATA,ContextDependencyTrace.Phase.RENDER_TYPES,ContextDependencyTrace.Phase.MODEL_QUADS,ContextDependencyTrace.Phase.MODEL_AMBIENT));
+       return Map.of("sourceObservedTrace",receipt,"wrapperMatchesActualNative",same,"wrapperOnly",true,"globalAndLowerObjectEscapeCoverage",false,"refusal",refusal,"runtimeGeometrySelectionCertified",false);
+    }
+    private void capture(Minecraft mc,String name)throws Exception{
+        var l=mc.level;var sr=new ArrayList<Map<String,Object>>();boolean hasBlock=false,hasDark=false;
+        for(int i=0;i<SAMPLE.size();i++){
+            var pos=SAMPLE.get(i);var actual=l.getBlockState(pos);if(!actual.equals(expectedState(i,stage)))throw new IllegalStateException("actual original placement differs "+pos+" "+actual);
+            var center=NativeOpticalContextFacts.cell(l,pos,l::hasChunkAt);hasBlock|=center.block()>0;hasDark|=center.sky()==0&&center.block()==0;
+            var optical=new ArrayList<Map<String,Object>>(125);
+            for(int y=-2;y<=2;y++)for(int z=-2;z<=2;z++)for(int x=-2;x<=2;x++){
+                var q=pos.offset(x,y,z);optical.add(Map.of("offset",List.of(x,y,z),"facts",NativeOpticalContextFacts.cell(l,q,l::hasChunkAt)));
+            }
+            var r=new LinkedHashMap<String,Object>();r.put("sourceState",BlockStateParser.serialize(actual));r.put("sourceNativeId",Block.BLOCK_STATE_REGISTRY.getId(actual));r.put("sourcePosition",xyz(pos));r.put("sourceOpticalContext",optical);r.put("sourceDimensionShade",NativeOpticalContextFacts.directional(l));r.put("sourceEpoch",l.getGameTime());r.put("sourceDayTime",l.getDayTime());
+            var ls=layers(mc,pos,actual,name+"-sample"+i);r.put("sourceLayers",ls);r.put("dependencyObservation",observedDependencies(mc,pos,actual,ls));sr.add(r);
+        }
+        // Original neighboring vanilla geometry and final native vertex colors/
+        // UV2, to detect actual Minecraft AO/light propagation on ground and
+        // beside mod geometry (not a synthetic directional shadow map).
+        var nr=new ArrayList<Map<String,Object>>();
+        for(int i=0;i<NEIGHBOR.size();i++){var pos=NEIGHBOR.get(i);var actual=l.getBlockState(pos);
+            if(!BuiltInRegistries.BLOCK.getKey(actual.getBlock()).getNamespace().equals("minecraft")||actual.isAir())throw new IllegalStateException("missing native vanilla optical neighbor "+pos);
+            var optical=new ArrayList<Map<String,Object>>(125);for(int y=-2;y<=2;y++)for(int z=-2;z<=2;z++)for(int x=-2;x<=2;x++){var q=pos.offset(x,y,z);optical.add(Map.of("offset",List.of(x,y,z),"facts",NativeOpticalContextFacts.cell(l,q,l::hasChunkAt)));}
+            var r=new LinkedHashMap<String,Object>();r.put("sourceState",BlockStateParser.serialize(actual));r.put("sourceNativeId",Block.BLOCK_STATE_REGISTRY.getId(actual));r.put("sourcePosition",xyz(pos));r.put("sourceOpticalContext",optical);r.put("sourceDimensionShade",NativeOpticalContextFacts.directional(l));r.put("sourceEpoch",l.getGameTime());r.put("sourceDayTime",l.getDayTime());var ls=layers(mc,pos,actual,name+"-vanilla-neighbor"+i);r.put("sourceLayers",ls);r.put("dependencyObservation",observedDependencies(mc,pos,actual,ls));nr.add(r);
+        }
+        boolean east=stage>=2&&stage<=3, diagonal=stage==3; if(l.getBlockState(SAMPLE.get(3).east()).equals(nativeState(3))!=east||l.getBlockState(SAMPLE.get(3).above()).equals(nativeState(3))!=diagonal||l.getBlockState(SAMPLE.get(3).east().above()).equals(nativeState(3))!=diagonal)throw new IllegalStateException("actual original context neighbors differ");
+        // Original source immutable resource graph, bound to actual source
+        // runtime model instances and compiler-discovered callback signatures.
+        // Capture at baseline and restoration to independently compare
+        // generation stability; no final geometry output used as a rule input.
+        String resourcePlan=System.getProperty("cim.contextResourcePlan");
+        if(resourcePlan==null)throw new IllegalStateException("missing generic context source query plan");
+        var snap=new LinkedHashMap<String,Object>();
+        snap.put("schema","cim.actual-source-context-resource-binding.v1");snap.put("sourceFixtureLifetime",FIXTURE_LIFETIME.toString());snap.put("sourceCaptureRevision",stage);snap.put("sourceQueryPlanSha256",sha(Files.readAllBytes(Path.of(resourcePlan))));
+        if(stage==0||stage==4){var graphs=new ArrayList<Map<String,Object>>();
+           for(int i=0;i<SAMPLE.size();i++){var pos=SAMPLE.get(i);var actual=l.getBlockState(pos);var model=mc.getBlockRenderer().getBlockModel(actual);
+             var capt=new NativeSourceResourceSnapshot(Path.of(resourcePlan),"private-original-resource-generation:"+FIXTURE_LIFETIME,model.getClass().getClassLoader());
+             var graph=capt.capture(model);graphs.add(Map.of("sourcePosition",xyz(pos),"sourceNativeId",Block.BLOCK_STATE_REGISTRY.getId(actual),"sourceResourceGraph",graph));
+           }snap.put("actualSourceResourceGraphs",graphs);
+        }
+        var observed=new LinkedHashSet<BlockPos>();for(var pos:SAMPLE)observed.add(pos);for(var pos:NEIGHBOR)observed.add(pos);
+        for(var src:List.of(sr,nr))for(var sample:src){int[] origin=(int[])sample.get("sourcePosition");var obs=(Map<?,?>)sample.get("dependencyObservation");var receipt=(ContextDependencyTrace.Receipt)obs.get("sourceObservedTrace");
+            for(var ev:receipt.orderedEvents())if(ev.relativeCell()!=null){var c=ev.relativeCell();observed.add(new BlockPos(origin[0]+c.x(),origin[1]+c.y(),origin[2]+c.z()));}}
+        var rawBindings=new ArrayList<Map<String,Object>>();for(var pos:observed){if(!l.hasChunkAt(pos))throw new IllegalStateException("actual source raw query cell not loaded");rawBindings.add(NativeRawStateBinding.capture(l,pos,l.getBlockState(pos)));}
+        snap.put("actualSourceRawStateMethodBindings",rawBindings);snap.put("sourceLogicalShapeOracleOnly",true);
+        Files.writeString(out.resolve(name+"-resource-snapshot.json"),JSON.toJson(snap));
+        try(NativeImage img=Screenshot.takeScreenshot(mc.getMainRenderTarget())){img.writeToFile(out.resolve(name+".png"));}
+        var field=LightTexture.class.getDeclaredField("lightPixels");field.setAccessible(true);var pixels=(NativeImage)field.get(mc.gameRenderer.lightTexture());pixels.writeToFile(out.resolve(name+"-lightmap.png"));
+        Files.writeString(out.resolve(name+"-native-context.json"),JSON.toJson(Map.of("schema","cim.native-original-contextual-geometry-fixture.v1","capture",name,"sourceRegistrySha256","a1b1eddc6f9a308cd1581daec40f0d7a2b654c352a90c910b609767cd96131f5","samples",sr,"vanillaNeighborSamples",nr,"actualBlockLight",hasBlock,"actualDarkSample",hasDark,"sourceEpoch",l.getGameTime(),"sourceCaptureRevision",stage,"sourceFixtureLifetime",FIXTURE_LIFETIME.toString())));
+    }
+    private void tick(ClientTickEvent.Post e){
+        if(done||output==null)return;Minecraft mc=Minecraft.getInstance();
+        if(mc.level==null||mc.player==null||mc.getSingleplayerServer()==null||mc.getOverlay()!=null||!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())return;
+        try{
+            if(failure!=null)throw new RuntimeException(failure);
+            if(stage<0){setup(mc);return;}
+            if(!serverReady||delay-->0)return;
+            switch(stage){
+                case 0 -> {capture(mc,"baseline");launchServer(mc,()->player(mc).serverLevel().setBlockAndUpdate(SAMPLE.get(2),expectedState(2,1)));}
+                case 1 -> {capture(mc,"state-edit");launchServer(mc,()->player(mc).serverLevel().setBlockAndUpdate(SAMPLE.get(3).east(),nativeState(3)));}
+                case 2 -> {capture(mc,"neighbor-edit");launchServer(mc,()->{var l=player(mc).serverLevel();l.setBlockAndUpdate(SAMPLE.get(3).above(),nativeState(3));l.setBlockAndUpdate(SAMPLE.get(3).east().above(),nativeState(3));});}
+                case 3 -> {capture(mc,"diagonal-edit");launchServer(mc,()->{var l=player(mc).serverLevel();l.setBlockAndUpdate(SAMPLE.get(3).east(),Blocks.AIR.defaultBlockState());l.setBlockAndUpdate(SAMPLE.get(3).above(),Blocks.AIR.defaultBlockState());l.setBlockAndUpdate(SAMPLE.get(3).east().above(),Blocks.AIR.defaultBlockState());l.setBlockAndUpdate(SAMPLE.get(2),nativeState(2));});}
+                case 4 -> {capture(mc,"restore");Files.writeString(out.resolve("complete.json"),JSON.toJson(Map.of("actualNativeSource",true,"captures",5,"sourceRegistryVerified",true,"ownerWorldModified",false,"stablePositionStateAndNeighborEdits",true)));done=true;return;}
+            }
+            stage++;delay=70;
+        }catch(Throwable ex){done=true;try{if(out!=null)Files.writeString(out.resolve("failure.txt"),ex.toString());}catch(Exception ignored){}org.slf4j.LoggerFactory.getLogger("cim-native-lighting-fixture").error("private original source fixture failed",ex);}
+    }
+}
