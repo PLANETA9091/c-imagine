@@ -253,7 +253,7 @@ final class NativeRenderRuntime {
                            java.util.function.Consumer<String> atomicSourceCompiler,java.util.function.Consumer<Throwable> onFailure){
         thread();UUID id=UUID.fromString(targetWorld);if(behaviorPumps.containsKey(id))throw new IllegalStateException("Native source pump already active");
         var ingress=behavior(targetWorld);if(!ingress.registryBound())throw new IllegalStateException("Verify complete authentic source registry before live polling");
-        var pump=new NativeBehaviorSourcePump(task->Bukkit.getScheduler().runTask(plugin,task),authenticatedTransport,ingress::cursor,ingress::admit,atomicSourceCompiler,ingress::applied,onFailure);
+        var pump=new NativeBehaviorSourcePump(task->Bukkit.getScheduler().runTask(plugin,task),authenticatedTransport,ingress::cursor,ingress::admit,atomicSourceCompiler,ingress::applied,onFailure,ingress::authorizeLiveProtocol);
         behaviorPumps.put(id,pump);pump.start();
     }
 

@@ -34,6 +34,7 @@ final class NativeBehaviorIngress {
     private final NativeBehaviorOpticalTileIndex opticalTiles=new NativeBehaviorOpticalTileIndex();
     private NativeBehaviorOpticalTileIndex.Plan opticalPlan;
     private NativeBehaviorSourceRegistry registry;
+    private boolean liveProtocolVerified;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
     private long cursor, applied, offered, lastServerTick=-1;
     private int pendingChars;
@@ -52,6 +53,16 @@ final class NativeBehaviorIngress {
         if(this.registry!=null||!scope.equals(registry.scope()))throw new IllegalArgumentException("Wrong native source registry binding");this.registry=registry;
     }
     boolean registryBound(){return registry!=null;}
+    void authorizeLiveProtocol(String authenticatedSourceInfo){
+        if(!registryBound()||authenticatedSourceInfo==null||authenticatedSourceInfo.length()>64*1024)throw new IllegalArgumentException("Unverified native source handshake");
+        var info=JsonParser.parseString(authenticatedSourceInfo).getAsJsonObject();scope.check(info);
+        if(!"cim.native-behavior-source-info.v1".equals(info.get("schema").getAsString())
+            ||info.get("nativeBehaviorVersion").getAsInt()!=2)throw new IllegalArgumentException("Unsupported native simulation protocol");
+        var capabilities=info.getAsJsonObject("capabilities");
+        for(String key:List.of("verifiedRegistry","finalWorldCommitMetadata","opticalSubscriptions","completeTickCohorts"))
+            if(!capabilities.has(key)||!capabilities.get(key).getAsBoolean())throw new IllegalArgumentException("Native source lacks "+key);
+        liveProtocolVerified=true;
+    }
     long cursor(){return cursor;}
     long applied(){return applied;}
     boolean requiresSnapshot(){return requiresSnapshot;}
@@ -88,6 +99,11 @@ final class NativeBehaviorIngress {
                     result.add("commit",row.deepCopy());
                     scenePlan=sceneIndex.prepare(rows);result.add("rawSceneDeltas",NativeBehaviorSceneIndex.toJson(scenePlan));
                     opticalPlan=opticalTiles.prepare(rows,row,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
+                    if(liveProtocolVerified){
+                        var world=NativeBehaviorWorldCommit.decode(rows,registry,serverTick);
+                        result.addProperty("finalOriginalWorldCommitCount",world.size());
+                        result.addProperty("finalOriginalNativeWorldMetadataVerified",true);
+                    }
                     offered=seq;commit=result;
                     return result.toString();
                 }

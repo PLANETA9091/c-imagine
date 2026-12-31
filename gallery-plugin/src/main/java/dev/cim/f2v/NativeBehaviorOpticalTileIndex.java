@@ -24,7 +24,7 @@ public final class NativeBehaviorOpticalTileIndex {
     private Plan pending;
     public Plan prepare(JsonArray events,JsonObject tickCommit,NativeBehaviorSourceRegistry registry,long sourceServerTick){
         if(pending!=null)throw new IllegalStateException("Native optical tile transaction pending");
-        var next=new HashMap<>(tiles);var changes=new ArrayList<Delta>();
+        var next=new HashMap<>(tiles);var changes=new ArrayList<Delta>();var removedThisTick=new HashMap<Key,Tile>();
         for(var el:events){
             var row=el.getAsJsonObject();String event=row.get("event").getAsString();
             if("scene-remove".equals(event)){
@@ -32,13 +32,18 @@ public final class NativeBehaviorOpticalTileIndex {
                 for(var entry:List.copyOf(next.entrySet())){
                     Key k=entry.getKey();Tile t=entry.getValue();
                     if(k.dimension.equals(dimension)&&k.sourceScene.equals(scene)){
-                        next.remove(k);changes.add(new Delta(dimension,scene,k.tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
+                        next.remove(k);removedThisTick.put(k,t);changes.add(new Delta(dimension,scene,k.tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
                     }
                 }
             }else if("scene-optical-retire".equals(event)){
                 String dimension=row.get("dimension").getAsString(),scene=row.get("sceneUUID").getAsString(),tile=row.get("tileKey").getAsString();
-                Key k=new Key(dimension,scene,tile);Tile t=next.remove(k);
-                if(t!=null)changes.add(new Delta(dimension,scene,tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
+                Key k=new Key(dimension,scene,tile);Tile t=next.remove(k);boolean fromSceneRemoval=false;
+                if(t==null){t=removedThisTick.remove(k);fromSceneRemoval=true;}
+                if(t==null||!"cim.native-scene-optical-retire.v1".equals(row.get("schema").getAsString())
+                    ||row.get("priorTileSequence").getAsLong()!=t.sequence||row.get("tileSequence").getAsLong()!=t.sequence
+                    ||row.get("sourceSceneRevision").getAsLong()<t.sceneRevision||row.get("sourceServerTick").getAsLong()!=sourceServerTick)
+                    throw new IllegalArgumentException("Invalid original source optical retire");
+                if(!fromSceneRemoval)changes.add(new Delta(dimension,scene,tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
             }else if("scene-optical-halo".equals(event)){
                 if(registry==null)throw new IllegalArgumentException("Unverified source optical registry");
                 String dimension=row.get("dimension").getAsString(),scene=row.get("sceneUUID").getAsString(),tile=row.get("tileKey").getAsString();
