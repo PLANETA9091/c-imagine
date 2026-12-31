@@ -1,9 +1,10 @@
 import pathlib,sys,unittest,tempfile,subprocess
 ROOT=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from compile_wrapper_profile import digits4,profile
-from compile_native_ct_resident_tail import digits,words,fnv
+from compile_native_ct_resident_tail import digits,words,fnv,raw_be_record
 import compose_generic_native_ct7_v2 as compose
 import upgrade_generic_native_ct7_v3 as upgrade
+import upgrade_generic_native_ct7_v4 as upgrade4
 def dec(b):
  out=0
  for x in b:out=out*192+x
@@ -40,6 +41,19 @@ class CT7Pure(unittest.TestCase):
  def test_strict_v3_upgrade_and_unchanged_sections(self):
   m=(ROOT/"native-original-ctmodel-neutral-v2/native_ct_context_profile_v2.glsl").read_text();s="before\n"+m+"\n"+upgrade.END+"\nafter"
   n=upgrade.upgrade(s);self.assertTrue(n.startswith("before\n"));self.assertTrue(n.endswith(upgrade.END+"\nafter"));self.assertIn("uint roofHeight;",n);self.assertRaises(AssertionError,upgrade.upgrade,n)
+ def test_raw_be_records_are_reversible_no_computed_visual(self):
+  base=dict(sourceRawCellKnown=True,sourceRawSimulationFieldsKnown=True,sourcePosition=[10,20,30],sourceRawNativeStatePlusOne=17,sourceRawBlockEntityPresent=True)
+  c=dict(base,sourceRawBlockEntityClass="c.MechanicalCrafterBlockEntity",sourceCrafterInputPresent=True,sourceCrafterInputEmpty=False,sourceCrafterFirstInputRelative=[-2,0,1])
+  w=raw_be_record(c,[9,20,29],{17});self.assertEqual(w[1:4],[17,1,1]);self.assertEqual([x-0x800000 for x in w[4:]],[-2,0,1])
+  v=dict(base,sourceRawBlockEntityClass="c.ItemVaultBlockEntity",sourceVaultRawControllerPresent=True,sourceVaultRawController=[9,20,30])
+  self.assertEqual([x-0x800000 for x in raw_be_record(v,[9,20,29],{17})[4:]],[-1,0,0])
+  b=dict(base,sourceRawBlockEntityClass="c.BrassTunnelBlockEntity",sourceTunnelConnectedLeft=True,sourceTunnelConnectedRight=False,sourceTunnelRawFlapDirectionMask=16)
+  self.assertEqual(raw_be_record(b,[9,20,29],{17})[3],65)
+  self.assertRaises(AssertionError,raw_be_record,dict(base,sourceRawSimulationFieldsKnown=False),[9,20,29],{17})
+ def test_strict_v4_upgrade(self):
+  m=(ROOT/"native-original-ctmodel-neutral-v2/native_ct_context_profile_v3.glsl").read_text();resident=(ROOT/"native-original-ctmodel-neutral-v2/native_ct_kind7_resident.glsl").read_text()
+  src="before\n"+m+"\n"+resident+"\nbool cimCommonSourceRootChoose( marker any(notEqual(cimNativeCT7FaceWords,uvec2(0u)))"
+  out=upgrade4.upgrade(src);self.assertIn("uint cog;",out);self.assertIn("cimNativeCT7Active",out);self.assertRaises(AssertionError,upgrade4.upgrade,out)
  def test_no_inplace_stage(self):
   with tempfile.TemporaryDirectory()as d:
    r=subprocess.run([sys.executable,str(ROOT/'compose_generic_native_ct7_v2.py'),'--parent',d,'--out',d],capture_output=True);self.assertNotEqual(r.returncode,0)

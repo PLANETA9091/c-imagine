@@ -57,3 +57,20 @@ upgrade_generic_native_ct7_v3.py upgrades only the vertex CT raw-context module
 in an already merged CT7 v2 source directory; the fragment and remaining merged
 modes are unchanged. Cache-absent, non-binary-exact height and unqualified sound
 identity remain explicit unknowns.
+
+ABI 4 adds original source cog/chassis raw axis/size, raw block-entity inputs for
+crafter/vault/tunnel, and all deterministic original helper-backed static shifts.
+Supply --cog-proof and the newer raw predicate property catalog to the root
+compiler, and --cog-registry-facts plus optional sourceRawBE/page origin to the
+resident tail compiler. The raw BE observer exposes unresolved/present/absent
+facts separately and requires exact source class generation. The source server
+must publish the raw BE facts atomically with the corresponding state generation;
+unknown facts fail closed, not a guessed connection. Actual source runtime BE
+acquisition and stock-client visible behavior still need qualification.
+
+The random original shift resource compiler binds all four ordered candidates;
+the native RNG oracle consumes original Java native random draws in exact
+per-bucket order. The client source choice-word module computes choices once per
+vertex, two bits per q. It is not activated in the existing solid CT7 path:
+the current weathered original source roots need their real translucent layer
+submission and alpha/depth composition before stock-client activation.

@@ -6,7 +6,7 @@ from compile_wrapper_profile import digits4,profile
 P=argparse.ArgumentParser(description=__doc__)
 for n in ('native-run','wrapper-proof','ct-proof','appearance-proof','custom-pair-proof','shift-proof','out'):
  P.add_argument('--'+n,type=pathlib.Path,required=True)
-P.add_argument('--roof-physical-proof',type=pathlib.Path);a=P.parse_args();abi=3 if a.roof_physical_proof else 2;R=a.native_run;B=a.wrapper_proof;OUT=a.out;OUT.mkdir(exist_ok=False)
+P.add_argument('--roof-physical-proof',type=pathlib.Path);P.add_argument('--cog-proof',type=pathlib.Path);a=P.parse_args();abi=4 if a.cog_proof else 3 if a.roof_physical_proof else 2;assert abi!=4 or a.roof_physical_proof;R=a.native_run;B=a.wrapper_proof;OUT=a.out;OUT.mkdir(exist_ok=False)
 read=lambda p:json.load(open(p));sha=lambda b:hashlib.sha256(b).hexdigest(); rows=lambda p:[json.loads(l)for l in p.open()]
 G=read(R/'source-current-original-ct-nested-graph.json');proof=read(B/'proof.json');assert sha((R/'source-current-original-ct-nested-graph.json').read_bytes())==proof['sourceCurrentOriginalGraphSHA256']
 leaves={x['sourceChildId']:x for x in rows(R/'source-current-original-ct-inner-leaves.jsonl')};nodes={int(k):v for k,v in G['sourceObjectNodes'].items()}; states=G['sourceNativeStateRoots']; types=rows(R/'source-current-original-ct-type-bindings.jsonl')
@@ -21,12 +21,15 @@ rawfacts=(a.appearance_proof/'source-raw-appearance-outline-facts.bin').read_byt
 copycat={r:(m,f,h) for r,m,f,h in struct.iter_unpack('<IBBBx',(a.appearance_proof/'source-raw-copycat-appearance-state-map.bin').read_bytes())}
 casing={x['sourceRawNativeStatePlusOne']:x for x in rows(R/'source-current-original-casing-connectivity-registry.jsonl')}
 custom={r:(m,p) for r,m,p in struct.iter_unpack("<IBB",(a.custom_pair_proof/"source-raw-custom-pair-properties.bin").read_bytes())}
-roofPhysical=list(struct.iter_unpack("<IBB",(a.roof_physical_proof/"source-raw-roof-physical-facts.bin").read_bytes()))if abi==3 else None
+roofPhysical=list(struct.iter_unpack("<IBB",(a.roof_physical_proof/"source-raw-roof-physical-facts.bin").read_bytes()))if abi>=3 else None
+cogFacts=(a.cog_proof/"source-raw-original-cog-size-axis.u8").read_bytes()if abi==4 else None
+staticShift=read(a.shift_proof/"source-live-ct-static-shift-resources.json")if abi==4 else None;shiftRecipes={r["sourceRecipeIndex"]:r for r in staticShift["sourceQualifiedStaticOriginalShiftRecipes"]}if staticShift else {};shiftRows=staticShift["sourceStaticOriginalShiftResources"]if staticShift else []
 def facts(raw):
  if not 1<=raw<=len(rawfacts)//4:raise ValueError('unknown original raw state')
  block,flags,outline=struct.unpack_from('<HBB',rawfacts,(raw-1)*4);m,f,h=copycat.get(raw,(0,0,0));c=casing.get(raw,{})
  base=[raw,block,flags,outline,c.get('sourceOriginalRegistryGroupId',0),c.get('sourceOriginalSideValidMask',0),m|(f<<2)|(h<<5), (custom.get(raw,(0,0))[0]<<8)|custom.get(raw,(0,0))[1]]
  if roofPhysical is not None:base.extend([roofPhysical[raw-1][0],roofPhysical[raw-1][1]|(roofPhysical[raw-1][2]<<2)])
+ if cogFacts is not None:base.append(cogFacts[raw-1])
  return base
 def words_to_symbols(w):return b''.join(digits4(x) for x in w)
 def local_source_facts(raw_ids,materials=()):
@@ -44,7 +47,8 @@ def qualify(row,canonical):
  b=beh[row['sourceBehaviorClass']]; assert b['sourceBehaviorClassSHA256']==row['sourceBehaviorClassSHA256']; entries=b['sourceVirtualMethodEntries']
  owners=lambda n:{x['owner'].split('/')[-1]for x in entries if x['name']==n}
  mode=0;reason='original source custom world predicate not lowered';props=0
- if not row['sourceWorldIndependentDataTypeProved']:return mode,props,'source runtime-dependent CTType'
+ if not row['sourceWorldIndependentDataTypeProved']:
+  raw=row['sourceNativeStatePlusOne'];m,v=custom.get(raw,(0,0));return (m,v,'source runtime raw BE CTType gate')if abi==4 and m==13 else(mode,props,'source runtime-dependent CTType')
  if owners('connectsTo')=={'ConnectedTextureBehaviour'} and owners('isBeingBlocked')=={'ConnectedTextureBehaviour'} and owners('buildContext')=={'ConnectedTextureBehaviour'}:mode=1
  elif owners('connectsTo')=={'ConnectedTextureBehaviour','GlassPaneCTBehaviour'}:mode=2
  elif owners('connectsTo')=={'ConnectedTextureBehaviour','EncasedCTBehaviour'}:mode=3
@@ -74,7 +78,13 @@ for row in types:
  # properties, immutable source face types/bases, and prior raw static shift recipe index.
  # Static source material graph is separate; no claim it is linked yet.
  recipe=oldrow.get('sourceShiftRecipeIndex',0)if oldrow.get('sourceRawStaticShiftResourceQualified')and oldrow.get('sourceOriginalBehavior')==row['sourceBehaviorClass'] else 0
- if len(faceWords)!=6: assert mode==0;faceWords=[0]*6
+ if len(faceWords)!=6:
+  if mode==13:
+   bindings=[z for rr in old.values()if rr['sourceOriginalBehavior']==row['sourceBehaviorClass'] for z in shiftRecipes[rr['sourceShiftRecipeIndex']]['sourceStaticOriginalSpriteDirectionResources']];assert bindings and all(z['sourceNominalDirection']=='up' for z in bindings);tt={shiftRows[z['sourceShiftResourceIndex']-1]['sourceOriginalShiftSheetTypeOrdinal'] for z in bindings};assert tt=={2};typ=2
+   for o in row['sourceRawStateDirectionOrientationResources']:
+    f=dirs[o['sourceNominalFace']];assert f==len(faceWords);faceWords.append((typ+1 if f==1 else 0)|((3 if f==1 else 0)<<4)|(dirs[o['sourceUpDirection']]<<12)|(dirs[o['sourceRightDirection']]<<15)|(int(o['sourceMirrorHorizontal'])<<18)|(int(o['sourceMirrorVertical'])<<19))
+  else:assert mode==0;faceWords=[0]*6
+
  ctWords=[0x435437,abi,raw,mode,props,recipe,*faceWords]
  off=len(blob); data=payload+words_to_symbols(ctWords);blob.extend(data)
  rootdir.append({'raw':raw,'root':root,'offset':off,'symbols':len(data),'wrapperSymbols':len(payload),'ctWords':len(ctWords),'mode':mode,'props':props,'recipe':recipe,'refusal':reason,'leafIDs':p['actualLocalLeafIdentityOrder']})
