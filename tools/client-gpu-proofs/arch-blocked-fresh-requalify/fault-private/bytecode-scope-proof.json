@@ -1,0 +1,50 @@
+{
+  "same_method_count": 30,
+  "same_methods": [
+    "private boolean lambda$exactBatch$0(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawPagePlanner$TilePage);",
+    "private static boolean lambda$unchangedCompleteLightDomain$0(dev.cim.f2v.CommittedRawDelta$Edit);",
+    "private static java.util.Map lambda$keys$0(java.lang.reflect.Field, java.lang.reflect.Field);",
+    "private static java.util.function.Supplier<java.util.Map<java.lang.String, java.lang.String>> keys() throws java.lang.Exception;",
+    "private void fallbackRefusal(org.bukkit.entity.Player, java.lang.String);",
+    "private void lambda$prepare$0(org.bukkit.entity.Player, org.bukkit.World, dev.cim.f2v.OwnerRawTileGate$Tile, java.util.UUID, dev.cim.f2v.FastRawBatchPlanner$FastTilePage, java.lang.Throwable);",
+    "private void lambda$prepare$1(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawTileGate$Tile, org.bukkit.World, java.util.UUID, dev.cim.f2v.FastRawBatchPlanner$FastTilePage);",
+    "private void lambda$requestPreparation$0(org.bukkit.entity.Player, org.bukkit.World, dev.cim.f2v.OwnerRawTileGate$Tile);",
+    "private void lambda$requestPreparation$1(org.bukkit.entity.Player, org.bukkit.World, dev.cim.f2v.OwnerRawTileGate$Tile, dev.cim.f2v.NativeRawWitnessWire$Attestation);",
+    "private void lambda$requestPreparation$2(java.lang.Exception);",
+    "private void prepare(org.bukkit.entity.Player, org.bukkit.World, dev.cim.f2v.OwnerRawTileGate$Tile, java.util.UUID);",
+    "private void requalifyTick();",
+    "private void requestPreparation(org.bukkit.entity.Player, org.bukkit.World, dev.cim.f2v.OwnerRawTileGate$Tile);",
+    "public boolean cameraAndPicking(org.bukkit.entity.Player);",
+    "public boolean clientLightProfile(org.bukkit.entity.Player);",
+    "public boolean exactBatch(org.bukkit.entity.Player, java.util.UUID, long, java.util.List<dev.cim.f2v.OwnerRawPagePlanner$TilePage>);",
+    "public boolean exactCurrent(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawPagePlanner$TilePage);",
+    "public boolean exactNativeLightRepair(dev.cim.f2v.FastRawBatchPlanner$LightRepair);",
+    "public boolean initial(org.bukkit.entity.Player, dev.cim.f2v.FastRawBatchPlanner$FastTilePage);",
+    "public boolean lateLegacy(org.bukkit.entity.Player, dev.cim.f2v.FastRawBatchPlanner$FastTilePage, int, java.util.UUID);",
+    "public boolean unchangedCompleteLightDomain(dev.cim.f2v.CommittedRawDelta, dev.cim.f2v.OwnerRawTileGate$Tile);",
+    "public java.util.Map<java.lang.Integer, java.util.UUID> currentLegacyFallback(org.bukkit.entity.Player, dev.cim.f2v.FastRawBatchPlanner$FastTilePage);",
+    "public java.util.UUID sourceSession(org.bukkit.World);",
+    "public long serverTick();",
+    "public void command(org.bukkit.event.server.ServerCommandEvent);",
+    "public void quit(org.bukkit.event.player.PlayerQuitEvent);",
+    "public void remote(org.bukkit.event.server.RemoteServerCommandEvent);",
+    "public void tickEnd(com.destroystokyo.paper.event.server.ServerTickEndEvent);",
+    "static void start(org.bukkit.plugin.Plugin);",
+    "static void stop(org.bukkit.plugin.Plugin);"
+  ],
+  "changed_methods": [
+    "private dev.cim.f2v.NativeRawTrialRuntime(org.bukkit.plugin.Plugin, dev.cim.f2v.OwnerRawPagePlanner, dev.cim.f2v.OwnerRawContextGate, java.util.function.Supplier<java.util.Map<java.lang.String, java.lang.String>>);",
+    "private void repairTick();",
+    "private void tick();"
+  ],
+  "added": [
+    "private boolean qaFaultScope(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawTileGate$Tile, dev.cim.f2v.FastRawBatchPlanner$Cohort);",
+    "private dev.cim.f2v.RawRepairExpiryFault$Key qaFaultKey(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawTileGate$Tile, dev.cim.f2v.FastRawBatchPlanner$Cohort, dev.cim.f2v.FastRawBatchPlanner$FastTilePage);",
+    "private void lambda$repairTick$0(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawTileGate$Tile, dev.cim.f2v.FastRawBatchPlanner$FastTilePage, dev.cim.f2v.FastRawBatchPlanner$Cohort, boolean, dev.cim.f2v.RawRepairExpiryFault$Key, dev.cim.f2v.OwnerRawPaperContextSnapshot$Prepared, java.lang.Throwable);",
+    "private void qaFaultExpiryTick();"
+  ],
+  "removed": [
+    "private void lambda$repairTick$0(org.bukkit.entity.Player, dev.cim.f2v.OwnerRawTileGate$Tile, dev.cim.f2v.FastRawBatchPlanner$FastTilePage, dev.cim.f2v.FastRawBatchPlanner$Cohort, dev.cim.f2v.OwnerRawPaperContextSnapshot$Prepared, java.lang.Throwable);"
+  ],
+  "scope": "Actual normalized javap symbolic operations/instruction branch ordinal; intentionally changed only QA repair delivery and tick metadata release/witness helper. All original source preparation, fresh replacement, fallback, exactCurrent, camera/light profiles and authority unchanged; other classes byte-identical."
+}

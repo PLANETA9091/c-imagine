@@ -1,0 +1,16 @@
+{
+  "baseGallerySha256": "91846664abe042771ec426cfd972e7782bddf48ab34383154bb1eeb73e87880e",
+  "gallerySha256": "96b741c8455797832b477f95e4785fd770732e93f37cdf9f12475ad22f97cbad",
+  "changedEntries": {
+    "dev/cim/f2v/NativeRawTrialRuntime.class": [
+      "2ce3b828de402959aab0f6532e986487403c82990a0da5496b9c123e153efbfe",
+      "7ad59581a40f3bd1d201fc221c16c195c5ee0bad77748e36ad8c1a389b48a1de"
+    ]
+  },
+  "addedEntries": {
+    "dev/cim/f2v/RawRepairExpiryFault.class": "c937a8dbc5c8430d5a6e0598a24e6a0a934668e1974abd4d9568d8d57f5e2a00",
+    "dev/cim/f2v/RawRepairExpiryFault$Key.class": "d246366a3c6fd7e9c3073eb926fbb583c96c5dfabcc819ecf99a1c97019c353c"
+  },
+  "unchangedEntries": 1003,
+  "scope": "Default-off private fault injection of renderer light repair delivery only. No source/physics/pack/shader/expiry/camera/relay/requalification changes. Actual fault scenario not yet run."
+}
