@@ -18,7 +18,7 @@ static GLuint texture(int unit,int w,int h,GLenum internal,GLenum format,GLenum 
  glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,internal,w,h,0,format,type,ptr);ck(glGetError()==GL_NO_ERROR,"texture upload");return tex;
 }
 int main(int argc,char**argv){try{
- ck(argc==4,"usage fixture geometry.u24 bvh.u24");std::string d=argv[1];
+ ck(argc==4||argc==5,"usage fixture geometry.u24 bvh.u24 [float texels per ray]");int stride=argc==5?std::stoi(argv[4]):2;ck(stride==2||stride==6,"ray stride");std::string d=argv[1];
  auto get=(PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");ck(get!=nullptr,"getplatform");
  EGLDisplay display=get(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);ck(display!=EGL_NO_DISPLAY,"display");
  EGLint a,b;ck(eglInitialize(display,&a,&b),"eglinit");ck(eglBindAPI(EGL_OPENGL_API),"bind gl");
@@ -34,8 +34,8 @@ int main(int argc,char**argv){try{
  ck(bvh.size()<=1024*1322*3&&bvh.size()>1024*1321*3,"bvh bytes");
  geom.resize(2048*1024*3,0);bvh.resize(1024*1322*3,0);
  texture(0,2048,1024,GL_RGB8,GL_RGB,GL_UNSIGNED_BYTE,geom.data());texture(1,1024,1322,GL_RGB8,GL_RGB,GL_UNSIGNED_BYTE,bvh.data());
- int n=std::stoi(read(d+"/ray-count.txt")),w=128,h=(n+w-1)/w;auto rays=read(d+"/rays.f32");ck(rays.size()==size_t(n)*8*sizeof(float),"ray input");
- rays.resize(size_t(w)*h*8*sizeof(float),0);texture(2,w*2,h,GL_RGBA32F,GL_RGBA,GL_FLOAT,rays.data());
+ int n=std::stoi(read(d+"/ray-count.txt")),w=128,h=(n+w-1)/w;auto rays=read(d+"/rays.f32");ck(rays.size()==size_t(n)*stride*4*sizeof(float),"ray input");
+ rays.resize(size_t(w)*h*stride*4*sizeof(float),0);texture(2,w*stride,h,GL_RGBA32F,GL_RGBA,GL_FLOAT,rays.data());
  GLuint output=texture(3,w,h,GL_RGBA32F,GL_RGBA,GL_FLOAT,nullptr);GLuint fbo;glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,output,0);ck(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"fbo");
  for(auto pair:std::vector<std::pair<std::string,int>>{{"Geometry",0},{"Bvh",1},{"RayInput",2},{"RayCount",n}}){int loc=glGetUniformLocation(program,pair.first.c_str());ck(loc>=0,"uniform");glUniform1i(loc,pair.second);}
  GLuint vao;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glViewport(0,0,w,h);glDisable(GL_BLEND);glDisable(GL_DITHER);glDisable(GL_DEPTH_TEST);

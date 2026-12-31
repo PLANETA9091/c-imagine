@@ -8,8 +8,8 @@ from verify_native_quad_ray import ray_triangle
 def arr(p):
  a=array.array('f');a.frombytes(p.read_bytes());return a
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('fixture',type=pathlib.Path);p.add_argument('bank',type=pathlib.Path);a=p.parse_args()
- x=arr(a.fixture/'expected.f32');y=arr(a.fixture/'gpu.f32');rays=arr(a.fixture/'rays.f32')
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('fixture',type=pathlib.Path);p.add_argument('bank',type=pathlib.Path);p.add_argument('--reference-rays',type=pathlib.Path);a=p.parse_args()
+ x=arr(a.fixture/'expected.f32');y=arr(a.fixture/'gpu.f32');rays=arr(a.reference_rays or a.fixture/'rays.f32')
  assert len(x)==len(y) and len(x)%4==0 and len(rays)==len(x)*2
  m=load(a.bank/'manifest.json');g=(a.bank/'geometry.u24').read_bytes();assert hashlib.sha256(g).hexdigest()==m['files']['geometry.u24'];tab=m['layout']['tables']
  def pos(pi):return floats3(g,tab['positions']['start']+4*pi)
@@ -34,13 +34,13 @@ def main():
    orddiff+=1;got=selected(model,b0[1],o,d);exp=selected(model,a0[1],o,d)
    if got is None or exp is None:bad.append({'ray':i,'model':model,'kind':'not_native_triangle'});continue
    separation=abs(got[0]-exp[0]);uv_error=max(abs(got[1]-b0[2]),abs(got[2]-b0[3]))
-   if separation>1e-6 or uv_error>1e-4 or abs(got[0]-b0[0])>1e-6:
+   if separation>1e-6 or uv_error>1e-4 or abs(got[0]-b0[0])>(2e-5 if a.reference_rays else 1e-6):
     bad.append({'ray':i,'model':model,'kind':'not_close_original_surface','separation':separation,'uv_error':uv_error})
    else:ties.append({'ray':i,'model':model,'reference':a0[1],'gpu':b0[1],'distance_separation':separation,'gpu_uv_error':uv_error})
    continue
   maxdt=max(maxdt,abs(a0[0]-b0[0]));maxuv=max(maxuv,abs(a0[2]-b0[2]),abs(a0[3]-b0[3]))
   if max(abs(a0[j]-b0[j]) for j in (0,2,3))>1e-4:bad.append({'ray':i,'model':model,'kind':'numeric'})
- report={'scope':'Actual RTX OpenGL diagnostic: F32 original quad BVH ray hits. Hit/miss and same original triangle numeric comparison; overlapping/coplanar source primitive tie order not resolved. Not in-game scene/raster/material/FPS proof.',
+ report={'scope':'Actual RTX OpenGL diagnostic: F32 original quad BVH ray hits. Hit/miss and same original triangle numeric comparison; overlapping/coplanar source primitive tie order not resolved. Not in-game scene/raster/material/FPS proof.','transformed_source_pose_fixture':bool(a.reference_rays),
  'renderer':(a.fixture/'gl.log').read_text().splitlines()[0],'rays':n,'matched_hit_presence':n-miss,'actual_nonempty':nh,'same_original_triangle':nh-orddiff,
  'different_original_triangle':orddiff,'verified_close_original_surface_ties':len(ties),'unresolved_not_close_or_hit_errors':len(bad),
  'same_triangle_max_distance_error':maxdt,'same_triangle_max_local_uv_error':maxuv,'max_tie_distance_separation':max((q['distance_separation'] for q in ties),default=0),
