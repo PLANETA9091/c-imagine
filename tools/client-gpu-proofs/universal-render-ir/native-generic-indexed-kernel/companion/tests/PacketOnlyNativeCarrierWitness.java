@@ -33,9 +33,11 @@ public final class PacketOnlyNativeCarrierWitness extends JavaPlugin{
                 boolean mapFound=false;for(Object v:(List<?>)data.getClass().getMethod("packedItems").invoke(data)){
                     Object item=v.getClass().getMethod("value").invoke(v);
                     if(item!=null&&item.getClass().getName().equals("net.minecraft.world.item.ItemStack")){
-                        var craft=Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
-                        var bukkit=(ItemStack)craft.getMethod("asBukkitCopy",item.getClass()).invoke(null,item);
-                        if(bukkit.getItemMeta() instanceof MapMeta mm&&mm.getMapView()!=null&&mm.getMapView().getId()==map.getId())mapFound=true;
+                        Object components=item.getClass().getMethod("getComponents").invoke(item);
+                        Class<?> type=Class.forName("net.minecraft.core.component.DataComponentType");
+                        Object mapType=Class.forName("net.minecraft.core.component.DataComponents").getField("MAP_ID").get(null);
+                        Object mapId=Class.forName("net.minecraft.core.component.DataComponentGetter").getMethod("get",type).invoke(components,mapType);
+                        if(mapId!=null&&((Integer)mapId.getClass().getMethod("id").invoke(mapId))==map.getId())mapFound=true;
                     }
                 }
                 need(mapFound,"Original native filled map metadata exact id");checks++;

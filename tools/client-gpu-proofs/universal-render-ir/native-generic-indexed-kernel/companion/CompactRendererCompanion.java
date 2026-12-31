@@ -31,6 +31,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private String packSha1;
     private UUID packId;
     private boolean diagnostic;
+    private NativeGikRankPaletteTransport.Generation rankGeneration;
 
     @Override public void onEnable(){
         try{
@@ -112,11 +113,26 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             return Map.copyOf(ids);
         }catch(Exception failure){for(String key:ids.keySet()){pages.remove(key);session.remove(key);}if(actor!=null)actor.retire();throw failure;}
     }
+    /** Optional exact immutable rank palette generation. Bind once before
+     * source banks register. No pack offer, no resource mutation, no visual
+     * calculation. The external compiler must validate the exact generation
+     * against the served shader; this gate is still private diagnostic only. */
+    public void bindRankGeneration(String expectedPack,NativeGikRankPaletteTransport.Generation generation){
+        mainThread();Objects.requireNonNull(generation);
+        if(!diagnostic||!packSha1.equals(expectedPack)||!pages.isEmpty()||rankGeneration!=null||
+            !generation.rankPaletteSHA256().equals(System.getProperty("cim.compact.rankPaletteSha256","")))
+            throw new IllegalArgumentException("Unqualified compact rank palette generation");
+        rankGeneration=generation;
+    }
+    private byte[] wire(byte[] original,String sourceDigest){
+        return rankGeneration==null?original:rankGeneration.transcode(original,sourceDigest).nativeMap();
+    }
+
     /** Local compiler API only, no player-accessible commands. */
     public Map<String,Integer> registerOriginalBanks(World world,UUID viewer,String group,
             Map<String,NativeCompactIndexedBank.Admission> banks)throws Exception{
         var in=new ArrayList<Initial>();for(var e:banks.entrySet()){
-            var a=e.getValue();in.add(new Initial(e.getKey(),a.nativeMap(),a.mutableRanges(),a.kind()));
+            var a=e.getValue();in.add(new Initial(e.getKey(),wire(a.nativeMap(),a.expected().initialMapSha256()),a.mutableRanges(),a.kind()));
         }
         return register(world,viewer,group,in,null);
     }
@@ -124,7 +140,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             List<NativeCompactActorCohort.Input> input)throws Exception{
         if(!diagnostic)throw new IllegalStateException("Compact original actor material-only diagnostic disabled");
         var actor=new NativeCompactActorCohort(packSha1,input);var in=new ArrayList<Initial>();
-        for(var i:input)in.add(new Initial(i.key(),i.frame().snapshot(),i.frame().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
+        for(var i:input)in.add(new Initial(i.key(),wire(i.frame().snapshot(),i.frame().expected().nativeMapSHA256()),i.frame().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
         return register(world,viewer,group,in,actor);
     }
     /** Subscribe another same-world viewer without reallocating pages. */
@@ -160,7 +176,10 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             for(int i=0;i<keys.length;i++){
                 if(!g.keys.contains(keys[i]))throw new IllegalArgumentException("Source actor page outside group");
                 List<NativeRenderPageSession.Patch> patches=new ArrayList<>();
-                for(int j=0;j<bytes[i].length;j++)patches.add(new NativeRenderPageSession.Patch(rect[i][j*4],rect[i][j*4+1],rect[i][j*4+2],rect[i][j*4+3],bytes[i][j]));
+                for(int j=0;j<bytes[i].length;j++){
+                    var patch=new NativeRenderPageSession.Patch(rect[i][j*4],rect[i][j*4+1],rect[i][j*4+2],rect[i][j*4+3],bytes[i][j]);
+                    patches.add(rankGeneration==null?patch:rankGeneration.transcodePatch(patch));
+                }
                 next.add(new NativeRenderPageSession.SparseUpdate(keys[i],revs[i],patches));
             }
             session.publishSparse(pack,next,deltas->send(g,deltas));
