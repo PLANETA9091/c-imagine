@@ -244,6 +244,7 @@ final class NativeRenderRuntime {
     private NativeBehaviorIngress behavior(String targetWorld){
         thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;
     }
+    void bindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){behavior(targetWorld).bindRegistry(registry);}
     long behaviorCursor(String targetWorld){return behavior(targetWorld).cursor();}
     String admitBehavior(String targetWorld,String originalBatch){return behavior(targetWorld).admit(originalBatch);}
     void acknowledgeBehavior(String targetWorld,long committedThrough){behavior(targetWorld).applied(committedThrough);}
@@ -251,7 +252,7 @@ final class NativeRenderRuntime {
     void startBehaviorPump(String targetWorld,java.util.function.Function<String,String> authenticatedTransport,
                            java.util.function.Consumer<String> atomicSourceCompiler,java.util.function.Consumer<Throwable> onFailure){
         thread();UUID id=UUID.fromString(targetWorld);if(behaviorPumps.containsKey(id))throw new IllegalStateException("Native source pump already active");
-        var ingress=behavior(targetWorld);
+        var ingress=behavior(targetWorld);if(!ingress.registryBound())throw new IllegalStateException("Verify complete authentic source registry before live polling");
         var pump=new NativeBehaviorSourcePump(task->Bukkit.getScheduler().runTask(plugin,task),authenticatedTransport,ingress::cursor,ingress::admit,atomicSourceCompiler,ingress::applied,onFailure);
         behaviorPumps.put(id,pump);pump.start();
     }

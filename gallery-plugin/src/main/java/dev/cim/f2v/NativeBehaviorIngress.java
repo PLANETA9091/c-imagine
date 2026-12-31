@@ -31,6 +31,7 @@ final class NativeBehaviorIngress {
     private final Scope scope;
     private final NativeBehaviorSceneIndex sceneIndex=new NativeBehaviorSceneIndex();
     private NativeBehaviorSceneIndex.Plan scenePlan;
+    private NativeBehaviorSourceRegistry registry;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
     private long cursor, applied, offered, lastServerTick=-1;
     private int pendingChars;
@@ -45,6 +46,10 @@ final class NativeBehaviorIngress {
         if(verifiedSnapshotCursor>0&&fullSceneSnapshot==null)throw new IllegalArgumentException("Resumed source requires exact full scene snapshot");
         if(fullSceneSnapshot!=null){for(var value:fullSceneSnapshot)scope.check(value.getAsJsonObject());var snapshot=sceneIndex.prepare(fullSceneSnapshot);sceneIndex.commit(snapshot);}
     }
+    void bindRegistry(NativeBehaviorSourceRegistry registry){
+        if(this.registry!=null||!scope.equals(registry.scope()))throw new IllegalArgumentException("Wrong native source registry binding");this.registry=registry;
+    }
+    boolean registryBound(){return registry!=null;}
     long cursor(){return cursor;}
     long applied(){return applied;}
     boolean requiresSnapshot(){return requiresSnapshot;}
@@ -67,7 +72,7 @@ final class NativeBehaviorIngress {
             long high=batch.get("highWater").getAsLong();
             if(events.size()>MAX_BATCH||high<cursor)throw new IllegalArgumentException("Native source range");
             for(var value:events){
-                JsonObject row=value.getAsJsonObject();scope.check(row);
+                JsonObject row=value.getAsJsonObject();scope.check(row);if(registry!=null)registry.validate(row);
                 long seq=row.get("sequence").getAsLong(),tick=row.get("sourceTick").getAsLong(), serverTick=row.get("sourceServerTick").getAsLong();
                 String event=row.get("event").getAsString();
                 if(seq!=cursor+1||seq>high||tick<0||serverTick<lastServerTick||event.isBlank()||event.equals("gap"))
