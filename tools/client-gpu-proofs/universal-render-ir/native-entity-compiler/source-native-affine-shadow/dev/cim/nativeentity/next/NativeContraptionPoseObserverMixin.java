@@ -8,6 +8,8 @@ import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializer;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import java.lang.reflect.Modifier;
 import org.joml.Matrix4f;
@@ -50,6 +52,28 @@ public abstract class NativeContraptionPoseObserverMixin{
   }
   return rows;
  }
+ private static JsonArray cimRawSynchedFields(AbstractContraptionEntity entity)throws ReflectiveOperationException{
+  var rows=new JsonArray();
+  for(Class<?> c=entity.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()){
+   for(var f:c.getDeclaredFields()){
+    if(!Modifier.isStatic(f.getModifiers())||!EntityDataAccessor.class.isAssignableFrom(f.getType()))continue;
+    if(rows.size()>=256)throw new IllegalStateException("raw source synched field capacity");
+    f.setAccessible(true);var ac=(EntityDataAccessor<?>)f.get(null);
+    if(ac==null)continue;Object v=entity.getEntityData().get(ac);
+    var q=new JsonObject();q.addProperty("owner",c.getName());q.addProperty("field",f.getName());q.addProperty("nativeDataAccessorId",ac.id());
+    q.addProperty("nativeSerializerClass",ac.serializer().getClass().getName());
+    if(v instanceof Enum<?> n){q.addProperty("nativeEnumType",n.getDeclaringClass().getName());q.addProperty("nativeEnumName",n.name());}
+    else if(v instanceof Float n)q.addProperty("rawF32",Float.floatToRawIntBits(n));
+    else if(v instanceof Double n)q.addProperty("rawF64",String.format("%016x",Double.doubleToRawLongBits(n)));
+    else if(v instanceof Number n)q.addProperty("nativeValue",n);
+    else if(v instanceof Boolean n)q.addProperty("nativeValue",n);
+    else if(v==null)q.addProperty("nativeNull",true);
+    else q.addProperty("sourceObjectFieldUnlowered",v.getClass().getName());
+    rows.add(q);
+   }
+  }
+  return rows;
+ }
  @Inject(method="setup(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/simibubi/create/content/contraptions/AbstractContraptionEntity;)V",at=@At("RETURN"),require=1,remap=false)
  private void cimOriginalNativePose(PoseStack nativeInput,AbstractContraptionEntity e,CallbackInfo ci){
   if(cimOutput==null||cimRefused||cimSequence>=512||!e.level().isClientSide())return;
@@ -61,6 +85,7 @@ public abstract class NativeContraptionPoseObserverMixin{
    r.addProperty("sourceNativeRuntimeId",e.getId());r.addProperty("sourceActualRendererClass",mc.getEntityRenderDispatcher().getRenderer(e).getClass().getName());
    r.addProperty("sourceActualAnimationPartialF32",Float.floatToRawIntBits(AnimationTickHolder.getPartialTicks()));r.addProperty("sourceLocalPlayerTick",mc.player==null?-1:mc.player.tickCount);
    r.add("sourceCameraPositionF64",cimV(camera));r.add("sourceNativeRawPrimitiveEnumFields",cimRawFields(e));
+   r.add("sourceNativeRawSynchedAccessors",cimRawSynchedFields(e));var vehicle=e.getVehicle();r.addProperty("sourceVehiclePresent",vehicle!=null);if(vehicle!=null){r.addProperty("sourceVehicleUUID",vehicle.getUUID().toString());r.addProperty("sourceVehicleClass",vehicle.getClass().getName());var parent=vehicle.getVehicle();if(parent!=null){r.addProperty("sourceVehicleParentUUID",parent.getUUID().toString());r.addProperty("sourceVehicleParentClass",parent.getClass().getName());}}
    r.add("sourceCurrentPositionF64",cimV(e.position()));r.add("sourcePreviousPositionF64",cimV(new Vec3(e.xOld,e.yOld,e.zOld)));
    r.add("sourcePhysicsPrevious",cimEndpoints(e,0));r.add("sourcePhysicsCurrent",cimEndpoints(e,1));
    r.add("actualNativeInputPoseF32",cimF32(nativeInput.last().pose()));r.add("actualNativeLocalModelF32",cimF32(m.getModel().last().pose()));r.add("actualNativeModelViewF32",cimF32(m.getModelViewProjection().last().pose()));r.add("actualNativeEntityWorldF32",cimF32(m.getWorld()));r.add("actualNativeModelWorldLightF32",cimF32(m.getLight()));r.addProperty("nativeDrawCompleted",false);

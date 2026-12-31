@@ -149,3 +149,41 @@ bool cimNativeAffineCompactHeld(uint z,uint w[26],uvec2 actualTrackingTick,ivec3
  if(!cimNativeAffineAxisLocalPose(z,w[2],axis,uintBitsToFloat(w[16]),uintBitsToFloat(w[17]),p,pose,normal))return false;
  pose[3].xyz+=root;return true;
 }
+// Source-native ordered non-rider transform program candidate. Explicitly
+// gated on original raw vehicle absence and original SynchedEntityData
+// direction enum. Runtime ride/reposition branches require their own source
+// program and actual parent/vehicle linkage; never silently use this branch.
+float cimAffineNativeDotMul(uint z,vec3 a,vec3 b){
+ return cimAffineRound(z,cimAffineRound(z,a.x*b.x)+cimAffineRound(z,cimAffineRound(z,a.y*b.y)+cimAffineRound(z,a.z*b.z)));
+}
+vec3 cimAffineNativeMulVec(uint z,mat3 a,vec3 b){
+ return vec3(cimAffineNativeDotMul(z,vec3(a[0].x,a[1].x,a[2].x),b),
+             cimAffineNativeDotMul(z,vec3(a[0].y,a[1].y,a[2].y),b),
+             cimAffineNativeDotMul(z,vec3(a[0].z,a[1].z,a[2].z),b));
+}
+mat3 cimAffineNativeOrderedRotate(uint z,mat3 old,uint axis,float degrees){
+ float rad=cimAffineRound(z,.017453292*degrees);
+ if(rad==0.)return old;
+ float h=cimAffineRound(z,rad*.5),sn=sin(h),cs=cimAffineNativeJomlCos(z,sn,h);
+ // Original Axis.YP/ZP .rotation dispatches native JOML rotationY/rotationZ.
+ vec4 q=axis==2u?vec4(0.,sn,0.,cs):vec4(0.,0.,sn,cs);
+ mat3 b=cimNativeAffineQuaternionMatrix(z,q);
+ return mat3(cimAffineNativeMulVec(z,old,b[0]),cimAffineNativeMulVec(z,old,b[1]),cimAffineNativeMulVec(z,old,b[2]));
+}
+bool cimNativeAffineOrderedNoRiderPose(uint z,uint runtimeID,bool sourceVehiclePresent,uint nativeDirectionCode,
+ float prevYaw,float yaw,float prevPitch,float pitch,float partial,out mat4 localPose,out mat3 localNormal){
+ if(z!=0u||sourceVehiclePresent||nativeDirectionCode>5u)return false;
+ float a,b;if(!cimNativeAffineSourceAngleLerpQuantized(z,partial,prevYaw,yaw,a)||!cimNativeAffineSourceAngleLerpQuantized(z,partial,prevPitch,pitch,b))return false;
+ // Code = source native 2D steps SOUTH0/WEST1/NORTH2/EAST3;
+ // native UP/DOWN4/5 map to default SOUTH by original source getter.
+ float initial=nativeDirectionCode<4u?float(nativeDirectionCode)*90.:0.;
+ vec3 t=vec3(-.5,0.,-.5),n=cimNativeAffineSourceNudge(runtimeID);
+ t=vec3(cimAffineRound(z,t.x+n.x),cimAffineRound(z,t.y+n.y),cimAffineRound(z,t.z+n.z));
+ t=vec3(cimAffineRound(z,t.x+.5),cimAffineRound(z,t.y+.5),cimAffineRound(z,t.z+.5));
+ localNormal=mat3(1.);
+ localNormal=cimAffineNativeOrderedRotate(z,localNormal,2u,-a);
+ localNormal=cimAffineNativeOrderedRotate(z,localNormal,3u,b);
+ localNormal=cimAffineNativeOrderedRotate(z,localNormal,2u,initial);
+ t=vec3(cimNativeAffineNativeTranslateUncenter(z,localNormal,t,0),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,1),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,2));
+ localPose=mat4(vec4(localNormal[0],0),vec4(localNormal[1],0),vec4(localNormal[2],0),vec4(t,1));return true;
+}
