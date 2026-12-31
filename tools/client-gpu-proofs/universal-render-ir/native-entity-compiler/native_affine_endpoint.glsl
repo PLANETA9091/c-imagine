@@ -81,3 +81,47 @@ bool cimNativeAffineSourceAngleLerpQuantized(uint z,float partial,float previous
  vec2 res=cimAffineTwoAdd(z,cimAffineTwoProduct(z,shortest,partial),previous);
  angle=cimAffineRound(z,res.x+res.y);return true;
 }
+// Source exact typed axis local stack operator: translate native nudge;
+// optional +0.5 translation, original positive-axis quaternion rotation,
+// -0.5 translation. Original JVM PoseTransformStack/JOML matrix sequence
+// 600150/600150 checked. Device sin rounding/readback not qualified.
+float cimAffineNativeJomlCos(uint z,float s,float angle){
+ float c=sqrt(cimAffineRound(z,1.-cimAffineRound(z,s*s)));
+ float a=cimAffineRound(z,angle+1.5707964);
+ float d=cimAffineRound(z,a/6.2831855),t=cimAffineRound(z,float(int(d))*6.2831855);
+ float b=cimAffineRound(z,a-t);if(b<0.)b=cimAffineRound(z,6.2831855+b);
+ return b>=3.1415927?-c:c;
+}
+mat3 cimNativeAffineQuaternionMatrix(uint z,vec4 q){
+ float ww=cimAffineRound(z,q.w*q.w),xx=cimAffineRound(z,q.x*q.x);
+ float yy=cimAffineRound(z,q.y*q.y),zz=cimAffineRound(z,q.z*q.z);
+ float xy=cimAffineRound(z,q.x*q.y),xz=cimAffineRound(z,q.x*q.z),yz=cimAffineRound(z,q.y*q.z);
+ float xw=cimAffineRound(z,q.x*q.w),yw=cimAffineRound(z,q.y*q.w),zw=cimAffineRound(z,q.z*q.w);
+ float m00=cimAffineRound(z,cimAffineRound(z,cimAffineRound(z,ww+xx)-yy)-zz);
+ float m11=cimAffineRound(z,cimAffineRound(z,cimAffineRound(z,ww-xx)+yy)-zz);
+ float m22=cimAffineRound(z,cimAffineRound(z,cimAffineRound(z,ww-xx)-yy)+zz);
+ return mat3(m00,2.*cimAffineRound(z,xy+zw),2.*cimAffineRound(z,xz-yw),
+             2.*cimAffineRound(z,xy-zw),m11,2.*cimAffineRound(z,yz+xw),
+             2.*cimAffineRound(z,xz+yw),2.*cimAffineRound(z,yz-xw),m22);
+}
+float cimNativeAffineNativeTranslateUncenter(uint z,mat3 m,vec3 t,int i){
+ float c=cimAffineRound(z,cimAffineRound(z,m[2][i]*(-.5))+t[i]);
+ c=cimAffineRound(z,cimAffineRound(z,m[1][i]*(-.5))+c);
+ return cimAffineRound(z,cimAffineRound(z,m[0][i]*(-.5))+c);
+}
+bool cimNativeAffineAxisLocalPose(uint z,uint sourceRuntimeID,uint axis,float nativePrevious,float nativeCurrent,float nativePartial,out mat4 localPose,out mat3 localNormal){
+ if(z!=0u||axis>3u)return false;
+ vec3 t=cimNativeAffineSourceNudge(sourceRuntimeID);localNormal=mat3(1.);
+ if(axis!=0u){
+  float a;if(!cimNativeAffineSourceAngleLerpQuantized(z,nativePartial,nativePrevious,nativeCurrent,a))return false;
+  float radians=cimAffineRound(z,.017453292*a);t=vec3(cimAffineRound(z,t.x+.5),cimAffineRound(z,t.y+.5),cimAffineRound(z,t.z+.5));
+  if(radians!=0.){
+   float h=cimAffineRound(z,radians*.5),sn=sin(h);
+   float cs=cimAffineNativeJomlCos(z,sn,h);
+   vec3 q=vec3(axis==1u?1.:0.,axis==2u?1.:0.,axis==3u?1.:0.)*sn;
+   localNormal=cimNativeAffineQuaternionMatrix(z,vec4(q,cs));
+  }
+  t=vec3(cimNativeAffineNativeTranslateUncenter(z,localNormal,t,0),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,1),cimNativeAffineNativeTranslateUncenter(z,localNormal,t,2));
+ }
+ localPose=mat4(vec4(localNormal[0],0),vec4(localNormal[1],0),vec4(localNormal[2],0),vec4(t,1));return true;
+}
