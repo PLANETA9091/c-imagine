@@ -21,7 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * admitted private material diagnostics are currently renderable. */
 public final class CompactRendererCompanion extends JavaPlugin implements Listener {
     private record Page(World world,MapView map,Object nativeData,byte[] nativeColors,
-                        NativeCompactIndexedBank.Kind kind,List<ItemFrame> frames){}
+                        NativeCompactIndexedBank.Kind kind,List<NativeCompactPacketAccess.PacketCarrier> frames){}
     private record Group(World world,List<String> keys,Set<UUID> viewers,NativeCompactActorCohort actors){}
     private final Map<String,Page> pages=new LinkedHashMap<>();
     private final Map<String,Group> groups=new LinkedHashMap<>();
@@ -64,16 +64,22 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         var d=MessageDigest.getInstance("SHA-1");try(var in=Files.newInputStream(path)){byte[] b=new byte[65536];int n;while((n=in.read(b))>=0)d.update(b,0,n);}return HexFormat.of().formatHex(d.digest());
     }
     private void mainThread(){if(!Bukkit.isPrimaryThread()||session==null||!isEnabled())throw new IllegalStateException("Compact source receiver must run on owner server thread");}
-    @EventHandler public void joined(PlayerJoinEvent e){ready.remove(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+    @EventHandler public void joined(PlayerJoinEvent e){removeViewer(e.getPlayer().getUniqueId());}
     @EventHandler public void left(PlayerQuitEvent e){removeViewer(e.getPlayer().getUniqueId());}
-    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){for(var g:groups.values())g.viewers.remove(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){for(var g:groups.values())g.viewers.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void packStatus(PlayerResourcePackStatusEvent e){
         if(!packId.equals(e.getID()))return;
         if(e.getStatus()==PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED)ready.add(e.getPlayer().getUniqueId());
-        else if(e.getStatus()!=PlayerResourcePackStatusEvent.Status.ACCEPTED&&e.getStatus()!=PlayerResourcePackStatusEvent.Status.DOWNLOADED){removeViewer(e.getPlayer().getUniqueId());hide(e.getPlayer());}
+        else if(e.getStatus()!=PlayerResourcePackStatusEvent.Status.ACCEPTED&&e.getStatus()!=PlayerResourcePackStatusEvent.Status.DOWNLOADED){removeViewer(e.getPlayer().getUniqueId());}
     }
-    private void removeViewer(UUID id){ready.remove(id);for(var g:groups.values())g.viewers.remove(id);}
-    private void hide(Player p){for(var b:pages.values())for(var f:b.frames)p.hideEntity(this,f);}
+    private void removeViewer(UUID id){
+        ready.remove(id);Player p=Bukkit.getPlayer(id);
+        for(var g:groups.values())if(g.viewers.remove(id)&&p!=null&&p.isOnline()&&p.getWorld().equals(g.world))removeClientFrames(p,g);
+    }
+    private void removeClientFrames(Player p,Group g){
+        int[] ids=g.keys.stream().flatMap(k->require(k).frames.stream()).mapToInt(NativeCompactPacketAccess.PacketCarrier::id).toArray();
+        if(ids.length!=0)try{nativePackets.send(p,nativePackets.remove(ids));}catch(Exception ignored){/* no additional actor packet can be trusted after disconnect */ }
+    }
     private Player viewer(UUID id,World w){
         mainThread();Player p=Bukkit.getPlayer(id);if(p==null||!p.isOnline()||!ready.contains(id)||!p.getWorld().equals(w))
             throw new IllegalStateException("Exact compact resource pack is not acknowledged in this world");return p;
@@ -123,26 +129,30 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     /** Subscribe another same-world viewer without reallocating pages. */
     public void subscribe(String id,UUID who)throws Exception{
-        Group g=group(id);Player p=viewer(who,g.world);List<Object> packets=new ArrayList<>();
+        Group g=group(id);Player p=viewer(who,g.world);if(g.viewers.contains(who))return;List<Object> packets=new ArrayList<>();
         for(String k:g.keys)packets.add(nativePackets.packet(session.mapId(k),session.snapshot(k)));
+        for(String k:g.keys)for(var f:require(k).frames){packets.add(f.spawn());packets.add(f.metadata());}
         nativePackets.send(p,nativePackets.bundle(packets));g.viewers.add(who);
-        for(String k:g.keys)for(var f:require(k).frames)p.showEntity(this,f);
     }
     /** Fixed proxy is only a generic native map carrier; never a collision
      * replacement and never an automatically guessed source model. */
     public UUID attachCarrier(String id,String key,int x,int y,int z,String face)throws Exception{
         mainThread();Group g=group(id);Page p=require(key);
         if(!g.keys.contains(key)||p.kind!=NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL||!diagnostic||!p.frames.isEmpty()||
-            y<g.world.getMinHeight()||y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(face))
+            Math.abs((long)x)>30000000L||Math.abs((long)z)>30000000L||y<g.world.getMinHeight()||y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(face))
             throw new IllegalArgumentException("Unqualified compact source native presentation");
         ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);
-        ItemFrame f=nativePackets.frame(g.world,x,y,z,face,stack);
-        try{
-            f.setPersistent(false);f.setInvulnerable(true);f.setSilent(true);f.addScoreboardTag("cim_compact_native_render_carrier");
-            for(Player player:Bukkit.getOnlinePlayers())if(g.viewers.contains(player.getUniqueId())&&ready.contains(player.getUniqueId())&&g.world.equals(player.getWorld()))player.showEntity(this,f);else player.hideEntity(this,f);
-            p.frames.add(f);return f.getUniqueId();
-        }catch(RuntimeException failure){f.remove();throw failure;}
+        var f=nativePackets.packetFrame(g.world,x,y,z,face,stack);
+        Object bundle=nativePackets.bundle(List.of(f.spawn(),f.metadata()));
+        p.frames.add(f);
+        for(UUID who:List.copyOf(g.viewers)){
+            Player player=Bukkit.getPlayer(who);
+            if(player==null||!player.isOnline()||!ready.contains(who)||!g.world.equals(player.getWorld())){g.viewers.remove(who);continue;}
+            try{nativePackets.send(player,bundle);}catch(Exception failed){removeViewer(who);}
+        }
+        return f.uuid();
     }
+
     public NativeCompactActorCohort.Result updateOriginalActors(String id,List<NativeCompactActorCohort.Input> update)throws Exception{
         mainThread();Group g=group(id);if(g.actors==null||!diagnostic)throw new IllegalArgumentException("Unknown source actor cohort");
         return g.actors.publish(update,(pack,keys,revs,rect,bytes)->{
@@ -164,7 +174,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         for(UUID id:List.copyOf(g.viewers)){
             Player player=Bukkit.getPlayer(id);
             if(player==null||!player.isOnline()||!ready.contains(id)||!player.getWorld().equals(g.world)){g.viewers.remove(id);continue;}
-            try{nativePackets.send(player,b);}catch(Exception error){removeViewer(id);hide(player);}
+            try{nativePackets.send(player,b);}catch(Exception error){removeViewer(id);}
         }
         // Native saved-map backing bytes reflect exactly accepted raw cohort.
         for(var d:deltas){Page p=require(d.key());for(var rect:d.patches()){
@@ -173,7 +183,8 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     public void release(String id){
         Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();
-        for(String k:g.keys){Page p=pages.remove(k);if(p!=null)for(var f:p.frames)f.remove();session.remove(k);}
+        for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g);}
+        for(String k:g.keys){pages.remove(k);session.remove(k);}
     }
     @Override public void onDisable(){for(String id:List.copyOf(groups.keySet()))release(id);ready.clear();}
 }

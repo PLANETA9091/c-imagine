@@ -1,0 +1,4 @@
+name: cim-compact-packet-only-witness
+version: 0.1.0
+main: dev.cim.compact.PacketOnlyNativeCarrierWitness
+api-version: '1.21'

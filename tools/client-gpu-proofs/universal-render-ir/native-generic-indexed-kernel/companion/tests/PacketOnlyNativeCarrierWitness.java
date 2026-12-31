@@ -1,0 +1,51 @@
+package dev.cim.compact;
+import java.util.*;
+import org.bukkit.*;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.MapMeta;
+import org.bukkit.map.MapView;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Private real native Paper witness. No actual player or resource pack offer.
+ * Instantiates vanilla packet-only frame and metadata without entering a
+ * ServerLevel, checks exact vanilla entity UUID/id/direction and native map
+ * metadata, with no server entity/block/shulker changes. */
+public final class PacketOnlyNativeCarrierWitness extends JavaPlugin{
+    static void need(boolean b,String why){if(!b)throw new AssertionError(why);}
+    @Override public void onEnable(){Bukkit.getScheduler().runTask(this,()->{
+        try{
+            if(!Boolean.getBoolean("cim.compact.packetOnlyWitness"))throw new IllegalStateException("Private witness not enabled");
+            World world=Bukkit.getWorlds().getFirst();var n=new NativeCompactPacketAccess();MapView map=Bukkit.createMap(world);
+            map.setLocked(true);map.setTrackingPosition(false);map.setUnlimitedTracking(false);
+            ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(map);stack.setItemMeta(meta);
+            var pos=world.getSpawnLocation();int x=pos.getBlockX(),y=Math.min(world.getMaxHeight()-2,Math.max(world.getMinHeight()+2,pos.getBlockY()+4)),z=pos.getBlockZ();
+            int before=world.getEntities().size();var block=world.getBlockAt(x,y,z).getBlockData().getAsString();
+            var shulkers=world.getEntities().stream().filter(e->e.getType()==org.bukkit.entity.EntityType.SHULKER).map(e->e.getUniqueId()).sorted().toList();
+            Set<Integer> ids=new HashSet<>();Set<UUID> uuids=new HashSet<>();int checks=0;
+            for(String face:List.of("DOWN","UP","NORTH","SOUTH","WEST","EAST")){
+                var f=n.packetFrame(world,x,y,z,face,stack);need(ids.add(f.id())&&uuids.add(f.uuid()),"Native packet-only unique identity");checks++;
+                var spawn=f.spawn();var data=f.metadata();
+                need(((Integer)spawn.getClass().getMethod("getId").invoke(spawn))==f.id()&&spawn.getClass().getMethod("getUUID").invoke(spawn).equals(f.uuid()),"Exact native original add packet");checks++;
+                Object direction=Enum.valueOf((Class<? extends Enum>)Class.forName("net.minecraft.core.Direction").asSubclass(Enum.class),face);
+                int expected=(Integer)direction.getClass().getMethod("get3DDataValue").invoke(direction);
+                need(((Integer)spawn.getClass().getMethod("getData").invoke(spawn))==expected,"Original native direction bits");checks++;
+                need(((Integer)data.getClass().getMethod("id").invoke(data))==f.id(),"Original native metadata packet binding");checks++;
+                boolean mapFound=false;for(Object v:(List<?>)data.getClass().getMethod("packedItems").invoke(data)){
+                    Object item=v.getClass().getMethod("value").invoke(v);
+                    if(item!=null&&item.getClass().getName().equals("net.minecraft.world.item.ItemStack")){
+                        var craft=Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
+                        var bukkit=(ItemStack)craft.getMethod("asBukkitCopy",item.getClass()).invoke(null,item);
+                        if(bukkit.getItemMeta() instanceof MapMeta mm&&mm.getMapView()!=null&&mm.getMapView().getId()==map.getId())mapFound=true;
+                    }
+                }
+                need(mapFound,"Original native filled map metadata exact id");checks++;
+                need(world.getEntity(f.uuid())==null,"Packet-only source carrier entered Bukkit world");checks++;
+            }
+            need(world.getEntities().size()==before&&world.getBlockAt(x,y,z).getBlockData().getAsString().equals(block),"Packet-only carrier altered native world");checks++;
+            need(world.getEntities().stream().filter(e->e.getType()==org.bukkit.entity.EntityType.SHULKER).map(e->e.getUniqueId()).sorted().toList().equals(shulkers),"Packet-only carrier altered Shulkers");checks++;
+            var remove=n.remove(ids.stream().mapToInt(Integer::intValue).toArray());need(remove!=null,"Missing actual native removal packet");checks++;
+            getLogger().info("CIM_COMPACT_PACKET_ONLY_WITNESS_PASS checks="+checks+" frames="+ids.size()+" existingWorldEntities="+before+" after="+world.getEntities().size()+" shulkers="+shulkers.size()+" map="+map.getId()+" no real inserted entity");
+        }catch(Throwable failure){getLogger().severe("CIM_COMPACT_PACKET_ONLY_WITNESS_FAIL "+failure);failure.printStackTrace();}
+        finally{Bukkit.shutdown();}
+    });}
+}
