@@ -45,6 +45,26 @@ public class NativeGikRankPaletteTransportObservedProof{
         var p=new NativeRenderPageSession.Patch(0,123,128,1,input);
         var converted=g.transcodePatch(p).colors();byte[] expected=g.transcode(Files.readAllBytes(ctOld.resolve("block-04-candidate-01-q0.map")),sha(Files.readAllBytes(ctOld.resolve("block-04-candidate-01-q0.map")))).nativeMap();
         for(int i=0;i<128;i++){int absolute=123*128+i;if(absolute>=15800&&converted[i]!=expected[absolute])throw new AssertionError("Rank tail patch overwritten");}
+        // Actual old source actor frame0 to frame5: rank transcode ONLY
+        // the existing original dirty rectangles, not full maps. Native
+        // stable map state after the patch must equal direct full admission.
+        int actorPatches=0,actorParts=0,actorBytes=0;
+        Path actorDir=Path.of(args[6]);
+        try(var stream=Files.list(actorDir)){
+            for(Path first:stream.filter(x->x.getFileName().toString().contains("-00-part")&&x.toString().endsWith(".map")).toList()){
+                Path last=actorDir.resolve(first.getFileName().toString().replace("-00-part","-05-part"));
+                byte[] originalFirst=Files.readAllBytes(first),originalLast=Files.readAllBytes(last);
+                byte[] rankFirst=g.transcode(originalFirst,sha(originalFirst)).nativeMap(),rankLast=g.transcode(originalLast,sha(originalLast)).nativeMap();
+                for(var patch:NativeRenderPageSession.patches(originalFirst,originalLast)){
+                    var newPatch=g.transcodePatch(patch);byte[] patchBytes=newPatch.colors();actorPatches++;actorBytes+=patchBytes.length;
+                    for(int y=0;y<newPatch.height();y++)System.arraycopy(patchBytes,y*newPatch.width(),rankFirst,(newPatch.y()+y)*128+newPatch.x(),newPatch.width());
+                }
+                if(!Arrays.equals(rankFirst,rankLast))throw new AssertionError("Original actor sparse rank update requires full map replacement");
+                actorParts++;
+            }
+        }
+        if(actorParts!=14)throw new AssertionError("Original actor source part fixture missing");
+        System.out.printf("PASS %d actual original actor frame0→5 part updates, %d native rectangles (%d raw bytes) transcoded only in place; exact rank bytes after patch%n",actorParts,actorPatches,actorBytes);
         System.out.printf("PASS actual original rank palette, %d GIK source native pages exact roundtrip, %d independent CT raw rank byte exact pages, %d corrupt tail/source refusals; immutable crossed-tail rectangle preserved%n",all,exact,neg);
     }
 }
