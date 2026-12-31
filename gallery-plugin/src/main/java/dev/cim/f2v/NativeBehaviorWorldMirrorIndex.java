@@ -36,7 +36,10 @@ public final class NativeBehaviorWorldMirrorIndex {
         if(tick<0||(old!=null&&tick<old.sourceServerTick)||(old==null&&sections.size()>=MAX_SECTIONS))throw new IllegalArgumentException("Stale/capacity native section snapshot");
         var states=row.getAsJsonArray("rawStateIds");if(states.size()!=SECTION_CELLS||!"x-fast-z-y".equals(row.get("order").getAsString()))
             throw new IllegalArgumentException("Original source section completeness/order");
-        var data=new int[SECTION_CELLS];for(int i=0;i<data.length;i++){int id=states.get(i).getAsInt();if(id!=UNKNOWN)registry.canonical(id);data[i]=id;}
+        var data=new int[SECTION_CELLS];int known=0;for(int i=0;i<data.length;i++){int id=states.get(i).getAsInt();if(id!=UNKNOWN){registry.canonical(id);known++;}data[i]=id;}
+        if(row.get("knownCount").getAsInt()!=known||row.get("unknownCount").getAsInt()!=SECTION_CELLS-known
+            ||(!row.get("loadedNativeChunk").getAsBoolean()&&known!=0))
+            throw new IllegalArgumentException("Uncertified source section loaded/known counts");
         sections.put(key,new Section(data,tick));
     }
     public void release(SectionKey key){if(pending!=null)throw new IllegalStateException("Native source world commit pending");sections.remove(key);}
