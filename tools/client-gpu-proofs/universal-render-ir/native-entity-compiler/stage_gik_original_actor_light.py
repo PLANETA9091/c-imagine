@@ -15,6 +15,7 @@ def vertex(v):
  assert v.count('foot[34]!=1u')==2;v=v.replace('foot[34]!=1u','(foot[34]!=1u&&foot[34]!=2u)')
  v=once(v,'m=mat3(combined);origin=combined[3].xyz;','m=mat3(combined);origin=combined[3].xyz;normal=nn;lightRef=uvec4(a[13],a[14],rawState[6],rawState[78]);fogShape=rawState[79];')
  v=once(v,'m=mat3(p);origin=p[3].xyz;return','m=mat3(p);origin=p[3].xyz;normal=n;lightRef=uvec4(h[10],h[11],st[4],st[30]);fogShape=st[31];return')
+ v=once(v,'origin=cimEntityNativeMulDirection(z,mat3(p),local[3].xyz)+(pos+vec3(0,.375,0));','origin=cimEntityNativeMulDirection(z,mat3(p),local[3].xyz)+(pos+vec3(0,.375,0));normal=nn;lightRef=uvec4(h[10],h[11],st[4],st[30]);fogShape=st[31];')
  v=once(v,'bool cimGenericReadBinding(out uint w[40]){',source+'\n'+V+'\nbool cimGenericReadBinding(out uint w[40]){')
  v=once(v,'||w[34]!=1u||','||(w[34]!=1u&&!(w[34]==2u&&(w[33]==3u||w[33]==6u)))||')
  v=once(v,'mat3 m;vec3 origin;','mat3 m;vec3 origin;mat3 sourceNormal;uvec4 lightRef;uint fogShape;bool actorLit=w[34]==2u;')
