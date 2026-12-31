@@ -93,6 +93,16 @@ final class NativeBehaviorRenderFieldIndex {
             }row.add("rawFieldTuple",tuple);}out.add(row);
         }return out;
     }
+    /** Query reconstructed validated current source tuple by source-issued
+     * subscription inside the pending complete tick. No extra source traffic. */
+    JsonObject tuple(Plan p,String subscription){
+        if(p==null||p!=pending)throw new IllegalArgumentException("No complete native dynamic field plan");
+        for(var e:p.updated.entrySet())if(e.getKey().subscription.equals(subscription)){
+            var row=toJson(new Plan(Map.of(),List.of(new Delta(e.getKey(),e.getValue(),List.of(),false)))).get(0).getAsJsonObject();
+            return row;
+        }
+        throw new IllegalArgumentException("Unknown source field subscription in current complete tick");
+    }
     void applied(Plan p){if(p==null||p!=pending)throw new IllegalArgumentException("Wrong original dynamic field plan");entries=p.updated;pending=null;}
     void abort(Plan p){if(p==null||p!=pending)throw new IllegalArgumentException("Wrong original dynamic field plan");pending=null;}
 }

@@ -821,6 +821,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
     /** Registry must be independently loaded/validated off the server main thread. */
     /** Maps authenticated source-world identity onto an explicitly bound host world; no UUID conflation. */
+    public void nativeRendererApplyBehaviorCollisionCohort(String targetWorld,String dimension,int[][] projectedCells){nativeRendererRequired().applyBehaviorCollisionCohort(targetWorld,dimension,projectedCells);}
     public void nativeRendererRegisterBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] pageKeys){
         nativeRendererRequired().registerBehaviorMovingScene(targetWorld,original,parent,sourceTick,sequence,pageKeys);
     }
@@ -828,6 +829,8 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             String pack,long priorSequence,long nextSequence,long sourceTick,String[] pageKeys,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
         return nativeRendererRequired().publishBehaviorMovingScene(targetWorld,original,parent,pack,priorSequence,nextSequence,sourceTick,pageKeys,pageRevisions,rectangles,bytes);
     }
+    /** Current verified source tick tuple, even if original fields were unchanged. */
+    public String nativeRendererBehaviorRenderFieldTuple(String targetWorld,String subscription){return nativeRendererRequired().behaviorRenderFieldTuple(targetWorld,subscription);}
     public void nativeRendererBindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){nativeRendererRequired().bindBehaviorRenderFieldCatalog(targetWorld,catalog);}
     public void nativeRendererBindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){nativeRendererRequired().bindBehaviorRegistry(targetWorld,registry);}
     /** Call only after the complete authentic source section has been installed atomically in host world. */

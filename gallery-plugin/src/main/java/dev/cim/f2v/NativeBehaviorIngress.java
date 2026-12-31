@@ -63,6 +63,14 @@ final class NativeBehaviorIngress {
         if(!registryBound()||liveProtocolVerified||fieldCatalog!=null||!scope.equals(catalog.scope()))throw new IllegalArgumentException("Unverified original native dynamic field catalog");
         fieldCatalog=catalog;
     }
+    String pendingRenderFieldTuple(String subscription){
+        if(!liveProtocolVerified||fieldPlan==null||commit==null)throw new IllegalStateException("No complete admitted source render field tick");
+        return renderFields.tuple(fieldPlan,subscription).toString();
+    }
+    List<NativeBehaviorWorldCommit.Change> pendingNativeWorldChanges(){
+        if(!liveProtocolVerified||worldPlan==null||commit==null)throw new IllegalStateException("No complete admitted native source world transaction");
+        return worldPlan.changes();
+    }
     void requireMovingSource(NativeMovingSceneCohort.Identity identity){
         if(!liveProtocolVerified||!registryBound()||!scope.equals(new Scope(UUID.fromString(identity.worldUuid()),identity.sourceLifetime(),identity.registrySha256(),identity.resourceGenerationSha256()))
             ||registry.count()!=identity.sourceRegistryStateCount())throw new IllegalArgumentException("Unverified original native moving source authority");

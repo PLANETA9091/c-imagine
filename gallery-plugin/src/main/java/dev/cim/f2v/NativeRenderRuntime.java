@@ -244,6 +244,7 @@ final class NativeRenderRuntime {
     private NativeBehaviorIngress behavior(String targetWorld){
         thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;
     }
+    String behaviorRenderFieldTuple(String targetWorld,String subscription){return behavior(targetWorld).pendingRenderFieldTuple(subscription);}
     void bindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){behavior(targetWorld).bindRenderFieldCatalog(catalog);}
     void bindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){behavior(targetWorld).bindRegistry(registry);}
     void installBehaviorWorldSection(String targetWorld,String originalSection){behavior(targetWorld).installWorldSection(originalSection);}
@@ -460,6 +461,24 @@ final class NativeRenderRuntime {
         }
     }
 
+    /** Apply exact geometry for the explicitly compiler-projected host cells
+     * from the current authenticated source tick, in one Shulker cohort.
+     * Vanilla cells and unrepresentable source shapes are not guessed. */
+    void applyBehaviorCollisionCohort(String targetWorld,String dimension,int[][] projectedCells){
+        thread();World actual=Bukkit.getWorld(UUID.fromString(targetWorld));
+        if(actual==null||!actual.getKey().toString().equals(dimension)||projectedCells.length>2048)throw new IllegalArgumentException("Unverified source collision host scope");
+        var requested=new java.util.HashSet<NativeBehaviorWorldCommit.Position>();
+        for(int[] at:projectedCells){if(at.length!=3||!requested.add(new NativeBehaviorWorldCommit.Position(dimension,at[0],at[1],at[2])))throw new IllegalArgumentException("Duplicate/malformed projected native collision coordinate");}
+        var plans=new java.util.LinkedHashMap<org.bukkit.block.Block,NativeSourceCollisionPlan.Plan>();
+        for(var change:behavior(targetWorld).pendingNativeWorldChanges()){
+            var pos=change.position();if(!requested.remove(pos))continue;
+            if(!actual.isChunkLoaded(pos.x()>>4,pos.z()>>4)||pos.y()<actual.getMinHeight()||pos.y()>=actual.getMaxHeight())
+                throw new IllegalArgumentException("Native source collision target cell is not loaded");
+            plans.put(actual.getBlockAt(pos.x(),pos.y(),pos.z()),NativeSourceCollisionPlan.prepare(change));
+        }
+        if(!requested.isEmpty())throw new IllegalArgumentException("Requested collision cells are not in complete original source commit");
+        CarrierCollision.applyNativeBatch(plans);
+    }
     void registerBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] keys){
         behavior(targetWorld).requireMovingSource(original);
         registerMovingScene(targetWorld,original.dimension(),original.sourceLifetime(),original.registrySha256(),original.resourceGenerationSha256(),original.sceneUuid().toString(),parent,sourceTick,sequence,keys);

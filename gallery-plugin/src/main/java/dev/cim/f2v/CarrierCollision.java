@@ -73,19 +73,27 @@ final class CarrierCollision {
         spawn(at);
     }
 
-    /** New source-authoritative route: pre-admit exact original source shape
-     * and retain every OLD proxy until new native entity bounds actually
-     * match the requested axis-aligned original shape. Unknown source shape
-     * never invokes this route. Existing legacy placement is untouched. */
-    static void applyNative(Block at,NativeSourceCollisionPlan.Plan plan){
-        if(!org.bukkit.Bukkit.isPrimaryThread()||!at.getWorld().isChunkLoaded(at.getX()>>4,at.getZ()>>4)
-                ||!DisplayCarriers.isDisplayCarrier(at.getType()))throw new IllegalStateException("Native source collision requires a loaded projected host carrier");
-        var oldData=at.getBlockData().clone();var pdc=at.getChunk().getPersistentDataContainer();
-        String oldText=pdc.get(key(at),PersistentDataType.STRING);
-        List<DoorCollision.Proxy> old=PROXIES.get(at),next=List.of();
+    /** New source-authoritative route: prepare every original shape and
+     * verify every NEW actual native entity box before changing any holder
+     * or retiring old Shulkers. Explicit unknown source shape is never here. */
+    static void applyNative(Block at,NativeSourceCollisionPlan.Plan plan){applyNativeBatch(Map.of(at,plan));}
+    private record NativeChange(Block at,NativeSourceCollisionPlan.Plan plan,
+                     org.bukkit.block.data.BlockData oldData,String oldText,List<DoorCollision.Proxy> old,
+                     List<DoorCollision.Proxy> next) {}
+    static void applyNativeBatch(Map<Block,NativeSourceCollisionPlan.Plan> shapes){
+        if(!org.bukkit.Bukkit.isPrimaryThread()||shapes.size()>2048||shapes.values().stream().mapToLong(p->p.cubes().size()).sum()>4096)throw new IllegalStateException("Native source collision cohort bound/thread");
+        List<NativeChange> staged=new ArrayList<>();
         try{
-            if(plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES){
-                next=DoorCollision.spawn(at,plan.boxes());
+            // No host block mutation or old Shulker cleanup during preparation.
+            for(var entry:shapes.entrySet()){
+                Block at=entry.getKey();var plan=entry.getValue();
+                if(!at.getWorld().isChunkLoaded(at.getX()>>4,at.getZ()>>4)||!DisplayCarriers.isDisplayCarrier(at.getType()))
+                    throw new IllegalStateException("Native source collision requires a loaded projected host carrier");
+                var oldData=at.getBlockData().clone();var pdc=at.getChunk().getPersistentDataContainer();
+                String oldText=pdc.get(key(at),PersistentDataType.STRING);
+                List<DoorCollision.Proxy> old=PROXIES.get(at),next=List.of();
+                if(plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES)next=DoorCollision.spawn(at,plan.boxes());
+                var stagedChange=new NativeChange(at,plan,oldData,oldText,old,next);staged.add(stagedChange);
                 if(next.size()!=plan.cubes().size())throw new IllegalStateException("Native source proxy extent");
                 for(int i=0;i<next.size();i++){
                     var cube=plan.cubes().get(i).clone().shift(at.getX(),at.getY(),at.getZ());
@@ -94,17 +102,27 @@ final class CarrierCollision {
                         throw new IllegalStateException("Actual native Shulker bounds differ from original source box");
                 }
             }
-            yieldHolder(at,plan.mode()!=NativeSourceCollisionPlan.Mode.FULL_NATIVE_CELL);
-            if(plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES)store(at,plan.boxes());
-            else pdc.remove(key(at));
         }catch(RuntimeException refused){
-            for(var proxy:next)proxy.remove();
-            at.setBlockData(oldData,false);
-            if(oldText==null)pdc.remove(key(at));else pdc.set(key(at),PersistentDataType.STRING,oldText);
+            for(var c:staged)for(var proxy:c.next)proxy.remove();
             throw refused;
         }
-        if(next.isEmpty())PROXIES.remove(at);else PROXIES.put(at,next);
-        if(old!=null)for(var proxy:old)proxy.remove();
+        try{
+            for(var c:staged){
+                yieldHolder(c.at,c.plan.mode()!=NativeSourceCollisionPlan.Mode.FULL_NATIVE_CELL);
+                if(c.plan.mode()==NativeSourceCollisionPlan.Mode.SHULKER_PROXIES)store(c.at,c.plan.boxes());
+                else c.at.getChunk().getPersistentDataContainer().remove(key(c.at));
+            }
+        }catch(RuntimeException refused){
+            for(var c:staged){
+                for(var proxy:c.next)proxy.remove();
+                c.at.setBlockData(c.oldData,false);
+                var pdc=c.at.getChunk().getPersistentDataContainer();
+                if(c.oldText==null)pdc.remove(key(c.at));else pdc.set(key(c.at),PersistentDataType.STRING,c.oldText);
+            }
+            throw refused;
+        }
+        for(var c:staged)if(c.next.isEmpty())PROXIES.remove(c.at);else PROXIES.put(c.at,c.next);
+        for(var c:staged)if(c.old!=null)for(var proxy:c.old)proxy.remove();
     }
 
     /** The holder material per shape class: a non-full-cell shape yields to the level-0 light, a full cell keeps the barrier. */
