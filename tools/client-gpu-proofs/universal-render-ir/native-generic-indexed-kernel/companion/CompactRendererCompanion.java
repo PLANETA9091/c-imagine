@@ -26,6 +26,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private final Map<String,Page> pages=new LinkedHashMap<>();
     private final Map<String,Group> groups=new LinkedHashMap<>();
     private final Set<UUID> ready=new HashSet<>();
+    private final Map<String,NativeParticleSourceCohort> particleCohorts=new LinkedHashMap<>();
     private NativeRenderPageSession session;
     private NativeCompactPacketAccess nativePackets;
     private String packSha1;
@@ -169,6 +170,19 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         return register(world,viewer,group,in,null,null,null);
     }
 
+    /** Exact raw source binary64→GPU-input mirror only. The original source
+     * endpoint capture is unchanged and no solved affine is sent. A dormant
+     * operation remains data-only until independently qualified stock draw. */
+    public Map<String,Integer> registerOriginalMovingPoseMirrors(World world,UUID viewer,String group,
+            Map<String,NativeGikPoseEndpointMirror.Dormant> source)throws Exception{
+        if(!diagnostic)throw new IllegalStateException("Compact original source endpoint mirror diagnostic disabled");
+        List<Initial> in=new ArrayList<>();for(var e:source.entrySet()){
+            var f=e.getValue();if(!packSha1.equals(f.candidatePackSha1())||f.liveAdaptiveClockAdmitted())throw new IllegalArgumentException("Unqualified original endpoint mirror pack/clock");
+            in.add(new Initial(e.getKey(),wire(f.nativeMap(),f.mirrorSha256()),f.mutableRanges(),NativeCompactIndexedBank.Kind.DATA_ONLY));
+        }
+        return register(world,viewer,group,in,null,null,null);
+    }
+
     public Map<String,Integer> registerOriginalActors(World world,UUID viewer,String group,
             List<NativeCompactActorCohort.Input> input)throws Exception{
         if(!diagnostic)throw new IllegalStateException("Compact original actor material-only diagnostic disabled");
@@ -202,6 +216,34 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     public NativeOriginalSceneCohort.Result updateOriginalScene(String id,List<NativeOriginalSceneCohort.Input> input)throws Exception{
         mainThread();Group g=group(id);if(g.scene==null||!diagnostic)throw new IllegalArgumentException("Unknown source scene cohort");
         return g.scene.publish(input,(pack,keys,revs,rect,bytes)->publishRaw(g,pack,keys,revs,rect,bytes));
+    }
+
+    /** Original source particle pages are already authenticated rank-native
+     * bytes, not CIJ1 geometry. Explicit source admission only; compatible
+     * historic captures remain dormant. Never reinterpret them through the
+     * endpoint or geometry rank codecs. */
+    public Map<String,Integer> registerOriginalParticles(World world,UUID viewer,String group,
+            List<NativeParticleSourceCohort.Frame> source)throws Exception{
+        mainThread();if(!diagnostic||rankGeneration==null||source.isEmpty())throw new IllegalArgumentException("No admitted original particle rank generation");
+        var cohort=new NativeParticleSourceCohort(packSha1,source);List<Initial> in=new ArrayList<>();
+        for(var f:source){var p=f.pinned();var scope=p.scope();
+            if(!world.getUID().equals(scope.targetWorld())||scope.targetViewer()!=null&&!viewer.equals(scope.targetViewer())||
+                !packSha1.equals(p.packSHA1())||!rankGeneration.rankPaletteSHA256().equals(p.rankPaletteSHA256())||
+                !rankGeneration.fixedTailSHA256().equals(p.fixedRankTailSHA256()))throw new IllegalArgumentException("Foreign original particle world/viewer/resource generation");
+            in.add(new Initial(p.key(),f.snapshot(),f.mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL,null));
+        }
+        var ids=register(world,viewer,group,in,null,null,null);particleCohorts.put(group,cohort);return ids;
+    }
+    public NativeSourceFramePlan<NativeParticleSourceCohort.Result> prepareOriginalParticleActivation(String group,NativeParticleSourceCohort.Authority sourceAuthority){
+        mainThread();var p=particleCohorts.get(group);if(p==null)throw new IllegalArgumentException("Unknown original particle cohort");return p.prepareActivation(sourceAuthority);
+    }
+    public NativeSourceFramePlan<NativeParticleSourceCohort.Result> prepareOriginalParticleRetirement(String group){
+        mainThread();var p=particleCohorts.get(group);if(p==null)throw new IllegalArgumentException("Unknown original particle cohort");return p.prepareRetirement();
+    }
+    public boolean retireOriginalParticlesIfInvalid(String group,long targetClientTick,NativeParticleSourceCohort.Scope verifiedScope,Map<String,String> verifiedAirDigest)throws Exception{
+        mainThread();var p=particleCohorts.get(group);if(p==null)throw new IllegalArgumentException("Unknown original particle cohort");
+        if(!p.requiresRetirement(targetClientTick,verifiedScope,verifiedAirDigest))return false;
+        publishPreparedSourceFrames(Map.of(group,p.prepareRetirement()));release(group);return true;
     }
 
     /** A single native update can carry independently source-qualified render
@@ -239,7 +281,9 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
 
     /** Subscribe another same-world viewer without reallocating pages. */
     public void subscribe(String id,UUID who)throws Exception{
-        Group g=group(id);Player p=viewer(who,g.world);if(g.viewers.contains(who))return;List<Object> packets=new ArrayList<>();
+        Group g=group(id);Player p=viewer(who,g.world);if(g.viewers.contains(who))return;
+        if(particleCohorts.containsKey(id))throw new IllegalArgumentException("Original particle clock/viewer requires a separate authenticated binding");
+        List<Object> packets=new ArrayList<>();
         for(String k:g.keys)packets.add(nativePackets.packet(session.mapId(k),session.snapshot(k)));
         for(String k:g.keys)for(var f:require(k).frames){packets.add(f.spawn());packets.add(f.metadata());}
         nativePackets.send(p,nativePackets.bundle(packets));g.viewers.add(who);
@@ -302,7 +346,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         }if(p.nativeData!=null)nativePackets.dirty(p.nativeData);}
     }
     public void release(String id){
-        Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
+        Group g=groups.remove(id);if(g==null)return;particleCohorts.remove(id);if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
         for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g);}
         for(String k:g.keys){pages.remove(k);session.remove(k);}
     }
