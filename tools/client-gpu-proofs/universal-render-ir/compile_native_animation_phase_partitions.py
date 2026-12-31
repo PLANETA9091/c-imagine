@@ -9,7 +9,7 @@ from compile_native_material_compression import enc,dec,compress
 from compile_native_particle_material_binding import decode
 from compile_scene_optical_field import checksum
 sha=lambda x:hashlib.sha256(x).hexdigest()
-SIZE=16384;MAGIC=0x43494d46
+SIZE=16384;MAGIC=0x43494150
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('oversized',type=pathlib.Path);p.add_argument('schedules',type=pathlib.Path);p.add_argument('materials',type=pathlib.Path);p.add_argument('math',type=pathlib.Path);p.add_argument('palette',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=False)

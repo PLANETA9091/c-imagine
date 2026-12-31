@@ -4,7 +4,7 @@
 struct CimAnimationPhasePartition {uint startTick;uint endTick;uint cycle;uint frameCount;uvec2 frameSize;uint directory;uint scheduleBase;uint scheduleWords;uint mathBase;uint mathEnd;uint end;};
 bool cimAnimationPhasePartitionHeader(sampler2D raw,ivec2 origin,out CimAnimationPhasePartition p){
  uint h[17],hash=0x811c9dc5u;for(uint i=0u;i<17u;i++){if(!cimOpticalWord(raw,origin,5u*i,5u,h[i]))return false;if(i<16u)hash=(hash^h[i])*0x01000193u;}
- if(h[0]!=0x43494d46u||h[1]!=1u||h[16]!=hash||h[4]>=h[5]||h[5]>h[6]||h[6]==0u||h[7]==0u||h[7]>32u||h[8]==0u||h[9]==0u||h[10]!=128u||h[11]!=128u+10u*h[7]||h[12]==0u||h[13]!=h[11]+4u*h[12]||h[14]<h[13]||h[15]<h[14]||h[15]>16384u)return false;
+ if(h[0]!=0x43494150u||h[1]!=1u||h[16]!=hash||h[4]>=h[5]||h[5]>h[6]||h[6]==0u||h[7]==0u||h[7]>32u||h[8]==0u||h[9]==0u||h[10]!=128u||h[11]!=128u+10u*h[7]||h[12]==0u||h[13]!=h[11]+4u*h[12]||h[14]<h[13]||h[15]<h[14]||h[15]>16384u)return false;
  p=CimAnimationPhasePartition(h[4],h[5],h[6],h[7],uvec2(h[8],h[9]),h[10],h[11],h[12],h[13],h[14],h[15]);return true;
 }
 bool cimAnimationPhaseOwns(CimAnimationPhasePartition p,uint sourcePhase){uint t=sourcePhase%p.cycle;return t>=p.startTick&&t<p.endTick;}
