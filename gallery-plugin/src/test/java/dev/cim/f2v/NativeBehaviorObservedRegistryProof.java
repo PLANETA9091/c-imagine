@@ -19,7 +19,10 @@ public final class NativeBehaviorObservedRegistryProof{
       return p.toString();
     });
     var ingress=new NativeBehaviorIngress(new NativeBehaviorIngress.Scope(UUID.fromString(world),life,reg,res),0);ingress.bindRegistry(registry);
-    long seq=0,commits=0,sourceCells=0,sourceBlocks=0,poses=0;
+    long seq=0,commits=0,sourceCells=0,sourceBlocks=0,poses=0,opticalCells=0,finalMetadata=0,movingInputs=0,sourceEpoch=0,geometry=0;
+    boolean v2=rows.stream().anyMatch(r->r.get("event").getAsString().equals("scene-optical-halo"));
+    var scene=rows.stream().filter(r->r.get("event").getAsString().equals("scene-add")).findFirst().orElseThrow();
+    var moving=new NativeMovingSceneCohort.Identity(world,scene.get("dimension").getAsString(),life,UUID.fromString(scene.get("sceneUUID").getAsString()),reg,registry.count(),res,res,reg);
     for(var r:rows){
       JsonObject batch=new JsonObject();batch.addProperty("schema","cim.native-behavior-delta.v1");batch.addProperty("status","ok");batch.addProperty("after",seq);
       var row=r.deepCopy();row.addProperty("sequence",++seq);batch.addProperty("highWater",seq);var data=new JsonArray();data.add(row);batch.add("events",data);
@@ -32,10 +35,18 @@ public final class NativeBehaviorObservedRegistryProof{
             case "scene-transform" -> poses++;
           }
         }
+        if(v2){
+          finalMetadata+=NativeBehaviorWorldCommit.decode(cohort.getAsJsonArray("events"),registry,cohort.getAsJsonObject("commit").get("sourceServerTick").getAsLong()).size();
+          for(var value:cohort.getAsJsonArray("rawOpticalTileDeltas"))opticalCells+=value.getAsJsonObject().getAsJsonArray("rawOpticalCellUpdates").size();
+          var prepared=NativeBehaviorMovingPageBridge.prepare(result,moving,1,sourceEpoch,geometry);
+          if(prepared!=null&&!prepared.sourceRemoved()){movingInputs++;sourceEpoch=prepared.sourceEpoch();geometry=prepared.pose().geometryRevision();}
+        }
         ingress.applied(seq);commits++;
       }
     }
     if(registry.count()!=manifest.get("stateCount").getAsInt()||sourceCells!=18||sourceBlocks!=178||poses!=120||commits<100)throw new AssertionError("Observed registry fixture mismatch");
+    if(v2&&(opticalCells!=81||finalMetadata!=178||movingInputs!=120))throw new AssertionError("Native subscription/raw moving input receipt mismatch: "+opticalCells+"/"+finalMetadata+"/"+movingInputs);
+    if(v2)System.out.printf("PASS actual source v2: %d final native block metadata commits, %d changed source optical tuples, %d moving source page inputs%n",finalMetadata,opticalCells,movingInputs);
     System.out.printf("PASS authentic registry %d mappings; %d native source tick commits, %d block commits, %d snapshot cells, %d original poses%n",registry.count(),commits,sourceBlocks,sourceCells,poses);
  }
 }
