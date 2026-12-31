@@ -14,11 +14,14 @@ final class NativeCompactPacketAccess {
     private final Field colors,connection,fixed;
     private final Method dirty,getMapData,send,setInvisible,setItem,getId,getUUID,getAddEntityPacket,getEntityData,getNonDefaultValues,lookupEntity;
     private final Class<?> direction;
+    private final int bundleLimit;
     NativeCompactPacketAccess()throws ReflectiveOperationException{
         Class<?> mid=Class.forName("net.minecraft.world.level.saveddata.maps.MapId"),md=Class.forName("net.minecraft.world.level.saveddata.maps.MapItemSavedData"),
             mp=Class.forName("net.minecraft.world.level.saveddata.maps.MapItemSavedData$MapPatch"),pp=Class.forName("net.minecraft.network.protocol.game.ClientboundMapItemDataPacket"),
             bp=Class.forName("net.minecraft.network.protocol.game.ClientboundBundlePacket"),level=Class.forName("net.minecraft.server.level.ServerLevel"),
             sp=Class.forName("net.minecraft.server.level.ServerPlayer"),basePacket=Class.forName("net.minecraft.network.protocol.Packet");
+        bundleLimit=Class.forName("net.minecraft.network.protocol.BundlerInfo").getField("BUNDLE_SIZE_LIMIT").getInt(null);
+        if(bundleLimit<=0)throw new IllegalStateException("Invalid native bundle capacity");
         mapId=mid.getConstructor(int.class);patch=mp.getConstructor(int.class,int.class,int.class,int.class,byte[].class);
         packet=pp.getConstructor(mid,byte.class,boolean.class,Optional.class,Optional.class);bundle=bp.getConstructor(Iterable.class);
         colors=md.getField("colors");dirty=md.getMethod("setDirty");getMapData=level.getMethod("getMapData",mid);
@@ -68,7 +71,15 @@ final class NativeCompactPacketAccess {
         Object body=patch.newInstance(p.x(),p.y(),p.width(),p.height(),p.colors());
         return packet.newInstance(mapId.newInstance(id),(byte)0,true,Optional.empty(),Optional.of(body));
     }
-    Object bundle(List<Object> packets)throws ReflectiveOperationException{return bundle.newInstance(packets);}
+    void requireCoherentPacketCount(long count){
+        requireCoherentPacketCount(count,bundleLimit);
+    }
+    static void requireCoherentPacketCount(long count,int bundleLimit){
+        if(bundleLimit<=0||count<0||count>bundleLimit)throw new IllegalArgumentException("Native atomic renderer cohort exceeds actual client packet bundle limit: "+count+" / "+bundleLimit);
+    }
+    Object bundle(List<Object> packets)throws ReflectiveOperationException{
+        requireCoherentPacketCount(packets.size());return bundle.newInstance(List.copyOf(packets));
+    }
     void send(Player viewer,Object packet)throws ReflectiveOperationException{
         Object nativePlayer=viewer.getClass().getMethod("getHandle").invoke(viewer);send.invoke(connection.get(nativePlayer),packet);
     }

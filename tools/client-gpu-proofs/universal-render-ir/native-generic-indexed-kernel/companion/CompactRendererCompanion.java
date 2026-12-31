@@ -230,7 +230,12 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         return Arrays.stream(keys).mapToLong(session::revision).toArray();
     }
     private void send(Group g,List<NativeRenderPageSession.Delta> deltas)throws Exception{
-        List<Object> packets=new ArrayList<>();
+        long count=deltas.stream().mapToLong(d->d.patches().size()).sum();
+        // Never emit an oversized atomic cohort: the original stock decoder
+        // disconnects at its native hard cap. Splitting would expose partial scene state.
+        nativePackets.requireCoherentPacketCount(count);
+        if(count==0)return;
+        List<Object> packets=new ArrayList<>((int)count);
         for(var d:deltas)for(var p:d.patches())packets.add(nativePackets.packet(d.mapId(),p));
         Object b=nativePackets.bundle(packets);
         for(UUID id:List.copyOf(g.viewers)){
