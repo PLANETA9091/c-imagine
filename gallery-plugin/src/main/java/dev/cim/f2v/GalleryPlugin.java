@@ -831,6 +831,15 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     }
     /** Current verified source tick tuple, even if original fields were unchanged. */
     /** Trusted authenticated same-viewer source actor adapter only; channel is not a public player input. */
+    /** Local trusted native actor login adapter only; source endpoint is owner-private and never sent to stock players. */
+    public java.util.concurrent.CompletableFuture<Void> nativeRendererBindBehaviorPrivateMenuTransport(String targetWorld,String viewerUuid,String authenticatedSourceChannel,java.nio.file.Path ownerPrivateEndpoint){
+        return nativeRendererRequired().bindBehaviorPrivateMenuTransport(targetWorld,viewerUuid,authenticatedSourceChannel,ownerPrivateEndpoint);
+    }
+    public java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> nativeRendererPollBehaviorPrivateMenu(String targetWorld,String viewerUuid){return nativeRendererRequired().pollBehaviorPrivateMenu(targetWorld,viewerUuid);}
+    public java.util.concurrent.CompletableFuture<Void> nativeRendererAckBehaviorPrivateMenu(String targetWorld,String viewerUuid){return nativeRendererRequired().ackBehaviorPrivateMenu(targetWorld,viewerUuid);}
+    public java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> nativeRendererClickBehaviorPrivateMenu(String targetWorld,String viewerUuid,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object realNativePacket){return nativeRendererRequired().clickBehaviorPrivateMenu(targetWorld,viewerUuid,sourceInputSequence,projection,realNativePacket);}
+    public java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> nativeRendererButtonBehaviorPrivateMenu(String targetWorld,String viewerUuid,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object realNativePacket){return nativeRendererRequired().buttonBehaviorPrivateMenu(targetWorld,viewerUuid,sourceInputSequence,projection,realNativePacket);}
+    public java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> nativeRendererCloseBehaviorPrivateMenu(String targetWorld,String viewerUuid,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object realNativePacket){return nativeRendererRequired().closeBehaviorPrivateMenu(targetWorld,viewerUuid,sourceInputSequence,projection,realNativePacket);}
     public void nativeRendererBindBehaviorPrivateMenu(String targetWorld,String viewerUuid,String authenticatedSourceChannel){
         nativeRendererRequired().bindBehaviorPrivateMenu(targetWorld,viewerUuid,authenticatedSourceChannel);
     }

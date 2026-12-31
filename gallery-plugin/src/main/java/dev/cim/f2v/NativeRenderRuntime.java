@@ -49,6 +49,10 @@ final class NativeRenderRuntime {
     private final java.util.Map<UUID,NativeBehaviorSourcePump> behaviorPumps=new java.util.HashMap<>();
     private record PrivateMenuKey(UUID targetWorld,UUID viewer){}
     private final java.util.Map<PrivateMenuKey,dev.cim.hud.NativeMenuCohortProjection> privateMenus=new java.util.HashMap<>();
+    private final java.util.Map<PrivateMenuKey,dev.cim.hud.NativeMenuAsyncActor> privateActors=new java.util.HashMap<>();
+    private final java.util.concurrent.ThreadPoolExecutor privateMenuIO=new java.util.concurrent.ThreadPoolExecutor(2,4,30,
+        java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(128),r->{Thread t=new Thread(r,"cim-private-native-menu");t.setDaemon(true);return t;},
+        new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
     private final NativeMovingSceneLifecycle movingScenes = new NativeMovingSceneLifecycle();
     private final Map<UUID,Map<Long,Set<String>>> activeRawTileChunks=new HashMap<>();
     private final Map<String,List<Long>> tileChunkKeys=new HashMap<>();
@@ -112,7 +116,7 @@ final class NativeRenderRuntime {
 
     void removeSubscriptions(UUID uuid) {
         thread(); hideSubscriptions(uuid);
-        privateMenus.entrySet().removeIf(e->{if(!e.getKey().viewer().equals(uuid))return false;e.getValue().close();return true;});
+        privateMenus.entrySet().removeIf(e->{if(!e.getKey().viewer().equals(uuid))return false;closePrivateActor(e.getKey());e.getValue().close();return true;});
         Map<String, String> previous = catalogBindings.remove(uuid);
         if (previous != null) for (String key : previous.values()) {
             if (key.startsWith("viewer:" + uuid + "/")) release(key);
@@ -122,7 +126,7 @@ final class NativeRenderRuntime {
     void removeViewer(UUID uuid) {
         thread(); ready.remove(uuid); offered.remove(uuid);
         removeSubscriptions(uuid); releaseGuiEffectIfOwned(uuid);
-        privateMenus.entrySet().removeIf(e->{if(!e.getKey().viewer().equals(uuid))return false;e.getValue().close();return true;});
+        privateMenus.entrySet().removeIf(e->{if(!e.getKey().viewer().equals(uuid))return false;closePrivateActor(e.getKey());e.getValue().close();return true;});
     }
 
     /** Do not release a page inside an in-flight publish transaction. The
@@ -259,6 +263,41 @@ final class NativeRenderRuntime {
         if(privateMenus.containsKey(key))throw new IllegalStateException("Native private actor already bound");
         privateMenus.put(key,behavior(targetWorld).bindPrivateMenu(key.viewer(),UUID.fromString(authenticatedChannel)));
     }
+    java.util.concurrent.CompletableFuture<Void> bindBehaviorPrivateMenuTransport(String targetWorld,String viewerId,String authenticatedChannel,java.nio.file.Path ownerPrivateEndpoint){
+        var key=privateKey(targetWorld,viewerId);bindBehaviorPrivateMenu(targetWorld,viewerId,authenticatedChannel);
+        try{
+            var actor=new dev.cim.hud.NativeMenuAsyncActor(key.viewer(),privateMenu(key),ownerPrivateEndpoint,privateMenuIO);
+            privateActors.put(key,actor);return actor.ready();
+        }catch(RuntimeException refused){releaseBehaviorPrivateMenu(targetWorld,viewerId);throw refused;}
+    }
+    private void closePrivateActor(PrivateMenuKey key){var actor=privateActors.remove(key);if(actor!=null)actor.close();}
+    private dev.cim.hud.NativeMenuAsyncActor privateActor(PrivateMenuKey key){
+        var actor=privateActors.get(key);if(actor==null)throw new IllegalStateException("No authenticated native private actor transport");return actor;
+    }
+    java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> pollBehaviorPrivateMenu(String targetWorld,String viewerId){
+        var key=privateKey(targetWorld,viewerId);return privateActor(key).poll(privateMenu(key).cursor());
+    }
+    java.util.concurrent.CompletableFuture<Void> ackBehaviorPrivateMenu(String targetWorld,String viewerId){
+        var key=privateKey(targetWorld,viewerId);return privateActor(key).acknowledge(privateMenu(key).cursor());
+    }
+    java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> clickBehaviorPrivateMenu(String targetWorld,String viewerId,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object actualNativePacket){
+        var key=privateKey(targetWorld,viewerId);var current=privateMenu(key).authoritativeInputSnapshot(key.viewer());
+        try{var intent=projection.mapClick(key.viewer(),current.lease(),dev.cim.hud.NativeStockMenuProjection.decode26_3Click(actualNativePacket));
+            return privateActor(key).click(sourceInputSequence,intent);
+        }catch(ReflectiveOperationException refused){throw new IllegalArgumentException("Unqualified exact stock native menu packet",refused);}
+    }
+    java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> buttonBehaviorPrivateMenu(String targetWorld,String viewerId,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object actualNativePacket){
+        var key=privateKey(targetWorld,viewerId);var current=privateMenu(key).authoritativeInputSnapshot(key.viewer());
+        try{var intent=projection.mapButton(key.viewer(),current.lease(),dev.cim.hud.NativeStockMenuProjection.decode26_3Button(actualNativePacket));
+            return privateActor(key).button(sourceInputSequence,intent);
+        }catch(ReflectiveOperationException refused){throw new IllegalArgumentException("Unqualified exact stock native menu packet",refused);}
+    }
+    java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> closeBehaviorPrivateMenu(String targetWorld,String viewerId,long sourceInputSequence,dev.cim.hud.NativeStockMenuProjection projection,Object actualNativePacket){
+        var key=privateKey(targetWorld,viewerId);var current=privateMenu(key).authoritativeInputSnapshot(key.viewer());
+        try{var intent=projection.mapClose(key.viewer(),current.lease(),dev.cim.hud.NativeStockMenuProjection.decode26_3Close(actualNativePacket));
+            return privateActor(key).closeMenu(sourceInputSequence,intent);
+        }catch(ReflectiveOperationException refused){throw new IllegalArgumentException("Unqualified exact stock native menu packet",refused);}
+    }
     private dev.cim.hud.NativeMenuCohortProjection privateMenu(PrivateMenuKey key){
         var menu=privateMenus.get(key);if(menu==null)throw new IllegalStateException("No authenticated native private actor channel");return menu;
     }
@@ -274,7 +313,7 @@ final class NativeRenderRuntime {
     void abortBehaviorPrivateMenu(String targetWorld,String viewerId,dev.cim.hud.NativeMenuCohortProjection.Plan plan){privateMenu(privateKey(targetWorld,viewerId)).abort(plan);}
     dev.cim.hud.NativeMenuCohortProjection.Snapshot committedBehaviorPrivateMenu(String targetWorld,String viewerId){var key=privateKey(targetWorld,viewerId);return privateMenu(key).authoritativeInputSnapshot(key.viewer());}
     void releaseBehaviorPrivateMenu(String targetWorld,String viewerId){
-        thread();var menu=privateMenus.remove(new PrivateMenuKey(UUID.fromString(targetWorld),UUID.fromString(viewerId)));if(menu!=null)menu.close();
+        thread();var key=new PrivateMenuKey(UUID.fromString(targetWorld),UUID.fromString(viewerId));closePrivateActor(key);var menu=privateMenus.remove(key);if(menu!=null)menu.close();
     }
     String behaviorRenderFieldTuple(String targetWorld,String subscription){return behavior(targetWorld).pendingRenderFieldTuple(subscription);}
     void bindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){behavior(targetWorld).bindRenderFieldCatalog(catalog);}
@@ -285,7 +324,7 @@ final class NativeRenderRuntime {
     String admitBehavior(String targetWorld,String originalBatch){return behavior(targetWorld).admit(originalBatch);}
     void acknowledgeBehavior(String targetWorld,long committedThrough){behavior(targetWorld).applied(committedThrough);}
     void releaseBehaviorSource(String targetWorld){thread();UUID id=UUID.fromString(targetWorld);var pump=behaviorPumps.remove(id);if(pump!=null)pump.close();behaviorSources.remove(id);
-        privateMenus.entrySet().removeIf(e->{if(!e.getKey().targetWorld().equals(id))return false;e.getValue().close();return true;});}
+        privateMenus.entrySet().removeIf(e->{if(!e.getKey().targetWorld().equals(id))return false;closePrivateActor(e.getKey());e.getValue().close();return true;});}
     void startBehaviorPump(String targetWorld,java.util.function.Function<String,String> authenticatedTransport,
                            java.util.function.Consumer<String> atomicSourceCompiler,java.util.function.Consumer<Throwable> onFailure){
         thread();UUID id=UUID.fromString(targetWorld);if(behaviorPumps.containsKey(id))throw new IllegalStateException("Native source pump already active");
@@ -771,7 +810,7 @@ final class NativeRenderRuntime {
         pages.remove(key);
     }
     void close() {
-        behaviorPumps.values().forEach(NativeBehaviorSourcePump::close);behaviorPumps.clear();behaviorSources.clear();privateMenus.values().forEach(dev.cim.hud.NativeMenuCohortProjection::close);privateMenus.clear();
+        behaviorPumps.values().forEach(NativeBehaviorSourcePump::close);behaviorPumps.clear();behaviorSources.clear();privateActors.values().forEach(dev.cim.hud.NativeMenuAsyncActor::close);privateActors.clear();privateMenuIO.shutdown();privateMenus.values().forEach(dev.cim.hud.NativeMenuCohortProjection::close);privateMenus.clear();
         thread();movingScenes.close();
         for (String key : List.copyOf(bound.keySet())) release(key);
         for(UUID uuid:List.copyOf(ownedGuiEffects.keySet()))releaseGuiEffectIfOwned(uuid);
