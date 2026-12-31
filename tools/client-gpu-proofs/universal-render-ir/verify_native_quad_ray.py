@@ -2,7 +2,7 @@
 """Actual captured original quad geometry vs conservative BVH ray/triangle.
 Synthetic camera rays; exact source vertices/UV, no raster/lighting/FPS claim.
 """
-import argparse,pathlib,math,random,hashlib,struct,json,collections
+import argparse,pathlib,math,random,hashlib,struct,json,collections,array
 from compile_resource_ir import load,write
 from compile_native_geometry_bvh import word as gw,floats3
 from pack_native_bvh_nodes import word as bw,LEAF,MASK
@@ -30,7 +30,7 @@ def ray_aabb(o,d,b):
    if hi<lo:return False
  return True
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('bank',type=pathlib.Path);p.add_argument('bvh',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('bank',type=pathlib.Path);p.add_argument('bvh',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--gpu-fixture',action='store_true');a=p.parse_args()
  m=load(a.bank/'manifest.json');r=load(a.bvh/'geometry-bvh-fixed-receipt.json')
  g=(a.bank/'geometry.u24').read_bytes();b=(a.bvh/'geometry-bvh-fixed.u24').read_bytes()
  assert hashlib.sha256(g).hexdigest()==m['files']['geometry.u24'] and hashlib.sha256(b).hexdigest()==r['payload_sha256']
@@ -75,7 +75,7 @@ def main():
  rng=random.Random(938);allmodels=[i for i in range(nmodel) if root(i)!=0xffffff];pick=rng.sample(allmodels,min(512,len(allmodels)))
  # Also real source static/complex selected fixture and some direct small models.
  pick=sorted(set(pick+[9698,17331,17441]+rng.sample([i for i in range(nmodel) if root(i)==0xffffff],32)))
- n=nonempty=totaltri=acceltri=0;hits_total=0
+ n=nonempty=totaltri=acceltri=0;hits_total=0;gpu_inputs=array.array('f');gpu_expected=array.array('f')
  for i in pick:
   p0=tab['models']['start']+3*i;begin,x,y=(gw(g,p0+j) for j in range(3));count=(x&511)+((x>>9)&511)+(y&511)+((y>>9)&511)
   if not count:continue
@@ -86,11 +86,23 @@ def main():
   center=[(box[j]+box[j+3])/2 for j in range(3)];extent=max(.1,max(box[j+3]-box[j] for j in range(3)))
   for k in range(12):
    o=tuple(center[j]+rng.uniform(-1,1)*extent*3 for j in range(3));target=tuple(center[j]+rng.uniform(-.45,.45)*extent for j in range(3));d=sub(target,o)
+   if a.gpu_fixture:
+    o=struct.unpack('<3f',struct.pack('<3f',*o));d=struct.unpack('<3f',struct.pack('<3f',*d))
    direct=hits(range(count),refs,o,d);ordinals=traversal(root(i),o,d,count);fast=hits(ordinals,refs,o,d)
+   if a.gpu_fixture:
+    gpu_inputs.extend((*o,float(i),*d,0.0))
+    if direct:
+     t0,ord0,tr0,uv0=direct[0];gpu_expected.extend((t0,ord0+tr0*.25,*uv0))
+    else:gpu_expected.extend((-1.,-1.,0.,0.))
    assert direct==fast,('source model',i,k,len(direct),len(fast));n+=1;nonempty+=bool(direct);hits_total+=len(direct)
    totaltri+=2*count;acceltri+=2*len(ordinals)
  rec={'scope':'Conservative BVH versus brute-force actual captured original geometry triangle ray intersections and source local UV on synthetic rays; no raster/cull/AO/material/lighting/FPS claim.',
  'source_geometry_manifest_sha':r['source_geometry_manifest_sha'],'bvh_payload_sha':r['payload_sha256'],'source_programs_tested':len(pick),'source_unique_quads_tested':len(cache),
  'rays':n,'nonempty_rays':nonempty,'intersection_records_exact':hits_total,'brute_triangle_tests':totaltri,'accelerated_triangle_tests':acceltri,'triangle_test_reduction':1-acceltri/totaltri}
- a.out.mkdir(parents=True,exist_ok=False);write(a.out/'native-quad-ray-proof.json',rec);print(json.dumps(rec,indent=2))
+ a.out.mkdir(parents=True,exist_ok=False);write(a.out/'native-quad-ray-proof.json',rec)
+ if a.gpu_fixture:
+  assert len(gpu_inputs)==n*8 and len(gpu_expected)==n*4
+  (a.out/'rays.f32').write_bytes(gpu_inputs.tobytes());(a.out/'expected.f32').write_bytes(gpu_expected.tobytes())
+  (a.out/'ray-count.txt').write_text(str(n)+'\n')
+ print(json.dumps(rec,indent=2))
 if __name__=='__main__':main()
