@@ -1,0 +1,11 @@
+package dev.cim.particleproof.mixin;
+import dev.cim.particleproof.NativeParticleLiveProof;
+import net.minecraft.client.particle.SingleQuadParticle;import com.mojang.blaze3d.vertex.VertexConsumer;import org.spongepowered.asm.mixin.Mixin;import org.spongepowered.asm.mixin.injection.*;
+/** Redirect only actual native sink calls, with exact same original receiver/arguments/return. No substituted consumer and no second render. */
+@Mixin(SingleQuadParticle.class) public class SingleQuadReadbackMixin {
+ @Inject(method="renderVertex",at=@At("HEAD")) private void cim$sourceRawVertex(VertexConsumer sink,org.joml.Quaternionf q,float x,float y,float z,float cornerX,float cornerY,float scale,float u,float v,int light,org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci){NativeParticleLiveProof.rawVertexInput((SingleQuadParticle)(Object)this,q,x,y,z,cornerX,cornerY,scale,u,v,light);}
+ @Redirect(method="renderVertex",at=@At(value="INVOKE",target="Lcom/mojang/blaze3d/vertex/VertexConsumer;addVertex(FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;")) private VertexConsumer cim$vertex(VertexConsumer sink,float x,float y,float z){NativeParticleLiveProof.beginActualVertex((SingleQuadParticle)(Object)this,x,y,z);return sink.addVertex(x,y,z);}
+ @Redirect(method="renderVertex",at=@At(value="INVOKE",target="Lcom/mojang/blaze3d/vertex/VertexConsumer;setUv(FF)Lcom/mojang/blaze3d/vertex/VertexConsumer;")) private VertexConsumer cim$uv(VertexConsumer sink,float u,float v){NativeParticleLiveProof.actualUv((SingleQuadParticle)(Object)this,u,v);return sink.setUv(u,v);}
+ @Redirect(method="renderVertex",at=@At(value="INVOKE",target="Lcom/mojang/blaze3d/vertex/VertexConsumer;setColor(FFFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;")) private VertexConsumer cim$color(VertexConsumer sink,float r,float g,float b,float a){NativeParticleLiveProof.actualColor((SingleQuadParticle)(Object)this,r,g,b,a);return sink.setColor(r,g,b,a);}
+ @Redirect(method="renderVertex",at=@At(value="INVOKE",target="Lcom/mojang/blaze3d/vertex/VertexConsumer;setLight(I)Lcom/mojang/blaze3d/vertex/VertexConsumer;")) private VertexConsumer cim$light(VertexConsumer sink,int packed){NativeParticleLiveProof.actualLight((SingleQuadParticle)(Object)this,packed);return sink.setLight(packed);}
+}

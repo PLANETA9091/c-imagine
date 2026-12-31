@@ -1,0 +1,1 @@
+{"required":true,"minVersion":"0.8","package":"dev.cim.particleproof.mixin","compatibilityLevel":"JAVA_21","client":["ParticleEngineReadbackMixin","SingleQuadReadbackMixin"],"injectors":{"defaultRequire":1}}

@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_native_particle_fixture"
+version="1.0.0"
+displayName="CIM original source particle observer"
+[[mixins]]
+config="cim.native.particle.mixins.json"
+[[dependencies.cim_native_particle_fixture]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"
