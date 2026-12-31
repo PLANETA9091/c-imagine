@@ -9,8 +9,8 @@ import java.util.*;
 final class NativeBehaviorSceneIndex {
     record SceneKey(String dimension,UUID sourceScene) {}
     record Pos(int x,int y,int z) {}
-    record Scene(String kind,Map<Pos,JsonObject> cells,JsonObject transform,boolean hasSnapshot) {}
-    record Delta(SceneKey scene,String event,List<JsonObject> changed,List<Pos> removed,JsonObject originalTransform) {}
+    record Scene(String kind,Map<Pos,JsonObject> cells,JsonObject snapshotHeader,JsonObject transform,boolean hasSnapshot) {}
+    record Delta(SceneKey scene,String event,List<JsonObject> changed,List<Pos> removed,JsonObject sourceSnapshotHeader,JsonObject previousTransform,JsonObject originalTransform) {}
     record Plan(Map<SceneKey,Scene> updated,List<Delta> changes) {}
     private Map<SceneKey,Scene> scenes=Map.of();
     private Plan pending;
@@ -35,12 +35,12 @@ final class NativeBehaviorSceneIndex {
             switch(event){
                 case "scene-add" -> {
                     if(next.size()>=512||next.containsKey(key))throw new IllegalArgumentException("Duplicate/overflow source scene");
-                    next.put(key,new Scene(row.get("kind").getAsString(),Map.of(),null,false));
-                    deltas.add(new Delta(key,event,List.of(),List.of(),null));
+                    next.put(key,new Scene(row.get("kind").getAsString(),Map.of(),null,null,false));
+                    deltas.add(new Delta(key,event,List.of(),List.of(),null,null,null));
                 }
                 case "scene-remove" -> {
                     require(next,key,row);next.remove(key);
-                    deltas.add(new Delta(key,event,List.of(),List.of(),null));
+                    deltas.add(new Delta(key,event,List.of(),List.of(),null,null,null));
                 }
                 case "scene-raw-cells" -> {
                     Scene old=require(next,key,row);var raw=row.getAsJsonArray("cells");
@@ -52,14 +52,15 @@ final class NativeBehaviorSceneIndex {
                         var before=old.cells.get(at);if(!c.equals(before))changed.add(c.deepCopy());
                     }
                     for(var at:old.cells.keySet())if(!cells.containsKey(at))removed.add(at);
-                    next.put(key,new Scene(old.kind,Map.copyOf(cells),old.transform,true));
-                    deltas.add(new Delta(key,event,List.copyOf(changed),List.copyOf(removed),null));
+                    var header=row.deepCopy();header.remove("cells");
+                    next.put(key,new Scene(old.kind,Map.copyOf(cells),header,old.transform,true));
+                    deltas.add(new Delta(key,event,List.copyOf(changed),List.copyOf(removed),header,null,null));
                 }
                 case "scene-transform" -> {
                     Scene old=require(next,key,row);if(!old.hasSnapshot||!row.has("previous")||!row.has("current"))throw new IllegalArgumentException("Original source scene pose before raw cells");
-                    next.put(key,new Scene(old.kind,old.cells,row.deepCopy(),true));
+                    next.put(key,new Scene(old.kind,old.cells,old.snapshotHeader,row.deepCopy(),true));
                     // Original previous/current bits and scene hierarchy are transported verbatim.
-                    deltas.add(new Delta(key,event,List.of(),List.of(),row.deepCopy()));
+                    deltas.add(new Delta(key,event,List.of(),List.of(),old.snapshotHeader,old.transform,row.deepCopy()));
                 }
             }
         }
@@ -74,6 +75,8 @@ final class NativeBehaviorSceneIndex {
             var j=new JsonObject();j.addProperty("dimension",d.scene.dimension);j.addProperty("sceneUUID",d.scene.sourceScene.toString());j.addProperty("event",d.event);
             var cells=new JsonArray();for(var c:d.changed)cells.add(c.deepCopy());j.add("changedRawCells",cells);
             var removed=new JsonArray();for(var at:d.removed){var a=new JsonArray();a.add(at.x);a.add(at.y);a.add(at.z);removed.add(a);}j.add("removedLocalCells",removed);
+            if(d.sourceSnapshotHeader!=null)j.add("originalSnapshotHeader",d.sourceSnapshotHeader.deepCopy());
+            if(d.previousTransform!=null)j.add("previousOriginalTransform",d.previousTransform.deepCopy());
             if(d.originalTransform!=null)j.add("originalTransform",d.originalTransform.deepCopy());result.add(j);
         }return result;
     }
