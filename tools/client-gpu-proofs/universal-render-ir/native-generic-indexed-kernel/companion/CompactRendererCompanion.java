@@ -22,7 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class CompactRendererCompanion extends JavaPlugin implements Listener {
     private record Page(World world,MapView map,Object nativeData,byte[] nativeColors,
                         NativeCompactIndexedBank.Kind kind,List<NativeCompactPacketAccess.PacketCarrier> frames){}
-    private record Group(World world,List<String> keys,Set<UUID> viewers,NativeCompactActorCohort actors,NativeGikConnectedContextCohort connected){}
+    private record Group(World world,List<String> keys,Set<UUID> viewers,NativeCompactActorCohort actors,NativeGikConnectedContextCohort connected,NativeOriginalSceneCohort scene){}
     private final Map<String,Page> pages=new LinkedHashMap<>();
     private final Map<String,Group> groups=new LinkedHashMap<>();
     private final Set<UUID> ready=new HashSet<>();
@@ -88,7 +88,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private Page require(String key){var p=pages.get(key);if(p==null)throw new IllegalArgumentException("Unknown compact native source page");return p;}
     private Group group(String key){var g=groups.get(key);if(g==null)throw new IllegalArgumentException("Unknown compact native source group");return g;}
     private record Initial(String key,byte[] raw,int[] mutable,NativeCompactIndexedBank.Kind kind){}
-    private Map<String,Integer> register(World world,UUID viewer,String group,List<Initial> in,NativeCompactActorCohort actor,NativeGikConnectedContextCohort connected)throws Exception{
+    private Map<String,Integer> register(World world,UUID viewer,String group,List<Initial> in,NativeCompactActorCohort actor,NativeGikConnectedContextCohort connected,NativeOriginalSceneCohort scene)throws Exception{
         Player player=viewer(viewer,world);
         if(group==null||group.isEmpty()||groups.containsKey(group)||in.isEmpty()||in.size()>256||pages.size()+in.size()>4096)
             throw new IllegalArgumentException("Compact source group extent");
@@ -109,9 +109,9 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             }
             List<Object> packets=new ArrayList<>();for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),session.snapshot(e.getKey())));
             nativePackets.send(player,nativePackets.bundle(packets));
-            groups.put(group,new Group(world,List.copyOf(ids.keySet()),new HashSet<>(Set.of(viewer)),actor,connected));
+            groups.put(group,new Group(world,List.copyOf(ids.keySet()),new HashSet<>(Set.of(viewer)),actor,connected,scene));
             return Map.copyOf(ids);
-        }catch(Exception failure){for(String key:ids.keySet()){pages.remove(key);session.remove(key);}if(actor!=null)actor.retire();if(connected!=null)connected.retire();throw failure;}
+        }catch(Exception failure){for(String key:ids.keySet()){pages.remove(key);session.remove(key);}if(actor!=null)actor.retire();if(connected!=null)connected.retire();if(scene!=null)scene.retire();throw failure;}
     }
     /** Optional exact immutable rank palette generation. Bind once before
      * source banks register. No pack offer, no resource mutation, no visual
@@ -134,7 +134,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         var in=new ArrayList<Initial>();for(var e:banks.entrySet()){
             var a=e.getValue();in.add(new Initial(e.getKey(),wire(a.nativeMap(),a.expected().initialMapSha256()),a.mutableRanges(),a.kind()));
         }
-        return register(world,viewer,group,in,null,null);
+        return register(world,viewer,group,in,null,null,null);
     }
     /** Exact authenticated original raw binary64 pose and source lighting
      * captured-frame diagnostics. Live source clock/adaptive pointer mapping
@@ -147,7 +147,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             var f=e.getValue();if(!packSha1.equals(f.expected().packSha1())||f.liveAdaptiveClockAdmitted())throw new IllegalArgumentException("Unqualified original source pose pack/clock");
             in.add(new Initial(e.getKey(),wire(f.nativeMap(),f.expected().sourceGkpPageSha256()),f.mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
         }
-        return register(world,viewer,group,in,null,null);
+        return register(world,viewer,group,in,null,null,null);
     }
 
     public Map<String,Integer> registerOriginalActors(World world,UUID viewer,String group,
@@ -155,18 +155,34 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         if(!diagnostic)throw new IllegalStateException("Compact original actor material-only diagnostic disabled");
         var actor=new NativeCompactActorCohort(packSha1,input);var in=new ArrayList<Initial>();
         for(var i:input)in.add(new Initial(i.key(),wire(i.frame().snapshot(),i.frame().expected().nativeMapSHA256()),i.frame().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
-        return register(world,viewer,group,in,actor,null);
+        return register(world,viewer,group,in,actor,null,null);
     }
     public Map<String,Integer> registerOriginalConnectedContext(World world,UUID viewer,String group,
             List<NativeGikConnectedContextCohort.Input> input)throws Exception{
         if(!diagnostic)throw new IllegalStateException("Compact original CT opaque material diagnostic disabled");
         var connected=new NativeGikConnectedContextCohort(packSha1,input);List<Initial> in=new ArrayList<>();
         for(var i:input)in.add(new Initial(i.key(),wire(i.frame().snapshot(),i.frame().expected().nativeMapSHA256()),i.frame().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
-        return register(world,viewer,group,in,null,connected);
+        return register(world,viewer,group,in,null,connected,null);
     }
     public NativeGikConnectedContextCohort.Result updateOriginalConnectedContext(String id,List<NativeGikConnectedContextCohort.Input> input)throws Exception{
         mainThread();Group g=group(id);if(g.connected==null||!diagnostic)throw new IllegalArgumentException("Unknown source CT group");
         return g.connected.publish(input,(pack,keys,revs,rect,bytes)->publishRaw(g,pack,keys,revs,rect,bytes));
+    }
+
+    /** One actual source scene frame may contain body and attached
+     * equipment programs from different compiler operation contracts. The
+     * exact source model/attachment census is verified before any map packet;
+     * shared raw data transport never dispatches by source mob/mod name. */
+    public Map<String,Integer> registerOriginalScene(World world,UUID viewer,String group,
+            List<NativeOriginalSceneCohort.Input> input,Map<NativeCompactActorCohort.Actor,Integer> expectedOriginalAttachments)throws Exception{
+        if(!diagnostic)throw new IllegalStateException("Compact original scene diagnostic disabled");
+        var scene=new NativeOriginalSceneCohort(packSha1,input,expectedOriginalAttachments);List<Initial> in=new ArrayList<>();
+        for(var i:input)in.add(new Initial(i.key(),wire(i.page().snapshot(),i.page().originalMapSHA256()),i.page().mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL));
+        return register(world,viewer,group,in,null,null,scene);
+    }
+    public NativeOriginalSceneCohort.Result updateOriginalScene(String id,List<NativeOriginalSceneCohort.Input> input)throws Exception{
+        mainThread();Group g=group(id);if(g.scene==null||!diagnostic)throw new IllegalArgumentException("Unknown source scene cohort");
+        return g.scene.publish(input,(pack,keys,revs,rect,bytes)->publishRaw(g,pack,keys,revs,rect,bytes));
     }
 
     /** Subscribe another same-world viewer without reallocating pages. */
@@ -228,7 +244,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         }nativePackets.dirty(p.nativeData);}
     }
     public void release(String id){
-        Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();
+        Group g=groups.remove(id);if(g==null)return;if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
         for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g);}
         for(String k:g.keys){pages.remove(k);session.remove(k);}
     }

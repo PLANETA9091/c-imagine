@@ -103,7 +103,7 @@ public final class NativeGikRankPaletteTransport {
     private static void verifyGik(byte[] raw,int[] inverse){
         var h=words(raw,inverse,0,34);var f=words(raw,inverse,15600,40);
         if(h[0]!=0x43494a31L||h[1]!=1||h[22]<170||h[22]>15600||h[33]!=fnv(h,33)||
-            f[0]!=0x4349474bL||f[1]<1||f[1]>5||f[33]>5||(f[33]!=0&&f[33]!=f[1])||f[39]!=fnv(f,39)||
+            f[0]!=0x4349474bL||f[1]<1||f[1]>6||f[33]>6||(f[33]!=0&&f[33]!=f[1])||f[39]!=fnv(f,39)||
             f[2]!=h[23]||f[3]!=h[26]||f[4]!=h[24]||f[5]!=h[25])
             throw new IllegalArgumentException("Not a qualified original CIJ1/GIK page; older independent ABIs refused");
     }
