@@ -21,19 +21,23 @@ def once(s,a,b):
     need(s.count(a)==1,'source anchor drift: '+a[:120]);return s.replace(a,b)
 def splice(legacy,generic,vertex):
     start=f'#if {WORLD}\n#include <minecraft:'+('globals.glsl>' if vertex else 'projection.glsl>')
-    i=generic.index(start);j=generic.index(MAIN,i);module=generic[i:j]
-    begin=j+len(MAIN)+1
-    need(generic[begin:].startswith('#if '+WORLD+'\n'),'Missing compact marker branch')
-    # Consecutive source entry branches share one native text pass. Preserve
-    # all of them (including depth-only), respecting nested preprocessor guards.
-    end=begin;guards=0
-    while generic.startswith('#if '+WORLD+'\n',end):
-        level=0;finish=None
-        for m in re.finditer(r'^\s*#(if|ifdef|ifndef|endif)\b[^\n]*\n',generic[end:],re.M):
+    i=generic.index(start)
+    empty_prelude='#if defined(OIT_ALPHA_ONLY) && !defined(OIT_DEPTH_BOUNDS) && (defined(OIT_ADDITIVE) || !defined(OIT_TRANSMITTANCE))\n#define CIM_SOURCE_DROP_EMPTY_ALPHA_PHASE\n#endif\n#ifndef CIM_SOURCE_DROP_EMPTY_ALPHA_PHASE\n'
+    scheduled=generic[:i].endswith(empty_prelude)
+    if scheduled:i-=len(empty_prelude)
+    j=generic.index(MAIN,i);module=generic[i:j];begin=j+len(MAIN)+1
+    def take_guard(at):
+        level=0
+        for m in re.finditer(r'^[ \t]*#(if|ifdef|ifndef|endif)\b[^\n]*\n',generic[at:],re.M):
             level+=-1 if m[1]=='endif' else 1
-            if level==0:finish=end+m.end();break
-        need(finish is not None,'Unterminated source marker branch');end=finish;guards+=1
-    need(guards>0,'Missing compact source branches');branch=generic[begin:end]
+            if level==0:return at+m.end()
+        raise ValueError('Unterminated source marker branch')
+    if scheduled:
+        need(generic[begin:].startswith('#ifdef CIM_SOURCE_DROP_EMPTY_ALPHA_PHASE\n'),'Missing exact scheduled source branch');end=take_guard(begin)
+    else:
+        need(generic[begin:].startswith('#if '+WORLD+'\n'),'Missing compact marker branch');end=begin
+        while generic.startswith('#if '+WORLD+'\n',end):end=take_guard(end)
+    branch=generic[begin:end]
     old=legacy
     direction='out' if vertex else 'in'
     a=f'layout(location = 4) {direction} vec3 cimWashAdd;'
