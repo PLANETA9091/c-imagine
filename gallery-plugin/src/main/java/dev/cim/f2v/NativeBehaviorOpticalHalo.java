@@ -56,7 +56,7 @@ public final class NativeBehaviorOpticalHalo {
             if(state!=0||sky!=0||block!=0||lightBlock!=0||emission!=0||flags!=0||shade!=0)throw new IllegalArgumentException("Unknown source optical tuple is not zero");
             return NativeRawTileEncoder.Cell.unknown();
         }
-        if(!stateKnown||!row.get("sourceLightKnown").getAsBoolean()||state!=rawID+1||state>0x1ffff)
+        if(!stateKnown||!row.get("sourceLightKnown").getAsBoolean()||state!=rawID+1||state>NativeWideOpticalCell.MAX_STATE_PLUS_ONE)
             throw new IllegalArgumentException("Uncertified source optical cell");
         return new NativeRawTileEncoder.Cell(state,sky,block,lightBlock,emission,flags,(int)shade);
     }

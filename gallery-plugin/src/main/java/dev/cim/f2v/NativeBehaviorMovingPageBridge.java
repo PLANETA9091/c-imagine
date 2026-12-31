@@ -8,6 +8,7 @@ import java.util.*;
  * pose only; immutable source model bank is neither chosen nor regenerated
  * here. New/retired source tile coverage requires explicit compiler rebind. */
 public final class NativeBehaviorMovingPageBridge {
+    public record Registered(NativeMovingSceneCohort cohort,Map<String,Integer> stableNativeMapIds){public Registered{stableNativeMapIds=Map.copyOf(stableNativeMapIds);}}
     public record Prepared(NativeScenePoseWire.SourcePair pose,long sourceEpoch,
                            List<NativeRawTileEncoder.CellUpdate> rawCells,boolean sourceRemoved) {
         public Prepared {rawCells=List.copyOf(rawCells);}
@@ -37,7 +38,7 @@ public final class NativeBehaviorMovingPageBridge {
         long geometry=transform.get("sourceSceneRevision").getAsLong();
         if(geometry<currentGeometryRevision||snapshot.get("sourceSceneRevision").getAsLong()!=geometry
              ||transform.get("sourceServerTick").getAsLong()!=tick)throw new IllegalArgumentException("Original source geometry/pose revision mismatch");
-        var pose=NativeBehaviorMovingPose.root(snapshot,previous,transform,alias,geometry,identity.poseBindingSha256());
+        var pose=NativeBehaviorMovingPose.root(snapshot,previous,transform,alias,geometry,identity.poseGenerationSha256(),identity.poseBindingSha256());
         if(!pose.sourceGenerationSha256().equals(identity.poseGenerationSha256()))throw new IllegalArgumentException("Original scene pose generation mismatch");
         var changes=new LinkedHashMap<NativeRawTileEncoder.Pos,NativeRawTileEncoder.Cell>();
         for(var item:cohort.getAsJsonArray("rawOpticalTileDeltas")){

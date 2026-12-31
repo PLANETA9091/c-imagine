@@ -13,6 +13,10 @@ public final class NativeBehaviorMovingPose {
     private NativeBehaviorMovingPose(){}
     public static NativeScenePoseWire.SourcePair root(JsonObject originalSnapshot,JsonObject previousReceipt,JsonObject currentReceipt,
                     long alias,long geometryRevision,String compilerBindingSHA256){
+        return root(originalSnapshot,previousReceipt,currentReceipt,alias,geometryRevision,currentReceipt.get("resourceGenerationSHA256").getAsString(),compilerBindingSHA256);
+    }
+    public static NativeScenePoseWire.SourcePair root(JsonObject originalSnapshot,JsonObject previousReceipt,JsonObject currentReceipt,
+                    long alias,long geometryRevision,String authorizedPoseGenerationSHA256,String compilerBindingSHA256){
         if(!"scene-raw-cells".equals(originalSnapshot.get("event").getAsString())
              ||!"scene-transform".equals(currentReceipt.get("event").getAsString())
              ||!"sable".equals(originalSnapshot.get("kind").getAsString())
@@ -32,7 +36,7 @@ public final class NativeBehaviorMovingPose {
         var basis=new NativeScenePoseWire.Basis(UUID.fromString(currentReceipt.get("sceneUUID").getAsString()),null,NativeScenePoseWire.Space.WORLD_ROOT,origin);
         return new NativeScenePoseWire.SourcePair(basis,alias,geometryRevision,prior,tick,
                 NativeScenePoseWire.Operation.SOURCE_HEADLESS_PHYSICAL_F32,previous,current,
-                currentReceipt.get("resourceGenerationSHA256").getAsString(),compilerBindingSHA256,digest(currentReceipt.toString()));
+                authorizedPoseGenerationSHA256,compilerBindingSHA256,digest(currentReceipt.toString()));
     }
     private static void same(JsonObject a,JsonObject b){
         for(String key:List.of("worldUUID","dimension","sourceLifetime","registrySHA256","resourceGenerationSHA256","sceneUUID","kind"))

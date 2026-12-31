@@ -43,7 +43,7 @@ public final class NativeRawTileEncoder {
         public Identity {
             requireText(worldUuid); requireText(dimension); requireText(sourceLifetime);
             requireDigest(registrySha256); requireDigest(resourceGenerationSha256);
-            if(sourceRegistryStateCount<1||sourceRegistryStateCount>0x1ffff)fail("Original source registry state count outside native17 optical ABI");
+            if(sourceRegistryStateCount<1||sourceRegistryStateCount>2_000_000)fail("Original source registry state count outside supported optical domain");
             requireText(logicalKey);
         }
     }
@@ -52,7 +52,7 @@ public final class NativeRawTileEncoder {
     public record Cell(int statePlusOne, int sky, int block, int lightBlock,
                        int emission, int flags, int shadeBrightnessBits) {
         public Cell {
-            if (statePlusOne < 0 || statePlusOne > 0x1ffff
+            if (statePlusOne < 0 || statePlusOne > NativeWideOpticalCell.MAX_STATE_PLUS_ONE
                     || !nibble(sky) || !nibble(block) || !nibble(lightBlock)
                     || !nibble(emission) || flags < 0 || flags > 255
                     || !Float.isFinite(Float.intBitsToFloat(shadeBrightnessBits))) {
@@ -64,7 +64,9 @@ public final class NativeRawTileEncoder {
             }
         }
         public static Cell unknown() { return new Cell(0,0,0,0,0,0,0); }
-        long a() { return statePlusOne | (sky << 17) | (block << 21); }
+        long a() { if(statePlusOne>0x1ffff)fail("Original source state exceeds legacy native17 optical ABI");return statePlusOne | (sky << 17) | (block << 21); }
+        long a(boolean wide) { return wide? (statePlusOne | ((long)sky<<22) | ((long)block<<26)):a(); }
+        static Cell decodeWide(long a,long b,long c){var w=NativeWideOpticalCell.decode(a,b,c);return new Cell(w.statePlusOne(),w.sky(),w.block(),w.lightBlock(),w.emission(),w.flags(),w.shadeBrightnessBits());}
         long b() { return lightBlock | (emission << 4) | (flags << 8); }
         long c() { return Integer.toUnsignedLong(shadeBrightnessBits); }
         static Cell decode(long a, long b, long c) {
@@ -168,11 +170,21 @@ public final class NativeRawTileEncoder {
     private final Map<Integer,Set<Integer>> roots = new HashMap<>();
     private final Map<String,Channel> channels = new HashMap<>();
     private long epoch, transportRevision;
+    private final boolean wideOptical;
+    private final NativeMovingSourceScope.Validated genericScope;
     private Plan pending;
 
     public NativeRawTileEncoder(Identity identity, byte[] baselineNativeBytes, byte[] nativePalette,
                                 int[] mutableRanges, String expectedStaticProgramSha256,
                                 List<Channel> compilerRawChannels, long initialTransportRevision) {
+        this(identity,baselineNativeBytes,nativePalette,mutableRanges,expectedStaticProgramSha256,compilerRawChannels,initialTransportRevision,null);
+    }
+    /** Generic ABI6 moving bank requires FULL independently authenticated source/compiler scope.
+     * Legacy ABI4/5 unchanged; no implicit generation admission. */
+    public NativeRawTileEncoder(Identity identity,byte[] baselineNativeBytes,byte[] nativePalette,
+                                int[] mutableRanges,String expectedStaticProgramSha256,
+                                List<Channel> compilerRawChannels,long initialTransportRevision,
+                                NativeMovingSourceScope.Expected compilerVerifiedScope) {
         this.identity=Objects.requireNonNull(identity);requireDigest(expectedStaticProgramSha256);
         Objects.requireNonNull(baselineNativeBytes);Objects.requireNonNull(nativePalette);
         if(baselineNativeBytes.length!=PAGE_BYTES||nativePalette.length!=BASE||initialTransportRevision<0) fail("Native ABI4/5 page/palette/revision extent");
@@ -182,7 +194,19 @@ public final class NativeRawTileEncoder {
         if(mutableRanges.length%2!=0)fail("Invalid raw mutable ranges");ranges=mutableRanges.clone();
         int last=0;for(int i=0;i<ranges.length;i+=2){int a=ranges[i],b=ranges[i+1];if(a<last||a<0||b<=a||b>PAGE_BYTES)fail("Invalid raw mutable ranges order");mutable.set(a,b);last=b;}
         for(int i=0;i<25;i++)header[i]=decode(raw,5*i,5);
-        if(header[0]!=MAGIC||(header[1]!=4&&header[1]!=5)||header[10]!=1||header[2]==0||header[24]!=fnv(header,24))fail("Native ABI4/5 header/checksum/index width");
+        if(header[0]!=MAGIC||(header[1]!=4&&header[1]!=5&&header[1]!=6)||header[10]!=1||header[2]==0||header[24]!=fnv(header,24))fail("Native ABI4/5/6 header/checksum/index width");
+        wideOptical=header[1]==6;
+        if(wideOptical){
+            if(compilerVerifiedScope==null||compilerVerifiedScope.sourceRegistryCount()!=identity.sourceRegistryStateCount()
+               ||!compilerVerifiedScope.registrySHA256().equals(identity.registrySha256())||!compilerVerifiedScope.resourceSHA256().equals(identity.resourceGenerationSha256()))
+                fail("Generic ABI6 requires full compiler-pinned original source scope");
+            genericScope=NativeMovingSourceScope.validate(raw,palette,compilerVerifiedScope);
+            int next=mutable.nextSetBit(NativeMovingSourceScope.OFFSET);
+            if(next>=0&&next<NativeMovingSourceScope.FOOTER)fail("Mutable range overlaps immutable generic source scope");
+        }else{
+            genericScope=null;
+            if(compilerVerifiedScope!=null||identity.sourceRegistryStateCount()>0x1ffff)fail("Legacy native17 page cannot bind generic source scope or wide registry");
+        }
         epoch=header[2];transportRevision=initialTransportRevision;
         ox=(int)header[3];oy=(int)header[4];oz=(int)header[5];
         nx=dimension(header[6]);ny=dimension(header[7]);nz=dimension(header[8]);
@@ -195,7 +219,7 @@ public final class NativeRawTileEncoder {
         if(mutable.nextSetBit(staticStart)>=0&&mutable.nextSetBit(staticStart)<staticEnd)fail("Mutable range overlaps original immutable program bank");
         requireMutable(10,15);requireMutable(55,60);requireMutable(120,125);requireMutable(128,128+cellCount);requireMutable(dictStart,staticStart);
         for(int i=0;i<(int)header[11];i++){
-            int n=dictStart+12*i;Cell c=Cell.decode(decode(raw,n,4),decode(raw,n+4,3),decode(raw,n+7,5));
+            int n=dictStart+12*i;long a=decode(raw,n,4),b=decode(raw,n+4,3),cword=decode(raw,n+7,5);Cell c=wideOptical?Cell.decodeWide(a,b,cword):Cell.decode(a,b,cword);
             if(c.statePlusOne()>identity.sourceRegistryStateCount()||(i==0&&!c.equals(Cell.unknown()))||dictionaryIds.put(c,i)!=null)fail("Native raw optical dictionary identity");
             dictionary.add(c);
         }
@@ -224,7 +248,7 @@ public final class NativeRawTileEncoder {
     }
 
     private void parseResidentRoots(){
-        int dispatch=bound(decode(raw,125,3));boolean moving=header[1]==5;int words=moving?16:13;
+        int dispatch=bound(decode(raw,125,3));boolean moving=header[1]==5||header[1]==6;int words=moving?16:13;
         if(dispatch<staticStart||dispatch+5*words>staticEnd)fail("Native resident dispatch extent");
         long[] r=new long[words];for(int i=0;i<words;i++)r[i]=decode(raw,dispatch+i*5,5);
         if(r[0]!=RESIDENT||r[1]!=(moving?3:2)||r[words-1]!=fnv(r,words-1)||r[2]<1||r[2]>6||r[3]<1||r[3]>192||r[10]!=staticEnd)fail("Native resident table identity/extent");
@@ -244,6 +268,8 @@ public final class NativeRawTileEncoder {
         }
     }
     public Identity identity(){return identity;}
+    public boolean wideOptical(){return wideOptical;}
+    public NativeMovingSourceScope.Validated genericScope(){return genericScope;}
     public synchronized long sourceEpoch(){return epoch;}
     public synchronized long transportRevision(){return transportRevision;}
     public synchronized byte[] rawSnapshot(){return raw.clone();}
@@ -319,7 +345,7 @@ public final class NativeRawTileEncoder {
             if(id==null){
                 int n=dictionary.size()+appended.size();if(n>=dictCapacity)throw new RepartitionRequired("Actual native raw optical dictionary full; new certified tile required");
                 id=n;newIds.put(c,id);appended.add(c);
-                int at=dictStart+12*id;putWord(writes,at,4,c.a());putWord(writes,at+4,3,c.b());putWord(writes,at+7,5,c.c());
+                int at=dictStart+12*id;putWord(writes,at,4,c.a(wideOptical));putWord(writes,at+4,3,c.b());putWord(writes,at+7,5,c.c());
             }
             if(indexes[i]!=id){putByte(writes,128+i,palette[id]);indexWrites.put(i,id);}
             Set<Integer> allowed=roots.get(i);if(allowed!=null&&!allowed.contains(c.statePlusOne))unbound.add(new UnboundRoot(position(i),c.statePlusOne));

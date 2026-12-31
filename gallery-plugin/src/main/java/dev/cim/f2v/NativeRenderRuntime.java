@@ -374,7 +374,10 @@ final class NativeRenderRuntime {
     }
 
     /** Allocate a real locked native map once, then return its stable native ID. */
-    int register(String viewerId, String key, byte[] raw, int[] mutableRanges) throws Exception {
+    int register(String viewerId,String key,byte[] raw,int[] mutableRanges)throws Exception{
+        return registerInitialized(viewerId,key,raw,mutableRanges,true);
+    }
+    private int registerInitialized(String viewerId,String key,byte[] raw,int[] mutableRanges,boolean deliver)throws Exception{
         thread();
         Player viewer = viewer(viewerId);
         if (bound.containsKey(key)) throw new IllegalArgumentException("Native renderer page is already registered");
@@ -396,7 +399,7 @@ final class NativeRenderRuntime {
             nativePackets.dirty(saved);
             BoundPage p = new BoundPage(world, map, saved, colors, new HashSet<>(), new LinkedHashMap<>());
             bound.put(key, p);
-            subscribe(viewerId, key);
+            if(deliver)subscribe(viewerId,key);
             return id;
         } catch (Exception ex) {
             pages.remove(key); bound.remove(key);
@@ -550,6 +553,33 @@ final class NativeRenderRuntime {
         }
         if(!requested.isEmpty())throw new IllegalArgumentException("Requested collision cells are not in complete original source commit");
         CarrierCollision.applyNativeBatch(plans);
+    }
+    NativeBehaviorMovingPageBridge.Registered registerBehaviorMovingPages(String targetWorld,String viewerId,String packSha1,
+                            NativeMovingSceneCohort.Identity original,byte[] actualNativePalette,
+                            List<NativeRawTileEncoder> originalPages,long originalSequence)throws Exception{
+        thread();behavior(targetWorld).requireMovingSource(original);Player player=viewer(viewerId);
+        if(!player.getWorld().getUID().toString().equals(targetWorld)||!pages.packSha1().equals(packSha1)||originalPages.isEmpty()||originalPages.size()>MAX_COHORT
+            ||originalSequence<0)throw new IllegalArgumentException("Unverified generic native moving registration scope");
+        for(var e:originalPages){
+            if(!e.wideOptical()||e.genericScope()==null||e.transportRevision()!=0||e.identity().logicalKey().startsWith("viewer:")||bound.containsKey(e.identity().logicalKey()))
+                throw new IllegalArgumentException("Generic moving pages must be new shared source-authorized ABI6 pages");
+        }
+        // Validate common raw source cells/poses and original scope BEFORE
+        // allocating or publishing any native map IDs.
+        var cohort=new NativeMovingSceneCohort(original,packSha1,actualNativePalette,originalPages);
+        var ids=new java.util.LinkedHashMap<String,Integer>();boolean leased=false;
+        try{
+            for(var e:originalPages){String k=e.identity().logicalKey();ids.put(k,registerInitialized(viewerId,k,e.rawSnapshot(),e.mutableRanges(),false));}
+            registerBehaviorMovingScene(targetWorld,original,"",cohort.poseTick(),originalSequence,ids.keySet().toArray(String[]::new));leased=true;
+            var packets=new ArrayList<Object>();for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),pages.snapshot(e.getKey())));
+            nativePackets.send(player,nativePackets.bundle(packets));
+            for(String k:ids.keySet())require(k).viewers.add(player.getUniqueId());
+            return new NativeBehaviorMovingPageBridge.Registered(cohort,ids);
+        }catch(Exception failure){
+            if(leased)releaseMovingScene(targetWorld,original.dimension(),original.sourceLifetime(),original.registrySha256(),original.resourceGenerationSha256(),original.sceneUuid().toString(),"",originalSequence);
+            else for(String k:ids.keySet())release(k);
+            throw failure;
+        }
     }
     void registerBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] keys){
         behavior(targetWorld).requireMovingSource(original);

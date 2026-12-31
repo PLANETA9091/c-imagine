@@ -822,6 +822,11 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     /** Registry must be independently loaded/validated off the server main thread. */
     /** Maps authenticated source-world identity onto an explicitly bound host world; no UUID conflation. */
     public void nativeRendererApplyBehaviorCollisionCohort(String targetWorld,String dimension,int[][] projectedCells){nativeRendererRequired().applyBehaviorCollisionCohort(targetWorld,dimension,projectedCells);}
+    /** Register a fully compiler-admitted generic source root in one initial native map bundle. */
+    public NativeBehaviorMovingPageBridge.Registered nativeRendererRegisterBehaviorMovingPages(String targetWorld,String viewerUuid,String packSha1,
+           NativeMovingSceneCohort.Identity original,byte[] actualNativePalette,java.util.List<NativeRawTileEncoder> originalPages,long originalSequence)throws Exception{
+        return nativeRendererRequired().registerBehaviorMovingPages(targetWorld,viewerUuid,packSha1,original,actualNativePalette,originalPages,originalSequence);
+    }
     public void nativeRendererRegisterBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] pageKeys){
         nativeRendererRequired().registerBehaviorMovingScene(targetWorld,original,parent,sourceTick,sequence,pageKeys);
     }
