@@ -33,6 +33,9 @@ final class NativeBehaviorIngress {
     private NativeBehaviorSceneIndex.Plan scenePlan;
     private final NativeBehaviorOpticalTileIndex opticalTiles=new NativeBehaviorOpticalTileIndex();
     private NativeBehaviorOpticalTileIndex.Plan opticalPlan;
+    private final NativeBehaviorRenderFieldIndex renderFields=new NativeBehaviorRenderFieldIndex();
+    private NativeBehaviorRenderFieldIndex.Plan fieldPlan;
+    private NativeBehaviorRenderFieldCatalog fieldCatalog;
     private NativeBehaviorSourceRegistry registry;
     private boolean liveProtocolVerified;
     private NativeBehaviorWorldMirrorIndex worldMirror;
@@ -56,6 +59,10 @@ final class NativeBehaviorIngress {
     }
     void installWorldSection(String exactSourceSection){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.install(exactSourceSection);}
     void releaseWorldSection(NativeBehaviorWorldMirrorIndex.SectionKey section){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.release(section);}
+    void bindRenderFieldCatalog(NativeBehaviorRenderFieldCatalog catalog){
+        if(!registryBound()||liveProtocolVerified||fieldCatalog!=null||!scope.equals(catalog.scope()))throw new IllegalArgumentException("Unverified original native dynamic field catalog");
+        fieldCatalog=catalog;
+    }
     void requireMovingSource(NativeMovingSceneCohort.Identity identity){
         if(!liveProtocolVerified||!registryBound()||!scope.equals(new Scope(UUID.fromString(identity.worldUuid()),identity.sourceLifetime(),identity.registrySha256(),identity.resourceGenerationSha256()))
             ||registry.count()!=identity.sourceRegistryStateCount())throw new IllegalArgumentException("Unverified original native moving source authority");
@@ -69,6 +76,9 @@ final class NativeBehaviorIngress {
         var capabilities=info.getAsJsonObject("capabilities");
         for(String key:List.of("verifiedRegistry","finalWorldCommitMetadata","opticalSubscriptions","completeTickCohorts"))
             if(!capabilities.has(key)||!capabilities.get(key).getAsBoolean())throw new IllegalArgumentException("Native source lacks "+key);
+        boolean hasFields=capabilities.has("primitiveRenderFields")&&capabilities.get("primitiveRenderFields").getAsBoolean();
+        if(hasFields){if(fieldCatalog==null)throw new IllegalArgumentException("Pin original native dynamic field catalog before live source connection");fieldCatalog.checkSourceInfo(info);}
+        else if(fieldCatalog!=null)throw new IllegalArgumentException("Native source did not acknowledge pinned dynamic field catalog");
         liveProtocolVerified=true;
     }
     long cursor(){return cursor;}
@@ -77,7 +87,7 @@ final class NativeBehaviorIngress {
     /** Acknowledge only after the external source compiler commits all scene/block/menu changes together. */
     void applied(long through){
         if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
-        sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;
+        sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;renderFields.applied(fieldPlan);fieldPlan=null;
         if(worldPlan!=null){worldMirror.applied(worldPlan);worldPlan=null;}applied=through;commit=null;pending.clear();pendingChars=0;
     }
     /** Returns the next complete commit; unconsumed rows must be re-polled. */
@@ -108,6 +118,7 @@ final class NativeBehaviorIngress {
                     result.add("commit",row.deepCopy());
                     scenePlan=sceneIndex.prepare(rows);result.add("rawSceneDeltas",NativeBehaviorSceneIndex.toJson(scenePlan));
                     opticalPlan=opticalTiles.prepare(rows,row,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
+                    fieldPlan=renderFields.prepare(rows,row,registry,fieldCatalog,serverTick);result.add("rawRenderFieldDeltas",NativeBehaviorRenderFieldIndex.toJson(fieldPlan));
                     if(liveProtocolVerified){
                         var world=NativeBehaviorWorldCommit.decode(rows,registry,serverTick);
                         worldPlan=worldMirror.prepare(world,serverTick);
@@ -125,6 +136,7 @@ final class NativeBehaviorIngress {
         }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;
             if(scenePlan!=null){sceneIndex.abort(scenePlan);scenePlan=null;}
             if(opticalPlan!=null){opticalTiles.abort(opticalPlan);opticalPlan=null;}
+            if(fieldPlan!=null){renderFields.abort(fieldPlan);fieldPlan=null;}
             if(worldPlan!=null){worldMirror.abort(worldPlan);worldPlan=null;}throw refused;}
     }
 }

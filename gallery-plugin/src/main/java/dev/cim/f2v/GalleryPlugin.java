@@ -828,6 +828,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             String pack,long priorSequence,long nextSequence,long sourceTick,String[] pageKeys,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
         return nativeRendererRequired().publishBehaviorMovingScene(targetWorld,original,parent,pack,priorSequence,nextSequence,sourceTick,pageKeys,pageRevisions,rectangles,bytes);
     }
+    public void nativeRendererBindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){nativeRendererRequired().bindBehaviorRenderFieldCatalog(targetWorld,catalog);}
     public void nativeRendererBindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){nativeRendererRequired().bindBehaviorRegistry(targetWorld,registry);}
     /** Call only after the complete authentic source section has been installed atomically in host world. */
     public void nativeRendererInstallBehaviorWorldSection(String targetWorld,String originalSection){nativeRendererRequired().installBehaviorWorldSection(targetWorld,originalSection);}

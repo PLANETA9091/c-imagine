@@ -244,6 +244,7 @@ final class NativeRenderRuntime {
     private NativeBehaviorIngress behavior(String targetWorld){
         thread();var source=behaviorSources.get(UUID.fromString(targetWorld));if(source==null)throw new IllegalStateException("No verified native behavior source bound");return source;
     }
+    void bindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){behavior(targetWorld).bindRenderFieldCatalog(catalog);}
     void bindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){behavior(targetWorld).bindRegistry(registry);}
     void installBehaviorWorldSection(String targetWorld,String originalSection){behavior(targetWorld).installWorldSection(originalSection);}
     void releaseBehaviorWorldSection(String targetWorld,String dimension,int sx,int sy,int sz){behavior(targetWorld).releaseWorldSection(new NativeBehaviorWorldMirrorIndex.SectionKey(dimension,sx,sy,sz));}

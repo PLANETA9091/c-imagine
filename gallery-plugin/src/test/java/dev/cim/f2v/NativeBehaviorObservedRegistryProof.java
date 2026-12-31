@@ -18,6 +18,7 @@ public final class NativeBehaviorObservedRegistryProof{
       if(off==0){p.add("itemKeys",manifest.get("itemKeys"));p.add("entityTypeKeys",manifest.get("entityTypeKeys"));}
       return p.toString();
     });
+    if(args.length>=4)NativeBehaviorRenderFieldControls.run(registry,new NativeBehaviorIngress.Scope(UUID.fromString(world),life,reg,res),args[2],args[3]);
     var ingress=new NativeBehaviorIngress(new NativeBehaviorIngress.Scope(UUID.fromString(world),life,reg,res),0);ingress.bindRegistry(registry);
     long seq=0,commits=0,sourceCells=0,sourceBlocks=0,poses=0,opticalCells=0,finalMetadata=0,movingInputs=0,sourceEpoch=0,geometry=0;
     boolean v2=rows.stream().anyMatch(r->r.get("event").getAsString().equals("scene-optical-halo"));
