@@ -27,10 +27,10 @@ def depths(stock):
     # source repository carries only this transform, never original stock code.
     files={}
     for source,name,old_sig,new_sig,wrapper,expected in [
-      ('oit_add_transmittance.glsl','nativeGenericOitTransmittance.glsl',
+      ('oit_add_transmittance.glsl','native_generic_oit_transmittance.glsl',
        'void addTransmittance(float transmittance)','void cimNativeAddTransmittanceAtDepth(float transmittance,float reconstructedDeviceDepth)',
        'void addTransmittance(float transmittance){cimNativeAddTransmittanceAtDepth(transmittance,gl_FragCoord.z);}',2),
-      ('oit_sample.glsl','nativeGenericOitSample.glsl',
+      ('oit_sample.glsl','native_generic_oit_sample.glsl',
        'vec4 sampleColorForAccumulation(vec4 color)','vec4 cimNativeSampleColorAtDepth(vec4 color,float reconstructedDeviceDepth)',
        'vec4 sampleColorForAccumulation(vec4 color){return cimNativeSampleColorAtDepth(color,gl_FragCoord.z);}',2)]:
         path='assets/minecraft/shaders/include/'+source;raw=stock.read(path).decode()
@@ -40,9 +40,9 @@ def depths(stock):
         need(new.replace(new_sig,old_sig).replace('reconstructedDeviceDepth','gl_FragCoord.z')==body,'exact original OIT function reversal')
         files['assets/cim/shaders/include/'+name]=(raw[:a]+new+'\n'+wrapper+raw[b:]).encode()
     o=stock.read('assets/minecraft/shaders/include/oit.glsl').decode()
-    o=once(o,'#include <minecraft:oit_add_transmittance.glsl>','#include <cim:nativeGenericOitTransmittance.glsl>')
-    o=once(o,'#include <minecraft:oit_sample.glsl>','#include <cim:nativeGenericOitSample.glsl>')
-    files['assets/cim/shaders/include/nativeGenericOit.glsl']=o.encode()
+    o=once(o,'#include <minecraft:oit_add_transmittance.glsl>','#include <cim:native_generic_oit_transmittance.glsl>')
+    o=once(o,'#include <minecraft:oit_sample.glsl>','#include <cim:native_generic_oit_sample.glsl>')
+    files['assets/cim/shaders/include/native_generic_oit.glsl']=o.encode()
     return files
 def main():
     a=argparse.ArgumentParser(description=__doc__);a.add_argument('stock',type=P);a.add_argument('actual_palette_shader',type=P);a.add_argument('indexed_source_module',type=P);a.add_argument('out',type=P);a=a.parse_args()
@@ -71,7 +71,7 @@ def main():
         fmod=f'#if {WORLD}\n#include <minecraft:projection.glsl>\n'+decl('in')+reader+mf+fcode+'\n#endif\n'
         # Stock OIT shared function bodies locally parameterized once; original
         # fallback wrapper still calls them with actual native raster depth.
-        fm=once(of,'#include <minecraft:oit.glsl>',f'#if {WORLD}\n#include <cim:nativeGenericOit.glsl>\n#else\n#include <minecraft:oit.glsl>\n#endif')
+        fm=once(of,'#include <minecraft:oit.glsl>',f'#if {WORLD}\n#include <cim:native_generic_oit.glsl>\n#else\n#include <minecraft:oit.glsl>\n#endif')
         vb=f'''#if {WORLD}
     gk2.w=0u;
     uint marker,bindingMarker;
@@ -91,7 +91,7 @@ def main():
         v=once(ov,'void main() {',vmod+'void main() {\n'+vb)
         f=once(fm,'void main() {',fmod+'void main() {\n'+fb)
         need(v.replace(vmod,'').replace('\n'+vb,'')==ov,'original native vertex fallback changed')
-        need(f.replace(fmod,'').replace('\n'+fb,'').replace(f'#if {WORLD}\n#include <cim:nativeGenericOit.glsl>\n#else\n#include <minecraft:oit.glsl>\n#endif','#include <minecraft:oit.glsl>')==of,'original native fragment fallback changed')
+        need(f.replace(fmod,'').replace('\n'+fb,'').replace(f'#if {WORLD}\n#include <cim:native_generic_oit.glsl>\n#else\n#include <minecraft:oit.glsl>\n#endif','#include <minecraft:oit.glsl>')==of,'original native fragment fallback changed')
         resources={'pack.mcmeta':json.dumps({'pack':{'description':'CIM isolated generic indexed source architecture QA ONLY','min_format':[97,1],'max_format':[97,1]}}).encode(),VP:v.encode(),FP:f.encode(),**depths(stock)}
         def expand(t,stack=()):
             def inc(m):
