@@ -51,3 +51,24 @@ vec3 cimScenePoint(CimScenePose p,vec3 localRebased){
 // Caller applies each admitted node child->parent, then normalizes at the root.
 // Source light coordinates, exact normal shading, face culling remain separate.
 vec3 cimSceneNormal(CimScenePose p,vec3 n){return cimSceneRotate(p.rotation,n/p.scale);}
+
+// Explicit raw quaternion matrix operation. Some native source wire codecs
+// widen f32 quaternion components to binary64 without renormalizing them;
+// source baked matrix is not the same operation as normalized point rotation.
+// Only a proven native raw-basis program may invoke these helpers.
+vec3 cimSceneRawMatrixBasis(vec4 q,vec3 p){
+    vec3 u=q.xyz;float w=q.w;
+    return (w*w-dot(u,u))*p+2.0*u*dot(u,p)+2.0*w*cross(u,p);
+}
+bool cimSceneRawHeldPoint(CimScenePoseInput p,ivec3 parentOriginInteger,vec3 parentOriginFraction,vec3 localRebased,out vec3 result){
+    if(!cimSceneInputValid(p)||abs(dot(p.rotation,p.rotation)-1.0)>0.0000002||!cimFinite3(parentOriginFraction))return false;
+    ivec3 d=p.positionInteger-parentOriginInteger;
+    if(any(greaterThan(abs(d),ivec3(32768))))return false;
+    vec3 translation=vec3(d)+p.positionFraction-parentOriginFraction;
+    result=translation+cimSceneRawMatrixBasis(p.rotation,(localRebased-p.pivotRebased)*p.scale);
+    return cimFinite3(result);
+}
+vec3 cimSceneRawMatrixNormal(CimScenePoseInput p,vec3 n){
+    float normSq=dot(p.rotation,p.rotation);
+    return cimSceneRawMatrixBasis(p.rotation,n/p.scale)/(normSq*normSq);
+}

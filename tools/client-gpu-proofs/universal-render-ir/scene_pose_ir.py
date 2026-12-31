@@ -13,21 +13,28 @@ ROOT=0xffffffff
 MAX_DEPTH=16
 # Source-native interpolation contract chosen by observed renderer, not mod name.
 SLERP=1; NLERP=2; HELD=3
+UNIT_QUATERNION=0; SOURCE_F32_WIDENED=1
+NORMALIZED_POINT=1; RAW_MATRIX_BASIS=2
 @dataclasses.dataclass(frozen=True)
 class Pose:
  position:tuple
  rotation:tuple # x,y,z,w
  scale:tuple
  pivot:tuple
+ encoding:int=UNIT_QUATERNION
  def values(self):return (*self.position,*self.rotation,*self.scale,*self.pivot)
  def encoded(self):
   assert len(self.values())==13 and all(math.isfinite(x) for x in self.values())
-  assert abs(sum(x*x for x in self.rotation)-1)<1e-8
+  normerr=abs(sum(x*x for x in self.rotation)-1)
+  if self.encoding==UNIT_QUATERNION:assert normerr<1e-8
+  elif self.encoding==SOURCE_F32_WIDENED:
+   assert all(F32(x)==x for x in self.rotation) and normerr<2e-7, 'source f32 provenance/domain'
+  else:raise AssertionError('unknown quaternion encoding')
   assert all(x>0 for x in self.scale),"singular/reflected transform needs separate admission"
   return struct.pack('<13d',*self.values())
  @staticmethod
- def decoded(data):
-  a=struct.unpack('<13d',data);p=Pose(a[:3],a[3:7],a[7:10],a[10:13]);p.encoded();return p
+ def decoded(data,encoding=UNIT_QUATERNION):
+  a=struct.unpack('<13d',data);p=Pose(a[:3],a[3:7],a[7:10],a[10:13],encoding);p.encoded();return p
 @dataclasses.dataclass(frozen=True)
 class Node:
  scene_id:int
@@ -43,10 +50,10 @@ class Node:
   assert 0<=self.scene_id<ROOT and 0<=self.parent_id<=ROOT
   assert 0<=self.revision<2**32 and 0<=self.source_tick0<=self.source_tick1<2**64
   assert self.rule in (SLERP,NLERP,HELD) and len(self.local_origin)==3
-  return struct.pack('<IIIQQB3q',self.scene_id,self.parent_id,self.revision,self.source_tick0,self.source_tick1,self.rule,*self.local_origin)+self.previous.encoded()+self.current.encoded()
+  return struct.pack('<IIIQQBBB3q',self.scene_id,self.parent_id,self.revision,self.source_tick0,self.source_tick1,self.rule,self.previous.encoding,self.current.encoding,*self.local_origin)+self.previous.encoded()+self.current.encoded()
  @staticmethod
  def decode(raw):
-  n=struct.calcsize('<IIIQQB3q');a=struct.unpack('<IIIQQB3q',raw[:n]);out=Node(*a[:6],a[6:],Pose.decoded(raw[n:n+104]),Pose.decoded(raw[n+104:]));assert out.encode()==raw;return out
+  n=struct.calcsize('<IIIQQBBB3q');a=struct.unpack('<IIIQQBBB3q',raw[:n]);out=Node(*a[:6],a[8:],Pose.decoded(raw[n:n+104],a[6]),Pose.decoded(raw[n+104:],a[7]));assert out.encode()==raw;return out
 def validate(nodes):
  seen={}
  for n in nodes:
@@ -73,8 +80,18 @@ def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[
 def rotate(q,v):
  axis=q[:3];t=tuple(2*x for x in cross(axis,v));c=cross(axis,t)
  return tuple(v[i]+q[3]*t[i]+c[i] for i in range(3))
-def transform(p,v):return tuple(a+b for a,b in zip(p.position,rotate(p.rotation,tuple((x-o)*s for x,o,s in zip(v,p.pivot,p.scale)))))
+def transform(p,v,source_operation=None):
+ local=tuple((x-o)*s for x,o,s in zip(v,p.pivot,p.scale))
+ if p.encoding==SOURCE_F32_WIDENED:
+  # Source wire preserves widened f32 values, not normalized f64.
+  # Require explicit operation observed from original source, not a default.
+  assert source_operation in (NORMALIZED_POINT,RAW_MATRIX_BASIS)
+  q=normalize(p.rotation);out=rotate(q,local)
+  if source_operation==RAW_MATRIX_BASIS:out=tuple(x*sum(y*y for y in p.rotation) for x in out)
+ else:out=rotate(p.rotation,local)
+ return tuple(a+b for a,b in zip(p.position,out))
 def root_camera_relative(p,local_origin,camera_integer,camera_fraction,v_rebased):
+ assert p.encoding==UNIT_QUATERNION, 'raw native wire pose needs certified operation-specific shader lowering'
  # The source pivot and geometry refer to the SAME local frame. subtract their
  # shared exact local plot origin before conversion to GPU float.
  pivot=tuple(p.pivot[i]-local_origin[i] for i in range(3))

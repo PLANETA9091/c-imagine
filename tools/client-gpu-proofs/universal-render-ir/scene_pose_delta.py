@@ -7,7 +7,7 @@ Transport/clock admission and actual node source authorization remain separate.
 """
 import dataclasses,hashlib,struct
 from scene_pose_ir import Node,Pose,validate
-MAGIC=b'CSP1'
+MAGIC=b'CSP2'
 HEADER=struct.Struct('<4s32s32s32s32sI')
 ROW=struct.Struct('<IIIQQI')
 def digest(nodes):
@@ -17,7 +17,7 @@ def digest(nodes):
  for key in sorted(nodes):h.update(nodes[key].encode())
  return h.digest()
 def values(n):return n.previous.encoded()+n.current.encoded()
-def static(n):return (n.scene_id,n.parent_id,n.rule,n.local_origin)
+def static(n):return (n.scene_id,n.parent_id,n.rule,n.local_origin,n.previous.encoding,n.current.encoding)
 def validate_cohort(nodes):
  assert all(key==n.scene_id for key,n in nodes.items())
  validate(list(nodes.values()))
@@ -53,7 +53,7 @@ def apply_bundle(base,payload,expected_epoch,expected_source_receipt):
   for j in range(26):
    if mask&(1<<j):
     assert off+8<=len(payload);data[j*8:j*8+8]=payload[off:off+8];off+=8
-  parsed[scene]=dataclasses.replace(b,revision=newrev,source_tick0=tick0,source_tick1=tick1,previous=Pose.decoded(data[:104]),current=Pose.decoded(data[104:]))
+  parsed[scene]=dataclasses.replace(b,revision=newrev,source_tick0=tick0,source_tick1=tick1,previous=Pose.decoded(data[:104],b.previous.encoding),current=Pose.decoded(data[104:],b.current.encoding))
  # No writes to base; preserve original topological insertion order.
  assert off==len(payload)
  candidate={key:parsed.get(key,node) for key,node in base.items()}

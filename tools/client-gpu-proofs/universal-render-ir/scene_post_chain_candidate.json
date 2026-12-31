@@ -1,0 +1,14 @@
+{
+ "targets":{"scene_data":{"width":128,"height":128},"scene_result":{}},
+ "passes":[
+  {"vertex_shader":"minecraft:core/screenquad","fragment_shader":"c-imagine:post/scene_data_receiver","inputs":[{"sampler_name":"In","target":"minecraft:main","bilinear":false}],"output":"scene_data"},
+  {"vertex_shader":"minecraft:core/screenquad","fragment_shader":"c-imagine:post/scene_geometry_candidate","inputs":[
+   {"sampler_name":"SceneData","target":"scene_data","bilinear":false},
+   {"sampler_name":"Geometry","location":"c-imagine:native-unified-page","width":2048,"height":2048,"bilinear":false},
+   {"sampler_name":"Bvh","location":"c-imagine:native-geometry-bvh","width":1024,"height":1322,"bilinear":false},
+   {"sampler_name":"World","target":"minecraft:main","bilinear":false},
+   {"sampler_name":"WorldDepth","target":"minecraft:main","use_depth_buffer":true,"bilinear":false}
+  ],"output":"scene_result"},
+  {"vertex_shader":"minecraft:core/screenquad","fragment_shader":"minecraft:post/blit","inputs":[{"sampler_name":"In","target":"scene_result","bilinear":false}],"output":"minecraft:main"}
+ ]
+}
