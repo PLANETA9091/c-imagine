@@ -28,6 +28,13 @@ class Scenes(unittest.TestCase):
   self.assertLess(abs(v[0]),1e-12);self.assertLess(abs(v[2]+1),1e-12)
   self.assertEqual(qinterpolate(a.rotation,tuple(-x for x in a.rotation),.5,SLERP),a.rotation)
   self.assertEqual(interp_pose(a,b,.5,HELD),a)
+ def test_explicit_future_horizon(self):
+  a=self.pose((1,2,3));b=self.pose((5,6,7))
+  out,t=sample_bounded_network_pose(a,b,10,20,90,1,False)
+  self.assertAlmostEqual(t,1.1);self.assertAlmostEqual(out.position[0],5.4)
+  self.assertEqual(sample_bounded_network_pose(a,b,10,20,90,1,True),(b,1.0))
+  with self.assertRaises(AssertionError):sample_bounded_network_pose(a,b,10,20,19,1,True)
+  with self.assertRaises(AssertionError):interp_pose(a,b,1.1,NLERP)
  def test_random_affine_scene_controls(self):
   rng=random.Random(44)
   for _ in range(1000):

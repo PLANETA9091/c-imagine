@@ -28,9 +28,9 @@ bool cimSceneInputValid(CimScenePoseInput x){
            cimFinite4(x.rotation)&&abs(dot(x.rotation,x.rotation)-1.0)<0.0001&&cimFinite3(x.scale)&&all(greaterThan(x.scale,vec3(0)))&&
            cimFinite3(x.pivotRebased)&&all(lessThanEqual(abs(x.pivotRebased),vec3(32768)));
 }
-bool cimScenePrepare(CimScenePoseInput a,CimScenePoseInput b,ivec3 parentOriginInteger,vec3 parentOriginFraction,float phase,uint rule,out CimScenePose result){
+bool cimScenePrepare(CimScenePoseInput a,CimScenePoseInput b,ivec3 parentOriginInteger,vec3 parentOriginFraction,float phase,uint rule,float maxPhase,out CimScenePose result){
     if(!cimSceneInputValid(a)||!cimSceneInputValid(b)||!cimFinite3(parentOriginFraction)||
-       isnan(phase)||phase<0.0||phase>1.0||(rule!=CIM_SCENE_SLERP&&rule!=CIM_SCENE_NLERP&&rule!=CIM_SCENE_HELD))return false;
+       isnan(phase)||isnan(maxPhase)||isinf(maxPhase)||maxPhase<1.0||phase<0.0||phase>maxPhase||(phase>1.0&&rule!=CIM_SCENE_NLERP)||(rule!=CIM_SCENE_SLERP&&rule!=CIM_SCENE_NLERP&&rule!=CIM_SCENE_HELD))return false;
     // The calling manifest proves signed subtraction cannot overflow.
     ivec3 da=a.positionInteger-parentOriginInteger,db=b.positionInteger-parentOriginInteger;
     if(any(greaterThan(abs(da),ivec3(32768)))||any(greaterThan(abs(db),ivec3(32768))))return false;
@@ -38,7 +38,10 @@ bool cimScenePrepare(CimScenePoseInput a,CimScenePoseInput b,ivec3 parentOriginI
     result.translation=mix(vec3(da)+a.positionFraction,vec3(db)+b.positionFraction,t)-parentOriginFraction;
     result.rotation=cimSceneQuatInterpolation(normalize(a.rotation),normalize(b.rotation),t,rule);
     result.scale=mix(a.scale,b.scale,t); result.pivot=mix(a.pivotRebased,b.pivotRebased,t);
-    return true;
+    return cimFinite3(result.translation)&&cimFinite4(result.rotation)&&cimFinite3(result.pivot)&&cimFinite3(result.scale)&&all(greaterThan(result.scale,vec3(0)));
+}
+bool cimScenePrepare(CimScenePoseInput a,CimScenePoseInput b,ivec3 parentOriginInteger,vec3 parentOriginFraction,float phase,uint rule,out CimScenePose result){
+    return cimScenePrepare(a,b,parentOriginInteger,parentOriginFraction,phase,rule,1.0,result);
 }
 vec3 cimSceneRotate(vec4 q,vec3 p){vec3 t=2.0*cross(q.xyz,p);return p+q.w*t+cross(q.xyz,t);}
 vec3 cimScenePoint(CimScenePose p,vec3 localRebased){

@@ -85,3 +85,18 @@ def root_camera_relative(p,local_origin,camera_integer,camera_fraction,v_rebased
  assert all(abs(x)<=32768 for x in delta) and all(abs(x)<=32768 for x in pivot)
  translation=tuple(F32(delta[i]+frac[i]-camera_fraction[i]) for i in range(3))
  return transform(Pose(translation,normalize(tuple(F32(x) for x in p.rotation)),tuple(F32(x) for x in p.scale),tuple(F32(x) for x in pivot)),v_rebased)
+
+def sample_bounded_network_pose(previous,current,tick0,tick1,query_tick,max_future_ticks,stopped):
+ """Source-declared NLERP extrapolation horizon, distinct from render partial SLERP.
+
+ Caller must certify that the original renderer implements this rule.
+ Do not default unknown source programs to one tick.
+ """
+ assert tick0<tick1 and math.isfinite(query_tick) and math.isfinite(max_future_ticks) and max_future_ticks>=0
+ if stopped:
+  assert query_tick>=tick1,"stopped history branch not admitted before current source sample"
+  return current,1.0
+ t=max(0.,min((query_tick-tick0)/(tick1-tick0),1.+max_future_ticks/(tick1-tick0)))
+ pose=Pose(lerp(previous.position,current.position,t),qinterpolate(previous.rotation,current.rotation,t,NLERP),lerp(previous.scale,current.scale,t),lerp(previous.pivot,current.pivot,t))
+ pose.encoded() # reject singular/reflected extrapolated scale, NaN and invalid quaternion
+ return pose,t
