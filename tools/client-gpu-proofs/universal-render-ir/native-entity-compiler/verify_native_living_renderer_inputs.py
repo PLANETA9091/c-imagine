@@ -8,7 +8,7 @@ def wrap(x):
  q=f(math.fmod(x,360.));q=f(q-360.)if q>=180. else q;q=f(q+360.)if q< -180. else q;return q
 def lerp(t,a,b):return f(a+f(t*f(b-a)))
 def rotlerp(t,a,b):return f(a+f(t*wrap(f(b-a))))
-report=[]
+report=[];refused=[]
 for row in original:
  key=(row['sourceUUID'],row['sourceFrame'])
  if key not in lookup:continue
@@ -19,8 +19,9 @@ for row in original:
  # object's speedOld primitive. Only the other three args are full raw-field
  # proof; current source structured input hook will capture speedOld directly.
  posRaw,pos,speedRaw,speed=map(F,s['sourceWalkPositionSpeedF32Bits']);pos=f(pos*3)if s['sourceBaby']else pos;speed=min(speed,1.)
- assert row['sourcePose']=='STANDING' and s['sourceDeathTime']==0 and not e['actualSourcePreMethodNativeModelState']['sourceActualModelPrimitiveState']['net.minecraft.client.model.EntityModel.riding']
+ if not (row['sourcePose']=='STANDING' and s['sourceDeathTime']==0 and not e['actualSourcePreMethodNativeModelState']['sourceActualModelPrimitiveState']['net.minecraft.client.model.EntityModel.riding']):
+  refused.append({'sourceFrame':row['sourceFrame'],'sourceUUID':row['sourceUUID'],'reason':'native source actual riding or non-standing/dead renderer branch'});continue
  words=[B(pos),B(speed),lookup[key]['actualCalculatedBits'],B(rel),B(pitch)];expected=[v&0xffffffff for v in e['actualSourceMethodArgumentF32Bits']]
  report.append({'sourceFrame':row['sourceFrame'],'sourceUUID':row['sourceUUID'],'actualRawPrimitiveDerivedArgsExact':sum(words[i]==expected[i]for i in (2,3,4)),'actualNativeWalkGetterDerivedArgsExact':sum(words[i]==expected[i]for i in (0,1)),'sourceModelInputsMatch':words==expected})
-proof={'scope':'Actual original native LivingEntityRenderer normal non-riding standing source branch. Three setup arguments derived from actual original raw source primitive angle/bob fields; two actual source walk getter outputs still source inputs; GLSL raw full walk object fields prepared, not native verified.','observations':report,'rawPrimitiveArgsExact':sum(r['actualRawPrimitiveDerivedArgsExact']for r in report),'sourceWalkGetterArgsExact':sum(r['actualNativeWalkGetterDerivedArgsExact']for r in report),'completeObservedMethodArgumentVectorsExact':sum(r['sourceModelInputsMatch']for r in report)}
+proof={'scope':'Actual original native LivingEntityRenderer normal non-riding standing source branch. Three setup arguments derived from actual original raw source primitive angle/bob fields; two actual source walk getter outputs still source inputs; GLSL raw full walk object fields prepared, not native verified.','observations':report,'refused':refused,'rawPrimitiveArgsExact':sum(r['actualRawPrimitiveDerivedArgsExact']for r in report),'sourceWalkGetterArgsExact':sum(r['actualNativeWalkGetterDerivedArgsExact']for r in report),'completeObservedMethodArgumentVectorsExact':sum(r['sourceModelInputsMatch']for r in report)}
 a.out.write_text(json.dumps(proof,indent=2));print({k:v for k,v in proof.items()if k!='observations'})
