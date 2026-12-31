@@ -459,6 +459,17 @@ final class NativeRenderRuntime {
         }
     }
 
+    void registerBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] keys){
+        behavior(targetWorld).requireMovingSource(original);
+        registerMovingScene(targetWorld,original.dimension(),original.sourceLifetime(),original.registrySha256(),original.resourceGenerationSha256(),original.sceneUuid().toString(),parent,sourceTick,sequence,keys);
+    }
+    long[] publishBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,
+                                      String pack,long priorSequence,long nextSequence,long sourceTick,String[] keys,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
+        behavior(targetWorld).requireMovingSource(original);
+        return publishMovingScenes(pack,targetWorld,original.dimension(),original.sourceLifetime(),original.registrySha256(),original.resourceGenerationSha256(),
+            new String[]{original.sceneUuid().toString()},new String[]{parent},new long[]{priorSequence},new long[]{nextSequence},
+            new long[]{sourceTick},keys,new int[keys.length],pageRevisions,rectangles,bytes);
+    }
     void registerMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
                              String scene,String parent,long sourceTick,long sequence,String[] keys){
         thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);

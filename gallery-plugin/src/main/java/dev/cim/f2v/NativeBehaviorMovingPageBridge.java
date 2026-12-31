@@ -60,6 +60,13 @@ public final class NativeBehaviorMovingPageBridge {
             throw new IllegalArgumentException("Original source raw epoch did not advance");
         return new Prepared(pose,epoch,updates,false);
     }
+    public static NativeMovingSceneCohort.Result publishToHost(Prepared prepared,NativeMovingSceneCohort target,
+            NativeMovingSceneCohort.Identity original,List<NativeMovingSceneCohort.PageInput> rawChannels,
+            GalleryPlugin host,String targetWorld,long previousSourceSequence,long nextSourceSequence)throws Exception{
+        return publish(prepared,target,original,rawChannels,(pack,keys,revisions,rectangles,bytes)->
+            host.nativeRendererPublishBehaviorMovingScene(targetWorld,original,"",pack,previousSourceSequence,nextSourceSequence,
+                prepared.pose().sourceTick1(),keys,revisions,rectangles,bytes));
+    }
     public static NativeMovingSceneCohort.Result publish(Prepared prepared,NativeMovingSceneCohort target,
                    NativeMovingSceneCohort.Identity identity,List<NativeMovingSceneCohort.PageInput> rawChannels,
                    NativeMovingSceneCohort.Sink sink)throws Exception{

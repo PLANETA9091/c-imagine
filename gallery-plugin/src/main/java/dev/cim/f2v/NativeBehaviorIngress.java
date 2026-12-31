@@ -56,6 +56,10 @@ final class NativeBehaviorIngress {
     }
     void installWorldSection(String exactSourceSection){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.install(exactSourceSection);}
     void releaseWorldSection(NativeBehaviorWorldMirrorIndex.SectionKey section){if(worldMirror==null)throw new IllegalStateException("Verify source registry first");worldMirror.release(section);}
+    void requireMovingSource(NativeMovingSceneCohort.Identity identity){
+        if(!liveProtocolVerified||!registryBound()||!scope.equals(new Scope(UUID.fromString(identity.worldUuid()),identity.sourceLifetime(),identity.registrySha256(),identity.resourceGenerationSha256()))
+            ||registry.count()!=identity.sourceRegistryStateCount())throw new IllegalArgumentException("Unverified original native moving source authority");
+    }
     boolean registryBound(){return registry!=null;}
     void authorizeLiveProtocol(String authenticatedSourceInfo){
         if(!registryBound()||authenticatedSourceInfo==null||authenticatedSourceInfo.length()>64*1024)throw new IllegalArgumentException("Unverified native source handshake");

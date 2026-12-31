@@ -820,6 +820,14 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         nativeRendererRequired().bindBehaviorSource(targetWorld,sourceWorld,sourceLifetime,registrySha,resourceGeneration,verifiedSnapshotCursor,fullOriginalSceneSnapshot);
     }
     /** Registry must be independently loaded/validated off the server main thread. */
+    /** Maps authenticated source-world identity onto an explicitly bound host world; no UUID conflation. */
+    public void nativeRendererRegisterBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,long sourceTick,long sequence,String[] pageKeys){
+        nativeRendererRequired().registerBehaviorMovingScene(targetWorld,original,parent,sourceTick,sequence,pageKeys);
+    }
+    public long[] nativeRendererPublishBehaviorMovingScene(String targetWorld,NativeMovingSceneCohort.Identity original,String parent,
+            String pack,long priorSequence,long nextSequence,long sourceTick,String[] pageKeys,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
+        return nativeRendererRequired().publishBehaviorMovingScene(targetWorld,original,parent,pack,priorSequence,nextSequence,sourceTick,pageKeys,pageRevisions,rectangles,bytes);
+    }
     public void nativeRendererBindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){nativeRendererRequired().bindBehaviorRegistry(targetWorld,registry);}
     /** Call only after the complete authentic source section has been installed atomically in host world. */
     public void nativeRendererInstallBehaviorWorldSection(String targetWorld,String originalSection){nativeRendererRequired().installBehaviorWorldSection(targetWorld,originalSection);}
