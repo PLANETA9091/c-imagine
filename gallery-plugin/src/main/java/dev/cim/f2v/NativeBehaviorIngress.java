@@ -38,6 +38,8 @@ final class NativeBehaviorIngress {
     private NativeBehaviorRenderFieldCatalog fieldCatalog;
     private NativeBehaviorSourceRegistry registry;
     private boolean liveProtocolVerified;
+    private String privateMenuRegistrySHA;
+    private final java.util.NavigableMap<Long,Long> appliedNativeTicks=new java.util.TreeMap<>();
     private NativeBehaviorWorldMirrorIndex worldMirror;
     private NativeBehaviorWorldMirrorIndex.Plan worldPlan;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
@@ -87,7 +89,40 @@ final class NativeBehaviorIngress {
         boolean hasFields=capabilities.has("primitiveRenderFields")&&capabilities.get("primitiveRenderFields").getAsBoolean();
         if(hasFields){if(fieldCatalog==null)throw new IllegalArgumentException("Pin original native dynamic field catalog before live source connection");fieldCatalog.checkSourceInfo(info);}
         else if(fieldCatalog!=null)throw new IllegalArgumentException("Native source did not acknowledge pinned dynamic field catalog");
+        if(capabilities.has("privateNativeMenuLocalCapability")&&capabilities.get("privateNativeMenuLocalCapability").getAsBoolean()){
+            String digest=info.get("menuRegistrySHA256").getAsString();
+            if(!digest.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Invalid actual original menu registry");
+            privateMenuRegistrySHA=digest;
+        }
         liveProtocolVerified=true;
+    }
+    /** Trusted authenticated source actor session adapter only. Private menu
+     * is not a world-ledger row and never becomes a shared renderer page. */
+    dev.cim.hud.NativeMenuCohortProjection bindPrivateMenu(UUID authenticatedViewer,UUID authenticatedPrivateSourceChannel){
+        if(!liveProtocolVerified||privateMenuRegistrySHA==null||requiresSnapshot||!registryBound())throw new IllegalStateException("Original source private menu authority not verified");
+        return new dev.cim.hud.NativeMenuCohortProjection(new dev.cim.hud.NativeMenuCohortProjection.Scope(scope.sourceWorld(),scope.lifetime(),scope.registrySha(),scope.resourceSha(),privateMenuRegistrySHA),authenticatedViewer,authenticatedPrivateSourceChannel);
+    }
+    private void verifyPrivateMenu(dev.cim.hud.NativeMenuCohortProjection menu){
+        if(!liveProtocolVerified||privateMenuRegistrySHA==null||requiresSnapshot||!new dev.cim.hud.NativeMenuCohortProjection.Scope(scope.sourceWorld(),scope.lifetime(),scope.registrySha(),scope.resourceSha(),privateMenuRegistrySHA).equals(menu.scope()))throw new IllegalStateException("Wrong verified private source scope");
+    }
+    dev.cim.hud.NativeMenuCohortProjection.Plan preparePrivateMenu(dev.cim.hud.NativeMenuCohortProjection menu,UUID caller,JsonObject authenticatedPrivatePoll){
+        verifyPrivateMenu(menu);if(commit==null)throw new IllegalStateException("No offered complete source tick");
+        return menu.prepare(caller,authenticatedPrivatePoll,commit.getAsJsonObject("commit").get("sourceServerTick").getAsLong(),offered);
+    }
+    /** Independent viewer-private UI can catch up to an already applied
+     * original game tick while world physics continues. Only exact applied
+     * tick/sequence pairs are allowed, and source actions carry the committed lease. */
+    dev.cim.hud.NativeMenuCohortProjection.Plan preparePrivateMenuForAppliedTick(dev.cim.hud.NativeMenuCohortProjection menu,UUID caller,JsonObject authenticatedPrivatePoll){
+        verifyPrivateMenu(menu);
+        long watermark=authenticatedPrivatePoll.get("throughNativeCommitTick").getAsLong();
+        var actual=appliedNativeTicks.floorEntry(watermark);
+        if(actual==null||actual.getKey()<=menu.appliedSourceServerTick())return null;
+        return menu.prepare(caller,authenticatedPrivatePoll,actual.getKey(),actual.getValue());
+    }
+    long appliedPrivateMenu(dev.cim.hud.NativeMenuCohortProjection menu,dev.cim.hud.NativeMenuCohortProjection.Plan plan){
+        verifyPrivateMenu(menu);Long through=appliedNativeTicks.get(plan.sourceServerTick());
+        if(through==null||through.longValue()!=plan.sharedWorldThrough())throw new IllegalStateException("Private menu is not an actually applied native tick");
+        return menu.commit(plan,through);
     }
     long cursor(){return cursor;}
     long applied(){return applied;}
@@ -96,7 +131,9 @@ final class NativeBehaviorIngress {
     void applied(long through){
         if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
         sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;renderFields.applied(fieldPlan);fieldPlan=null;
-        if(worldPlan!=null){worldMirror.applied(worldPlan);worldPlan=null;}applied=through;commit=null;pending.clear();pendingChars=0;
+        if(worldPlan!=null){worldMirror.applied(worldPlan);worldPlan=null;}long tick=commit.getAsJsonObject("commit").get("sourceServerTick").getAsLong();
+        appliedNativeTicks.put(tick,through);while(appliedNativeTicks.size()>256)appliedNativeTicks.pollFirstEntry();
+        applied=through;commit=null;pending.clear();pendingChars=0;
     }
     /** Returns the next complete commit; unconsumed rows must be re-polled. */
     String admit(String raw){

@@ -830,6 +830,19 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         return nativeRendererRequired().publishBehaviorMovingScene(targetWorld,original,parent,pack,priorSequence,nextSequence,sourceTick,pageKeys,pageRevisions,rectangles,bytes);
     }
     /** Current verified source tick tuple, even if original fields were unchanged. */
+    /** Trusted authenticated same-viewer source actor adapter only; channel is not a public player input. */
+    public void nativeRendererBindBehaviorPrivateMenu(String targetWorld,String viewerUuid,String authenticatedSourceChannel){
+        nativeRendererRequired().bindBehaviorPrivateMenu(targetWorld,viewerUuid,authenticatedSourceChannel);
+    }
+    public dev.cim.hud.NativeMenuCohortProjection.Plan nativeRendererPrepareBehaviorPrivateMenu(String targetWorld,String viewerUuid,String authenticatedPrivatePoll,boolean alreadyAppliedTick){
+        return nativeRendererRequired().prepareBehaviorPrivateMenu(targetWorld,viewerUuid,authenticatedPrivatePoll,alreadyAppliedTick);
+    }
+    public long nativeRendererAppliedBehaviorPrivateMenu(String targetWorld,String viewerUuid,dev.cim.hud.NativeMenuCohortProjection.Plan plan){
+        return nativeRendererRequired().appliedBehaviorPrivateMenu(targetWorld,viewerUuid,plan);
+    }
+    public void nativeRendererAbortBehaviorPrivateMenu(String targetWorld,String viewerUuid,dev.cim.hud.NativeMenuCohortProjection.Plan plan){nativeRendererRequired().abortBehaviorPrivateMenu(targetWorld,viewerUuid,plan);}
+    public dev.cim.hud.NativeMenuCohortProjection.Snapshot nativeRendererCommittedBehaviorPrivateMenu(String targetWorld,String viewerUuid){return nativeRendererRequired().committedBehaviorPrivateMenu(targetWorld,viewerUuid);}
+    public void nativeRendererReleaseBehaviorPrivateMenu(String targetWorld,String viewerUuid){nativeRendererRequired().releaseBehaviorPrivateMenu(targetWorld,viewerUuid);}
     public String nativeRendererBehaviorRenderFieldTuple(String targetWorld,String subscription){return nativeRendererRequired().behaviorRenderFieldTuple(targetWorld,subscription);}
     public void nativeRendererBindBehaviorRenderFieldCatalog(String targetWorld,NativeBehaviorRenderFieldCatalog catalog){nativeRendererRequired().bindBehaviorRenderFieldCatalog(targetWorld,catalog);}
     public void nativeRendererBindBehaviorRegistry(String targetWorld,NativeBehaviorSourceRegistry registry){nativeRendererRequired().bindBehaviorRegistry(targetWorld,registry);}
