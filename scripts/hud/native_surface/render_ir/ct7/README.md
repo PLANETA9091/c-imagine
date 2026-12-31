@@ -74,3 +74,34 @@ per-bucket order. The client source choice-word module computes choices once per
 vertex, two bits per q. It is not activated in the existing solid CT7 path:
 the current weathered original source roots need their real translucent layer
 submission and alpha/depth composition before stock-client activation.
+
+## Compact shared GIK4 source adapter
+
+The GIK branch is a separate composable target for the common native indexed
+geometry kernel (CIJ1), not the older CT7 monolithic ray shader. Build
+`compile_gik_ct_source_banks.py` from authenticated original root and material
+receipts; its CTS ABI2 uses a lossless palette + radix-packed tile-row dictionary.
+Four ordered random sheet resources can share one immutable virtual tile
+layout; every original tile/alpha byte is preserved. No currently chosen sheet
+is included. `compile_gik_ct_root_selectors.py` compiles direct, flat multipart
+and ordered weighted original source graphs (current CT corpus); the independent
+graph verifier checks original source child order, native layer and raw state
+predicate cache. Unsupported graph structures fail rather than guess.
+
+`compile_gik_ct_candidate_pages.py` packs each neutral actual candidate into
+the existing common CIJ1 geometry bank and appends compact immutable CT
+material resources. It retains all q ordinals, splits only stable contiguous
+source partitions and keeps runtime space separate. Static bank pages have
+runtime mode disabled. `compile_gik_ct_actual_raw_context.py` is a private
+actual-source fixture page binder; no world visual selection enters its raw
+state halo, exact CCT facts, immutable raw CFM3 pair rules, or source seed
+method code. The underlying source lifetime and receipt are pinned separately.
+
+`stage_gik_ct_mode4.py` composes raw source root and neighbor operations into
+the common GIK vertex stage, and adds a single conditional shift material
+operation at the existing CIJ1 triangle intersection. No new varyings and no
+second intersection implementation. The current mode4 admits only actual
+solid static material diagnostic samples: source lighting integration, native
+translucent ordering, source random material execution, and original dynamic
+BE callbacks remain separate activation requirements. No stock client or GPU
+launch or live resource pack publication occurs in any of these scripts.

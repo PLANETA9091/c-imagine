@@ -1,0 +1,34 @@
+// Generic GIK4 raw state/selector/context binding, evaluated once per vertex.
+// Current target diagnostic scope is exact original solid static materials,
+// no claim source lighting or original translucent sorting is represented here.
+bool cimGikCTBind(uint w[40],CimIndexedMesh h,out uvec2 tokens,out uint staticMeta){
+ tokens=uvec2(0u);staticMeta=0u;
+ if(w[1]!=4u||w[33]!=4u||w[32]!=1u||w[29]!=1u||w[38]<h.end+80u||w[38]>15500u||h.triangles%2u!=0u)return false;
+ uint a[20],fnv=0x811c9dc5u;for(uint i=0u;i<20u;i++){if(!cimOpticalWord(Sampler0,ivec2(0),w[38]+5u*i,5u,a[i]))return false;if(i<19u)fnv=(fnv^a[i])*0x01000193u;}
+ if(a[0]!=0x43475434u||a[1]!=1u||a[2]!=h.end||a[3]!=w[38]||a[4]!=w[36]||a[5]==0u||a[5]>16u||a[6]!=1u||
+ a[8]!=w[38]+100u||a[9]<19u||a[9]>64u||a[10]!=a[8]+a[9]||a[11]!=a[10]+48u||
+ a[12]<10u||a[12]>1000u||a[13]!=a[11]+4u*a[12]||a[14]!=a[13]+375u||a[15]>15600u||a[14]>=a[15]||
+ a[16]!=w[37]||a[17]!=w[6]||a[18]!=0u||a[19]!=fnv)return false;
+ uint b[16];fnv=0x811c9dc5u;for(uint i=0u;i<16u;i++){if(!cimOpticalWord(Sampler0,ivec2(0),h.end+5u*i,5u,b[i]))return false;if(i<15u)fnv=(fnv^b[i])*0x01000193u;}
+ if(b[0]!=0x43495443u||b[1]!=1u||b[2]==0u||b[5]*2u!=h.triangles||b[6]!=h.end+80u||b[7]!=b[6]+6u*b[5]||b[8]>=192u||
+ b[9]!=w[38]||b[7]+15u*b[8]>b[9]||b[10]!=w[3]||b[11]==0u||b[12]!=0u||b[13]!=0u||b[14]!=0u||b[15]!=fnv)return false;
+ ivec3 center=ivec3(w[11],w[12],w[13]);uint rawCenter;
+ if(!cimOpticalWord(Sampler0,ivec2(0),a[13]+3u*62u,3u,rawCenter)||rawCenter!=w[36])return false;
+ uvec2 seed;bool chosen;uint ordinal;
+ if(!cimGikCTPositionSeedAdjusted(center,a[7],seed)||
+ !cimGikCTSourceCandidate(Sampler0,ivec2(0),a[8],a[9],w[36],a[5],a[6],seed,chosen,ordinal)||!chosen)return false;
+ // Exact original source immutable raw relation, looked up using current raw
+ // neighbor state. No current source face mask is supplied to the shader.
+ uint n;if(!cimOpticalWord(Sampler0,ivec2(0),a[14],5u,n)||n==0u||n>125u||a[15]!=a[14]+5u+10u*n)return false;
+ uint visible=0u;
+ for(uint d=0u;d<6u;d++){
+  ivec3 o=cimNativeCTDir(d)+ivec3(2);uint s,flags=0u;bool found=false;
+  if(!cimOpticalWord(Sampler0,ivec2(0),a[13]+3u*uint(o.x+5*o.z+25*o.y),3u,s)||s==0u)return false;
+  for(uint j=0u;j<n;j++){uint k;if(!cimOpticalWord(Sampler0,ivec2(0),a[14]+5u+10u*j,5u,k))return false;
+   if(k==s){if(!cimOpticalWord(Sampler0,ivec2(0),a[14]+10u+10u*j,5u,flags)||flags>=4096u)return false;found=true;break;}
+  }
+  if(!found||(flags&(1u<<(d+6u)))==0u)return false;visible|=flags&(1u<<d);
+ }
+ if(!cimGikCTFaceTokens(Sampler0,ivec2(0),a[13],a[10],a[11],a[12],center,w[36],visible,tokens))return false;
+ staticMeta=(b[9]<<16u)|b[8];return true;
+}
