@@ -21,7 +21,9 @@ final class NativeBehaviorRenderFieldControls {
     row.addProperty("fieldCount",3);row.addProperty("sourceSceneRevision",1);row.addProperty("priorFieldSequence",0);row.addProperty("fieldSequence",1);row.addProperty("sourceServerTick",10);row.addProperty("fullSnapshot",true);
     var values=new JsonArray();values.add(v("previousAngle","00000000"));values.add(v("angle","3f000000"));values.add(v("rotationSpeed","80000000"));row.add("values",values);
     var events=new JsonArray();events.add(row);var p=index.prepare(events,marker(key,1,1,10),registry,catalog,10);
-    if(p.changes().getFirst().changed().size()!=3)throw new AssertionError("Full native field control");index.applied(p);
+    if(p.changes().getFirst().changed().size()!=3)throw new AssertionError("Full native field control");
+    var tuple=NativeBehaviorRenderFieldValues.fromDelta(NativeBehaviorRenderFieldIndex.toJson(p).get(0).getAsJsonObject(),catalog);
+    if(tuple.f32Bits("rotationSpeed")!=0x80000000||tuple.words("rotationSpeed")[0]!=0x80000000L)throw new AssertionError("Original negative-zero bits lost");index.applied(p);
     row=row.deepCopy();row.addProperty("fullSnapshot",false);row.addProperty("priorFieldSequence",1);row.addProperty("fieldSequence",2);row.addProperty("sourceServerTick",11);
     values=new JsonArray();values.add(v("angle","3f800000"));row.add("values",values);events=new JsonArray();events.add(row);
     p=index.prepare(events,marker(key,2,1,11),registry,catalog,11);

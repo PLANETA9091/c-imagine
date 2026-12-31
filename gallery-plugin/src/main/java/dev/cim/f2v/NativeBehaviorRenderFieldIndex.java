@@ -85,7 +85,12 @@ final class NativeBehaviorRenderFieldIndex {
             row.addProperty("capabilityKey",d.state.capability);row.addProperty("rawStateId",d.state.rawState);
             var p=new JsonArray();p.add(d.state.local.x);p.add(d.state.local.y);p.add(d.state.local.z);row.add("local",p);
             row.addProperty("fieldSequence",d.state.sequence);row.addProperty("sourceSceneRevision",d.state.geometry);row.addProperty("sourceServerTick",d.state.tick);row.addProperty("retired",d.retired);
-            var cells=new JsonArray();for(var v:d.changed){var q=new JsonObject();q.addProperty("alias",v.alias);q.addProperty("descriptor",v.descriptor);q.addProperty("rawBits",v.rawBits);cells.add(q);}row.add("changedRawFields",cells);out.add(row);
+            var cells=new JsonArray();for(var v:d.changed){var q=new JsonObject();q.addProperty("alias",v.alias);q.addProperty("descriptor",v.descriptor);q.addProperty("rawBits",v.rawBits);cells.add(q);}row.add("changedRawFields",cells);
+            // Complete tuple is reconstructed locally from previously admitted source bits;
+            // it is not additional source network traffic or a computed render output.
+            if(!d.retired){var tuple=new JsonArray();for(var v:new TreeMap<>(d.state.values).values()){
+                var q=new JsonObject();q.addProperty("alias",v.alias);q.addProperty("descriptor",v.descriptor);q.addProperty("rawBits",v.rawBits);tuple.add(q);
+            }row.add("rawFieldTuple",tuple);}out.add(row);
         }return out;
     }
     void applied(Plan p){if(p==null||p!=pending)throw new IllegalArgumentException("Wrong original dynamic field plan");entries=p.updated;pending=null;}
