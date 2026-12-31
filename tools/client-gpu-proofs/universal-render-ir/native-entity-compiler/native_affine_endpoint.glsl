@@ -23,3 +23,16 @@ void cimNativeAffineLocalRay(CimNativeAffineEndpoint a,vec3 relativeOrigin,vec3 
  mat3 inv=inverse(a.basis);localO=inv*(ro-relativeOrigin);localD=inv*rd;
  // Preserve ray parameter; do not normalize transformed direction.
 }
+// Source-native root LERP + identity local model program, only when source
+// exact bytecode compiler admitted the receiver. Source native source renderer
+// position anchors come from xOld/current, NOT simulation toGlobalVector.
+bool cimNativeAffineRootIdentityLerp(ivec3 pi,vec3 pf,ivec3 ni,vec3 nf,
+ ivec3 cameraI,vec3 cameraF,float nativePartial,float maxDelta,out vec3 relativeOrigin){
+ if(!cimNativeAffineFinite(nativePartial)||nativePartial<0.||nativePartial>1.||
+    !cimNativeAffineFinite(maxDelta)||maxDelta<=0.||maxDelta>64.)return false;
+ CimNativeAffineEndpoint a,b; if(!cimNativeAffineDecode(pi,pf,mat3(1),a)||!cimNativeAffineDecode(ni,nf,mat3(1),b))return false;
+ vec3 t;if(!cimNativeAffineCameraRelative(a,cameraI,cameraF,t))return false;
+ ivec3 di=ni-pi; if(any(greaterThan(abs(di),ivec3(65))))return false;
+ vec3 delta=vec3(di)+(nf-pf);if(any(greaterThan(abs(delta),vec3(maxDelta))))return false;
+ relativeOrigin=t+nativePartial*delta;return true;
+}
