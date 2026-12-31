@@ -28,3 +28,28 @@ The reversible-post relay is a separate capability QA: it only preserves
 main color/depth for a post-owned producer after an unbiased snapshot.
 Its static TextureInput is not a dynamic MapTextureManager binding and 
 cannot restore world pixels overwritten before the snapshot.
+
+## Source lighting (separate private diagnostic extensions)
+The GKL1 page uses GIK ABI2 / mode2: raw 5×5×5 source optical context,
+actual original immutable neutral quad flags and directional values,
+source raw LightTexture input and source fog start, plus optional immutable
+original source pair-relation table specialized against the raw center
+state. The client queries the current raw neighboring IDs in the vertex,
+then evaluates the native AO/flat/source light operation only after a hit.
+Original source outputs are independent oracles, not wire fields.
+Unknown actual native fog, wrapper selection, tint or context must refuse.
+Data-only current wrapper corpus pages remain invisible.
+
+The OIT coverage specialization validates whole-page raw context and original
+geometry/attribute/light input in the common vertex, and excludes all native
+AO/LightTexture/RGBA color math from alpha-only fragments. This is narrower
+than old hit-local admission, not a production alpha-layer compatibility
+claim. Native original source sorted transparency remains outside the scope.
+
+GKL header flags7 enables the exact source-declared moving normal power and
+outer sky coordinate operation with original raw source current uniforms.
+The moving source-class flat-emission qualification script is source-specific
+evidence of an original installed callback, not a bespoke runtime renderer.
+Only source-only scripts and authored GLSL are committed; original source
+native jars, disassembly, textures, game captures, generated packs and data
+are not included. Numeric projection arrays are QA, never game screenshots.

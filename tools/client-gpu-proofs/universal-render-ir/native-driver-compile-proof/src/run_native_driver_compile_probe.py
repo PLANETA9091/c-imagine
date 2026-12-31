@@ -43,7 +43,7 @@ def main():
     global BASE,PACK,EXPECTED_PACK,EXPECTED
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument('--run',action='store_true')
-    a.add_argument('--candidate',choices=('frozen-a900','reserved-alpha-rename-v1','final-main-sine-stream','generic-indexed-small'),default='frozen-a900')
+    a.add_argument('--candidate',choices=('frozen-a900','reserved-alpha-rename-v1','final-main-sine-stream','generic-indexed-small','generic-indexed-lit','generic-indexed-lit-legacy'),default='frozen-a900')
     a=a.parse_args()
     if a.candidate=='reserved-alpha-rename-v1':
         BASE=D/'reserved-alpha-rename-v1'
@@ -63,6 +63,18 @@ def main():
         EXPECTED_PACK='0400b204939099ee6f677095c00bcc864221aa2f'
         EXPECTED={'text-7.vert':'05fa27d0d901599dcf251552612f018b8c011089dbef59a9b9882820726497a5',
                   'text-7.frag':'5fcbea0626caad4bd9bc68d9234a0c8306c68e0b207765294a88818a55b29784'}
+    if a.candidate=='generic-indexed-lit':
+        BASE=T/'generic-native-indexed-kernel-v1'/'source-light-extension-v1'/'stage-lowercase-native'
+        PACK=BASE/'CIM-GENERIC-NATIVE-INDEXED-LIT-QA.zip'
+        EXPECTED_PACK='d959914343a9db6945d24ee0b09b6a3a3e667f63'
+        EXPECTED={'text-7.vert':'7bfa11827b614625f81e00df78767dee90168090ed30eb594d0b08496a531305',
+                  'text-7.frag':'38f67f5ff860576ab2ad22de9a3d09c4c30967101d2b5cbfbcb6674f3e4f0521'}
+    if a.candidate=='generic-indexed-lit-legacy':
+        BASE=T.parent/'client-native-page-runtime-proof'/'compact-lit-legacy-hud-qa-v1'
+        PACK=BASE/'CIM-LEGACY-HUD-COMPACT-QA.zip'
+        EXPECTED_PACK='855c8afae136ed7ad25193f144f602cda82d9526'
+        EXPECTED={'text-7.vert':'170ea84985328c1165ee93b4627aa872194e3c15fe9d96829870bccc8ad3916c',
+                  'text-7.frag':'642d1986ebf4ed357e9b4c16d943c756403c4435cacde76d906c4b4c9222f88c'}
     report=preflight();report['candidate']=a.candidate;print(json.dumps(report,indent=2),flush=True)
     (D/(a.candidate+'-preflight.json')).write_text(json.dumps(report,indent=2)+'\n')
     if not a.run:return
