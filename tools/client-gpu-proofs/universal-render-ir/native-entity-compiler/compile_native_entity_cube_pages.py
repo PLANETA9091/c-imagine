@@ -66,18 +66,29 @@ for row in rows:
   comp,compProof=compress(np.asarray(image,dtype=np.uint8));sourceRGBA=sha(image.tobytes());need(len(comp)<=12000,'source texture page capacity')
   layers=row['actualNativeSourceRendererOracles'];need(len(layers)==1 and layers[0]['sourceRenderType'].startswith('RenderType[entity_cutout_no_cull:CompositeState') and layers[0]['sourceNativeTextureResource']['sourceTextureSha256']==textureHash,'original source renderer layer not qualified')
   cmds=row['actualSourceCubeDrawCommands'];need(all(x['sourceActualARGB']==-1 and x['sourceActualPackedOverlay']==655360 and x['sourceActualPackedLight']==row['actualNativeRendererPackedLight'] for x in cmds),'original native renderer per-cube tint/overlay/light differs')
-  rawQuads=[];partRows=[]
+  rawQuads=[];partRows=[];partDirectory={}
   for j,path in enumerate(paths):
    part=parts[path];need(len(part['initialSourcePartPoseF32Bits'])==6,'source immutable rest pose schema')
    rest=[U(v)for v in part['initialSourcePartPoseF32Bits']]+[B(1.)]*3;partRows.extend(rest)
   # Rest compact indexing follows SSA path schema; cube order follows original
   # source native head/body traversal, never sorted pose-schema order.
   for part in gm['nativeStaticPartGeometry']:
-   j=paths.index(part['path'])
+   j=paths.index(part['path']);first=len(rawQuads)//24;vertices=[]
    for cube in part['nativeSourceCubes']:
     for q in cube['nativePolygons']:
-     need(len(q['sourceVertices'])==4 and len(q['sourceNormalF32Bits'])==3,'source original cube face layout')
+     need(len(q['sourceVertices'])==4 and len(q['sourceNormalF32Bits'])==3,'source original cube face layout');vertices.extend([[F(x)*.0625 for x in v['sourcePositionF32Bits']]for v in q['sourceVertices']])
      rawQuads.extend([j,*map(U,q['sourceNormalF32Bits']),*[U(v)for vertex in q['sourceVertices']for v in [*vertex['sourcePositionF32Bits'],*vertex['sourceUVF32Bits']]]])
+   count=len(rawQuads)//24-first
+   if vertices:
+    lo=[min(v[k]for v in vertices)for k in range(3)];hi=[max(v[k]for v in vertices)for k in range(3)]
+    need(all(lo[k]<=v[k]<=hi[k]for v in vertices for k in range(3)),'original native part exact vertex bounds')
+   else:lo=hi=[0.,0.,0.]
+   partDirectory[j]=[j,first,count,*map(B,lo+hi)]
+  partDirectoryWords=[x for j in range(len(paths))for x in partDirectory[j]]
+  # Original source native model pose compiler currently writes only rotations.
+  # Compact stock vertex prepass transports six uvec4 of raw client-computed
+  # angles, never intermediate source poses. Any pivot/scale write refuses.
+  pOps=struct.unpack('<%dI'%(len(pg)//4),pg);need(all(pOps[k]!=4 or pOps[k+1]%9 in (3,4,5)for k in range(0,len(pOps),4)),'source model requires dynamic pivot/scale lane')
   qcount=len(rawQuads)//24;need(0<qcount<=128 and len(rawQuads)==qcount*24,'source immutable cube face count')
   need(sum(len(c['nativePolygons'])for part in parts.values()for c in part['nativeSourceCubes'])==qcount,'source original cube face cardinality')
   # Validate original direct actual cube draw order against immutable model source geometry.
@@ -87,7 +98,7 @@ for row in rows:
   def emit(data):
    global cursor
    off=cursor;need(off+len(data)<=15872,'entity immutable native page capacity');page[off:off+len(data)]=data;cursor+=len(data);return off
-  ro=emit(enc(partRows));qo=emit(enc(rawQuads));po=emit(enc(struct.unpack('<%dI'%(len(pg)//4),pg)));so=emit(enc(struct.unpack('<%dI'%(len(sg)//4),sg)));texOff=emit(bytes(palette[x]for x in comp));staticHash=sha(page[2048:15872])
+  ro=emit(enc(partRows));do=emit(enc(partDirectoryWords));qo=emit(enc(rawQuads));po=emit(enc(struct.unpack('<%dI'%(len(pg)//4),pg)));so=emit(enc(struct.unpack('<%dI'%(len(sg)//4),sg)));texOff=emit(bytes(palette[x]for x in comp));staticHash=sha(page[2048:15872])
   # Raw current source entity inputs. Native previous/current positions and source
   # primitive body/head/pitch, scalar native source raw field schema. No model poses.
   living=row['sourceLivingInputs'];branch=row['actualOriginalSourceModelAnimationCalls'];setup=next(x for x in branch if x['originalNativeMethod']=='setupAnim')
@@ -114,11 +125,11 @@ for row in rows:
   rawWords=[row['sourceClientAge'],row['sourceClientGameTime'],row['actualSourceLocalPlayerTickCount'],row['sourcePartialBits'],flags,walkMode,row['actualNativeRendererPackedLight'],655360,0xffffffff,*uuidWords(entity),*uuidWords(row['sourceLifetime']),*(x[0]for x in prev),*(x[1]for x in prev),*(x[0]for x in curr),*(x[1]for x in curr),*map(U,body),U(pitch),U(pitchO),U(raw['net.minecraft.world.entity.LivingEntity.appliedScale']),U(wp),U(ws),len(scalarRaw),*map(U,scalarRaw)]
   need(len(rawWords)<=75,'source raw row bounds');rawWords.extend([0]*(75-len(rawWords)));fog=row['actualNativeSourceFog'];need(fog['shape']in ('SPHERE','CYLINDER')and math.isfinite(F(fog['startBits'])),'source original native fog domain');rawWords += [*fullWalk,U(fog['startBits']),1 if fog['shape']=='CYLINDER'else 0];rawWords=checked(rawWords);page[160:160+len(rawWords)*5]=enc(rawWords)
   envMode,envProof=sourceEnvironment(row,page,frame)
-  h=checked([0x43494d45,1,frame+1,1,len(paths),qcount,160,81,2048,ro,qo,po,mp['ops'],mp['wordChecksumFNV1a'],so,sp['ops'],sp['wordChecksumFNV1a'],sp['resultIndex'],texOff,image.width,image.height,cursor,int(staticHash[:8],16),*uuidWords(row['sourceLifetime']),int(nativeModel[:8],16),int(textureHash[:8],16),envMode,0]);need(len(h)==32,'source native entity page header');page[:160]=enc(h)
+  h=checked([0x43494d45,2,frame+1,1,len(paths),qcount,160,81,2048,ro,qo,po,mp['ops'],mp['wordChecksumFNV1a'],so,sp['ops'],sp['wordChecksumFNV1a'],sp['resultIndex'],texOff,image.width,image.height,cursor,int(staticHash[:8],16),*uuidWords(row['sourceLifetime']),int(nativeModel[:8],16),int(textureHash[:8],16),envMode,do]);need(len(h)==32,'source native entity page header');page[:160]=enc(h)
   # Original source native same-frame LightTexture recipe was NOT captured by
   # this fixture. Header source environment capability=0 explicitly refuses
   # visible publication, even though source geometry and animation are compiled.
-  file=f'{entity}-{frame:02}.map';(a.out/file).write_bytes(page);status.update({'sourceGeometryProgramAdmitted':True,'sourceRawPoseFieldsComplete':walkMode!=1,'sourceVisiblePublicationAdmitted':False,'sourceLightEnvironmentAdmitted':envMode==1,'sourceLightAuthority':envProof,'sourceVisibleRefusal':'actual native GPU world render still unverified'if envMode==1 and walkMode!=1 else 'original source environment or full raw pose incomplete','sourceImmutableModelSHA256':nativeModel,'sourceTextureSHA256':textureHash,'sourceStaticBankSHA256':staticHash,'sourceSourcePartCount':len(paths),'sourceCubeQuadCount':qcount,'nativeMapUsedSymbols':cursor,'sourcePoseSSAOperations':mp['ops'],'sourceScalarSSAOperations':sp['ops'],'sourceFile':file,'sourcePageSHA256':sha(page),'walkInputMode':walkMode,'compression':compProof})
+  file=f'{entity}-{frame:02}.map';(a.out/file).write_bytes(page);status.update({'sourceGeometryProgramAdmitted':True,'sourceRawPoseFieldsComplete':walkMode!=1,'sourceVisiblePublicationAdmitted':False,'sourceLightEnvironmentAdmitted':envMode==1,'sourceLightAuthority':envProof,'sourceVisibleRefusal':'actual native GPU world render still unverified'if envMode==1 and walkMode!=1 else 'original source environment or full raw pose incomplete','sourceImmutableModelSHA256':nativeModel,'sourceTextureSHA256':textureHash,'sourceStaticBankSHA256':staticHash,'sourceSourcePartCount':len(paths),'sourceCubeQuadCount':qcount,'sourcePartDirectoryExactBounds':True,'nativeMapUsedSymbols':cursor,'sourcePoseSSAOperations':mp['ops'],'sourceScalarSSAOperations':sp['ops'],'sourceFile':file,'sourcePageSHA256':sha(page),'walkInputMode':walkMode,'compression':compProof})
   if entity not in sourceBanks:sourceBanks[entity]=staticHash
   need(sourceBanks[entity]==staticHash,'same source native entity immutable resources changed')
  except Exception as e:status.update({'sourceGeometryProgramAdmitted':False,'sourceVisiblePublicationAdmitted':False,'refusal':str(e)})

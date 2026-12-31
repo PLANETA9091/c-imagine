@@ -1,14 +1,14 @@
-// CIME original source native entity cube page ABI1. Immutable original model
+// CIME original source native entity cube page ABI1/2. Immutable original model
 // parts/geometry, original texture, source pose+scalar SSA. Raw source entity
 // state only; no source frame mesh or intermediate pose. Render publication
 // remains fail-closed until actual original source native light recipe supplied.
-struct CimNativeEntityPage {uint epoch,parts,quads,rest,quad,pose,poseCount,poseFNV,scalar,scalarCount,scalarFNV,scalarResult,textureOff,width,height,end,bank,envMode;uvec4 life;};
+struct CimNativeEntityPage {uint abi,epoch,parts,quads,rest,directory,quad,pose,poseCount,poseFNV,scalar,scalarCount,scalarFNV,scalarResult,textureOff,width,height,end,bank,envMode;uvec4 life;};
 bool cimNativeEntityWord(sampler2D raw,uint offset,out uint w){return cimOpticalWord(raw,ivec2(0),offset,5u,w);}
 bool cimNativeEntityPageHeader(sampler2D raw,out CimNativeEntityPage h){
  uint w[32],fnv=0x811c9dc5u;if(textureSize(raw,0)!=ivec2(128))return false;
  for(uint i=0u;i<32u;i++){if(!cimNativeEntityWord(raw,i*5u,w[i]))return false;if(i<31u)fnv=(fnv^w[i])*0x01000193u;}
- if(w[0]!=0x43494d45u||w[1]!=1u||w[2]==0u||w[3]!=1u||w[4]==0u||w[4]>16u||w[5]==0u||w[5]>128u||w[6]!=160u||w[7]!=81u||w[8]!=2048u||w[9]!=2048u||w[10]!=w[9]+w[4]*45u||w[11]!=w[10]+w[5]*120u||w[12]==0u||w[12]>128u||w[14]!=w[11]+w[12]*20u||w[15]==0u||w[15]>128u||w[17]>=w[15]||w[18]!=w[14]+w[15]*20u||w[19]==0u||w[19]>256u||w[20]==0u||w[20]>256u||w[21]<=w[18]||w[21]>15872u||w[22]==0u||w[27]==0u||w[28]==0u||w[29]>1u||w[30]!=0u||w[31]!=fnv)return false;
- h=CimNativeEntityPage(w[2],w[4],w[5],w[9],w[10],w[11],w[12],w[13],w[14],w[15],w[16],w[17],w[18],w[19],w[20],w[21],w[22],w[29],uvec4(w[23],w[24],w[25],w[26]));return any(notEqual(h.life,uvec4(0)));
+ if(w[0]!=0x43494d45u||(w[1]!=1u&&w[1]!=2u)||w[2]==0u||w[3]!=1u||w[4]==0u||w[4]>16u||w[5]==0u||w[5]>128u||w[6]!=160u||w[7]!=81u||w[8]!=2048u||w[9]!=2048u||w[10]!=(w[1]==2u?w[30]+w[4]*45u:w[9]+w[4]*45u)||w[11]!=w[10]+w[5]*120u||w[12]==0u||w[12]>128u||w[14]!=w[11]+w[12]*20u||w[15]==0u||w[15]>128u||w[17]>=w[15]||w[18]!=w[14]+w[15]*20u||w[19]==0u||w[19]>256u||w[20]==0u||w[20]>256u||w[21]<=w[18]||w[21]>15872u||w[22]==0u||w[27]==0u||w[28]==0u||w[29]>1u||(w[1]==1u?w[30]!=0u:w[30]!=w[9]+w[4]*45u)||w[31]!=fnv)return false;
+ h=CimNativeEntityPage(w[1],w[2],w[4],w[5],w[9],w[30],w[10],w[11],w[12],w[13],w[14],w[15],w[16],w[17],w[18],w[19],w[20],w[21],w[22],w[29],uvec4(w[23],w[24],w[25],w[26]));return any(notEqual(h.life,uvec4(0)));
 }
 bool cimNativeEntityReadOps(sampler2D raw,uint off,uint n,out uvec4 ops[128]){
  if(n==0u||n>128u)return false;for(int i=0;i<128;i++)ops[i]=uvec4(0);
@@ -36,14 +36,14 @@ bool cimNativeEntityQuad(sampler2D raw,CimNativeEntityPage h,uint index,out uint
 }
 // Diagnostic original source geometry computation only. The caller must not
 // publish visible original lighting until native same-frame recipe qualifies.
-bool cimNativeEntityEvaluateGeometry(uint z,sampler2D raw,CimNativeEntityPage h,ivec3 cameraI,vec3 cameraF,
- out mat4 parts[16],out mat3 normals[16],out uint packedLight){
- uint w[81];if(!cimNativeEntityRawState(raw,h,w))return false;packedLight=w[6];uint pose[144];for(int i=0;i<144;i++)pose[i]=0u;
+bool cimNativeEntityEvaluateRawPose(uint z,sampler2D raw,CimNativeEntityPage h,ivec3 cameraI,vec3 cameraF,
+ out uint pose[144],out vec3 position,out float bodyYaw,out float sourceScale,out uint packedLight,out bool baby){
+ uint w[81];if(!cimNativeEntityRawState(raw,h,w))return false;packedLight=w[6];for(int i=0;i<144;i++)pose[i]=0u;
  for(uint i=0u;i<h.parts*9u;i++)if(!cimNativeEntityWord(raw,h.rest+i*5u,pose[int(i)]))return false;
  uvec4 ops[128];if(!cimNativeEntityReadOps(raw,h.scalar,h.scalarCount,ops))return false;
  uint scalarRaw[32];for(int i=0;i<32;i++)scalarRaw[i]=(uint(i)<w[38])?w[39+i]:0u;
  float bob;if(!cimEvaluateNativeEntityScalar(z,ops,h.scalarCount,h.scalarFNV,scalarRaw,w[38],h.scalarResult,bob))return false;
- uint args[5];float bodyYaw;bool riding=(w[4]&1u)!=0u,baby=(w[4]&2u)!=0u;
+ uint args[5];bool riding=(w[4]&1u)!=0u;baby=(w[4]&2u)!=0u;
  if(!cimLivingNativeSetupInputs(z,uintBitsToFloat(w[3]),uintBitsToFloat(uvec2(w[29],w[30])),uintBitsToFloat(uvec2(w[31],w[32])),uintBitsToFloat(uvec2(w[33],w[34])),uintBitsToFloat(uvec3(w[75],w[76],w[77])),bob,true,riding,false,vec2(0),baby,false,args,bodyYaw))return false;
  // Source current legacy actual native getters are explicitly dev only. For
  // known actual source nonliving riders (mode0) these two args computed locally.
@@ -52,8 +52,13 @@ bool cimNativeEntityEvaluateGeometry(uint z,sampler2D raw,CimNativeEntityPage h,
  ivec3 pi=ivec3(w[17],w[18],w[19])-cameraI,ci=ivec3(w[23],w[24],w[25])-cameraI;
  vec3 pf=uintBitsToFloat(uvec3(w[20],w[21],w[22])),cf=uintBitsToFloat(uvec3(w[26],w[27],w[28]));
  if(any(greaterThan(abs(pi),ivec3(32768)))||any(greaterThan(abs(ci),ivec3(32768)))||any(isnan(pf))||any(isnan(cf))||any(lessThan(pf,vec3(0)))||any(greaterThanEqual(pf,vec3(1)))||any(lessThan(cf,vec3(0)))||any(greaterThanEqual(cf,vec3(1))))return false;
- vec3 position=mix(vec3(pi)+pf+cameraF,vec3(ci)+cf+cameraF,uintBitsToFloat(w[3]));mat4 root;mat3 rootNormal;
- if(!cimEntityNativeWrapperPose(z,position,bodyYaw,uintBitsToFloat(w[35]),!baby,root,rootNormal))return false;
+ position=mix(vec3(pi)+pf+cameraF,vec3(ci)+cf+cameraF,uintBitsToFloat(w[3]));sourceScale=uintBitsToFloat(w[35]);return true;
+}
+bool cimNativeEntityEvaluateGeometry(uint z,sampler2D raw,CimNativeEntityPage h,ivec3 cameraI,vec3 cameraF,
+ out mat4 parts[16],out mat3 normals[16],out uint packedLight){
+ uint pose[144];vec3 position;float bodyYaw,sourceScale;bool baby;
+ if(!cimNativeEntityEvaluateRawPose(z,raw,h,cameraI,cameraF,pose,position,bodyYaw,sourceScale,packedLight,baby))return false;
+ mat4 root;mat3 rootNormal;if(!cimEntityNativeWrapperPose(z,position,bodyYaw,sourceScale,!baby,root,rootNormal))return false;
  for(uint i=0u;i<h.parts;i++){uint a=i*9u;mat4 m;mat3 n;
   if(!cimEntityNativeLocalTransform(z,uintBitsToFloat(uvec3(pose[int(a)],pose[int(a+1u)],pose[int(a+2u)])),uintBitsToFloat(uvec3(pose[int(a+3u)],pose[int(a+4u)],pose[int(a+5u)])),uintBitsToFloat(uvec3(pose[int(a+6u)],pose[int(a+7u)],pose[int(a+8u)])),m,n)||!cimEntityNativeConcatPart(z,root,rootNormal,m,n,parts[int(i)],normals[int(i)]))return false;
  }
