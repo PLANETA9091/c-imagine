@@ -23,6 +23,22 @@ public final class NativeGikRankPaletteTransport {
         public byte[] rankPalette(){return rank.clone();}
         /** Strict complete original source map receipt, one-time conversion
          * at source-program admission, not a server-side visual calculation. */
+        /** Optional immutable source endpoint wire encoding. Preserve the
+         * canonical original source ABI1 identity and checks; no source visual
+         * operation is performed. Use Page.transcodePatch for this page. */
+        public Page transcodeEndpoint(byte[] source,String trustedOriginalMapSha){
+            if(source.length!=MAP||!hash(source).equals(trustedOriginalMapSha))throw new IllegalArgumentException("Canonical source GIK endpoint receipt digest");
+            verifyGik(source,oldInverse);
+            var endpoint=NativeGikEndpointGeometryAdmission.qualify(source,original,trustedOriginalMapSha);
+            byte[] out=endpoint.rankWire(rank,tail);
+            if(!Arrays.equals(source,NativeGikEndpointGeometryAdmission.reverseRank(out,original,rank,tail,trustedOriginalMapSha)))
+                throw new IllegalArgumentException("Canonical source endpoint wire reverse mismatch");
+            return new Page(this,trustedOriginalMapSha,out,endpoint);
+        }
+        public byte[] reverseEndpoint(byte[] wire,String expectedOriginalSha){
+            byte[] canonical=NativeGikEndpointGeometryAdmission.reverseRank(wire,original,rank,tail,expectedOriginalSha);
+            verifyGik(canonical,oldInverse);return canonical;
+        }
         public Page transcode(byte[] source,String trustedOriginalMapSha){
             if(source.length!=MAP||!hash(source).equals(trustedOriginalMapSha))throw new IllegalArgumentException("Compact original GIK source receipt digest");
             for(int i=PREFIX;i<MAP;i++)if(source[i]!=original[0])throw new IllegalArgumentException("Original source page already owns reserved rank-palette tail");
@@ -58,8 +74,17 @@ public final class NativeGikRankPaletteTransport {
         }
     }
     public static final class Page{
-        private final Generation generation;private final String originalMapSha;private final byte[] nativeMap;
-        private Page(Generation g,String source,byte[] wire){generation=g;originalMapSha=source;nativeMap=wire.clone();}
+        private final Generation generation;private final String originalMapSha;private final byte[] nativeMap;private final NativeGikEndpointGeometryAdmission.Qualified endpoint;
+        private Page(Generation g,String source,byte[] wire){this(g,source,wire,null);}
+        private Page(Generation g,String source,byte[] wire,NativeGikEndpointGeometryAdmission.Qualified endpoint){generation=g;originalMapSha=source;nativeMap=wire.clone();this.endpoint=endpoint;}
+        public int geometryABI(){return endpoint==null?1:endpoint.geometryABI();}
+        /** Page-specific conversion is mandatory for endpoint-encoded pages.
+         * Even unchanged original source cells in a dirty rectangle must
+         * preserve this page's immutable endpoint wire bytes. */
+        public NativeRenderPageSession.Patch transcodePatch(NativeRenderPageSession.Patch p){
+            if(endpoint==null)return generation.transcodePatch(p);
+            return new NativeRenderPageSession.Patch(p.x(),p.y(),p.width(),p.height(),endpoint.rankPatch(p.x(),p.y(),p.width(),p.height(),p.colors(),generation.rank,generation.tail));
+        }
         public Generation generation(){return generation;}
         public String originalMapSHA256(){return originalMapSha;}
         public byte[] nativeMap(){return nativeMap.clone();}

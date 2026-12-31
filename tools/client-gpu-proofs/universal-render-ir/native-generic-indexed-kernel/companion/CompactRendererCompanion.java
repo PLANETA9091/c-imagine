@@ -21,7 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * admitted private material diagnostics are currently renderable. */
 public final class CompactRendererCompanion extends JavaPlugin implements Listener {
     private record Page(World world,MapView map,Object nativeData,byte[] nativeColors,
-                        NativeCompactIndexedBank.Kind kind,List<NativeCompactPacketAccess.PacketCarrier> frames){}
+                        NativeCompactIndexedBank.Kind kind,List<NativeCompactPacketAccess.PacketCarrier> frames,NativeGikRankPaletteTransport.Page wireDescriptor){}
     private record Group(World world,List<String> keys,Set<UUID> viewers,NativeCompactActorCohort actors,NativeGikConnectedContextCohort connected,NativeOriginalSceneCohort scene){}
     private final Map<String,Page> pages=new LinkedHashMap<>();
     private final Map<String,Group> groups=new LinkedHashMap<>();
@@ -32,6 +32,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private UUID packId;
     private boolean diagnostic;
     private NativeGikRankPaletteTransport.Generation rankGeneration;
+    private boolean endpointWire;
 
     @Override public void onEnable(){
         try{
@@ -87,7 +88,10 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     private Page require(String key){var p=pages.get(key);if(p==null)throw new IllegalArgumentException("Unknown compact native source page");return p;}
     private Group group(String key){var g=groups.get(key);if(g==null)throw new IllegalArgumentException("Unknown compact native source group");return g;}
-    private record Initial(String key,byte[] raw,int[] mutable,NativeCompactIndexedBank.Kind kind){}
+    private record WireBank(byte[] raw,NativeGikRankPaletteTransport.Page descriptor){}
+    private record Initial(String key,byte[] raw,int[] mutable,NativeCompactIndexedBank.Kind kind,NativeGikRankPaletteTransport.Page wireDescriptor){
+        Initial(String key,WireBank bank,int[] mutable,NativeCompactIndexedBank.Kind kind){this(key,bank.raw,mutable,kind,bank.descriptor);}
+    }
     private Map<String,Integer> register(World world,UUID viewer,String group,List<Initial> in,NativeCompactActorCohort actor,NativeGikConnectedContextCohort connected,NativeOriginalSceneCohort scene)throws Exception{
         Player player=viewer(viewer,world);
         if(group==null||group.isEmpty()||groups.containsKey(group)||in.isEmpty()||in.size()>256||pages.size()+in.size()>4096)
@@ -105,7 +109,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
                 if(colors.length!=p.raw.length)throw new IllegalStateException("Native compact map ABI extent");
                 session.register(p.key,id,p.raw,p.mutable);ids.put(p.key,id);
                 System.arraycopy(p.raw,0,colors,0,p.raw.length);nativePackets.dirty(saved);
-                pages.put(p.key,new Page(world,map,saved,colors,p.kind,new ArrayList<>()));
+                pages.put(p.key,new Page(world,map,saved,colors,p.kind,new ArrayList<>(),p.wireDescriptor));
             }
             List<Object> packets=new ArrayList<>();for(var e:ids.entrySet())packets.add(nativePackets.packet(e.getValue(),session.snapshot(e.getKey())));
             nativePackets.send(player,nativePackets.bundle(packets));
@@ -124,8 +128,17 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             throw new IllegalArgumentException("Unqualified compact rank palette generation");
         rankGeneration=generation;
     }
-    private byte[] wire(byte[] original,String sourceDigest){
-        return rankGeneration==null?original:rankGeneration.transcode(original,sourceDigest).nativeMap();
+    /** Explicit opt-in; only the exact independently qualified renderer pack
+     * may use endpoint geometry wire ABI. Canonical source receipt and all
+     * source mode-specific admission checks remain unchanged. */
+    public void bindEndpointRankGeneration(String expectedPack,NativeGikRankPaletteTransport.Generation generation){
+        mainThread();if(!packSha1.equals(System.getProperty("cim.compact.endpointPackSha1","")))throw new IllegalArgumentException("Endpoint geometry renderer pack not explicitly admitted");
+        bindRankGeneration(expectedPack,generation);endpointWire=true;
+    }
+    private WireBank wire(byte[] original,String sourceDigest){
+        if(rankGeneration==null)return new WireBank(original,null);
+        var page=endpointWire?rankGeneration.transcodeEndpoint(original,sourceDigest):rankGeneration.transcode(original,sourceDigest);
+        return new WireBank(page.nativeMap(),page);
     }
 
     /** Local compiler API only, no player-accessible commands. */
@@ -255,7 +268,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             List<NativeRenderPageSession.Patch> patches=new ArrayList<>();
             for(int j=0;j<bytes[i].length;j++){
                 var patch=new NativeRenderPageSession.Patch(rect[i][j*4],rect[i][j*4+1],rect[i][j*4+2],rect[i][j*4+3],bytes[i][j]);
-                patches.add(rankGeneration==null?patch:rankGeneration.transcodePatch(patch));
+                var wire=require(keys[i]).wireDescriptor;patches.add(wire==null?patch:wire.transcodePatch(patch));
             }
             next.add(new NativeRenderPageSession.SparseUpdate(keys[i],revs[i],patches));
         }
