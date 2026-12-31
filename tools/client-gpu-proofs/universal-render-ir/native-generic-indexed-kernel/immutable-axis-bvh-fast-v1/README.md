@@ -102,3 +102,88 @@ actual source raw XYZ and per-ray original vs reconstructed geometry proof.
 No NVIDIA driver link or stock gameplay draw of this optional variant has yet
 been measured; original proven packs remain frozen. No native data/pack
 assets are committed.
+
+## Shared source-rank GKL/CT/actor candidate
+
+`compose_generic_native_unified_source_modes.py STOCK.jar RANK_GKL_CT_BASE.zip
+ACTOR6_LIT_BASE.zip OUT` composes exact source-only current root GKL33f+scheduled
+opaque CT4 rank candidate c187d71b with isolated exact actor mode3/6 light source
+candidate d9c067fd, then optional ABI2/3 geometry. Both exact input SHA1 pinned.
+Result SHA1 9ade9d6a01812146adf4655248d4e7e8b94e131e, SHA256
+e47bae4b1ee76cbf7f8f093bfe68da3bdd61af80d989ff794ac82443aeaf6dab. All 13 native
+source variants link offline; exact same GKL/CT/rank original source rule
+functions, exact actor3/6 local source pose transforms, exact common original
+triangle and actor light-hit functions. GKL mode2 uses fragment mode1 with
+source light metadata; CT4 uses mode4; actor source mode3/6 material-only keeps
+mode1, optional source actor light uses dedicated fragment mode2. Sideband
+interpretation gated by exact mode. No duplicate geometry ray or rank decoder,
+no added varying; one original source LightTexture input schema/validation per
+stage. Authored actor light local `packed` variable renamed lexically to avoid
+known NVIDIA reserved-token syntax failure. Existing non-source GUI/gray/
+see-through preprocessor outputs identical and all nonshader entries unchanged.
+Actual native source GPU link/gameplay/production compatibility are still not
+proved for this **merged** renderer. Existing ABI1 maps remain supported;
+ABI2/3 optimized maps require strict source immutable bank/catalog repins and
+host transport/admission support before publication. Source original actor
+rank transport remaps base192 symbol values losslessly, not arbitrary RGB or
+source outputs. CT source remains scheduled opaque; arbitrary translucent
+ordered source effects continue explicitly unqualified in this combined lane.
+
+## Native compiler scalar-out correction and host reversible rank wire
+
+The first real NVIDIA legacy merged shader2985175d compiled both stages but
+failed actual program link `C1011` at actor VM dynamically indexed uvec4 out
+argument. `stage_generic_native_actor_stream_scalar.py BASE_PACK EXPANDED_BASE OUT`
+replaces that exact call with scalar out + four ordered explicit component
+writes, same original FNV/VM semantic. 4,096 arbitrary u32 original word/FNV
+controls exact,13 offline variants link, fragment/all other resources byte
+identical. Corrected nonlegacy shared source SHA1
+46c73282af871a4ddcdda641da5ee43edc1b03dc, corrected legacy SHA1
+ae323e1b5de63ffe418c55604505bfe4a9bfcb24. Actual NVIDIA RTX4050 driver shader-only
+legacy corrected link PASS, 38.742 seconds link/38.878 total, peak1,752,272KiB,
+minimum host MemAvailable6,905,800KiB; exact private proof SHA256
+8ad5c3aeea75f61dd8b2307d066ad1cf213ccc1ace8bfe4a82644129e8171e63.
+This is one real active pipeline, not whole-pack cold time, FPS or gameplay.
+
+Production source helper `gallery-plugin/src/main/java/dev/cim/f2v/NativeGikEndpointGeometryAdmission.java`
+implements canonical original source ABI1 SHA authentication and reversible
+immutable endpoint encoding. It deliberately does not widen existing source
+CT/actor/pose/material semantic admission or replace original source geometry.
+Existing root rank palette generation must still qualify exact native RGB and
+its immutable table. Optional `stage_endpoint_rank_transport_adapter.py ROOT_ORIGINAL_JAVA OUT`
+strictly pins original `NativeGikRankPaletteTransport.java` SHA256
+f9254bcf3054019f96e02f7ca456284cee63a4d0b09741e58ad781d3eebc0eb4 and emits
+private optional source adapter SHA256 d832e97ec43f976e46d2d258b357be41e0d3503fd63e620a6982aaf409ee8da3.
+No live patch or generated transformed root class committed. The new
+`Generation.transcodeEndpoint(byte[], String)` authenticates canonical source
+and old original source identity, `Generation.reverseEndpoint(byte[],String)`
+restores exact full original native SHA, `Page.geometryABI()` identifies wire,
+`Page.transcodePatch(NativeRenderPageSession.Patch)` is **mandatory** for this
+page and keeps original immutable encoded geometry/right rank table bytes even
+when a dirty rectangle spans them. Original Generation.transcode/reverse/
+transcodePatch old ABI1 behavior unchanged. Source cohorts continue canonical
+ABI1 before any optional rank wire conversion. Source resource/geometry identity
+changes require new immutable bank, not same-map dynamic patch.
+
+Actual installed JVM25 proof: 1,502 hash-pinned original source maps incl full
+fresh mode3/6 actor material/optional source light, active source CT contexts,
+actual prior GKL/Burner and redstone native source pair. 935 ABI3 wire / 567
+exact ABI1 fallback. Java rank bytes match independent Python on all1,502,
+24,608,768 canonical source bytes exact reverse,1,502 full dirty rectangle
+crossings exact,13 malformed/immutable mutation refusals and one separately
+labeled synthetic mutable wire roundtrip. Actual rank adapter with real stock
+MapColor 256-entry original native RGB oracle and original NativeRenderPageSession
+entry point:42 actual original actor frame0→5 same-geometry pairs/306 dirty
+native rectangles,4 actual casing source context phase transitions/17 native
+rectangles all exact final same-map rank bytes; no source semantic widening.
+No GPU/native client or throughput claim for new host endpoint wire itself.
+
+Proof prep: `host-endpoint-transport-v1/prepare_host_endpoint_rank_proof.py QA_SOURCE_ROOT OUT`.
+Compile helper and `NativeGikEndpointGeometryProof.java` against installed Java;
+run with manifest.tsv, original-palette.bin, rank-palette.bin, fixed-rank-tail.bin.
+For exact optional adapter proof, stage root original Java source with strict
+adapter script; compile with the actual original `NativeRenderPageSession.java`
+plus helper and `NativeGikEndpointRankAdapterProof.java`. Arguments are the same
+four files + original actual native MapColor log at `QA_SOURCE_ROOT/client-native-page-runtime-proof/palette-factors/native-map-colors.log`
++ rank-params.txt + ct-native-phase-rank.tsv emitted by prep. All native packet
+source files and original assets stay local.
