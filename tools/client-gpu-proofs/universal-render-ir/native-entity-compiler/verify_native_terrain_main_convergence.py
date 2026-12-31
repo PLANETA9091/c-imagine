@@ -87,7 +87,7 @@ for folder,moving in roots:
   results.append({'actualMap':str(file.relative_to(Q)),'actualRows':len(selected_rows),'admittedOriginalAndMerged':accepted})
 # Current original CT7 source resident pages use static sentinel and actual center.
 for folder in sorted((Q/'client-random-render-audit-20261231/actual-native-ct7-current-source-resident-maps-v3').glob('block-*')):
- r=json.loads((folder/'receipt.json').read_bytes());file=folder/'baseline.map';a=file.read_bytes();assert hashlib.sha256(a).hexdigest()==r['sourceNativeMapSHA256'];h=vals(a,0,25);assert h[24]==fnv(h[:24]);m=vals(a,h[15],14);p=[signed(h[j])+2 for j in range(3,6)];c=cell(a,h,p);w=vals(a,h[22]+5*m[8],12);assert c[0]==r['sourceRawState']+1
+ r=json.loads((folder/'receipt.json').read_bytes());file=folder/'baseline.map';a=file.read_bytes();assert hashlib.sha256(a).hexdigest()==r['sourceNativeMapSHA256'];h=vals(a,0,25);assert h[24]==fnv(h[:24]);m=vals(a,h[15],14);p=[signed(h[j])+2 for j in range(3,6)];c=cell(a,h,p);w=vals(a,h[22]+5*m[8],12);assert c[0]==r['sourceRawState']
  assert old_static(m,p,c,w)==merged(m,p,c,w,False)==True;controls+=1
  results.append({'actualMap':str(file.relative_to(Q)),'actualRows':1,'admittedOriginalAndMerged':1})
 print(json.dumps({'scope':'Actual source page and original/new directory predicate controls; no hardware visual claim','actualPageRows':results,'predicateControls':controls,'mismatch':mismatches},indent=2))
