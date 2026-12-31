@@ -31,6 +31,8 @@ final class NativeBehaviorIngress {
     private final Scope scope;
     private final NativeBehaviorSceneIndex sceneIndex=new NativeBehaviorSceneIndex();
     private NativeBehaviorSceneIndex.Plan scenePlan;
+    private final NativeBehaviorOpticalTileIndex opticalTiles=new NativeBehaviorOpticalTileIndex();
+    private NativeBehaviorOpticalTileIndex.Plan opticalPlan;
     private NativeBehaviorSourceRegistry registry;
     private static final int CAP=8192, MAX_BATCH=2048, MAX_JSON=16*1024*1024;
     private long cursor, applied, offered, lastServerTick=-1;
@@ -56,7 +58,7 @@ final class NativeBehaviorIngress {
     /** Acknowledge only after the external source compiler commits all scene/block/menu changes together. */
     void applied(long through){
         if(requiresSnapshot||commit==null||through!=offered)throw new IllegalStateException("No matching complete native behavior commit");
-        sceneIndex.commit(scenePlan);scenePlan=null;applied=through;commit=null;pending.clear();pendingChars=0;
+        sceneIndex.commit(scenePlan);scenePlan=null;opticalTiles.applied(opticalPlan);opticalPlan=null;applied=through;commit=null;pending.clear();pendingChars=0;
     }
     /** Returns the next complete commit; unconsumed rows must be re-polled. */
     String admit(String raw){
@@ -85,6 +87,7 @@ final class NativeBehaviorIngress {
                     var rows=new JsonArray();pending.forEach(rows::add);result.add("events",rows);
                     result.add("commit",row.deepCopy());
                     scenePlan=sceneIndex.prepare(rows);result.add("rawSceneDeltas",NativeBehaviorSceneIndex.toJson(scenePlan));
+                    opticalPlan=opticalTiles.prepare(rows,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
                     offered=seq;commit=result;
                     return result.toString();
                 }
@@ -94,6 +97,7 @@ final class NativeBehaviorIngress {
             }
             return null;
         }catch(RuntimeException refused){requiresSnapshot=true;pending.clear();pendingChars=0;commit=null;
-            if(scenePlan!=null){sceneIndex.abort(scenePlan);scenePlan=null;}throw refused;}
+            if(scenePlan!=null){sceneIndex.abort(scenePlan);scenePlan=null;}
+            if(opticalPlan!=null){opticalTiles.abort(opticalPlan);opticalPlan=null;}throw refused;}
     }
 }

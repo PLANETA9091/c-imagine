@@ -14,6 +14,10 @@ public final class NativeBehaviorOpticalHalo {
     private NativeBehaviorOpticalHalo(){}
     public static Result decode(String raw,NativeBehaviorSourceRegistry registry,String expectedDimension,String expectedScene,
                                 long expectedRevision,long expectedServerTick){
+        return decode(raw,registry,expectedDimension,expectedScene,expectedRevision,expectedServerTick,true);
+    }
+    static Result decode(String raw,NativeBehaviorSourceRegistry registry,String expectedDimension,String expectedScene,
+                         long expectedRevision,long expectedServerTick,boolean full){
         if(raw==null||raw.length()>8*1024*1024)throw new IllegalArgumentException("Native source optical halo extent");
         var root=JsonParser.parseString(raw).getAsJsonObject();registry.scope().check(root);
         if(!"cim.native-scene-optical-halo.v1".equals(root.get("schema").getAsString())
@@ -27,7 +31,7 @@ public final class NativeBehaviorOpticalHalo {
         if(size.x()<1||size.x()>18||size.y()<1||size.y()>18||size.z()<1||size.z()>18)
             throw new IllegalArgumentException("Native optical halo must be at most one stock tile");
         var extent=new NativeRawTileEncoder.Extent(origin,size.x(),size.y(),size.z());
-        var rows=root.getAsJsonArray("rows");if(rows.size()!=size.x()*size.y()*size.z())throw new IllegalArgumentException("Incomplete native halo, unknown rows must be explicit");
+        var rows=root.getAsJsonArray("rows");if(rows.size()>size.x()*size.y()*size.z()||(full&&rows.size()!=size.x()*size.y()*size.z()))throw new IllegalArgumentException("Incomplete native halo, unknown rows must be explicit");
         Set<NativeRawTileEncoder.Pos> seen=new HashSet<>();List<NativeRawTileEncoder.CellUpdate> updates=new ArrayList<>(rows.size());int unknown=0;
         for(var item:rows){
             var row=item.getAsJsonObject();var at=pos(row.getAsJsonArray("pos"));
