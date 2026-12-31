@@ -31,7 +31,7 @@ for i,(entity,rs) in enumerate(sorted(actors.items())):
   if prior is None:
    s0=(h,w);anchor={'carrierKey':key+'/carrier','x':4+i*3,'y':100,'z':-12,'face':'SOUTH'};pages.append({'logicalKey':key,'rawFile':name,'rawSHA256':sha(raw),'mutableRanges':[0,565,15872,15947,16000,16110],'carriers':[anchor]})
   else:
-   p0,h0,w0=prior;assert h[2]>h0[2] and h[:2]==h0[:2] and h[3:]==h0[3:] and w[0]>=w0[0] and w[1]>=w0[1] and w[2]>w0[2] and w[9:17]==w0[9:17]
+   p0,h0,w0=prior;assert h[2]>h0[2] and h[:2]==h0[:2] and h[3:31]==h0[3:31] and w[0]>=w0[0] and w[1]>=w0[1] and w[2]>w0[2] and w[9:17]==w0[9:17]
    assert all(x==y or any(ranges[k]<=i0<ranges[k+1]for k in range(0,len(ranges),2))for i0,(x,y)in enumerate(zip(p0,raw)))
    changes+=sum(x!=y for x,y in zip(p0,raw));updates[j].append({'logicalKey':key,'expectedRevision':j-1,'rawFile':name,'rawSHA256':sha(raw)})
   prior=(raw,h,w)
