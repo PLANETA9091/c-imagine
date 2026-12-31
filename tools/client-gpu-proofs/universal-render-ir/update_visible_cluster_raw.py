@@ -15,7 +15,7 @@ class ClusterRaw:
   self.packet=packet;self.inv={v:i for i,v in enumerate(packet)};self.raw=bytes(raw)
   self.s=[self.inv[x]for x in raw]
   self.h=[self.number(i*5,5)for i in range(25)]
-  h=self.h;assert h[:2]==[0x43494d43,1] and h[-1]==checksum(h[:-1]);assert 128<=h[14]<h[15]<h[23]<=16384
+  h=self.h;assert h[0]==0x43494d43 and h[1] in (1,3,4) and h[-1]==checksum(h[:-1]);assert 128<=h[14]<h[15]<h[23]<=16384
   self.origin=tuple(x if x<0x80000000 else x-0x100000000 for x in h[3:6]);self.shape=tuple(h[6:9]);self.width=h[10];self.capacity=(h[15]-h[14])//12
   self.count=self.shape[0]*self.shape[1]*self.shape[2];assert 0<self.count*self.width<=h[14]-128 and 0<h[11]<=self.capacity<=BASE**self.width
   self.opt=[untuple(self.s[h[14]+12*i:h[14]+12*(i+1)])for i in range(h[11])];assert self.opt[0]==(0,0,0) and len(set(self.opt))==len(self.opt)
@@ -49,7 +49,7 @@ class ClusterRaw:
    off=h[14]+12*i;n[off:off+12]=tuple_symbols(t)
   h[2]=epoch;h[11]=len(opt);h[-1]=checksum(h[:-1])
   n[:125]=[s for w in h for s in word(w)]
-  data=bytes(self.packet[v]for v in n);assert data[h[15]:]==self.raw[h[15]:]
+  data=bytes(self.packet[v]for v in n);assert data[h[15]:]==self.raw[h[15]:] and data[125:128]==self.raw[125:128]
   got=ClusterRaw(data,self.packet);assert got.cells==cells and got.opt[:len(self.opt)]==self.opt
   return got
 def rectangles(old,new):

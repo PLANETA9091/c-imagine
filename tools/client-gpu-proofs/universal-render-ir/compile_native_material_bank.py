@@ -31,15 +31,20 @@ def build_slots(groups):
   out[key]=(x*G,y*G,w,h)
  return out
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('bank',type=pathlib.Path);p.add_argument('native_atlas',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('bank',type=pathlib.Path);p.add_argument('native_atlas',type=pathlib.Path);p.add_argument('out',type=pathlib.Path);p.add_argument('--derived-atlas',type=pathlib.Path);a=p.parse_args()
  manifest=load(a.bank/'manifest.json');sprites=load(a.bank/'sprites.json')
  assert manifest['files']['sprites.json']==file_sha(a.bank/'sprites.json')
  assert len(sprites)==manifest['nativeSpriteCount']
- native={}
+ native={};derived_names=set();derived_paths={}
  with (a.native_atlas/'atlas.jsonl').open() as f:
   for line in f:
    r=json.loads(line)
    if r['type']=='sprite':native[r['id']]=r
+ if a.derived_atlas:
+  with (a.derived_atlas/'atlas.jsonl').open()as f:
+   for line in f:
+    r=json.loads(line);assert r['type']=='sprite' and r['id'] not in native and r['sourceCropProof']['sourceAtlasRegionContributors']
+    native[r['id']]=r;derived_names.add(r['id']);derived_paths[r['sheetSha256']]=a.derived_atlas/'sprites'/(r['sheetSha256']+'.png')
  groups={}
  for i,s in enumerate(sprites):
   assert s['denseSlot']==i
@@ -51,7 +56,7 @@ def main():
    # Each distinct original native source PNG is checked, even if raw RGBA duplicates.
    hash=s['nativeSheetSha256']
    if hash in seen:continue
-   seen.add(hash);path=a.native_atlas/'sprites'/f'{hash}.png'
+   seen.add(hash);path=derived_paths.get(hash,a.native_atlas/'sprites'/f'{hash}.png')
    assert file_sha(path)==hash
    with Image.open(path) as src:
     rgba=src.convert('RGBA');assert rgba.size==(w,h) and sha(rgba.tobytes())==k[0]
@@ -110,7 +115,7 @@ def main():
  write(a.out/'material-slots.json',meta)
  receipt={'scope':'Exact original native level-zero RGBA sheets, original animation schedule table; no native mip sampling or target clock/runtime visual claim.',
  'source_geometry_manifest_sha':file_sha(a.bank/'manifest.json'),'source_sprites_sha':file_sha(a.bank/'sprites.json'),
- 'original_sprites_verified':len(meta),'unique_rgba_sheets':len(groups),'unique_source_pixels':pixels,'atlas_dimensions':[W,H],
+ 'original_sprites_verified':len(meta)-len(derived_names),'derived_source_atlas_crops_verified':len(derived_names),'unique_rgba_sheets':len(groups),'unique_source_pixels':pixels,'atlas_dimensions':[W,H],
  'atlas_rgba_bytes':W*H*4,'atlas_png_sha256':file_sha(a.out/'source-sheet-bank.png'),'animation_metadata_sprites':sum(bool(x['nativeAnimation']) for x in meta),'animated_sprites':sum(x['cycleTicks']>0 for x in meta),
  'original_animation_frame_runs':checked_frames,'every_cycle_tick_verified':len(timeline),'timeline_runs':len(run),'metadata_words':len(words),
  'metadata_rgba8_bytes':256*dheight*4,'metadata_sha256':sha(raw),'material_slots_sha256':file_sha(a.out/'material-slots.json')}
