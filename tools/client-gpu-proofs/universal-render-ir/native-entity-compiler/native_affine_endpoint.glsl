@@ -1,0 +1,25 @@
+// Source binary64 point endpoint compact arithmetic. No source renderer role
+// implied; admit only source-certified same-frame actual affine render pose.
+// Basis columns are source-origin rebased; world integer and fraction separate.
+struct CimNativeAffineEndpoint { ivec3 originInt; vec3 originFrac; mat3 basis; };
+bool cimNativeAffineFinite(float x){return !(isnan(x)||isinf(x));}
+bool cimNativeAffineDecode(ivec3 oi,vec3 of,mat3 b,out CimNativeAffineEndpoint a){
+ if(any(isnan(of))||any(isinf(of))||any(lessThan(of,vec3(0)))||any(greaterThanEqual(of,vec3(1))))return false;
+ if(any(lessThan(oi,ivec3(-1073741824)))||any(greaterThanEqual(oi,ivec3(1073741824))))return false;
+ for(int i=0;i<3;i++){if(any(isnan(b[i]))||any(isinf(b[i]))||any(greaterThan(abs(b[i]),vec3(256))))return false;}
+ float d=determinant(b);if(!cimNativeAffineFinite(d)||d<=1.e-8||d>=1.e8)return false;
+ a=CimNativeAffineEndpoint(oi,of,b);return true;
+}
+bool cimNativeAffineCameraRelative(CimNativeAffineEndpoint a,ivec3 ci,vec3 cf,out vec3 t){
+ if(any(lessThan(ci,ivec3(-1073741824)))||any(greaterThanEqual(ci,ivec3(1073741824)))||
+ any(isnan(cf))||any(isinf(cf))||any(lessThan(cf,vec3(0)))||any(greaterThanEqual(cf,vec3(1))))return false;
+ ivec3 di=a.originInt-ci;
+ if(any(greaterThan(abs(di),ivec3(32768))))return false;
+ t=vec3(di)+(a.originFrac-cf);return true;
+}
+vec3 cimNativeAffineWorldPoint(CimNativeAffineEndpoint a,vec3 relativeOrigin,vec3 v){return relativeOrigin+a.basis*v;}
+vec3 cimNativeAffineWorldNormal(CimNativeAffineEndpoint a,vec3 n){return normalize(transpose(inverse(a.basis))*n);}
+void cimNativeAffineLocalRay(CimNativeAffineEndpoint a,vec3 relativeOrigin,vec3 ro,vec3 rd,out vec3 localO,out vec3 localD){
+ mat3 inv=inverse(a.basis);localO=inv*(ro-relativeOrigin);localD=inv*rd;
+ // Preserve ray parameter; do not normalize transformed direction.
+}
