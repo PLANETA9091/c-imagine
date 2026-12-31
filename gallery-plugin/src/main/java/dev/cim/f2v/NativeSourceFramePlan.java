@@ -30,6 +30,8 @@ public final class NativeSourceFramePlan<R> {
  }
  private void requireOpen(){if(Thread.currentThread()!=owner||!open)throw new IllegalStateException("Original source plan not open on owner thread");}
  public void abandon(){requireOpen();open=false;abort.run();}
+ public Set<String> pageKeys(){requireOpen();return Set.copyOf(Arrays.asList(keys));}
+ public String packSha1(){requireOpen();return pack;}
  private void fail(){if(open){open=false;uncertain.run();}}
  public R publish(Sink sink)throws Exception{publishAll(List.of(this),sink);return result;}
  /** Coordinated transport only. Each source cohort still proves its own raw

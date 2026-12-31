@@ -17,6 +17,7 @@ public class NativeMixedSourceFrameObservedProof{
   for(int n=1;n<5;n++){
    final int rev=n;
    var a=scene.prepare(actors.frames().get(n));var b=connected.prepare(List.of(ct.frames().get(n)));
+   if(a.pageKeys().size()!=45||b.pageKeys().size()!=1||!Collections.disjoint(a.pageKeys(),b.pageKeys())||!a.packSha1().equals(b.packSha1()))throw new AssertionError("generic immutable page lease mismatch");
    NativeSourceFramePlan.publishAll(List.of(a,b),(pack,keys,revisions,rect,bytes)->{
     calls[0]++;if(keys.length!=46)throw new AssertionError("partial mixed frame");
     for(long v:revisions)if(v!=rev-1)throw new AssertionError("mixed prior revisions");

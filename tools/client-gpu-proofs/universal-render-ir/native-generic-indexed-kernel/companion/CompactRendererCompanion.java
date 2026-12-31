@@ -191,17 +191,31 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     public void updateMixedSourceFrame(Map<String,List<NativeOriginalSceneCohort.Input>> scenes,
             Map<String,List<NativeGikConnectedContextCohort.Input>> connected)throws Exception{
         mainThread();if(!diagnostic||scenes.isEmpty()&&connected.isEmpty())throw new IllegalArgumentException("No admitted mixed renderer source frame");
-        Set<String> ids=new LinkedHashSet<>(scenes.keySet());for(String id:connected.keySet())if(!ids.add(id))throw new IllegalArgumentException("Duplicate original source group");
-        Group first=group(ids.iterator().next());List<String> keys=new ArrayList<>();
-        for(String id:ids){Group g=group(id);if(!first.world.equals(g.world)||!first.viewers.equals(g.viewers)||
-            (scenes.containsKey(id)?g.scene==null:g.connected==null))throw new IllegalArgumentException("Mixed renderer worlds, viewers or source contracts");keys.addAll(g.keys);}
-        var union=new Group(first.world,List.copyOf(keys),first.viewers,null,null,null);
-        List<NativeSourceFramePlan<?>> plans=new ArrayList<>();
+        Map<String,NativeSourceFramePlan<?>> plans=new LinkedHashMap<>();
         try{
-            for(var e:scenes.entrySet())plans.add(group(e.getKey()).scene.prepare(e.getValue()));
-            for(var e:connected.entrySet())plans.add(group(e.getKey()).connected.prepare(e.getValue()));
-        }catch(Exception invalid){for(var plan:plans)plan.abandon();throw invalid;}
-        NativeSourceFramePlan.publishAll(plans,(pack,pages,revs,rect,bytes)->publishRaw(union,pack,pages,revs,rect,bytes));
+            for(var e:scenes.entrySet()){Group g=group(e.getKey());if(g.scene==null)throw new IllegalArgumentException("Not an original scene group");plans.put(e.getKey(),g.scene.prepare(e.getValue()));}
+            for(var e:connected.entrySet()){Group g=group(e.getKey());if(g.connected==null||plans.containsKey(e.getKey()))throw new IllegalArgumentException("Not an independent connected source group");plans.put(e.getKey(),g.connected.prepare(e.getValue()));}
+        }catch(Exception invalid){for(var plan:plans.values())plan.abandon();throw invalid;}
+        publishPreparedSourceFrames(plans);
+    }
+    /** One transport for any source operation admission adapter. All pages
+     * must be already bound to this exact pack, world and group, and each
+     * source plan must be complete for its group. No renderer-kind switch. */
+    public void publishPreparedSourceFrames(Map<String,NativeSourceFramePlan<?>> submitted)throws Exception{
+        mainThread();if(!diagnostic||submitted.isEmpty())throw new IllegalArgumentException("No admitted original operation frame");
+        Map<String,NativeSourceFramePlan<?>> plans=new LinkedHashMap<>(submitted);
+        Group union;
+        try{
+            Group first=group(plans.keySet().iterator().next());List<String> keys=new ArrayList<>();
+            for(var e:plans.entrySet()){
+                Group g=group(e.getKey());var plan=e.getValue();
+                if(!first.world.equals(g.world)||!first.viewers.equals(g.viewers)||!packSha1.equals(plan.packSha1())||
+                    !Set.copyOf(g.keys).equals(plan.pageKeys()))throw new IllegalArgumentException("Mixed renderer worlds, viewers or immutable page leases");
+                keys.addAll(g.keys);
+            }
+            union=new Group(first.world,List.copyOf(keys),first.viewers,null,null,null);
+        }catch(Exception invalid){for(var plan:new LinkedHashSet<>(plans.values()))if(plan!=null)try{plan.abandon();}catch(IllegalStateException ignored){}throw invalid;}
+        NativeSourceFramePlan.publishAll(List.copyOf(plans.values()),(pack,pages,revs,rect,bytes)->publishRaw(union,pack,pages,revs,rect,bytes));
     }
 
     /** Subscribe another same-world viewer without reallocating pages. */
