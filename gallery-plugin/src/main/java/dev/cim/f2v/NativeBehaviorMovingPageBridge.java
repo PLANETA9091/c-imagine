@@ -13,6 +13,74 @@ public final class NativeBehaviorMovingPageBridge {
                            List<NativeRawTileEncoder.CellUpdate> rawCells,boolean sourceRemoved) {
         public Prepared {rawCells=List.copyOf(rawCells);}
     }
+    /** A source tick can advance independent moving roots together. Parent-local
+     * children are deliberately not admitted by this root-only encoder. */
+    public record GroupUpdate(Prepared prepared,NativeMovingSceneCohort target,
+            NativeMovingSceneCohort.Identity identity,long previousSequence,long nextSequence,
+            List<NativeMovingSceneCohort.PageInput> rawChannels){
+        public GroupUpdate {Objects.requireNonNull(prepared);Objects.requireNonNull(target);
+            Objects.requireNonNull(identity);rawChannels=List.copyOf(rawChannels);}
+    }
+    @FunctionalInterface public interface GroupSink {
+        long[] publish(String pack,NativeMovingSceneCohort.Identity[] identities,long[] priorSequence,
+            long[] nextSequence,long[] ticks,String[] keys,int[] slots,long[] revisions,
+            int[][] rectangles,byte[][][] bytes)throws Exception;
+    }
+    public static List<NativeMovingSceneCohort.Result> publishGroupToHost(List<GroupUpdate> updates,
+            GalleryPlugin host,String targetWorld)throws Exception{
+        return publishGroup(updates,(pack,ids,prior,next,ticks,keys,slots,revisions,rectangles,bytes)->
+            host.nativeRendererPublishBehaviorMovingSceneGroup(targetWorld,pack,ids,prior,next,ticks,keys,slots,revisions,rectangles,bytes));
+    }
+    /** Prepare every admitted root first, publish a single native bundle, then
+     * validate the complete acknowledgement before committing local revisions. */
+    public static List<NativeMovingSceneCohort.Result> publishGroup(List<GroupUpdate> updates,GroupSink sink)throws Exception{
+        updates=List.copyOf(updates);Objects.requireNonNull(sink);
+        if(updates.isEmpty())throw new IllegalArgumentException("Empty original moving root group");
+        int n=updates.size(); String pack=updates.getFirst().target.packSha1();
+        var first=updates.getFirst().identity;
+        var ids=new NativeMovingSceneCohort.Identity[n];long[] prior=new long[n], next=new long[n], ticks=new long[n];
+        Set<UUID> scenes=new HashSet<>();Set<String> pageKeys=new HashSet<>();
+        List<NativeMovingSceneCohort.PublicationPlan> plans=new ArrayList<>();
+        List<String> keys=new ArrayList<>();List<Integer> slots=new ArrayList<>();List<Long> revs=new ArrayList<>();
+        List<int[]> rects=new ArrayList<>();List<byte[][]> bytes=new ArrayList<>();
+        boolean sent=false;int committed=0;
+        try{
+            for(int i=0;i<n;i++){
+                var u=updates.get(i);var id=u.identity;var prep=u.prepared;
+                if(prep.sourceRemoved||prep.pose==null||!pack.equals(u.target.packSha1())||!scenes.add(id.sceneUuid())
+                    ||!first.worldUuid().equals(id.worldUuid())||!first.dimension().equals(id.dimension())
+                    ||!first.sourceLifetime().equals(id.sourceLifetime())||!first.registrySha256().equals(id.registrySha256())
+                    ||first.sourceRegistryStateCount()!=id.sourceRegistryStateCount()||!first.resourceGenerationSha256().equals(id.resourceGenerationSha256())
+                    ||prep.pose.sourceTick1()!=updates.getFirst().prepared.pose.sourceTick1()
+                    ||u.previousSequence<0||u.nextSequence<=u.previousSequence)
+                    throw new IllegalArgumentException("Mixed/duplicate/stale original moving root group");
+                ids[i]=id;prior[i]=u.previousSequence;next[i]=u.nextSequence;ticks[i]=prep.pose.sourceTick1();
+                var plan=u.target.prepareUpdate(id,u.target.epoch(),prep.sourceEpoch,prep.pose,prep.rawCells,u.rawChannels);plans.add(plan);
+                var pKeys=plan.keys();var pRevs=plan.expectedRevisions();var pRects=plan.rectangles();var pRaw=plan.rawRectangles();
+                for(int j=0;j<pKeys.length;j++){
+                    if(!pageKeys.add(pKeys[j]))throw new IllegalArgumentException("Native page owned by multiple moving roots");
+                    keys.add(pKeys[j]);slots.add(i);revs.add(pRevs[j]);rects.add(pRects[j]);bytes.add(pRaw[j]);
+                }
+            }
+            sent=true;
+            long[] ack=sink.publish(pack,ids,prior,next,ticks,keys.toArray(String[]::new),
+                slots.stream().mapToInt(Integer::intValue).toArray(),revs.stream().mapToLong(Long::longValue).toArray(),
+                rects.toArray(int[][]::new),bytes.toArray(byte[][][]::new));
+            if(ack==null||ack.length!=keys.size())throw new IllegalStateException("Native group acknowledgement extent");
+            List<long[]> slices=new ArrayList<>();int at=0;
+            for(int i=0;i<n;i++){
+                int length=plans.get(i).keys().length;long[] slice=Arrays.copyOfRange(ack,at,at+length);at+=length;
+                updates.get(i).target.validateAcknowledgement(plans.get(i),slice);slices.add(slice);
+            }
+            List<NativeMovingSceneCohort.Result> out=new ArrayList<>();
+            for(int i=0;i<n;i++){out.add(updates.get(i).target.commitPrepared(plans.get(i),slices.get(i)));committed++;}
+            return List.copyOf(out);
+        }catch(Exception e){
+            for(int i=committed;i<plans.size();i++)try{updates.get(i).target.abortPrepared(plans.get(i),sent);}
+                catch(RuntimeException abortFailure){e.addSuppressed(abortFailure);}
+            throw e;
+        }
+    }
     private NativeBehaviorMovingPageBridge(){}
     public static Prepared prepare(String admittedCohort,NativeMovingSceneCohort.Identity identity,long alias,
                                    long currentEpoch,long currentGeometryRevision){

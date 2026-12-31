@@ -834,6 +834,12 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             String pack,long priorSequence,long nextSequence,long sourceTick,String[] pageKeys,long[] pageRevisions,int[][] rectangles,byte[][][] bytes)throws Exception{
         return nativeRendererRequired().publishBehaviorMovingScene(targetWorld,original,parent,pack,priorSequence,nextSequence,sourceTick,pageKeys,pageRevisions,rectangles,bytes);
     }
+    /** Publish multiple authenticated source roots in a single native map bundle. */
+    public long[] nativeRendererPublishBehaviorMovingSceneGroup(String targetWorld,String pack,
+            NativeMovingSceneCohort.Identity[] originals,long[] prior,long[] next,long[] ticks,String[] keys,int[] slots,
+            long[] revisions,int[][] rectangles,byte[][][] bytes)throws Exception{
+        return nativeRendererRequired().publishBehaviorMovingSceneGroup(targetWorld,pack,originals,prior,next,ticks,keys,slots,revisions,rectangles,bytes);
+    }
     /** Current verified source tick tuple, even if original fields were unchanged. */
     /** Trusted authenticated same-viewer source actor adapter only; channel is not a public player input. */
     /** Local trusted native actor login adapter only; source endpoint is owner-private and never sent to stock players. */

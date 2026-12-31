@@ -592,6 +592,22 @@ final class NativeRenderRuntime {
             new String[]{original.sceneUuid().toString()},new String[]{parent},new long[]{priorSequence},new long[]{nextSequence},
             new long[]{sourceTick},keys,new int[keys.length],pageRevisions,rectangles,bytes);
     }
+    long[] publishBehaviorMovingSceneGroup(String targetWorld,String pack,NativeMovingSceneCohort.Identity[] originals,
+            long[] prior,long[] next,long[] ticks,String[] keys,int[] slots,long[] revisions,int[][] rectangles,byte[][][] bytes)throws Exception{
+        thread();int n=originals.length;
+        if(n==0||n>MAX_COHORT||prior.length!=n||next.length!=n||ticks.length!=n)throw new IllegalArgumentException("Original source group extent");
+        var first=originals[0];String[] scenes=new String[n],parents=new String[n];
+        for(int i=0;i<n;i++){
+            var id=originals[i];behavior(targetWorld).requireMovingSource(id);
+            if(!first.worldUuid().equals(id.worldUuid())||!first.dimension().equals(id.dimension())||
+                !first.sourceLifetime().equals(id.sourceLifetime())||!first.registrySha256().equals(id.registrySha256())||
+                first.sourceRegistryStateCount()!=id.sourceRegistryStateCount()||!first.resourceGenerationSha256().equals(id.resourceGenerationSha256())||
+                ticks[i]!=ticks[0])throw new IllegalArgumentException("Mixed original scene group source scope/tick");
+            scenes[i]=id.sceneUuid().toString();parents[i]="";
+        }
+        return publishMovingScenes(pack,targetWorld,first.dimension(),first.sourceLifetime(),first.registrySha256(),
+            first.resourceGenerationSha256(),scenes,parents,prior,next,ticks,keys,slots,revisions,rectangles,bytes);
+    }
     void registerMovingScene(String worldUuid,String dimension,String sourceLifetime,String registrySha,String resourceGeneration,
                              String scene,String parent,long sourceTick,long sequence,String[] keys){
         thread();var id=sceneIdentity(worldUuid,dimension,sourceLifetime,registrySha,resourceGeneration,scene,parent);
