@@ -696,10 +696,13 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
             return;
         }
         try {
-            nativeRenderer = new NativeRenderRuntime(expected, log());
+            String catalogPath = System.getProperty("cim.nativeRenderer.catalog", "");
+            NativeRenderCatalog catalog = catalogPath.isEmpty() ? null
+                    : NativeRenderCatalog.load(Path.of(catalogPath), expected);
+            nativeRenderer = new NativeRenderRuntime(expected, log(), this, catalog);
             log().info(LOG_PREFIX + "native renderer raw page ingress enabled; exact pack " + expected);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            log().warning(LOG_PREFIX + "native renderer disabled: native map ABI unavailable");
+        } catch (Exception | LinkageError failure) {
+            log().warning(LOG_PREFIX + "native renderer disabled: native ABI or catalog rejected ("+ failure.getClass().getSimpleName()+")");
         }
     }
 
@@ -723,6 +726,27 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
     public long[] nativeRendererPublishCohort(String packSha1, String[] logicalKeys,
                                                long[] expectedRevisions, byte[][] rawPages) throws Exception {
         return nativeRendererRequired().publish(packSha1, logicalKeys, expectedRevisions, rawPages);
+    }
+
+    /** Fast native transport: each page has flattened x,y,width,height raw rectangle tuples. */
+    public long[] nativeRendererPublishSparseCohort(String packSha1, String[] logicalKeys,
+                                                     long[] expectedRevisions, int[][] rectangles,
+                                                     byte[][][] rawRectangles) throws Exception {
+        return nativeRendererRequired().publishSparse(packSha1, logicalKeys, expectedRevisions,
+                rectangles, rawRectangles);
+    }
+
+    public String nativeRendererAttachCarrier(String pageKey, String carrierKey,
+                                              int x, int y, int z, String face) throws Exception {
+        return nativeRendererRequired().attachCarrier(pageKey, carrierKey, x, y, z, face);
+    }
+
+    public void nativeRendererDetachCarrier(String pageKey, String carrierKey) {
+        nativeRendererRequired().detachCarrier(pageKey, carrierKey);
+    }
+
+    public String nativeRendererCatalogKey(String viewerUuid, String compilerLogicalKey) {
+        return nativeRendererRequired().catalogKey(viewerUuid, compilerLogicalKey);
     }
 
     public void nativeRendererReleasePage(String logicalKey) {
@@ -777,6 +801,7 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        if (nativeRenderer != null) nativeRenderer.viewerJoined(event.getPlayer());
         if (packAutoOffer && visualPack != null) {
             try {
                 offerVisualPack(event.getPlayer(), packAutoOfferRequired);
@@ -795,7 +820,11 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onNativeRendererWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
-        if (nativeRenderer != null) nativeRenderer.removeSubscriptions(event.getPlayer().getUniqueId());
+        if (nativeRenderer != null) {
+            nativeRenderer.removeSubscriptions(event.getPlayer().getUniqueId());
+            try { nativeRenderer.activateCatalog(event.getPlayer()); }
+            catch (Exception failure) { log().warning(LOG_PREFIX + "native renderer world catalog activation refused"); }
+        }
     }
 
     @EventHandler

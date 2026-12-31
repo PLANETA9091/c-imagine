@@ -41,6 +41,10 @@ public final class NativeRenderPageSession {
         @Override public byte[] raw() { return raw.clone(); }
     }
 
+    public record SparseUpdate(String key, long expectedRevision, List<Patch> patches) {
+        public SparseUpdate { patches = List.copyOf(patches); }
+    }
+
     @FunctionalInterface public interface Sink {
         /** Send one coherent native packet cohort, or throw before committing the session. */
         void send(List<Delta> deltas) throws Exception;
@@ -151,6 +155,60 @@ public final class NativeRenderPageSession {
         sink.send(immutable);
         // Actual native sink now accepted. Commit local shadow/revisions together.
         replacements.forEach((p, raw) -> { p.raw = raw.clone(); p.revision++; });
+        return immutable;
+    }
+
+    /**
+     * Fast event path: the source producer already knows dirty raw byte
+     * rectangles. Validate just those bytes (not a full map scan) and carry
+     * their native rectangles in one cohort. Rectangles must not overlap.
+     */
+    public synchronized List<Delta> publishSparse(String expectedPackSha1, List<SparseUpdate> updates, Sink sink)
+            throws Exception {
+        if (!packSha1.equals(expectedPackSha1)) throw new IllegalArgumentException("Renderer pack identity mismatch");
+        Objects.requireNonNull(sink);
+        Set<String> seen = new HashSet<>();
+        List<Delta> deltas = new ArrayList<>();
+        for (SparseUpdate u : updates) {
+            if (!seen.add(u.key)) throw new IllegalArgumentException("Duplicate cohort page");
+            Page p = require(u.key);
+            if (u.expectedRevision != p.revision) throw new IllegalArgumentException("Native page revision mismatch");
+            BitSet touched = new BitSet(PAGE_BYTES);
+            List<Patch> changes = new ArrayList<>();
+            for (Patch patch : u.patches) {
+                boolean different = false;
+                for (int row = 0; row < patch.height; row++) {
+                    int at = (patch.y + row) * WIDTH + patch.x;
+                    for (int col = 0; col < patch.width; col++) {
+                        int i = at + col;
+                        if (touched.get(i)) throw new IllegalArgumentException("Overlapping native raw rectangles");
+                        touched.set(i);
+                        if (p.raw[i] != patch.colors[row * patch.width + col]) {
+                            if (!p.mutable.get(i)) throw new IllegalArgumentException("Immutable native program/material byte changed");
+                            different = true;
+                        }
+                    }
+                }
+                if (different) changes.add(patch);
+            }
+            if (!changes.isEmpty()) {
+                if (p.revision == Long.MAX_VALUE) throw new IllegalStateException("Native page revision exhausted");
+                deltas.add(new Delta(u.key, p.mapId, p.revision, p.revision + 1, changes));
+            }
+        }
+        if (deltas.isEmpty()) return List.of();
+        List<Delta> immutable = List.copyOf(deltas);
+        sink.send(immutable);
+        for (Delta delta : immutable) {
+            Page p = require(delta.key);
+            for (Patch patch : delta.patches) {
+                for (int y = 0; y < patch.height; y++) {
+                    System.arraycopy(patch.colors, y * patch.width, p.raw,
+                            (patch.y + y) * WIDTH + patch.x, patch.width);
+                }
+            }
+            p.revision++;
+        }
         return immutable;
     }
 

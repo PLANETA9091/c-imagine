@@ -30,6 +30,12 @@ public final class NativeRenderPageSessionProof {
   try{s.publish(sha,List.of(new NativeRenderPageSession.Update("world/tile-0",1,bad)),ignored->{throw new AssertionError("must not send");});throw new AssertionError();}catch(IllegalArgumentException ok){}
   try{s.publish("ab".repeat(20),List.of(),ignored->{});throw new AssertionError();}catch(IllegalArgumentException ok){}
   check(s.publish(sha,List.of(new NativeRenderPageSession.Update("world/tile-0",1,c)),ignored->{throw new AssertionError("no-op must not send");}).isEmpty(),"no-op");
+  var sparse=List.of(new NativeRenderPageSession.SparseUpdate("world/tile-0",1,List.of(new NativeRenderPageSession.Patch(2174%128,2174/128,2,1,new byte[]{8,9}))));
+  var sd=s.publishSparse(sha,sparse,delta->check(delta.size()==1&&delta.getFirst().patches().getFirst().colors().length==2,"fast two raw bytes only"));
+  check(sd.getFirst().mapId()==37&&s.revision("world/tile-0")==2,"sparse stable map/revision");
+  var snap=s.snapshot("world/tile-0").colors();check(snap[2174]==8&&snap[2175]==9,"sparse exact shadow");
+  try{s.publishSparse(sha,List.of(new NativeRenderPageSession.SparseUpdate("world/tile-0",2,List.of(new NativeRenderPageSession.Patch(0,0,1,1,new byte[]{1})))),ignored->{throw new AssertionError("immutable must not send");});throw new AssertionError();}catch(IllegalArgumentException ok){}
+  try{s.publishSparse(sha,List.of(new NativeRenderPageSession.SparseUpdate("world/tile-0",2,List.of(new NativeRenderPageSession.Patch(2174%128,2174/128,2,1,new byte[]{1,2}),new NativeRenderPageSession.Patch(2174%128,2174/128,1,1,new byte[]{3})))),ignored->{throw new AssertionError("overlap must not send");});throw new AssertionError();}catch(IllegalArgumentException ok){}
   System.out.println("PASS "+cases+" randomized exact patch plans; native IDs stable, shared cohort, immutable guard, failed sink, pack identity and no-op exact");
  }
 }

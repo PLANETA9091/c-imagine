@@ -1,0 +1,7 @@
+name: CimNativeParticlePrivate
+main: NativeParticleWireFixture
+version: '1.0'
+api-version: '26.3'
+commands:
+  cimparticle:
+    description: Private isolated source raw lifetime fixture
