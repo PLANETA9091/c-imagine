@@ -22,7 +22,7 @@ public final class NativeBehaviorOpticalTileIndex {
     }
     private Map<Key,Tile> tiles=Map.of();
     private Plan pending;
-    public Plan prepare(JsonArray events,NativeBehaviorSourceRegistry registry,long sourceServerTick){
+    public Plan prepare(JsonArray events,JsonObject tickCommit,NativeBehaviorSourceRegistry registry,long sourceServerTick){
         if(pending!=null)throw new IllegalStateException("Native optical tile transaction pending");
         var next=new HashMap<>(tiles);var changes=new ArrayList<Delta>();
         for(var el:events){
@@ -35,6 +35,10 @@ public final class NativeBehaviorOpticalTileIndex {
                         next.remove(k);changes.add(new Delta(dimension,scene,k.tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
                     }
                 }
+            }else if("scene-optical-retire".equals(event)){
+                String dimension=row.get("dimension").getAsString(),scene=row.get("sceneUUID").getAsString(),tile=row.get("tileKey").getAsString();
+                Key k=new Key(dimension,scene,tile);Tile t=next.remove(k);
+                if(t!=null)changes.add(new Delta(dimension,scene,tile,t.sequence,t.sequence,t.sceneRevision,sourceServerTick,t.extent,List.of(),true));
             }else if("scene-optical-halo".equals(event)){
                 if(registry==null)throw new IllegalArgumentException("Unverified source optical registry");
                 String dimension=row.get("dimension").getAsString(),scene=row.get("sceneUUID").getAsString(),tile=row.get("tileKey").getAsString();
@@ -57,6 +61,21 @@ public final class NativeBehaviorOpticalTileIndex {
                 changes.add(new Delta(dimension,scene,tile,previous,sequence,revision,sourceServerTick,halo.extent(),changed,false));
             }
         }
+        // The source certifies every active raw tile at this original tick,
+        // even when not one cell changed; unchanged certification sends no map delta.
+        var watermarks=tickCommit.has("opticalTiles")?tickCommit.getAsJsonArray("opticalTiles"):new JsonArray();
+        Map<String,Key> byTile=new HashMap<>();for(Key k:next.keySet())if(byTile.put(k.tile,k)!=null)throw new IllegalArgumentException("Duplicate scoped source optical key");
+        Set<Key> certified=new HashSet<>();
+        for(var item:watermarks){
+            var w=item.getAsJsonObject();Key k=byTile.get(w.get("tileKey").getAsString());
+            if(k==null||!certified.add(k))throw new IllegalArgumentException("Unknown/duplicate source optical watermark");
+            Tile t=next.get(k);
+            if(t.sequence!=w.get("tileSequence").getAsLong()||t.sceneRevision!=w.get("sourceSceneRevision").getAsLong()
+                ||w.get("validatedAtSourceServerTick").getAsLong()!=sourceServerTick)
+                throw new IllegalArgumentException("Stale original optical watermark");
+            if(t.serverTick!=sourceServerTick)next.put(k,new Tile(t.sequence,t.sceneRevision,sourceServerTick,t.extent,t.cells));
+        }
+        if(certified.size()!=next.size())throw new IllegalArgumentException("Missing original optical tile certification");
         pending=new Plan(next,changes);return pending;
     }
     static JsonArray toJson(Plan p){

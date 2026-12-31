@@ -87,7 +87,7 @@ final class NativeBehaviorIngress {
                     var rows=new JsonArray();pending.forEach(rows::add);result.add("events",rows);
                     result.add("commit",row.deepCopy());
                     scenePlan=sceneIndex.prepare(rows);result.add("rawSceneDeltas",NativeBehaviorSceneIndex.toJson(scenePlan));
-                    opticalPlan=opticalTiles.prepare(rows,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
+                    opticalPlan=opticalTiles.prepare(rows,row,registry,serverTick);result.add("rawOpticalTileDeltas",NativeBehaviorOpticalTileIndex.toJson(opticalPlan));
                     offered=seq;commit=result;
                     return result.toString();
                 }
