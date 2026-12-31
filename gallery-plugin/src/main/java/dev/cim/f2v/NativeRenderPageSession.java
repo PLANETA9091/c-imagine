@@ -162,15 +162,10 @@ public final class NativeRenderPageSession {
             if (u.expectedRevision != p.revision || u.raw.length != PAGE_BYTES) {
                 throw new IllegalArgumentException("Native page revision or extent mismatch");
             }
-            int first = Arrays.mismatch(p.raw, u.raw);
-            if (first < 0) continue;
-            for (int i = first; i < PAGE_BYTES; i++) {
-                if (p.raw[i] != u.raw[i] && !p.mutable.get(i)) {
-                    throw new IllegalArgumentException("Immutable native program/material byte changed");
-                }
-            }
+            Difference diff=checkedDifference(p.raw,u.raw,p.mutable,-1,-1);
+            if(diff.changed()==0)continue;
             if (p.revision == Long.MAX_VALUE) throw new IllegalStateException("Native page revision exhausted");
-            List<Patch> patches = patches(p.raw, u.raw);
+            List<Patch> patches=diff.patches();
             deltas.add(new Delta(u.key, p.mapId, p.revision, p.revision + 1, patches));
             replacements.put(p, u.raw);
         }
@@ -236,19 +231,24 @@ public final class NativeRenderPageSession {
         return immutable;
     }
 
-    /** Compare candidate row rectangles vs one bounding rectangle. Never send a no-op. */
-    static List<Patch> patches(byte[] before, byte[] after) {
-        if (before.length != PAGE_BYTES || after.length != PAGE_BYTES) {
-            throw new IllegalArgumentException("Native map page extent");
-        }
+    /** One exact difference pass. Whole unchanged rows use the JDK native
+     * vectorized mismatch path; changed bytes are checked against the source
+     * lease while producing deterministic native rectangles. No second full
+     * page scan and no source geometry/material calculation. */
+    record Difference(int changed,int observed,List<Patch> patches){}
+    static List<Patch> patches(byte[] before,byte[] after){return checkedDifference(before,after,null,-1,-1).patches();}
+    static Difference checkedDifference(byte[] before,byte[] after,BitSet mutable,int observedStart,int observedEnd){
+        if(before.length!=PAGE_BYTES||after.length!=PAGE_BYTES||observedStart < -1||observedEnd < -1||observedEnd>PAGE_BYTES||observedStart>observedEnd)throw new IllegalArgumentException("Native map page extent");
+        int changed=0,observed=0;
         List<Rect> rows = new ArrayList<>();
         Rect all = null;
         for (int y = 0; y < WIDTH; y++) {
-            int base = y * WIDTH, min = WIDTH, max = -1;
-            for (int x = 0; x < WIDTH; x++) {
-                if (before[base + x] != after[base + x]) { min = Math.min(min, x); max = x; }
+            int base=y*WIDTH,min=Arrays.mismatch(before,base,base+WIDTH,after,base,base+WIDTH),max=-1;
+            if(min<0)continue;
+            for(int x=min;x<WIDTH;x++)if(before[base+x]!=after[base+x]){
+                int i=base+x;if(mutable!=null&&!mutable.get(i))throw new IllegalArgumentException("Immutable native program/material byte changed");
+                changed++;if(i>=observedStart&&i<observedEnd)observed++;max=x;
             }
-            if (max < 0) continue;
             Rect row = new Rect(min, y, max + 1, y + 1);
             all = all == null ? row : all.union(row);
             if (!rows.isEmpty()) {
@@ -260,7 +260,7 @@ public final class NativeRenderPageSession {
             }
             rows.add(row);
         }
-        if (all == null) return List.of();
+        if(all==null)return new Difference(0,0,List.of());
         int sum = rows.stream().mapToInt(Rect::cost).sum();
         if (all.cost() <= sum) rows = List.of(all);
         List<Patch> result = new ArrayList<>(rows.size());
@@ -272,6 +272,6 @@ public final class NativeRenderPageSession {
             }
             result.add(new Patch(r.x0, r.y0, w, h, colors));
         }
-        return List.copyOf(result);
+        return new Difference(changed,observed,List.copyOf(result));
     }
 }

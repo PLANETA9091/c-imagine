@@ -76,10 +76,8 @@ public final class NativeOriginalSceneCohort {
             if(a==null||!seen.add(i.key)||!a.actor.equals(b.actor)||a.part!=b.part||a.partCount!=b.partCount||a.attachmentKind!=b.attachmentKind||
                 a.layerItem!=b.layerItem||b.frame<=a.frame||!Arrays.equals(a.mutable,b.mutable))throw new IllegalArgumentException("Original source scene geometry identity or clock changed");
             BitSet mutable=new BitSet(16384);for(int j=0;j<a.mutable.length;j+=2)mutable.set(a.mutable[j],a.mutable[j+1]);
-            for(int j=0;j<16384;j++)if(a.raw[j]!=b.raw[j]){
-                if(!mutable.get(j))throw new IllegalArgumentException("Original source immutable model/texture/program changed; explicit bank admission required");changed++;
-            }
-            var p=NativeRenderPageSession.patches(a.raw,b.raw);if(p.isEmpty())throw new IllegalArgumentException("Original scene advancing frame has no source raw change");
+            var diff=NativeRenderPageSession.checkedDifference(a.raw,b.raw,mutable,-1,-1);changed+=diff.changed();
+            var p=diff.patches();if(p.isEmpty())throw new IllegalArgumentException("Original scene advancing frame has no source raw change");
             int[] c=new int[p.size()*4];byte[][] raw=new byte[p.size()][];
             for(int j=0;j<p.size();j++){var x=p.get(j);c[j*4]=x.x();c[j*4+1]=x.y();c[j*4+2]=x.width();c[j*4+3]=x.height();raw[j]=x.colors();wire+=raw[j].length;}
             keys.add(i.key);prior.add(revisions.get(i.key));coords.add(c);bytes.add(raw);patches+=p.size();

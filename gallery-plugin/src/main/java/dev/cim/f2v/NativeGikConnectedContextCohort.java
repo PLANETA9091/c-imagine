@@ -65,11 +65,8 @@ public final class NativeGikConnectedContextCohort {
                 !before.expected.immutablePrefixSHA256.equals(a.immutablePrefixSHA256)||!Arrays.equals(before.mutable,i.frame.mutable))
                 throw new IllegalArgumentException("Original CT immutable source bank or revision changed");
             BitSet mutable=new BitSet(16384);for(int j=0;j<before.mutable.length;j+=2)mutable.set(before.mutable[j],before.mutable[j+1]);
-            for(int j=0;j<16384;j++)if(before.raw[j]!=i.frame.raw[j]){
-                if(!mutable.get(j))throw new IllegalArgumentException("Original CT source immutable data changed; explicit rebind required");changed++;
-                if(j>=before.halo&&j<before.halo+125)rawHalo++;
-            }
-            List<NativeRenderPageSession.Patch> patch=NativeRenderPageSession.patches(before.raw,i.frame.raw);
+            var diff=NativeRenderPageSession.checkedDifference(before.raw,i.frame.raw,mutable,before.halo,before.halo+125);
+            changed+=diff.changed();rawHalo+=diff.observed();List<NativeRenderPageSession.Patch> patch=diff.patches();
             if(patch.isEmpty())throw new IllegalArgumentException("Advancing original source revision with no raw receipt changes");
             int[] coords=new int[patch.size()*4];byte[][] raw=new byte[patch.size()][];
             for(int j=0;j<patch.size();j++){var p=patch.get(j);coords[4*j]=p.x();coords[4*j+1]=p.y();coords[4*j+2]=p.width();coords[4*j+3]=p.height();raw[j]=p.colors();patchBytes+=raw[j].length;}
