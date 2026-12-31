@@ -1,0 +1,23 @@
+{
+  "baseGallerySha256": "fce76c7a8118d6d71e3a4373472bd748434af3ff5890a498963323d93e4a4580",
+  "gallerySha256": "91846664abe042771ec426cfd972e7782bddf48ab34383154bb1eeb73e87880e",
+  "changedEntries": {
+    "dev/cim/f2v/NativeRawTilePublisher.class": [
+      "890c28e949feb4a9276074675a9055c31f37028a631b5d421e1b6343e1ea477b",
+      "c916c1f0bac82c7772b5beab5f49300b401148d1a186eca6925e4744f23654e6"
+    ],
+    "dev/cim/f2v/NativeRawTrialRuntime.class": [
+      "699c8ba02e5713b8f61e7afe9e03e78aa38cad54e4808cb06b85c0fecb634a9d",
+      "2ce3b828de402959aab0f6532e986487403c82990a0da5496b9c123e153efbfe"
+    ],
+    "dev/cim/f2v/NativeRawCommitController.class": [
+      "07eda90b377073fbbb14f385472bd988219bce6606619129d3261e02ae32ef57",
+      "ecafa2d93c8a24d5c027d686b6fd8aa0f834db70a63de34af4893561a41ec4d9"
+    ]
+  },
+  "addedEntries": {
+    "dev/cim/f2v/RawBlockedFreshPolicy.class": "b42100a308d5a3d520e501466bfa0e3e55ec1c0436d30ce2c01144eec186509c"
+  },
+  "unchangedEntries": 1000,
+  "scope": "New complete exact blocked single private tile recovery. No old expired page values, no unproved display identity, no stale delta replay, no pack/shader or collision/Shulker change. Actual recovery not yet measured."
+}
