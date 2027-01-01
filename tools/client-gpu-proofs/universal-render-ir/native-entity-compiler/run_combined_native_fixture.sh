@@ -64,6 +64,15 @@ PY
 )
 phase terrain; DISPLAY="$privateDisplay" timeout 110s python "$T/sample-native-nine-root.py" "$O/terrain" >"$O/terrain/readiness.log";grep -Fq 'CIM_GIK_HIDE_DONE' "$O/server.log"
 python "$T/verify_native_nine_root_projection.py" "$O/terrain" >"$O/terrain/source-projection.log"
+if python - "$R/stage-receipt.json" <<'PYL'
+import json,sys
+raise SystemExit(0 if json.load(open(sys.argv[1])).get('sourceRawOpticalTerrain') else 1)
+PYL
+then
+  LIGHT_CHECK="$(dirname "$(realpath "$0")")/verify_native_terrain_lighting.py"; PRIOR="$Q/native-combined-end-to-end-v1/live-20270101-124041/terrain"
+  LIGHT_ARGS=();[[ ! -d "$PRIOR" ]]||LIGHT_ARGS=(--previous-raw "$PRIOR")
+  python "$LIGHT_CHECK" "$O/terrain" "$(dirname "$T")" "${LIGHT_ARGS[@]}" >"$O/terrain/source-light-rgb.log"
+fi
 phase actor; DISPLAY="$privateDisplay" timeout 80s python "$R/actor/sample-complete-actor-smoke.py" "$O/actor" >"$O/actor/readiness.log"
 python "$R/actor/verify-complete-actor-smoke-wire.py" "$O/actor" >"$O/actor/proof.log"
 if [[ -d "$R/opaque" ]];then
@@ -73,5 +82,8 @@ python - "$O" "$EXPECTED_SHA" <<'PY'
 import pathlib,sys,json
 p=pathlib.Path(sys.argv[1]);o={'actualStockClientPackSHA1':sys.argv[2],'oneWarmClientSession':True,'terrain':json.load(open(p/'terrain/actual-nine-root-source-projection-proof.json')),'actors':json.load(open(p/'actor/actual-complete-actor-smoke-readiness.json')),'actorWire':json.load(open(p/'actor/actual-complete-actor-native-wire-proof.json'))};f=p/'opaque/actual-opaque-depth-proof.json'
 if f.exists():o['opaqueDepth']=json.load(open(f))
+for key,name in [('terrainLighting','terrain/actual-native-terrain-lit-comparison.json'),('actorShadowFallback','actor/actual-native-shadow-fallback-proof.json')]:
+ f=p/name
+ if f.is_file():o[key]=json.load(open(f))
 (p/'combined-native-result.json').write_text(json.dumps(o,indent=2));print(p)
 PY

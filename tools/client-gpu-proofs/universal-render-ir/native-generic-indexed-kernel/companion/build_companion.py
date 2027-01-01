@@ -15,7 +15,7 @@ def main():
  for f in ('NativeRenderPageSession.java','NativeCompactIndexedBank.java','NativeCompactActorCohort.java','NativeGikRankPaletteTransport.java','NativeGikEndpointGeometryAdmission.java','NativeGikRawPoseAdmission.java','NativeGikPoseEndpointMirror.java','NativeGikConnectedContextCohort.java','NativeGikExtendedActorAdmission.java','NativeOriginalSceneCohort.java','NativeSourceFramePlan.java','NativeParticleSourceCohort.java','NativeAuthenticatedRawOperationCohort.java','NativeGikGroupedActorCohort.java','NativeBundlePatchPlanner.java','NativeRawNeighborOperation.java','NativeRawNeighborFactCache.java'):
   t=(src/f).read_text();assert t.startswith('package dev.cim.f2v;')
   p=sources/f;p.write_text(t.replace('package dev.cim.f2v;','package dev.cim.compact;',1));files.append(p)
- for f in ('CompactRendererCompanion.java','NativeCompactPacketAccess.java'):
+ for f in ('CompactRendererCompanion.java','NativeCompactPacketAccess.java','NativeCompactShadowPackets.java'):
   p=sources/f;p.write_bytes((d/f).read_bytes());files.append(p)
  jars=sorted(set((a.paper_runtime/'libraries').rglob('*.jar'))|set((a.paper_runtime/'versions').rglob('*.jar')))
  assert jars

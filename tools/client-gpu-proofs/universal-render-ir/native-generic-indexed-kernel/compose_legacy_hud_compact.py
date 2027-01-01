@@ -26,6 +26,11 @@ def splice(legacy,generic,vertex):
     scheduled=generic[:i].endswith(empty_prelude)
     if scheduled:i-=len(empty_prelude)
     j=generic.index(MAIN,i);module=generic[i:j];begin=j+len(MAIN)+1
+    # Raw source terrain lighting uses the same native Sampler2 lightmap on
+    # the fragment stage. It is already bound by stock text pipeline and
+    # the original source candidate declares it before the source module.
+    if not vertex and 'uniform sampler2D Sampler2;' in generic[:i] and 'uniform sampler2D Sampler2;' not in legacy:
+        module='uniform sampler2D Sampler2;\n'+module
     def take_guard(at):
         level=0
         for m in re.finditer(r'^[ \t]*#(if|ifdef|ifndef|endif)\b[^\n]*\n',generic[at:],re.M):
