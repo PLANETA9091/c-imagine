@@ -251,6 +251,15 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         mainThread();var c=sourceOperationCohorts.get(group);if(c==null)throw new IllegalArgumentException("Unknown original source operation cohort");return c.prepare(rows);
     }
 
+    /** Source values-only event entry: compile current exact raw source
+     * cells into the existing resident operation bank; no visual selection
+     * and no resource-pack update. Caller must supply authenticated original
+     * native source tick authority; diagnostic renderer remains gated. */
+    public NativeSourceFramePlan<NativeAuthenticatedRawOperationCohort.Result> prepareOriginalRawNeighborFrame(String group,NativeRawNeighborOperation.SourceTick tick,byte[] nativeContextReceipt){
+        mainThread();var c=sourceOperationCohorts.get(group);if(c==null||rankGeneration==null)throw new IllegalArgumentException("Unknown original source operation cohort/rank generation");
+        List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();for(var p:c.frames().values())next.add(NativeRawNeighborOperation.lower(p,tick,nativeContextReceipt,rankGeneration));return c.prepare(next);
+    }
+
     /** Original source particle pages are already authenticated rank-native
      * bytes, not CIJ1 geometry. Explicit source admission only; compatible
      * historic captures remain dormant. Never reinterpret them through the
