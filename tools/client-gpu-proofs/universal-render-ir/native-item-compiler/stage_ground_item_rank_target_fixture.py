@@ -11,7 +11,7 @@ def need(b,m):
 def main():
  a=argparse.ArgumentParser(description=__doc__)
  for name in ('rankStage','sourceItemBank','sourceCapture','sourceMasks','nativeRank','targetPack','originalFixture','serverClasses','out'):a.add_argument(name,type=P)
- a.add_argument('--pack-sha1',required=True);a=a.parse_args();a.out.mkdir(parents=True,exist_ok=False)
+ a.add_argument('--pack-sha1',required=True);a.add_argument('--sample-timeout-seconds',type=int,default=12);a=a.parse_args();need(1<=a.sample_timeout_seconds<=30,'bounded native source target first-group timeout');a.out.mkdir(parents=True,exist_ok=False)
  need(hashlib.sha1(a.targetPack.read_bytes()).hexdigest()==a.pack_sha1,'exact private target aggregate pack')
  with zipfile.ZipFile(a.targetPack)as z:
   vs=z.read('assets/minecraft/shaders/core/text.vsh');fs=z.read('assets/minecraft/shaders/core/text.fsh')
@@ -48,16 +48,16 @@ def main():
  plugin=a.out/'CimVisibleRawMapPrivate.jar';subprocess.run(['/usr/lib/jvm/java-25-openjdk/bin/jar','cf',str(plugin),'.'],cwd=classes,check=True)
  # Existing original native sampler, first full original group only.
  for n in ('sample-native-visible.py','launch-args.json'):shutil.copyfile(a.originalFixture/n,a.out/n)
- sample=(a.originalFixture/'sample-native-random-item.py').read_text();need(sample.count('for group in range(5):')==1,'original sampler anchor');sample=sample.replace('for group in range(5):','for group in range(1):');(a.out/'sample-native-random-item.py').write_text(sample)
+ sample=(a.originalFixture/'sample-native-random-item.py').read_text();need(sample.count('for group in range(5):')==1,'original sampler anchor');sample=sample.replace('for group in range(5):','for group in range(1):');need(sample.count('(120 if not compiled and chosenIds else 4)')==1,'original sampler timeout anchor');sample=sample.replace('(120 if not compiled and chosenIds else 4)',f'({a.sample_timeout_seconds})');(a.out/'sample-native-random-item.py').write_text(sample)
  verify=(a.originalFixture/'verify-native-random-item-wire.py').read_text().replace('list(range(1,6))','[1]').replace('for seq in range(1,6):','for seq in range(1,2):').replace('len(visual)==5','len(visual)==1').replace('list(range(20))','list(range(4))').replace("'actualFixedRandomItems':20","'actualTestedOriginalRandomItems':4,'fullOriginalRandomSampleItems':20").replace('Four stable native carriers across five independent groups','Four native carriers in first original sample group only')
  (a.out/'verify-native-random-item-wire.py').write_text(verify)
- manifest={'scope':__doc__,'exactTargetPackSHA1':a.pack_sha1,'rawPagesSha256':sha(raw),'sourceRandomSample':str(a.sourceCapture),'sourceProjectedMasks':str(a.sourceMasks),'sourceItemPageBank':str(a.rankStage),'rows':rows,'items':items,'testedGroupCount':1,'testedOriginalIndices':[0,1,2,3],'allOriginalSourceItems':20,'nativeActualGraphics':False}
+ manifest={'scope':__doc__,'exactTargetPackSHA1':a.pack_sha1,'rawPagesSha256':sha(raw),'sourceRandomSample':str(a.sourceCapture),'sourceProjectedMasks':str(a.sourceMasks),'sourceItemPageBank':str(a.rankStage),'rows':rows,'items':items,'testedGroupCount':1,'boundedVisualSampleSeconds':a.sample_timeout_seconds,'testedOriginalIndices':[0,1,2,3],'allOriginalSourceItems':20,'nativeActualGraphics':False}
  (a.out/'raw-transport-manifest.json').write_text(json.dumps(manifest,indent=2))
  runner=(a.originalFixture/'run-private-native-random-item.sh').read_text()
  runner=runner.replace(str(a.originalFixture),str(a.out)).replace(H(a.originalFixture/'CimVisibleRawMapPrivate.jar'),H(plugin)).replace(H(a.originalFixture/'visible-raw-pages.bin'),sha(raw))
  runner=re.sub(r'^SOURCE_PACK=.*$', 'SOURCE_PACK='+str(a.targetPack),runner,flags=re.M).replace('CIM-NATIVE-RANDOM-ITEM-MATERIAL-SOURCE-ERA-QA','CIM-GIK-RANK-GROUND-FIRST4-QA')
  # Exact existing private server guard and prescribed root authorization remain.
  (a.out/'run-private-native-rank-first4.sh').write_text(runner);(a.out/'run-private-native-rank-first4.sh').chmod(0o755)
- proof={'schema':'cim.private-native-rank-ground-first4-stage.v1','exactPackSHA1':a.pack_sha1,'privatePluginSHA256':H(plugin),'rawNativePagesSHA256':sha(raw),'fixedOriginalSourceItems':20,'exactPreparedRawPages':20,'shortNativeTargetFirstGroup':[0,1,2,3],'fullGroundSourceCandidateCount':18,'sourceRefusals':2,'actualNativeTargetLaunched':False,'actualTargetVisualAdmitted':False}
+ proof={'schema':'cim.private-native-rank-ground-first4-stage.v1','exactPackSHA1':a.pack_sha1,'privatePluginSHA256':H(plugin),'rawNativePagesSHA256':sha(raw),'fixedOriginalSourceItems':20,'exactPreparedRawPages':20,'shortNativeTargetFirstGroup':[0,1,2,3],'boundedVisualSampleSeconds':a.sample_timeout_seconds,'fullGroundSourceCandidateCount':18,'sourceRefusals':2,'actualNativeTargetLaunched':False,'actualTargetVisualAdmitted':False}
  (a.out/'stage-proof.json').write_text(json.dumps(proof,indent=2));print(proof)
 if __name__=='__main__':main()
