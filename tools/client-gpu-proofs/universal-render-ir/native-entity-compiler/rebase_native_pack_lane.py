@@ -2,7 +2,7 @@
 """Replay an independently verified source lane delta onto a newer aggregate
 without overwriting other rendering paths. Exact old/new entry bytes form a
 three-way conflict check. No implicit removals and no shader semantics claim."""
-import argparse,pathlib,json,zipfile,hashlib
+import argparse,pathlib,json,zipfile,hashlib,io
 from merge_disjoint_native_pack_lanes import load,sha
 P=pathlib.Path
 def main():
@@ -17,13 +17,14 @@ def main():
   else:assert key not in base,'native new resource conflicts '+key
   base[key]=(info,data);changes.append(key)
  v.out.parent.mkdir(parents=True,exist_ok=True)
- with zipfile.ZipFile(v.out,'x',zipfile.ZIP_DEFLATED,compresslevel=6)as z:
+ packed=io.BytesIO()
+ with zipfile.ZipFile(packed,'w',zipfile.ZIP_DEFLATED,compresslevel=6)as z:
   for key,(info,data) in base.items():z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
- h=hashlib.sha256()
- with zipfile.ZipFile(v.out)as z:
+ payload=packed.getvalue();v.out.write_bytes(payload);h=hashlib.sha256()
+ with zipfile.ZipFile(io.BytesIO(payload))as z:
   assert z.namelist()==list(base)
   for n in z.namelist():
    b=z.read(n);assert b==base[n][1],n;h.update(n.encode()+b'\0'+hashlib.sha256(b).digest())
- r={'schema':'cim.native-source-lane-rebase-v1','oldLaneSHA1':v.old_sha1,'newLaneSHA1':v.new_sha1,'aggregateSHA1':v.aggregate_sha1,'packSHA1':sha(v.out.read_bytes(),'sha1'),'packSHA256':sha(v.out.read_bytes()),'allExactEntryCount':len(base),'changedEntries':changes,'canonicalEntrySHA256':h.hexdigest(),'transportBytes':v.out.stat().st_size,'nativeRebakeOrCompilerVerified':False,'nativeVisualParityVerified':False}
+ r={'schema':'cim.native-source-lane-rebase-v1','oldLaneSHA1':v.old_sha1,'newLaneSHA1':v.new_sha1,'aggregateSHA1':v.aggregate_sha1,'packSHA1':sha(payload,'sha1'),'packSHA256':sha(payload),'allExactEntryCount':len(base),'changedEntries':changes,'canonicalEntrySHA256':h.hexdigest(),'transportBytes':v.out.stat().st_size,'nativeRebakeOrCompilerVerified':False,'nativeVisualParityVerified':False}
  (v.out.parent/'rebase-receipt.json').write_text(json.dumps(r,indent=2));print(json.dumps({k:x for k,x in r.items()if k!='changedEntries'}))
 if __name__=='__main__':main()
