@@ -49,6 +49,7 @@ final class NativeRenderRuntime {
     private final Map<String,String> compactActorPageGroups=new HashMap<>();
     private final Map<String, NativeRawTileEncoder> rawTiles = new HashMap<>();
     private final NativeRenderDirtyJournal dirty = new NativeRenderDirtyJournal();
+    private final NativeLiveRawNeighborEventIngress liveRawNeighborEvents;
     private final java.util.Map<UUID,NativeBehaviorIngress> behaviorSources = new java.util.HashMap<>();
     private final java.util.Map<UUID,NativeBehaviorSourcePump> behaviorPumps=new java.util.HashMap<>();
     private record PrivateMenuKey(UUID targetWorld,UUID viewer){}
@@ -68,6 +69,7 @@ final class NativeRenderRuntime {
     NativeRenderRuntime(String packSha1, Logger log, Plugin plugin, NativeRenderCatalog catalog) throws ReflectiveOperationException {
         this.log = log;
         this.plugin = plugin;
+        this.liveRawNeighborEvents = new NativeLiveRawNeighborEventIngress(plugin);
         this.catalog = catalog;
         if (catalog != null && !packSha1.equals(catalog.packSha1())) throw new IllegalArgumentException("Native catalog pack mismatch");
         pages = new NativeRenderPageSession(packSha1);
@@ -111,6 +113,7 @@ final class NativeRenderRuntime {
     }
 
     private void hideSubscriptions(UUID uuid) {
+        liveRawNeighborEvents.releaseViewer(uuid);
         Player player = Bukkit.getPlayer(uuid);
         for (BoundPage p : bound.values()) {
             p.viewers.remove(uuid);
@@ -239,12 +242,14 @@ final class NativeRenderRuntime {
 
     /** Explicit actual source layer event; includes source creations outside a loaded tile. */
     void markDirty(World world,int x,int y,int z,String originalCanonical) {
-        thread();dirty.mark(world.getUID(),x,y,z,originalCanonical);
+        thread();dirty.mark(world.getUID(),x,y,z,originalCanonical);liveRawNeighborEvents.changed(world,x,y,z);
     }
     /** Broad host physics events only invalidate active raw tile chunks; do not scan the world. */
     void markHostDirty(World world,int x,int y,int z){
         thread();if(!interested(world,x,z).isEmpty())dirty.mark(world.getUID(),x,y,z,null);
+        if(liveRawNeighborEvents.interested(world,x,y,z))liveRawNeighborEvents.changed(world,x,y,z);
     }
+    NativeLiveRawNeighborEventIngress liveRawNeighborEvents(){thread();return liveRawNeighborEvents;}
     int dirtyCount(String worldId) {thread();return dirty.count(UUID.fromString(worldId));}
     void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor){bindBehaviorSource(targetWorld,sourceWorld,lifetime,registry,resource,snapshotCursor,null);}
     void bindBehaviorSource(String targetWorld,String sourceWorld,String lifetime,String registry,String resource,long snapshotCursor,String completeSourceSnapshot){
@@ -938,7 +943,7 @@ final class NativeRenderRuntime {
     }
     void close() {
         behaviorPumps.values().forEach(NativeBehaviorSourcePump::close);behaviorPumps.clear();behaviorSources.clear();privateActors.values().forEach(dev.cim.hud.NativeMenuAsyncActor::close);privateActors.clear();privateMenuIO.shutdown();privateMenus.values().forEach(dev.cim.hud.NativeMenuCohortProjection::close);privateMenus.clear();
-        thread();movingScenes.close();
+        thread();liveRawNeighborEvents.close();movingScenes.close();
         for (String key : List.copyOf(bound.keySet())) release(key);
         for(UUID uuid:List.copyOf(ownedGuiEffects.keySet()))releaseGuiEffectIfOwned(uuid);
         ready.clear(); offered.clear(); catalogBindings.clear(); dirty.close(); activeRawTileChunks.clear(); tileChunkKeys.clear();

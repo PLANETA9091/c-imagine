@@ -714,6 +714,12 @@ public final class GalleryPlugin extends JavaPlugin implements Listener {
         return nativeRenderer;
     }
 
+    /** Only source-compiler admitted native raw cohorts subscribe. Ordinary
+     * gallery roots and non-native viewers keep the existing presentation. */
+    public NativeLiveRawNeighborEventIngress nativeRendererLiveRawNeighborEvents(){
+        return nativeRendererRequired().liveRawNeighborEvents();
+    }
+
     public int nativeRendererRegisterPage(String viewerUuid, String logicalKey, byte[] raw,
                                           int[] mutableRanges) throws Exception {
         return nativeRendererRequired().register(viewerUuid, logicalKey, raw, mutableRanges);

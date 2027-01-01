@@ -15,7 +15,15 @@ final class NativeRawSourceBridge {
 
     static String read(String worldId, String dimension, long revision, long certifiedLightRevision,
                        int[][] positions, String[] rawStates, int[] sky, int[] block) {
-        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Native raw source delta must use main thread");
+        return prepare(worldId,dimension,revision,certifiedLightRevision,positions,rawStates,sky,block).read();
+    }
+
+    /** Bukkit/world validation and immutable request construction occur on
+     * the owner thread. The read-only source RPC is serialized by the actual
+     * LiveProtocol.call monitor and may run on a bounded worker. */
+    static Prepared prepare(String worldId,String dimension,long revision,long certifiedLightRevision,
+                            int[][] positions,String[] rawStates,int[] sky,int[] block) {
+        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Native raw source snapshot must use main thread");
         UUID worldUuid = UUID.fromString(worldId);
         if (!worldUuid.toString().equals(worldId)) throw new IllegalArgumentException("Invalid world UUID");
         World world = Bukkit.getWorld(worldUuid);
@@ -56,7 +64,18 @@ final class NativeRawSourceBridge {
                .append('\t').append(sky[i] == -1 ? "-" : Integer.toString(sky[i]))
                .append('\t').append(block[i] == -1 ? "-" : Integer.toString(block[i]));
         }
-        String reply = entry.apply(out.toString());
+        return new Prepared(entry,out.toString(),worldId,dimension,nonce,revision,count);
+    }
+
+    static final class Prepared {
+        private final java.util.function.Function<String,String> entry;
+        private final String request,worldId,dimension,nonce;
+        private final long revision;private final int count;
+        private Prepared(java.util.function.Function<String,String> entry,String request,String worldId,String dimension,String nonce,long revision,int count){this.entry=entry;this.request=request;this.worldId=worldId;this.dimension=dimension;this.nonce=nonce;this.revision=revision;this.count=count;}
+        String read(){
+        if(LiveBridge.entry()!=entry)throw new IllegalStateException("Original source lifetime changed before raw read");
+        String reply = entry.apply(request);
+        if(LiveBridge.entry()!=entry)throw new IllegalStateException("Original source lifetime changed during raw read");
         if (reply == null || !reply.startsWith("{")) {
             throw new IllegalStateException("Original native raw delta refused");
         }
@@ -68,5 +87,6 @@ final class NativeRawSourceBridge {
             throw new IllegalStateException("Native source delta identity mismatch");
         }
         return reply;
+        }
     }
 }
