@@ -282,6 +282,14 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         mainThread();cache.publish(delta,sourceReceipt,(state,receipt)->{var plan=prepareOriginalRawOpticalFrame(group,state,optics,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
     }
 
+    /** Fresh exact source-compiled program palette. Keep the existing map
+     * and packet-frame identities; only the affected native bytes change. */
+    public NativeAuthenticatedRawOperationCohort.Result rebindOriginalOperationPrograms(String id,List<NativeAuthenticatedRawOperationCohort.Frame> source)throws Exception{
+        mainThread();Group g=group(id);var c=sourceOperationCohorts.get(id);
+        if(c==null||rankGeneration==null||!diagnostic)throw new IllegalArgumentException("Unknown source program rebind cohort");
+        return c.rebind(source,rankGeneration,session,d->send(g,d));
+    }
+
     /** Native stock fallback shadows are auxiliary packet-only displays.
      * Only the independently authorized source+target receiver ActiveFrame
      * may enter this route; historical source radius data alone is refused. */

@@ -44,6 +44,31 @@ public final class NativeAuthenticatedRawOperationCohort {
   }
   var result=new Result(keys.size(),active,changed,rectangles,wire,source);var plan=new NativeSourceFramePlan<>(scope.packSHA1,keys,prior,coords,bytes,result,()->{for(int i=0;i<keys.size();i++){String k=keys.get(i);current.put(k,newRows.get(k));revisions.put(k,prior.get(i)+(changedPages.get(i)?1:0));}pending=false;},()->pending=false,()->{pending=false;uncertain=true;});pending=true;return plan;
  }
+ /** Explicit new compiler generation for a source neighbor palette. This
+  * is not a normal edit bypass: all rows must already be admitted by the
+  * compiler, match the same source scope and existing physical roots. */
+ public Result rebind(List<Frame> next,NativeGikRankPaletteTransport.Generation generation,NativeRenderPageSession session,NativeRenderPageSession.Sink sink)throws Exception{
+  if(Thread.currentThread()!=owner||pending||uncertain)throw new IllegalStateException("Source cohort resync required");
+  if(next.size()!=current.size()||next.isEmpty()||!scope.packSHA1.equals(session.packSha1())||!scope.rankSHA256.equals(generation.rankPaletteSHA256())||!scope.tailSHA256.equals(generation.fixedTailSHA256()))throw new IllegalArgumentException("Incomplete/foreign original program rebind");
+  long source=next.getFirst().expected.sourceRevision;Map<String,Frame> rows=new LinkedHashMap<>();List<NativeRenderPageSession.ProgramRebind> replacements=new ArrayList<>();
+  int[] inverse=new int[256];Arrays.fill(inverse,-1);byte[] palette=generation.rankPalette();for(int i=0;i<192;i++)inverse[palette[i]&255]=i;
+  for(var f:next){var e=f.expected;var old=current.get(e.key);
+   if(old==null||rows.putIfAbsent(e.key,f)!=null||!scope.equals(e.scope)||source!=e.sourceRevision||source<=old.expected.sourceRevision||session.revision(e.key)!=revisions.get(e.key)||!Arrays.equals(session.snapshot(e.key).colors(),old.raw))throw new IllegalArgumentException("Stale original program rebind");
+   long[] a=footer(old.raw,inverse),b=footer(f.raw,inverse);
+   if(a[1]!=b[1]||a[1]!=4&&a[1]!=8||a[11]!=b[11]||a[12]!=b[12]||a[13]!=b[13])throw new IllegalArgumentException("Original physical root/mode change requires explicit carrier rebind");
+   replacements.add(new NativeRenderPageSession.ProgramRebind(e.key,revisions.get(e.key),f.raw,e.mutableRanges));
+  }
+  pending=true;try{
+   var deltas=session.replaceVerifiedPrograms(scope.packSHA1,replacements,sink);int rectangles=0,bytes=0,changed=0;
+   for(var d:deltas){revisions.put(d.key(),d.nextRevision());for(var p:d.patches()){rectangles++;bytes+=p.width()*p.height();}var old=current.get(d.key());var fresh=rows.get(d.key());for(int i=0;i<old.raw.length;i++)if(old.raw[i]!=fresh.raw[i])changed++;}
+   current.putAll(rows);return new Result(rows.size(),deltas.size(),changed,rectangles,bytes,source);
+  }catch(Exception|Error failure){uncertain=true;throw failure;}finally{pending=false;}
+ }
+ private static long[] footer(byte[] raw,int[] inverse){
+  long[] f=new long[40];long hash=0x811c9dc5L;
+  for(int i=0;i<40;i++){long v=0;for(int j=0;j<5;j++){int d=inverse[raw[15600+i*5+j]&255];if(d<0)throw new IllegalArgumentException("Source footer symbol");v=v*192+d;}if(v>0xffffffffL)throw new IllegalArgumentException("Source footer overflow");f[i]=v;if(i<39)hash=((hash^v)*0x01000193L)&0xffffffffL;}
+  if(f[0]!=0x4349474bL||f[39]!=hash||f[33]!=f[1])throw new IllegalArgumentException("Original program footer");return f;
+ }
  private static void digest(String s){if(s==null||!s.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Exact source digest required");}
  private static String sha(byte[] b){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}catch(NoSuchAlgorithmException e){throw new AssertionError(e);}}
 }

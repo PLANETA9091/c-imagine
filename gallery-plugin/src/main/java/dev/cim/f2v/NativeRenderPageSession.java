@@ -126,6 +126,32 @@ public final class NativeRenderPageSession {
         return p.revision;
     }
 
+    /** All affected source program banks rebind together at their original map IDs.
+     * Only the source-authority cohort in this package may call this entry. */
+    record ProgramRebind(String key,long expectedRevision,byte[] raw,int[] mutableRanges) {
+        ProgramRebind { raw=raw.clone(); mutableRanges=mutableRanges.clone(); }
+    }
+    synchronized List<Delta> replaceVerifiedPrograms(String pack,List<ProgramRebind> replacements,Sink sink)throws Exception {
+        if(!packSha1.equals(pack)||replacements.isEmpty())throw new IllegalArgumentException("Unqualified native program cohort");
+        Map<String,ProgramRebind> pending=new LinkedHashMap<>();
+        Map<String,BitSet> masks=new LinkedHashMap<>();
+        List<Delta> deltas=new ArrayList<>();
+        for(var r:replacements){
+            var p=require(r.key);if(pending.putIfAbsent(r.key,r)!=null||r.raw.length!=PAGE_BYTES||
+                p.revision!=r.expectedRevision||p.revision==Long.MAX_VALUE)throw new IllegalArgumentException("Native program rebind revision/extent mismatch");
+            var mask=mutableBits(r.mutableRanges);masks.put(r.key,mask);
+            if(!Arrays.equals(p.raw,r.raw)||!p.mutable.equals(mask)){
+                var diff=checkedDifference(p.raw,r.raw,null,-1,-1);
+                deltas.add(new Delta(r.key,p.mapId,p.revision,p.revision+1,diff.patches));
+            }
+        }
+        // One exact native bundle; never remove a carrier or publish a stale
+        // neighbor program while another new generation is already visible.
+        var immutable=List.copyOf(deltas);sink.send(immutable);
+        for(var d:immutable){var p=require(d.key);p.raw=pending.get(d.key).raw;p.mutable=masks.get(d.key);p.revision=d.nextRevision;}
+        return immutable;
+    }
+
     public synchronized void remove(String key) {
         Page p = pages.remove(key);
         if (p != null) ids.remove(p.mapId);
