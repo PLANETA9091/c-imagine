@@ -1,0 +1,48 @@
+package dev.cim.f2v;
+import java.security.*;
+import java.util.*;
+
+/** Shared transport for source-compiler-authenticated rank-native raw programs.
+ * Program semantics are qualified upstream by the actual source compiler, not
+ * inferred from mod names here. Unchanged dependencies keep their native IDs
+ * and do not send a packet merely because another source root changed. This
+ * class does not admit production visibility or solve any visual operation. */
+public final class NativeAuthenticatedRawOperationCohort {
+ public record Scope(UUID sourceLifetime,String registrySHA256,String packSHA1,String rankSHA256,String tailSHA256,UUID targetWorld,UUID targetViewer){
+  public Scope{Objects.requireNonNull(sourceLifetime);Objects.requireNonNull(targetWorld);Objects.requireNonNull(targetViewer);digest(registrySHA256);digest(rankSHA256);digest(tailSHA256);if(!packSHA1.matches("[0-9a-f]{40}"))throw new IllegalArgumentException("Exact source pack required");}
+ }
+ public record Expected(Scope scope,String key,long sourceRevision,String rawSHA256,String immutableSHA256,String compilerReceiptSHA256,int[] mutableRanges){
+  public Expected{Objects.requireNonNull(scope);if(key==null||key.isBlank()||sourceRevision<0)throw new IllegalArgumentException("Exact source lease and revision required");digest(rawSHA256);digest(immutableSHA256);digest(compilerReceiptSHA256);mutableRanges=normalize(mutableRanges);bits(mutableRanges);}
+  @Override public int[] mutableRanges(){return mutableRanges.clone();}
+ }
+ public static final class Frame{
+  private final Expected expected;private final byte[] raw;private final BitSet mutable;
+  private Frame(Expected e,byte[] raw){expected=e;this.raw=raw.clone();mutable=bits(e.mutableRanges);}
+  public Expected expected(){return expected;}public byte[] snapshot(){return raw.clone();}public int[] mutableRanges(){return expected.mutableRanges();}
+ }
+ public static Frame admit(Expected expected,byte[] rankNativeRaw,byte[] exactCompilerReceipt,NativeGikRankPaletteTransport.Generation generation){
+  var e=Objects.requireNonNull(expected);var g=Objects.requireNonNull(generation);
+  if(rankNativeRaw.length!=16384||!sha(rankNativeRaw).equals(e.rawSHA256)||!sha(exactCompilerReceipt).equals(e.compilerReceiptSHA256)||!g.rankPaletteSHA256().equals(e.scope.rankSHA256)||!g.fixedTailSHA256().equals(e.scope.tailSHA256)||!sha(Arrays.copyOfRange(rankNativeRaw,15800,16120)).equals(e.scope.tailSHA256))throw new IllegalArgumentException("Original source raw/receipt/rank generation mismatch");
+  byte[] palette=g.rankPalette();boolean[] accepted=new boolean[256];for(byte b:palette)accepted[b&255]=true;
+  for(int i=0;i<15800;i++)if(!accepted[rankNativeRaw[i]&255])throw new IllegalArgumentException("Noncanonical source raw symbol");
+  for(int i=16120;i<16384;i++)if(rankNativeRaw[i]!=palette[0])throw new IllegalArgumentException("Source raw immutable padding mismatch");
+  if(!immutableDigest(rankNativeRaw,e.mutableRanges).equals(e.immutableSHA256))throw new IllegalArgumentException("Original immutable source program differs");
+  return new Frame(e,rankNativeRaw);
+ }
+ public static String immutableDigest(byte[] raw,int[] ranges){if(raw.length!=16384)throw new IllegalArgumentException("Source raw extent");BitSet b=bits(ranges);byte[] q=raw.clone();for(int i=b.nextSetBit(0);i>=0;i=b.nextSetBit(i+1))q[i]=0;return sha(q);}
+ private static int[] normalize(int[] r){if(r.length%2!=0)throw new IllegalArgumentException("Source mutable extent");int[][] pair=new int[r.length/2][2];for(int i=0;i<pair.length;i++){pair[i][0]=r[2*i];pair[i][1]=r[2*i+1];}Arrays.sort(pair,Comparator.comparingInt(a->a[0]));int[] out=new int[r.length];for(int i=0;i<pair.length;i++){out[i*2]=pair[i][0];out[i*2+1]=pair[i][1];}return out;}
+ private static BitSet bits(int[] ranges){if(ranges.length%2!=0)throw new IllegalArgumentException("Source mutable extent");BitSet b=new BitSet(16384);for(int i=0;i<ranges.length;i+=2){int a=ranges[i],z=ranges[i+1];if(a<0||a>=z||z>15800||!b.get(a,z).isEmpty())throw new IllegalArgumentException("Source mutable range overlaps or touches rank tail");b.set(a,z);}return b;}
+ public record Result(int pages,int changedPages,int changedSymbols,int rectangles,int bytes,long sourceRevision){}
+ private final Scope scope;private final Thread owner=Thread.currentThread();private final LinkedHashMap<String,Frame> current=new LinkedHashMap<>();private final Map<String,Long> revisions=new HashMap<>();private boolean pending,uncertain;
+ public NativeAuthenticatedRawOperationCohort(List<Frame> initial){if(initial.isEmpty()||initial.size()>256)throw new IllegalArgumentException("Source cohort extent");scope=initial.getFirst().expected.scope;long source=initial.getFirst().expected.sourceRevision;for(var f:initial){if(!scope.equals(f.expected.scope)||f.expected.sourceRevision!=source||current.putIfAbsent(f.expected.key,f)!=null)throw new IllegalArgumentException("Mixed initial original source frame");revisions.put(f.expected.key,0L);}}
+ public NativeSourceFramePlan<Result> prepare(List<Frame> next){
+  if(Thread.currentThread()!=owner||pending||uncertain)throw new IllegalStateException("Source cohort resync required");if(next.size()!=current.size()||next.isEmpty())throw new IllegalArgumentException("Incomplete original source frame");
+  long source=next.getFirst().expected.sourceRevision;List<String> keys=new ArrayList<>();List<Long> prior=new ArrayList<>();List<int[]> coords=new ArrayList<>();List<byte[][]> bytes=new ArrayList<>();List<Boolean> changedPages=new ArrayList<>();Map<String,Frame> newRows=new LinkedHashMap<>();int changed=0,rectangles=0,wire=0,active=0;
+  for(var f:next){var e=f.expected;var old=current.get(e.key);if(old==null||newRows.putIfAbsent(e.key,f)!=null||!scope.equals(e.scope)||source!=e.sourceRevision||source<=old.expected.sourceRevision||!old.expected.immutableSHA256.equals(e.immutableSHA256)||!Arrays.equals(old.expected.mutableRanges,e.mutableRanges))throw new IllegalArgumentException("Source revision or immutable program mismatch");
+   var diff=NativeRenderPageSession.checkedDifference(old.raw,f.raw,old.mutable,-1,-1);changed+=diff.changed();var pp=diff.patches();boolean modified=!pp.isEmpty();if(modified)active++;changedPages.add(modified);int[] rc=new int[pp.size()*4];byte[][] raw=new byte[pp.size()][];for(int j=0;j<pp.size();j++){var p=pp.get(j);rc[j*4]=p.x();rc[j*4+1]=p.y();rc[j*4+2]=p.width();rc[j*4+3]=p.height();raw[j]=p.colors();wire+=raw[j].length;}rectangles+=pp.size();keys.add(e.key);prior.add(revisions.get(e.key));coords.add(rc);bytes.add(raw);
+  }
+  var result=new Result(keys.size(),active,changed,rectangles,wire,source);var plan=new NativeSourceFramePlan<>(scope.packSHA1,keys,prior,coords,bytes,result,()->{for(int i=0;i<keys.size();i++){String k=keys.get(i);current.put(k,newRows.get(k));revisions.put(k,prior.get(i)+(changedPages.get(i)?1:0));}pending=false;},()->pending=false,()->{pending=false;uncertain=true;});pending=true;return plan;
+ }
+ private static void digest(String s){if(s==null||!s.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Exact source digest required");}
+ private static String sha(byte[] b){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}catch(NoSuchAlgorithmException e){throw new AssertionError(e);}}
+}

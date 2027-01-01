@@ -27,6 +27,8 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private final Map<String,Group> groups=new LinkedHashMap<>();
     private final Set<UUID> ready=new HashSet<>();
     private final Map<String,NativeParticleSourceCohort> particleCohorts=new LinkedHashMap<>();
+    private final Map<String,NativeAuthenticatedRawOperationCohort> sourceOperationCohorts=new LinkedHashMap<>();
+    private final Map<String,NativeGikGroupedActorCohort> groupedActorCohorts=new LinkedHashMap<>();
     private NativeRenderPageSession session;
     private NativeCompactPacketAccess nativePackets;
     private String packSha1;
@@ -218,6 +220,37 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         return g.scene.publish(input,(pack,keys,revs,rect,bytes)->publishRaw(g,pack,keys,revs,rect,bytes));
     }
 
+    /** Exact source grouped forest maps share one MapId per actor while
+     * retaining every independently witnessed physical source anchor. */
+    public Map<String,Integer> registerOriginalGroupedActors(World world,UUID viewer,String group,List<NativeGikGroupedActorCohort.Frame> source)throws Exception{
+        mainThread();if(!diagnostic||source.isEmpty())throw new IllegalArgumentException("No admitted original grouped actor source");
+        var cohort=new NativeGikGroupedActorCohort(packSha1,source);List<Initial> in=new ArrayList<>();Map<String,List<CarrierAnchor>> anchors=new LinkedHashMap<>();
+        for(var f:source){var e=f.expected();if(!packSha1.equals(e.packSha1())||!world.getUID().equals(e.targetWorld())||!viewer.equals(e.targetViewer())||f.liveAdaptiveClockAdmitted())throw new IllegalArgumentException("Foreign original grouped actor target scope");
+            // Native forest roots have their own exact geometry directory. Never endpoint-compress it.
+            var descriptor=rankGeneration==null?null:rankGeneration.transcode(f.snapshot(),f.originalMapSHA256());
+            in.add(new Initial(e.key(),descriptor==null?f.snapshot():descriptor.nativeMap(),f.mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL,descriptor));
+            anchors.put(e.key(),f.anchors().stream().map(a->new CarrierAnchor(a.x(),a.y(),a.z(),a.face())).toList());
+        }
+        var ids=register(world,viewer,group,in,null,null,null);
+        try{attachAdmittedCarrierCohorts(group,anchors);groupedActorCohorts.put(group,cohort);return ids;}catch(Exception invalid){release(group);throw invalid;}
+    }
+    public NativeSourceFramePlan<NativeGikGroupedActorCohort.Result> prepareOriginalGroupedActorFrame(String group,List<NativeGikGroupedActorCohort.Frame> rows){
+        mainThread();var c=groupedActorCohorts.get(group);if(c==null)throw new IllegalArgumentException("Unknown original grouped actor source cohort");return c.prepare(rows);
+    }
+
+    /** Shared authenticated source-compiler raw operation pages. This local
+     * diagnostic interface is not a production semantic or visibility gate. */
+    public Map<String,Integer> registerOriginalOperationCohort(World world,UUID viewer,String group,List<NativeAuthenticatedRawOperationCohort.Frame> source)throws Exception{
+        mainThread();if(!diagnostic||rankGeneration==null||source.isEmpty())throw new IllegalArgumentException("No admitted source operation rank generation");
+        var cohort=new NativeAuthenticatedRawOperationCohort(source);List<Initial> in=new ArrayList<>();
+        for(var f:source){var e=f.expected();var scope=e.scope();if(!world.getUID().equals(scope.targetWorld())||!viewer.equals(scope.targetViewer())||!packSha1.equals(scope.packSHA1())||!rankGeneration.rankPaletteSHA256().equals(scope.rankSHA256())||!rankGeneration.fixedTailSHA256().equals(scope.tailSHA256()))throw new IllegalArgumentException("Foreign original source operation generation");
+            in.add(new Initial(e.key(),f.snapshot(),f.mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL,null));}
+        var ids=register(world,viewer,group,in,null,null,null);sourceOperationCohorts.put(group,cohort);return ids;
+    }
+    public NativeSourceFramePlan<NativeAuthenticatedRawOperationCohort.Result> prepareOriginalOperationFrame(String group,List<NativeAuthenticatedRawOperationCohort.Frame> rows){
+        mainThread();var c=sourceOperationCohorts.get(group);if(c==null)throw new IllegalArgumentException("Unknown original source operation cohort");return c.prepare(rows);
+    }
+
     /** Original source particle pages are already authenticated rank-native
      * bytes, not CIJ1 geometry. Explicit source admission only; compatible
      * historic captures remain dormant. Never reinterpret them through the
@@ -282,7 +315,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     /** Subscribe another same-world viewer without reallocating pages. */
     public void subscribe(String id,UUID who)throws Exception{
         Group g=group(id);Player p=viewer(who,g.world);if(g.viewers.contains(who))return;
-        if(particleCohorts.containsKey(id))throw new IllegalArgumentException("Original particle clock/viewer requires a separate authenticated binding");
+        if(particleCohorts.containsKey(id)||sourceOperationCohorts.containsKey(id)||groupedActorCohorts.containsKey(id))throw new IllegalArgumentException("Original particle clock/viewer requires a separate authenticated binding");
         List<Object> packets=new ArrayList<>();
         for(String k:g.keys)packets.add(nativePackets.packet(session.mapId(k),session.snapshot(k)));
         for(String k:g.keys)for(var f:require(k).frames){packets.add(f.spawn());packets.add(f.metadata());}
@@ -290,22 +323,32 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     /** Fixed proxy is only a generic native map carrier; never a collision
      * replacement and never an automatically guessed source model. */
+    record CarrierAnchor(int x,int y,int z,String face){}
     public UUID attachCarrier(String id,String key,int x,int y,int z,String face)throws Exception{
-        mainThread();Group g=group(id);Page p=require(key);
-        if(!g.keys.contains(key)||p.kind!=NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL||!diagnostic||!p.frames.isEmpty()||
-            Math.abs((long)x)>30000000L||Math.abs((long)z)>30000000L||y<g.world.getMinHeight()||y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(face))
-            throw new IllegalArgumentException("Unqualified compact source native presentation");
-        NativeCompactPacketAccess.PacketCarrier f;
-        if(p.nativeData==null)f=nativePackets.packetFrame(g.world,x,y,z,face,session.mapId(key));
-        else{ItemStack stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);f=nativePackets.packetFrame(g.world,x,y,z,face,stack);}
-        Object bundle=nativePackets.bundle(List.of(f.spawn(),f.metadata()));
-        p.frames.add(f);
-        for(UUID who:List.copyOf(g.viewers)){
-            Player player=Bukkit.getPlayer(who);
-            if(player==null||!player.isOnline()||!ready.contains(who)||!g.world.equals(player.getWorld())){g.viewers.remove(who);continue;}
-            try{nativePackets.send(player,bundle);}catch(Exception failed){removeViewer(who);}
+        return attachAdmittedCarrierCohort(id,key,List.of(new CarrierAnchor(x,y,z,face))).getFirst();
+    }
+    /** Shared packet map may have more than one physical carrier only when a
+     * compiler admission adapter supplies the complete exact anchor cohort.
+     * No public unqualified multi-frame attach. One map revision, one native
+     * spawn/metadata bundle, separately tracked native frame UUIDs. */
+    private List<UUID> attachAdmittedCarrierCohort(String id,String key,List<CarrierAnchor> anchors)throws Exception{
+        return attachAdmittedCarrierCohorts(id,Map.of(key,anchors)).get(key);
+    }
+    private Map<String,List<UUID>> attachAdmittedCarrierCohorts(String id,Map<String,List<CarrierAnchor>> source)throws Exception{
+        mainThread();Group g=group(id);if(source.isEmpty())throw new IllegalArgumentException("Empty native carrier cohort");
+        Set<CarrierAnchor> unique=new HashSet<>();long count=0;
+        for(var e:source.entrySet()){
+            Page p=require(e.getKey());var anchors=List.copyOf(e.getValue());if(!g.keys.contains(e.getKey())||p.kind!=NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL||!diagnostic||!p.frames.isEmpty()||anchors.isEmpty()||anchors.size()>256)throw new IllegalArgumentException("Unqualified compact source native presentation cohort");
+            for(var a:anchors)if(!unique.add(a)||Math.abs((long)a.x)>30000000L||Math.abs((long)a.z)>30000000L||a.y<g.world.getMinHeight()||a.y>=g.world.getMaxHeight()||!Set.of("UP","DOWN","NORTH","SOUTH","EAST","WEST").contains(a.face))throw new IllegalArgumentException("Unqualified exact source native carrier anchor");count+=anchors.size();
         }
-        return f.uuid();
+        nativePackets.requireCoherentPacketCount(2L*count);
+        Map<String,List<NativeCompactPacketAccess.PacketCarrier>> frames=new LinkedHashMap<>();List<Object> packets=new ArrayList<>();Set<Integer> ids=new HashSet<>();Set<UUID> uuids=new HashSet<>();
+        for(var e:source.entrySet()){Page p=require(e.getKey());ItemStack stack=null;if(p.nativeData!=null){stack=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)stack.getItemMeta();meta.setMapView(p.map);stack.setItemMeta(meta);}List<NativeCompactPacketAccess.PacketCarrier> row=new ArrayList<>();
+            for(var a:e.getValue()){var f=stack==null?nativePackets.packetFrame(g.world,a.x,a.y,a.z,a.face,session.mapId(e.getKey())):nativePackets.packetFrame(g.world,a.x,a.y,a.z,a.face,stack);if(!ids.add(f.id())||!uuids.add(f.uuid()))throw new IllegalStateException("Duplicate native frame identity");row.add(f);packets.add(f.spawn());packets.add(f.metadata());}frames.put(e.getKey(),row);
+        }
+        Object bundle=nativePackets.bundle(packets);for(var e:frames.entrySet())require(e.getKey()).frames.addAll(e.getValue());
+        for(UUID who:List.copyOf(g.viewers)){Player player=Bukkit.getPlayer(who);if(player==null||!player.isOnline()||!ready.contains(who)||!g.world.equals(player.getWorld())){g.viewers.remove(who);continue;}try{nativePackets.send(player,bundle);}catch(Exception failed){removeViewer(who);}}
+        Map<String,List<UUID>> result=new LinkedHashMap<>();for(var e:frames.entrySet())result.put(e.getKey(),e.getValue().stream().map(NativeCompactPacketAccess.PacketCarrier::uuid).toList());return Map.copyOf(result);
     }
 
     public NativeCompactActorCohort.Result updateOriginalActors(String id,List<NativeCompactActorCohort.Input> update)throws Exception{
@@ -346,7 +389,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         }if(p.nativeData!=null)nativePackets.dirty(p.nativeData);}
     }
     public void release(String id){
-        Group g=groups.remove(id);if(g==null)return;particleCohorts.remove(id);if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
+        Group g=groups.remove(id);if(g==null)return;particleCohorts.remove(id);sourceOperationCohorts.remove(id);groupedActorCohorts.remove(id);if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
         for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g);}
         for(String k:g.keys){pages.remove(k);session.remove(k);}
     }

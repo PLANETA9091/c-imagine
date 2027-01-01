@@ -47,7 +47,7 @@ public final class NativeSourceFramePlan<R> {
    Objects.requireNonNull(sink);String pack=Objects.requireNonNull(plans.getFirst()).pack;
    for(var p:plans){Objects.requireNonNull(p);p.requireOpen();if(!owners.add(p)||!pack.equals(p.pack)||p.keys.length==0||p.keys.length!=p.revisions.length||p.keys.length!=p.rectangles.length||p.keys.length!=p.bytes.length)throw new IllegalArgumentException("Mixed renderer generation or invalid plan extent");
     for(int i=0;i<p.keys.length;i++){
-     if(!seen.add(p.keys[i])||p.revisions[i]<0||p.revisions[i]==Long.MAX_VALUE||p.rectangles[i].length!=4*p.bytes[i].length||p.bytes[i].length==0)throw new IllegalArgumentException("Duplicate/invalid original source update");
+     if(!seen.add(p.keys[i])||p.revisions[i]<0||p.revisions[i]==Long.MAX_VALUE||p.rectangles[i].length!=4*p.bytes[i].length)throw new IllegalArgumentException("Duplicate/invalid original source update");
      for(int j=0;j<p.bytes[i].length;j++)new NativeRenderPageSession.Patch(p.rectangles[i][4*j],p.rectangles[i][4*j+1],p.rectangles[i][4*j+2],p.rectangles[i][4*j+3],p.bytes[i][j]);
      key.add(p.keys[i]);prior.add(p.revisions[i]);rect.add(p.rectangles[i].clone());raw.add(Arrays.stream(p.bytes[i]).map(byte[]::clone).toArray(byte[][]::new));
     }
@@ -55,7 +55,7 @@ public final class NativeSourceFramePlan<R> {
    long[] expected=prior.stream().mapToLong(Long::longValue).toArray();
    sent=true;long[] ack=sink.publish(pack,key.toArray(String[]::new),expected.clone(),rect.toArray(int[][]::new),raw.toArray(byte[][][]::new));
    if(ack==null||ack.length!=expected.length)throw new IllegalStateException("Incomplete native frame ACK");
-   for(int i=0;i<ack.length;i++)if(ack[i]!=expected[i]+1)throw new IllegalStateException("Incorrect native frame ACK revision");
+   for(int i=0;i<ack.length;i++)if(ack[i]!=expected[i]+(raw.get(i).length==0?0:1))throw new IllegalStateException("Incorrect native frame ACK revision");
    for(var p:plans){p.commit.run();p.open=false;}
   }catch(Exception e){for(var p:new LinkedHashSet<>(plans))if(p!=null&&p.open){if(sent)p.fail();else if(Thread.currentThread()==p.owner)p.abandon();}throw e;}
  }
