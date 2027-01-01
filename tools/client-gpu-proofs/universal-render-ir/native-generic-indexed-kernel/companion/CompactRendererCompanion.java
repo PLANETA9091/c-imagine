@@ -29,6 +29,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     private final Map<String,NativeParticleSourceCohort> particleCohorts=new LinkedHashMap<>();
     private final Map<String,NativeAuthenticatedRawOperationCohort> sourceOperationCohorts=new LinkedHashMap<>();
     private final Map<String,NativeGikGroupedActorCohort> groupedActorCohorts=new LinkedHashMap<>();
+    private final Map<String,Map<NativeDisplayShadowAdmission.Actor,NativeCompactShadowPackets.Carrier>> stockShadows=new LinkedHashMap<>();
     private NativeRenderPageSession session;
     private NativeCompactPacketAccess nativePackets;
     private String packSha1;
@@ -81,10 +82,12 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     private void removeViewer(UUID id){
         ready.remove(id);Player p=Bukkit.getPlayer(id);
-        for(var g:groups.values())if(g.viewers.remove(id)&&p!=null&&p.isOnline()&&p.getWorld().equals(g.world))removeClientFrames(p,g);
+        for(var e:groups.entrySet()){Group g=e.getValue();if(g.viewers.remove(id)&&p!=null&&p.isOnline()&&p.getWorld().equals(g.world))removeClientFrames(p,g,e.getKey());}
     }
-    private void removeClientFrames(Player p,Group g){
-        int[] ids=g.keys.stream().flatMap(k->require(k).frames.stream()).mapToInt(NativeCompactPacketAccess.PacketCarrier::id).toArray();
+    private void removeClientFrames(Player p,Group g,String group){
+        var body=g.keys.stream().flatMap(k->require(k).frames.stream()).mapToInt(NativeCompactPacketAccess.PacketCarrier::id);
+        var shadows=stockShadows.getOrDefault(group,Map.of()).values().stream().mapToInt(NativeCompactShadowPackets.Carrier::id);
+        int[] ids=java.util.stream.IntStream.concat(body,shadows).toArray();
         if(ids.length!=0)try{nativePackets.send(p,nativePackets.remove(ids));}catch(Exception ignored){/* no additional actor packet can be trusted after disconnect */ }
     }
     private Player viewer(UUID id,World w){
@@ -279,6 +282,27 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         mainThread();cache.publish(delta,sourceReceipt,(state,receipt)->{var plan=prepareOriginalRawOpticalFrame(group,state,optics,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
     }
 
+    /** Native stock fallback shadows are auxiliary packet-only displays.
+     * Only the independently authorized source+target receiver ActiveFrame
+     * may enter this route; historical source radius data alone is refused. */
+    public void registerOriginalHeldShadows(String group,long verifiedTargetWorldRevision,List<NativeDisplayShadowAdmission.ActiveFrame> frames)throws Exception{
+        mainThread();Group g=group(group);if(stockShadows.containsKey(group)||frames.isEmpty()||!diagnostic)throw new IllegalArgumentException("Original source shadow cohort already active or absent");
+        var admitted=qualifiedHeldShadows(g,verifiedTargetWorldRevision,frames);Map<NativeDisplayShadowAdmission.Actor,NativeCompactShadowPackets.Carrier> carriers=new LinkedHashMap<>();List<Object> packets=new ArrayList<>();
+        for(var e:admitted.entrySet()){var carrier=NativeCompactShadowPackets.create(g.world,shadowInput(e.getValue()));carriers.put(e.getKey(),carrier);packets.add(carrier.spawn());packets.add(carrier.metadata());}
+        var bundle=nativePackets.bundle(packets);stockShadows.put(group,carriers);for(UUID who:List.copyOf(g.viewers))try{nativePackets.send(viewer(who,g.world),bundle);}catch(Exception failed){removeViewer(who);throw failed;}
+    }
+    public void updateOriginalHeldShadows(String group,long verifiedTargetWorldRevision,List<NativeDisplayShadowAdmission.ActiveFrame> frames)throws Exception{
+        mainThread();Group g=group(group);var carriers=stockShadows.get(group);if(carriers==null)throw new IllegalArgumentException("Original source shadow lifetime absent");var admitted=qualifiedHeldShadows(g,verifiedTargetWorldRevision,frames);if(!carriers.keySet().equals(admitted.keySet()))throw new IllegalArgumentException("Original source shadow lifetime coverage changed; explicit rebind required");
+        List<Object> packets=new ArrayList<>();for(var e:admitted.entrySet())packets.addAll(NativeCompactShadowPackets.update(carriers.get(e.getKey()),shadowInput(e.getValue())));var bundle=nativePackets.bundle(packets);for(UUID who:List.copyOf(g.viewers))try{nativePackets.send(viewer(who,g.world),bundle);}catch(Exception failed){removeViewer(who);throw failed;}
+    }
+    private Map<NativeDisplayShadowAdmission.Actor,NativeDisplayShadowAdmission.ActiveFrame> qualifiedHeldShadows(Group g,long rev,List<NativeDisplayShadowAdmission.ActiveFrame> frames){
+        if(g.scene==null||g.viewers.size()!=1)throw new IllegalArgumentException("Original shadow receiver requires exact individual native scene/viewer");var who=g.viewers.iterator().next();var body=g.scene.frames().values();Map<NativeDisplayShadowAdmission.Actor,NativeDisplayShadowAdmission.ActiveFrame> out=new LinkedHashMap<>();
+        for(var f:frames){var e=f.binding();var a=f.source().actor();boolean member=body.stream().anyMatch(p->{var x=p.actor();return p.sourceFrame()==f.source().sourceFrame()&&x.sourceUUID().equals(a.sourceUUID())&&x.sourceLifetime().equals(a.sourceLifetime())&&x.nativeTypeId()==a.nativeTypeId()&&x.sourceRuntimeId()==a.sourceRuntimeId();});
+            if(!member||!e.targetViewer().equals(who)||!e.targetWorld().equals(g.world.getUID())||e.targetWorldRevision()!=rev||out.putIfAbsent(a,f)!=null)throw new IllegalArgumentException("Foreign original shadow actor/receiver/frame lifetime");}
+        return out;
+    }
+    private NativeCompactShadowPackets.Input shadowInput(NativeDisplayShadowAdmission.ActiveFrame f){var p=f.targetPosition();return new NativeCompactShadowPackets.Input(p.x(),p.y(),p.z(),f.radius(),f.strength(),0,0);}
+
     /** Original source particle pages are already authenticated rank-native
      * bytes, not CIJ1 geometry. Explicit source admission only; compatible
      * historic captures remain dormant. Never reinterpret them through the
@@ -343,7 +367,7 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     /** Subscribe another same-world viewer without reallocating pages. */
     public void subscribe(String id,UUID who)throws Exception{
         Group g=group(id);Player p=viewer(who,g.world);if(g.viewers.contains(who))return;
-        if(particleCohorts.containsKey(id)||sourceOperationCohorts.containsKey(id)||groupedActorCohorts.containsKey(id))throw new IllegalArgumentException("Original particle clock/viewer requires a separate authenticated binding");
+        if(particleCohorts.containsKey(id)||sourceOperationCohorts.containsKey(id)||groupedActorCohorts.containsKey(id)||stockShadows.containsKey(id))throw new IllegalArgumentException("Original particle clock/viewer requires a separate authenticated binding");
         List<Object> packets=new ArrayList<>();
         for(String k:g.keys)packets.add(nativePackets.packet(session.mapId(k),session.snapshot(k)));
         for(String k:g.keys)for(var f:require(k).frames){packets.add(f.spawn());packets.add(f.metadata());}
@@ -420,8 +444,8 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
     }
     public void release(String id){
         Group g=groups.remove(id);if(g==null)return;particleCohorts.remove(id);sourceOperationCohorts.remove(id);groupedActorCohorts.remove(id);if(g.actors!=null)g.actors.retire();if(g.connected!=null)g.connected.retire();if(g.scene!=null)g.scene.retire();
-        for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g);}
-        for(String k:g.keys){pages.remove(k);session.remove(k);}
+        for(UUID who:g.viewers){Player player=Bukkit.getPlayer(who);if(player!=null&&player.isOnline()&&player.getWorld().equals(g.world))removeClientFrames(player,g,id);}
+        stockShadows.remove(id);for(String k:g.keys){pages.remove(k);session.remove(k);}
     }
     @Override public void onDisable(){for(String id:List.copyOf(groups.keySet()))release(id);ready.clear();}
 }
