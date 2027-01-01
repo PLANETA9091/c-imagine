@@ -16,9 +16,12 @@ import org.bukkit.plugin.Plugin;
  * This ingress is deliberately separate from legacy per-center visual queries.
  */
 public final class NativeLiveRawNeighborIngress {
-    public record Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount,String runtimeRegistrySHA256) {
-        public Identity {Objects.requireNonNull(world);Objects.requireNonNull(lifetime);if(!"minecraft:overworld".equals(dimension)||registrySHA256==null||!registrySHA256.matches("[a-f0-9]{64}")||registryCount<1||registryCount>131071||runtimeRegistrySHA256==null||!runtimeRegistrySHA256.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Unbound source registry/dimension");}
-        public Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount){this(world,dimension,lifetime,registrySHA256,registryCount,registrySHA256);}
+    public record Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount,String runtimeRegistrySHA256,NativeRenderRegistryFingerprint.Crosswalk crosswalk) {
+        public Identity {Objects.requireNonNull(world);Objects.requireNonNull(lifetime);if(!"minecraft:overworld".equals(dimension)||registrySHA256==null||!registrySHA256.matches("[a-f0-9]{64}")||registryCount<1||registryCount>131071||runtimeRegistrySHA256==null||!runtimeRegistrySHA256.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Unbound source registry/dimension");if(crosswalk!=null&&(!runtimeRegistrySHA256.equals(crosswalk.runtimeSHA256())||!registrySHA256.equals(crosswalk.compilerRegistrySHA256())||registryCount!=crosswalk.count()))throw new IllegalArgumentException("Foreign original source/client crosswalk");}
+        public Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount){this(world,dimension,lifetime,registrySHA256,registryCount,registrySHA256,null);}
+        public Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount,String runtimeRegistrySHA256){this(world,dimension,lifetime,registrySHA256,registryCount,runtimeRegistrySHA256,null);}
+        public Identity(UUID world,String dimension,UUID lifetime,NativeRenderRegistryFingerprint.Crosswalk crosswalk){this(world,dimension,lifetime,crosswalk.compilerRegistrySHA256(),crosswalk.count(),crosswalk.runtimeSHA256(),crosswalk);}
+        int compilerNativeId(int runtimeId,String canonical){if(crosswalk==null)throw new IllegalStateException("Exact source/client registry crosswalk required");return crosswalk.compilerNativeId(runtimeId,canonical);}
     }
     public record Receipt(NativeRawNeighborFactCache.Delta delta,byte[] exactSourceReceipt) {
         public Receipt {exactSourceReceipt=exactSourceReceipt.clone();}
@@ -40,7 +43,7 @@ public final class NativeLiveRawNeighborIngress {
         Receipt read(){return decodeStaticReply(id,previousRevision,revision,sourceTick,changed,original.read());}
     }
     static Prepared prepareStaticChanges(Plugin plugin,Identity id,long previousRevision,long revision,long sourceTick,Set<NativeRawNeighborOperation.Position> changed){
-        if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Source owner thread required");
+        if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Source owner thread required");if(id.crosswalk()==null)throw new IllegalStateException("Exact source/client registry crosswalk required");
         World world=Bukkit.getWorld(id.world());if(world==null||!world.getKey().toString().equals(id.dimension()))throw new IllegalArgumentException("Source world is unavailable");
         if(changed.isEmpty()||changed.size()>256)throw new IllegalArgumentException("Source change cohort extent");
         var ordered=new ArrayList<>(changed);ordered.sort(Comparator.comparingInt(NativeRawNeighborOperation.Position::x).thenComparingInt(NativeRawNeighborOperation.Position::y).thenComparingInt(NativeRawNeighborOperation.Position::z));
@@ -72,7 +75,7 @@ public final class NativeLiveRawNeighborIngress {
             var row=elem.getAsJsonObject();var pos=row.getAsJsonArray("pos");if(pos.size()!=3)throw new IllegalArgumentException("Source cell position");
             var p=new NativeRawNeighborOperation.Position(pos.get(0).getAsInt(),pos.get(1).getAsInt(),pos.get(2).getAsInt());
             int nativeId=row.get("nativeStateId").getAsInt();String authority=row.get("stateAuthority").getAsString();
-            if(!expected.contains(p)||nativeId<0||nativeId>=id.registryCount()||!row.get("known").getAsBoolean()||row.get("state").getAsString().isBlank()||!Set.of("original-tracked-source","caller-raw-state-exact-original-registry").contains(authority)||row.get("needsNativeContext").getAsBoolean()||row.get("hasBlockEntity").getAsBoolean()||row.get("hasDynamicLightEmission").getAsBoolean()||!row.get("sky").isJsonNull()||!row.get("block").isJsonNull()||facts.putIfAbsent(p,new NativeRawNeighborOperation.Fact(nativeId+1,null))!=null)throw new IllegalArgumentException("Unresolved original state/material context");
+            if(!expected.contains(p)||nativeId<0||nativeId>=id.registryCount()||!row.get("known").getAsBoolean()||row.get("state").getAsString().isBlank()||!Set.of("original-tracked-source","caller-raw-state-exact-original-registry").contains(authority)||row.get("needsNativeContext").getAsBoolean()||row.get("hasBlockEntity").getAsBoolean()||row.get("hasDynamicLightEmission").getAsBoolean()||!row.get("sky").isJsonNull()||!row.get("block").isJsonNull()||facts.putIfAbsent(p,new NativeRawNeighborOperation.Fact(id.compilerNativeId(nativeId,row.get("state").getAsString())+1,null))!=null)throw new IllegalArgumentException("Unresolved original state/material context");
         }
         if(!facts.keySet().equals(expected))throw new IllegalArgumentException("Missing original source raw cells");
         byte[] raw=reply.getBytes(StandardCharsets.UTF_8);return new Receipt(new NativeRawNeighborFactCache.Delta(id.lifetime(),id.registrySHA256(),previousRevision,revision,actualNativeTick,sha(raw),facts),raw);
