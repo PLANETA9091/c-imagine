@@ -435,6 +435,15 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         }catch(Exception invalid){for(var plan:plans.values())plan.abandon();throw invalid;}
         publishPreparedSourceFrames(plans);
     }
+    /** Whole original source frame, regardless of render operation class.
+     * Each plan is independently source-admitted and its actual common
+     * source frame token is checked before any target native packet send. */
+    public void publishUniversalSourceFrame(NativeUniversalSourceFrame coordinator,NativeUniversalSourceFrame.Frame frame,byte[] originalAuthority,List<NativeUniversalSourceFrame.Operation> operations)throws Exception{
+        mainThread();if(!diagnostic||!packSha1.equals(frame.scope().packSHA1()))throw new IllegalArgumentException("Unqualified universal source frame pack");
+        for(var op:operations){Group g=group(op.group());if(!g.world.getUID().equals(frame.scope().targetWorld())||!g.viewers.equals(Set.of(frame.scope().targetViewer())))throw new IllegalArgumentException("Mixed universal source target world/viewer");}
+        coordinator.publish(frame,originalAuthority,operations,this::publishPreparedSourceFrames);
+    }
+
     /** One transport for any source operation admission adapter. All pages
      * must be already bound to this exact pack, world and group, and each
      * source plan must be complete for its group. No renderer-kind switch. */
