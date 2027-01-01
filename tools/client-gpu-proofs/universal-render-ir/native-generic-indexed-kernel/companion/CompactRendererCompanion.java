@@ -282,6 +282,19 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         mainThread();cache.publish(delta,sourceReceipt,(state,receipt)->{var plan=prepareOriginalRawOpticalFrame(group,state,optics,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
     }
 
+    /** Optional exact source-era LightTexture operands; same native context
+     * revision as state and optical facts. A null recipe explicitly returns
+     * to target-native lighting, with no synthetic source inputs. */
+    public void publishOriginalRawSourceRecipeDelta(String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,NativeRawOpticalSidebandOperation.Tick optics,NativeRawSourceRecipeOperation.RecipeTick recipe,byte[] sourceReceipt)throws Exception{
+        mainThread();var c=sourceOperationCohorts.get(group);if(c==null||rankGeneration==null)throw new IllegalArgumentException("Unknown source recipe cohort");
+        byte[] previousReceipt=cache.currentReceipt();
+        cache.publish(delta,sourceReceipt,(state,receipt)->{
+            List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();
+            for(var p:c.frames().values())next.add(NativeRawSourceRecipeOperation.lower(p,state,optics,recipe,previousReceipt,receipt,rankGeneration));
+            var plan=c.prepare(next);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;
+        });
+    }
+
     /** Fresh exact source-compiled program palette. Keep the existing map
      * and packet-frame identities; only the affected native bytes change. */
     public NativeAuthenticatedRawOperationCohort.Result rebindOriginalOperationPrograms(String id,List<NativeAuthenticatedRawOperationCohort.Frame> source)throws Exception{

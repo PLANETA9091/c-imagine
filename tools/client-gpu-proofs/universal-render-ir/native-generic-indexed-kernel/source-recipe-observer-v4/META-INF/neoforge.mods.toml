@@ -1,0 +1,17 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="cim_native_lighting_fixture"
+version="1.0.0"
+displayName="CIM original source material reference"
+description="Private source scene/reference only; requires explicit opt-in path."
+[[dependencies.cim_native_lighting_fixture]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"
+
+[[mixins]]
+config="cim.native.animated.light.witness.mixins.json"
