@@ -23,7 +23,7 @@ def clone_private(root,target):
  shutil.copytree(root,target,ignore=shutil.ignore_patterns('logs','session.lock','plugins','usercache.json','.paper'))
  (target/'plugins').mkdir();write(target/'.cim-combined-native-fixture',b'isolated source fixed combined private native QA, never owner\n')
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('qa',type=P);p.add_argument('out',type=P);p.add_argument('--opaque-depth',action='store_true');a=p.parse_args();Q=a.qa.resolve();D=a.out.resolve()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('qa',type=P);p.add_argument('out',type=P);p.add_argument('--opaque-depth',action='store_true');p.add_argument('--matched-source-floor',action='store_true');a=p.parse_args();Q=a.qa.resolve();D=a.out.resolve()
  need(D.is_relative_to(Q) and not D.exists(),'new isolated QA directory required');D.mkdir();
  T=Q/'client-random-render-audit-20261231/native-multi-root-cohort-v1/run-20261231-175321/private-native-nine-root-target-v1';A=Q/'client-animation-state-proof/native-gik-complete-actor-lit-native-smoke-v5';Z=Q/'native-resource-load-audit-v1/native-opaque-phase-v1/native-stock-fixture-final-v1'
  E=D/'private-server';G=D/'private-game';clone_private(T/'private-server',E);G.mkdir();(G/'resourcepacks').mkdir()
@@ -32,6 +32,22 @@ def main():
  # preserve independently captured native terrain plugin exactly. All 54 rank pages remain original.
  tj=read(T/'CimNativeNineRootPrivate.jar','3412ac18dd7cdaf86512a47787df877ccb7371adcec8d8ca56f970b6272d8f2f');write(E/'plugins/CimNativeNineRootPrivate.jar',tj)
  with zipfile.ZipFile(E/'plugins/CimNativeNineRootPrivate.jar')as zz:need(sha(zz.read('visible-raw-pages.bin'))=='5b291460be2e1a995cf1f456e38b0754d308d6e7732e24022754a0ac631814b0','terrain genuine source payload')
+ if a.matched_source_floor:
+  # The original native source fixture explicitly built this stone receiver,
+  # while the old raw-material target only proved projected model pixels over
+  # its partial flat floor. Match the actual source scene environment before
+  # comparing source-baked AO/shadows; never put native custom models here.
+  originalFixture=T.parent.parent/'v3-src/NativeLightingFixture.java'
+  orig=read(originalFixture,'75383f0cbe7c075e7508258c8fce1376a5ddf7c880f71571c88413d28b1d0a9a').decode()
+  need('for(int y=97;y<=104;y++)for(int z=-2;z<=8;z++)for(int x=-1;x<=6;x++)' in orig and 'y==99?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState()' in orig,'original source receiver fixture drift')
+  src=read(T/'src/GikPrivate.java','c5696d4fed618542e2f44bdc1700acbbb8815a4f98dea0b16dab5cd765be5447').decode()
+  anchor='world.setTime(6000);p.teleport(new Location(world,7,101.4,0.5,65,10));'
+  need(src.count(anchor)==1,'native target original camera anchor drift')
+  src=src.replace(anchor,'world.setTime(6000);for(int y=97;y<=104;y++)for(int z=-2;z<=8;z++)for(int x=-1;x<=6;x++)world.getBlockAt(x,y,z).setType(y==99?Material.STONE:Material.AIR,false);p.teleport(new Location(world,7,101.4,0.5,65,10));')
+  S=D/'terrain-source';C=D/'terrain-classes';S.mkdir();C.mkdir();write(S/'GikPrivate.java',src.encode());write(S/'Pages.java',read(T/'src/Pages.java','7ad26ea1079a5d00d2ef0814c09bb55ae10c68f37b7226e161bc78d5e984046c'))
+  runtime=P('/mnt/data/cim-native-target-occlusion-audit');cp=':'.join([str(runtime/'versions/26.3/paper-26.3.jar'),*map(str,sorted((runtime/'libraries').rglob('*.jar')))]);subprocess.run(['/usr/lib/jvm/java-25-openjdk/bin/javac','-J-Xmx220m','-cp',cp,'-d',str(C),*map(str,S.glob('*.java'))],check=True)
+  with zipfile.ZipFile(E/'plugins/CimNativeNineRootPrivate.jar')as zz:raw=zz.read('visible-raw-pages.bin');plugin=zz.read('plugin.yml')
+  pack_jar(E/'plugins/CimNativeNineRootPrivate.jar',C,plugin,{'visible-raw-pages.bin':raw});tj=read(E/'plugins/CimNativeNineRootPrivate.jar')
  # Canonical original actor pages from yesterday; lossless ordinary ABI1 rank transport (no endpoint compression).
  original=read(A/'visible-raw-pages.bin','58b7ca5d0bc26b956f3418cc4ba854ef710458f0574a409f1eba471a11cad771');m=json.loads(read(A/'raw-transport-manifest.json','dd575b9ce589c6a43fb222ea2f7c229f389571c16877c3779b1051c3b2006a37'))
  need(m['rawPagesSha256']==sha(original) and len(m['groups'])==45 and len(original)==90*16384 and m['sourceFrames']==[0,5],'complete source actor bank')
@@ -63,5 +79,5 @@ def main():
   write(s/'PrivateOpaqueDepthFixture.java',read(Z/'src/PrivateOpaqueDepthFixture.java'));ps=(Z/'src/PrivateOpaquePages.java').read_text();literal='PACK_SHA="af9e95549e5272b0996f50ff8061b170eb40f75c"';need(ps.count(literal)==1,'opaque fixture pack declaration');write(s/'PrivateOpaquePages.java',ps.replace(literal,'PACK_SHA=System.getProperty("cim.nativePrivatePackSha1")').encode());subprocess.run([javac,'-J-Xmx220m','-cp',cp,'-d',str(c),*map(str,s.glob('*.java'))],check=True);pack_jar(E/'plugins/CimPrivateOpaqueDepthFixture.jar',c,plugin,{'raw-depth-pages.bin':raw})
   write(O/'raw-transport-manifest.json',read(Z/'raw-transport-manifest.json'));write(O/'sample-native-visible.py',read(Z/'sample-native-visible.py'));sample=(Z/'sample-opaque-depth-smoke.py').read_text();old='Q=D.parent.parent.parent;';need(sample.count(old)==1,'opaque source path marker');sample=sample.replace(old,f'Q=pathlib.Path({str(Q)!r});');old="subprocess.run(['xdotool','windowfocus',str(root)],check=False);subprocess.run(['xdotool','key','F1'],check=True)";need(sample.count(old)==1,'opaque scene HUD marker');sample=sample.replace(old,"subprocess.run(['xdotool','windowfocus',str(root)],check=False)");write(O/'sample-opaque-depth-smoke.py',sample.encode())
  runtime_launch=T/'start-hardware-private-client-verified-pipewire.sh';write(D/'start-hardware-private-client-verified-pipewire.sh',runtime_launch.read_bytes());(D/'start-hardware-private-client-verified-pipewire.sh').chmod(0o755)
- receipt={'sourceOnly':True,'privateWorld':str(E),'privateProfile':str(G),'terrainRoot':str(T),'terrainSamplerSHA256':sha(read(T/'sample-native-nine-root.py','e113821a1c7ef12dd104b6ae7a3b8b6e95e760d579645842570871fe6129b80e')),'terrainJarSHA256':sha(tj),'actorJarSHA256':sha((E/'plugins/CimVisibleRawMapPrivate.jar').read_bytes()),'actorRankPageSHA256':sha(blob),'actorCanonicalSourceSHA256':sha(original),'actorFullSourceMapsRoundtripExact':90,'opaqueDepth':a.opaque_depth,'pluginHashes':{p.name:sha(p.read_bytes())for p in (E/'plugins').glob('*.jar')}};write(D/'stage-receipt.json',json.dumps(receipt,indent=2).encode());print(json.dumps(receipt,indent=2))
+ receipt={'sourceOnly':True,'privateWorld':str(E),'privateProfile':str(G),'terrainRoot':str(T),'terrainSamplerSHA256':sha(read(T/'sample-native-nine-root.py','e113821a1c7ef12dd104b6ae7a3b8b6e95e760d579645842570871fe6129b80e')),'terrainJarSHA256':sha(tj),'matchedOriginalSourceStoneReceiver':a.matched_source_floor,'actorJarSHA256':sha((E/'plugins/CimVisibleRawMapPrivate.jar').read_bytes()),'actorRankPageSHA256':sha(blob),'actorCanonicalSourceSHA256':sha(original),'actorFullSourceMapsRoundtripExact':90,'opaqueDepth':a.opaque_depth,'pluginHashes':{p.name:sha(p.read_bytes())for p in (E/'plugins').glob('*.jar')}};write(D/'stage-receipt.json',json.dumps(receipt,indent=2).encode());print(json.dumps(receipt,indent=2))
 if __name__=='__main__':main()
