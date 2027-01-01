@@ -134,7 +134,7 @@ def main():
   need((M/'sample-moving.py').is_file(),'actual original moving witness sampler')
  if a.ground_fixture:
   H=a.ground_fixture.resolve();need(H.is_relative_to(Q) and H.name.startswith('private-rank-ground-native-first4-stage-'),'isolated original ground fixture scope')
-  h=json.load(open(H/'stage-proof.json'));need(h['exactPreparedRawPages']==20 and h['shortNativeTargetFirstGroup']==4 and not h['actualNativeTargetLaunched'],'exact original ground source fixture')
+  h=json.load(open(H/'stage-proof.json'));need(h['exactPreparedRawPages']==20 and h['shortNativeTargetFirstGroup']==[0,1,2,3] and not h['actualNativeTargetLaunched'],'exact original ground source fixture')
   write(E/'plugins/CimGroundItemPrivate.jar',read(H/'CimGroundItemPrivate.jar',h['privatePluginSHA256']))
   need((H/'sample-native-random-item.py').is_file(),'original ground witness sampler')
  if a.voxy_fixture:
