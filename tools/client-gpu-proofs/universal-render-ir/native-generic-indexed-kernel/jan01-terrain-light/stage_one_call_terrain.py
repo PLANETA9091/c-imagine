@@ -10,7 +10,7 @@ def transform(src):
   nonlocal src
   assert src.count(a)==1,a[:100];src=src.replace(a,b)
  rep('uniform sampler2D Sampler2;','')
- rep('uniform sampler2D Sampler0;','uniform sampler2D Sampler0;\nuniform sampler2D Sampler2;')
+ rep('uniform sampler2D Sampler0;','uniform sampler2D Sampler0;\n#if !defined(IS_GUI) && !defined(IS_SEE_THROUGH) && !defined(IS_GRAYSCALE)\nuniform sampler2D Sampler2;\n#endif\n')
  rep('bool cimGklIlluminate(CimIndexedMesh h,CimIndexedHit hit,vec3 worldHit,out vec4 color){','bool cimGklIlluminate(CimIndexedMesh h,CimIndexedHit hit,vec3 worldHit,inout vec4 color){')
  rep('''    cimGklCurrent=g;
     bool dynamicScene=(gk6.w&128u)!=0u;''','''    bool terrain=(gk2.w==4u||gk2.w==8u);

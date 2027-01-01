@@ -30,7 +30,7 @@ def splice(legacy,generic,vertex):
     # the fragment stage. It is already bound by stock text pipeline and
     # the original source candidate declares it before the source module.
     if not vertex and 'uniform sampler2D Sampler2;' in generic[:i] and 'uniform sampler2D Sampler2;' not in legacy:
-        module='uniform sampler2D Sampler2;\n'+module
+        module=f'#if {WORLD}\nuniform sampler2D Sampler2;\n#endif\n'+module
     def take_guard(at):
         level=0
         for m in re.finditer(r'^[ \t]*#(if|ifdef|ifndef|endif)\b[^\n]*\n',generic[at:],re.M):

@@ -51,7 +51,7 @@ with zipfile.ZipFile(base) as zi,zipfile.ZipFile(output,'w',compression=zipfile.
    src=d.decode(); bridge=(D/'terrain_context_bridge.glsl').read_text()
    # Sampler2 is already stock native bound and used by particle path.
    assert src.count('uniform sampler2D Sampler2;')==1
-   src=src.replace('uniform sampler2D Sampler2;','').replace('uniform sampler2D Sampler0;','uniform sampler2D Sampler0;\nuniform sampler2D Sampler2;',1)
+   src=src.replace('uniform sampler2D Sampler2;','').replace('uniform sampler2D Sampler0;','uniform sampler2D Sampler0;\n#if !defined(IS_GUI) && !defined(IS_SEE_THROUGH) && !defined(IS_GRAYSCALE)\nuniform sampler2D Sampler2;\n#endif\n',1)
    # Reuse the *same* original AO source shader. Do not fork the AO equations.
    token='bool cimGenericFragment(out vec4 color,out float sourceDepth){'
    assert token in src

@@ -54,7 +54,7 @@ test -s "$O/private-display"; privateDisplay=$(cat "$O/private-display")
 [[ "$privateDisplay" =~ ^:[0-9]+$ && "$privateDisplay" != :0 && "$privateDisplay" != :98 ]]
 ! grep -Fxq "X${privateDisplay#:}" "$O/pre-existing-x-displays.txt";grep -Fiq NVIDIA "$O/actual-hardware-glx.txt"
 JOIN=${CIM_COMBINED_JOIN_SECONDS:-240};[[ "$JOIN" =~ ^[0-9]+$ && "$JOIN" -ge 150 && "$JOIN" -le 300 ]]
-for ((i=0;i<JOIN;i++));do grep -Fq 'cimviewer joined the game' "$O/server.log"&&break;kill -0 "$client";kill -0 "$server";sleep 1;done
+for ((i=0;i<JOIN;i++));do if grep -Fq "Couldn't compile pipeline" "$O/client.log" 2>/dev/null;then grep -A2 -F "Couldn't compile pipeline" "$O/client.log" | tail -15 >"$O/native-pipeline-refusal.log";echo native-pipeline-refused;exit 42;fi;grep -Fq 'cimviewer joined the game' "$O/server.log"&&break;kill -0 "$client";kill -0 "$server";sleep 1;done
 grep -Fq 'cimviewer joined the game' "$O/server.log";grep -F 'Reloading ResourceManager:' "$O/client.log"|grep CIM-COMBINED-QA >"$O/resource.log"
 phase(){ mkdir "$O/$1";for n in server.log console.fifo private-display;do ln -s "$O/$n" "$O/$1/$n";done;}
 T=$(python - "$R" <<'PY'
