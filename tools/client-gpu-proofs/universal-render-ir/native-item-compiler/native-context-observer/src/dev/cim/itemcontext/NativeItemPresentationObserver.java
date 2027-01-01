@@ -124,12 +124,14 @@ public final class NativeItemPresentationObserver {
   }catch(Exception e){fail();}
   return sink;
  }
+ private static AutoCloseable terminal(Context c,String callback){if(c==null||!c.observe||!NativeItemContextFixtureDriver.terminalRequired())return ()->{};try{return NativeItemContextFixtureDriver.terminalScope(c.stack,c.display,c.id,callback);}catch(RuntimeException failure){fail();return ()->{};}}
+ private static void closeTerminal(AutoCloseable lease){try{lease.close();}catch(Exception failure){fail();}}
  public static void customRenderer(BlockEntityWithoutLevelRenderer renderer,ItemStack stack,ItemDisplayContext context,PoseStack pose,MultiBufferSource buffer,int light,int overlay){
-  renderer.renderByItem(stack,context,pose,buffer,light,overlay); // original callback exactly once
+  var before=current();var lease=terminal(before,"custom-renderer");try{renderer.renderByItem(stack,context,pose,buffer,light,overlay);}finally{closeTerminal(lease);} // original callback exactly once
   var c=current();if(c!=null&&c.observe)try{c.custom=true;var r=row(c,"actualOriginalCustomRendererReturn");r.put("actualConcreteCustomRendererClass",renderer.getClass().getName());r.put("sourceOriginalCustomRendererClassResourceSHA256",hash(renderer.getClass()));r.put("customRenderGeometryAuthority",false);emit(r);}catch(Exception e){fail();}
  }
  public static void bulk(VertexConsumer sink,PoseStack.Pose pose,BakedQuad quad,float r,float g,float b,float a,int light,int overlay,boolean baked){
-  sink.putBulkData(pose,quad,r,g,b,a,light,overlay,baked); // original operation exactly once
+  var before=current();var lease=terminal(before,"bulk-"+(before==null?0:before.submissions+1));try{sink.putBulkData(pose,quad,r,g,b,a,light,overlay,baked);}finally{closeTerminal(lease);} // original operation exactly once
   var c=current();if(c!=null&&c.observe)try{
    if(c.bucketOrdinal==0||!c.sinks.containsKey(sink)||++c.submissions>CAP_QUADS)throw new IllegalStateException("original unbound quad submission");
    int id=c.quadIDs.computeIfAbsent(quad,k->c.quadIDs.size()+1);var m=row(c,"actualOriginalItemSuccessfulQuadInput");m.put("actualNativeQuadID",id);m.put("actualNativeSubmissionOrdinal",c.submissions);m.put("actualOriginalBucket",c.bucket);m.put("actualOriginalBucketOrdinal",c.bucketOrdinal);m.put("actualSourceNativeSinkID",c.sinks.get(sink));

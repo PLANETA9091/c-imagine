@@ -67,3 +67,18 @@ property above. Historical mode additionally requires
 `cim.nativeItemContextDriverItemRegistryReference`. The output is a private
 source receipt, not a production or target player deployment. No source
 assets, raw traces, captured binary data or private profile are committed.
+
+Optional `cim.nativeItemContextDriverSampleIndices` is a comma-separated subset
+of the immutable twenty original indices. All actual installed registry IDs remain
+checked and recorded; the driver separates installed and selected counts without
+presenting an unselected item as missing. For the tightly scoped terminal
+capture pass `cim.nativeItemContextTerminalRequired=true`; this requires a
+terminal bridge and at most four source indices. Original custom renderer and
+actual native bulk submission callbacks each acquire and close the authenticated
+terminal scope around the existing original callback exactly once, in `finally`.
+The scope binds actual source fixture lifetime, verified registry and resource
+generation, actual native source epoch, item/display/context and callback.
+Inventory restoration precedes terminal writer idle completion. Terminal
+geometry, shader and target visibility authority remain distinct. The driver
+publishes the verified broad source registry/resource/lifetime System property
+bridge only after validating the exact original registry in private source mode.

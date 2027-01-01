@@ -29,6 +29,8 @@ public final class NativeItemContextFixtureDriver {
  private static final String MANIFEST=System.getProperty("cim.nativeItemContextDriverManifest"),
   ROOT=System.getProperty("cim.nativeItemContextDriverOutput"),CENSUS=System.getProperty("cim.nativeItemContextDriverCensus"),
   PRIVATE_GAME=System.getProperty("cim.nativeItemContextDriverPrivateGame"),ITEM_REFERENCE=System.getProperty("cim.nativeItemContextDriverItemRegistryReference");
+ private static final boolean TERMINAL_REQUIRED=Boolean.getBoolean("cim.nativeItemContextTerminalRequired");
+ private static final String SAMPLE_INDICES=System.getProperty("cim.nativeItemContextDriverSampleIndices","");
  private static final boolean HISTORICAL=Boolean.getBoolean("cim.nativeItemContextDriverHistoricalReference");
  private static final String MANIFEST_SHA="ab1083b4cbfbd6ff26e9c56fcdf843d7844bca1d1390d069f3cfab2e2bebb04d";
  private static final Gson JSON=new GsonBuilder().setPrettyPrinting().create();
@@ -41,7 +43,7 @@ public final class NativeItemContextFixtureDriver {
  private enum Phase { WAIT, LOAD_INVENTORY, GUI, LOAD_HAND, HAND, RESTORE, DONE }
  private Phase phase=Phase.WAIT;private Path output;private String sourceLife,registrySHA,atlasSHA,baseSHA,itemRegistrySHA,resourceScopeSHA;
  private final List<Map<String,Object>> registryRows=new ArrayList<>(),results=new ArrayList<>();
- private List<Sample> present=List.of();private int handIndex;private long phaseStart,globalStart;private volatile boolean serverReady;private volatile Throwable serverFailure;
+ private List<Sample> present=List.of();private int installedSamples,terminalDrainFrames;private int handIndex;private long phaseStart,globalStart;private volatile boolean serverReady;private volatile Throwable serverFailure;
  private boolean oldHideGui;private CameraType oldCamera;private List<ItemStack> saved;private int savedSelected;private GameType savedMode;private Object modelGeneration,sourceResources;
  private volatile boolean serverSnapshotMade;private String failure;
  public static boolean configured(){return MANIFEST!=null||ROOT!=null||CENSUS!=null||PRIVATE_GAME!=null;}
@@ -64,6 +66,17 @@ public final class NativeItemContextFixtureDriver {
   if(d.phase==Phase.GUI&&display==ItemDisplayContext.GUI)guiSeen.putIfAbsent(s.id,result);
   if(d.phase==Phase.HAND&&display.firstPerson()&&d.handIndex<d.present.size()&&d.present.get(d.handIndex)==s)handSeen.putIfAbsent(s.id,result);
  }
+ static boolean terminalRequired(){return TERMINAL_REQUIRED;}
+ @SuppressWarnings("unchecked") static AutoCloseable terminalScope(ItemStack stack,ItemDisplayContext display,long context,String callback){
+  var d=active;if(!TERMINAL_REQUIRED||d==null)return ()->{};
+  var mc=Minecraft.getInstance();var sample=samples.get(String.valueOf(BuiltInRegistries.ITEM.getKey(stack.getItem())));
+  must(sample!=null&&mc.level!=null&&stack.getCount()==1&&ItemStack.isSameItemSameComponents(stack,sample.exactDefault),"native terminal item source identity missing");
+  var bridge=System.getProperties().get("cim.nativeTerminalMeshScope.v1");must(bridge instanceof java.util.function.Function,"native terminal observer scope bridge unavailable");
+  String key=sample.id+"/"+display.name()+"/context-"+context+"/"+callback;
+  return ((java.util.function.Function<Map<String,Object>,AutoCloseable>)bridge).apply(Map.of("sourceLifetime",d.sourceLife,"sourceRegistrySHA256",d.registrySHA,"resourceGenerationSHA256",d.resourceScopeSHA,"sourceEpoch",mc.level.getGameTime(),"sourceKind","original_native_item_context","sourceKey",key));
+ }
+ private static boolean terminalIdle(){if(!TERMINAL_REQUIRED)return true;var bridge=System.getProperties().get("cim.nativeTerminalMeshIdle.v1");return bridge instanceof java.util.function.BooleanSupplier check&&check.getAsBoolean();}
+ private static boolean terminalRefused(){if(!TERMINAL_REQUIRED)return false;var bridge=System.getProperties().get("cim.nativeTerminalMeshRefused.v1");return !(bridge instanceof java.util.function.BooleanSupplier check)||check.getAsBoolean();}
  private static void must(boolean v,String m){if(!v)throw new IllegalStateException(m);}
  private static String hash(byte[] b)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}
  private static String hash(Path p)throws Exception{return hash(Files.readAllBytes(p));}
@@ -88,16 +101,18 @@ public final class NativeItemContextFixtureDriver {
   byte[] manifest=Files.readAllBytes(Path.of(MANIFEST));must(hash(manifest).equals(MANIFEST_SHA),"exact original immutable random manifest");
   var ids=JsonParser.parseString(new String(manifest,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("items").asList().stream().map(JsonElement::getAsString).toList();
   must(ids.size()==20&&new HashSet<>(ids).size()==20,"original random sample extent");
+  var selected=new TreeSet<Integer>();if(SAMPLE_INDICES.isBlank()){for(int i=0;i<ids.size();i++)selected.add(i);}else for(String token:SAMPLE_INDICES.split(",")){int i=Integer.parseInt(token);must(i>=0&&i<ids.size()&&selected.add(i),"invalid original subset index");}must(!selected.isEmpty(),"native original capture subset empty");if(TERMINAL_REQUIRED)must(selected.size()<=4&&System.getProperties().get("cim.nativeTerminalMeshScope.v1") instanceof java.util.function.Function,"bounded terminal source scope bridge unavailable");
   output=Path.of(ROOT).toAbsolutePath();Files.createDirectory(output,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));Files.createDirectory(output.resolve("sprites"),java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
   sourceLife=UUID.randomUUID().toString();active=this;modelGeneration=field(mc.getModelManager(),"bakedRegistry");sourceResources=mc.getResourceManager();
   var sorted=BuiltInRegistries.ITEM.keySet().stream().sorted(Comparator.comparing(ResourceLocation::toString)).toList();StringBuilder canon=new StringBuilder();Set<Integer> nativeIds=new HashSet<>();
   for(var k:sorted){var item=BuiltInRegistries.ITEM.get(k);int id=BuiltInRegistries.ITEM.getId(item);must(item!=null&&id>=0&&BuiltInRegistries.ITEM.byId(id)==item&&nativeIds.add(id),"actual original item registry not bijective");canon.append(id).append('\t').append(k).append('\n');registryRows.add(Map.of("sourceNativeItemId",id,"sourceItemKey",k.toString()));}
   itemRegistrySHA=hash(canon.toString().getBytes(StandardCharsets.UTF_8));if(HISTORICAL){must(ITEM_REFERENCE!=null,"historical original source item registry reference missing");var ref=json(Path.of(ITEM_REFERENCE));must(ref.get("fixedRandomManifestSha256").getAsString().equals(MANIFEST_SHA),"historical original item sample identity");var names=ref.getAsJsonArray("sourceSortedNativeItemIds").asList().stream().map(JsonElement::getAsString).toList();must(names.equals(sorted.stream().map(ResourceLocation::toString).toList()),"current exact original source item registry names differ from historical broad source");}var packs=mc.getResourceManager().listPacks().map(p->p.packId()).toList();
   resourceScopeSHA=hash(JSON.toJson(List.of(sourceLife,registrySHA,itemRegistrySHA,atlasSHA,baseSHA,HISTORICAL,packs)).getBytes(StandardCharsets.UTF_8));
+  if(TERMINAL_REQUIRED){System.getProperties().put("cim.nativeTerminalActualRegistrySHA256.v1",registrySHA);System.getProperties().put("cim.nativeTerminalActualResourceGenerationSHA256.v1",resourceScopeSHA);System.getProperties().put("cim.nativeTerminalActualSourceLifetime.v1",sourceLife);}
   var found=new ArrayList<Sample>();
-  for(int i=0;i<ids.size();i++){String key=ids.get(i);var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(key));var r=new LinkedHashMap<String,Object>();r.put("index",i);r.put("requestedOriginalItem",key);
-   if(item.isEmpty()){r.put("actualSourceRegistryPresent",false);r.put("sourceRefusal","exact installed owner-mod-set missing original sample ID; no replacement");}
-   else{var defaultStack=item.get().getDefaultInstance();must(!defaultStack.isEmpty()&&defaultStack.getItem()==item.get(),"original native default stack unavailable");var sample=new Sample(i,key,defaultStack.copyWithCount(1));found.add(sample);samples.put(key,sample);r.put("actualSourceRegistryPresent",true);r.put("sourceActualNativeItemId",BuiltInRegistries.ITEM.getId(item.get()));r.put("sourceExactNativeDefaultStackNbt",sample.exactDefault.save(mc.level.registryAccess()).toString());}
+  for(int i=0;i<ids.size();i++){String key=ids.get(i);var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(key));var r=new LinkedHashMap<String,Object>();r.put("index",i);r.put("requestedOriginalItem",key);r.put("sourceSelectedForThisPass",selected.contains(i));
+   if(item.isEmpty()){r.put("actualSourceRegistryPresent",false);r.put("sourceRefusal","exact current original source registry missing sample ID; no replacement");}
+   else{var defaultStack=item.get().getDefaultInstance();must(!defaultStack.isEmpty()&&defaultStack.getItem()==item.get(),"original native default stack unavailable");var sample=new Sample(i,key,defaultStack.copyWithCount(1));installedSamples++;if(selected.contains(i)){found.add(sample);samples.put(key,sample);}r.put("actualSourceRegistryPresent",true);r.put("sourceActualNativeItemId",BuiltInRegistries.ITEM.getId(item.get()));r.put("sourceExactNativeDefaultStackNbt",sample.exactDefault.save(mc.level.registryAccess()).toString());}
    results.add(r);
   }
   present=List.copyOf(found);
@@ -128,14 +143,14 @@ public final class NativeItemContextFixtureDriver {
  private void advanceHand(Minecraft mc){handIndex++;if(handIndex>=present.size()){restore(mc);return;}prepareHand(mc,present.get(handIndex));phase=Phase.LOAD_HAND;}
  private void finish(boolean restored)throws Exception{
   for(var s:present){var r=results.get(s.index);r.put("actualOriginalGuiNativeContextObserved",guiSeen.containsKey(s.id));r.put("actualOriginalFirstPersonNativeContextObserved",handSeen.containsKey(s.id));r.put("actualGuiQuadSubmissionCountOrCustom",guiSeen.get(s.id));r.put("actualHandQuadSubmissionCountOrCustom",handSeen.get(s.id));if(!guiSeen.containsKey(s.id)||!handSeen.containsKey(s.id))r.put("sourceContextRefusal","bounded original context not observed");}
-  write("complete.json",Map.of("sameOriginalManifestSHA256",MANIFEST_SHA,"sourceActualInstalledSampleCount",present.size(),"sourceOriginalSampleCount",20,"sourceAbsentCount",20-present.size(),"actualOriginalGuiContexts",guiSeen.size(),"actualOriginalFirstPersonContexts",handSeen.size(),"privateSourceInventoryRestored",restored,"sourceFixtureFailure",failure==null?"none":failure,"sourceActualOriginalSampleResults",results,"actualTargetVisualAdmitted",false));phase=Phase.DONE;
+  var result=new LinkedHashMap<String,Object>();result.put("sameOriginalManifestSHA256",MANIFEST_SHA);result.put("sourceActualInstalledSampleCount",installedSamples);result.put("sourceOriginalSampleCount",20);result.put("sourceAbsentCount",20-installedSamples);result.put("sourceSelectedSampleCount",present.size());result.put("actualOriginalGuiContexts",guiSeen.size());result.put("actualOriginalFirstPersonContexts",handSeen.size());result.put("privateSourceInventoryRestored",restored);result.put("sourceFixtureFailure",failure==null?"none":failure);result.put("sourceActualOriginalSampleResults",results);result.put("actualTargetVisualAdmitted",false);result.put("terminalSourceRequired",TERMINAL_REQUIRED);result.put("terminalSourceWriterIdle",terminalIdle());result.put("terminalSourceCaptureRefused",terminalRefused());write("complete.json",result);phase=Phase.DONE;
  }
  public void frame(RenderFrameEvent.Post evt){
   if(!configured()||phase==Phase.DONE||!RenderSystem.isOnRenderThread())return;Minecraft mc=Minecraft.getInstance();if(mc.level==null||mc.player==null||mc.getSingleplayerServer()==null||mc.getOverlay()!=null)return;
   try{
    must(inventoryScope.get()==0&&handScope.get()==null,"native presentation scope remained open at source postframe");
    if(phase==Phase.WAIT){if(CENSUS==null||!ready(Path.of(CENSUS)))return;init(mc);return;}
-   if(phase==Phase.RESTORE){if(serverReady){finish(true);return;}if(System.nanoTime()-phaseStart>8_000_000_000L){finish(false);return;}return;}
+   if(phase==Phase.RESTORE){if(serverReady){if(!TERMINAL_REQUIRED||(++terminalDrainFrames>=3&&terminalIdle())){finish(true);return;}if(System.nanoTime()-phaseStart>8_000_000_000L){failure="terminal writer drain timeout; inventory restored";finish(true);}return;}if(System.nanoTime()-phaseStart>8_000_000_000L){finish(false);return;}return;}
    must(serverFailure==null,"private source server driver failed: "+serverFailure);
    must(modelGeneration==field(mc.getModelManager(),"bakedRegistry")&&sourceResources==mc.getResourceManager(),"source model/resource generation changed mid-capture");
    if(System.nanoTime()-globalStart>90_000_000_000L){failure="bounded whole source context pass expired";restore(mc);return;}
