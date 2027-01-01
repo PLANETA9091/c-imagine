@@ -77,6 +77,24 @@ final class DisplayCarriers {
     /** The display entities by block position, per chunk (see {@link DisplayIndex}); a chunk is indexed on first use. */
     private static final DisplayIndex INDEX = new DisplayIndex();
 
+    // A qualified private native renderer can replace only this viewer's
+    // visual ItemDisplays, never the block, persistent record or Shulkers.
+    private static NativeLiveRawNeighborEventIngress rawVisibility;
+    private static Plugin rawVisibilityPlugin;
+    static void bindRawVisibility(Plugin plugin,NativeLiveRawNeighborEventIngress ingress){rawVisibilityPlugin=plugin;rawVisibility=ingress;}
+    static void unbindRawVisibility(NativeLiveRawNeighborEventIngress ingress){if(rawVisibility==ingress){rawVisibility=null;rawVisibilityPlugin=null;}}
+    static void nativeRootVisibility(Plugin plugin,UUID viewer,World world,NativeRawNeighborOperation.Position p,boolean hide){
+        if(!world.isChunkLoaded(p.x()>>4,p.z()>>4)||p.y()<world.getMinHeight()||p.y()>=world.getMaxHeight())return;
+        var player=org.bukkit.Bukkit.getPlayer(viewer);if(player==null||!player.isOnline()||!player.getWorld().equals(world))return;
+        Block at=world.getBlockAt(p.x(),p.y(),p.z());for(ItemDisplay d:displaysAt(at.getChunk(),at)){if(hide)player.hideEntity(plugin,d);else player.showEntity(plugin,d);}
+    }
+    private static void applyRawVisibility(Block at,ItemDisplay d){
+        var ingress=rawVisibility;var plugin=rawVisibilityPlugin;if(ingress==null||plugin==null)return;
+        for(UUID viewer:ingress.viewersAt(at.getWorld().getUID(),at.getX(),at.getY(),at.getZ())){
+            var player=org.bukkit.Bukkit.getPlayer(viewer);if(player!=null&&player.isOnline()&&player.getWorld().equals(at.getWorld()))player.hideEntity(plugin,d);
+        }
+    }
+
     private DisplayCarriers() {
     }
 
@@ -395,6 +413,7 @@ final class DisplayCarriers {
             TINTED.put(spawned.getUniqueId(), tint & 0xFFFFFF);
         }
         INDEX.put(chunkKey(chunk), where, spawned.getUniqueId());
+        applyRawVisibility(at,spawned);
         return spawned;
     }
 
@@ -527,6 +546,7 @@ final class DisplayCarriers {
                 String at = d.getPersistentDataContainer().get(ENTITY_AT, PersistentDataType.STRING);
                 if (at != null) {
                     INDEX.put(key, at, d.getUniqueId());
+                    if(rawVisibility!=null){String[] coords=at.split(",");if(coords.length==3)try{int x=Integer.parseInt(coords[0]),y=Integer.parseInt(coords[1]),z=Integer.parseInt(coords[2]);if((x>>4)==chunk.getX()&&(z>>4)==chunk.getZ()&&y>=chunk.getWorld().getMinHeight()&&y<chunk.getWorld().getMaxHeight())applyRawVisibility(chunk.getWorld().getBlockAt(x,y,z),d);}catch(NumberFormatException ignored){}}
                     byPos.computeIfAbsent(at, k -> new ArrayList<>()).add(d);
                 }
             }

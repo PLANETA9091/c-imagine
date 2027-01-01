@@ -37,7 +37,7 @@ public final class NativeLiveRawNeighborEventIngress implements AutoCloseable {
     private final Map<Cell,Set<String>> interest=new HashMap<>(),roots=new HashMap<>();
     private BukkitTask scheduled;private volatile boolean closed;
     private final ThreadPoolExecutor rawRead=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(64),r->{Thread t=new Thread(r,"cim-original-raw-source-read");t.setDaemon(true);return t;},new ThreadPoolExecutor.AbortPolicy());
-    NativeLiveRawNeighborEventIngress(Plugin plugin){this.plugin=Objects.requireNonNull(plugin);}
+    NativeLiveRawNeighborEventIngress(Plugin plugin){this.plugin=Objects.requireNonNull(plugin);DisplayCarriers.bindRawVisibility(plugin,this);}
     private void owner(){if(!Bukkit.isPrimaryThread()||closed)throw new IllegalStateException("Native raw owner event loop unavailable");}
     /** Bind only after initial RAW MATERIAL (not lit) source pack, exact page,
      * source facts and physical carrier admission. Lit pages must supply an
@@ -50,14 +50,18 @@ public final class NativeLiveRawNeighborEventIngress implements AutoCloseable {
         for(var p:exactRoots)for(int y=-2;y<=2;y++)for(int z=-2;z<=2;z++)for(int x=-2;x<=2;x++)if(!required.contains(new NativeRawNeighborOperation.Position(p.x()+x,p.y()+y,p.z()+z)))throw new IllegalArgumentException("Source root has incomplete admitted halo");
         var entry=new Group(identity,viewer,exactRoots,required,cache,publish,rebind);groups.put(group,entry);
         for(var p:required)index(interest,new Cell(identity.world(),p),group);for(var p:exactRoots)index(roots,new Cell(identity.world(),p),group);
+        World world=Bukkit.getWorld(identity.world());try{for(var p:exactRoots)DisplayCarriers.nativeRootVisibility(plugin,viewer,world,p,true);}catch(RuntimeException failure){release(group);throw failure;}
     }
     private static void index(Map<Cell,Set<String>> map,Cell cell,String group){map.computeIfAbsent(cell,k->new LinkedHashSet<>()).add(group);}
     private static void unindex(Map<Cell,Set<String>> map,Cell cell,String group){var row=map.get(cell);if(row==null)return;row.remove(group);if(row.isEmpty())map.remove(cell);}
-    public void release(String group){owner();Group g=groups.remove(group);if(g==null)return;for(var p:g.required)unindex(interest,new Cell(g.identity.world(),p),group);for(var p:g.roots)unindex(roots,new Cell(g.identity.world(),p),group);}
+    public void release(String group){owner();Group g=groups.remove(group);if(g==null)return;for(var p:g.required)unindex(interest,new Cell(g.identity.world(),p),group);for(var p:g.roots)unindex(roots,new Cell(g.identity.world(),p),group);
+        World world=Bukkit.getWorld(g.identity.world());if(world!=null)for(var p:g.roots)if(!ownsRoot(g.identity.world(),g.viewer,p.x(),p.y(),p.z()))DisplayCarriers.nativeRootVisibility(plugin,g.viewer,world,p,false);
+    }
     void releaseViewer(UUID viewer){owner();for(var row:List.copyOf(groups.entrySet()))if(row.getValue().viewer.equals(viewer))release(row.getKey());}
     /** Owner/legacy visual fallback can check this exact root. A blocked group
      * still owns its old map while rebind is pending; never retire it. */
     public boolean ownsRoot(UUID world,UUID viewer,int x,int y,int z){owner();for(String key:roots.getOrDefault(new Cell(world,new NativeRawNeighborOperation.Position(x,y,z)),Set.of()))if(groups.get(key).viewer.equals(viewer))return true;return false;}
+    Set<UUID> viewersAt(UUID world,int x,int y,int z){owner();Set<UUID> out=new HashSet<>();for(String key:roots.getOrDefault(new Cell(world,new NativeRawNeighborOperation.Position(x,y,z)),Set.of())){Group g=groups.get(key);if(g!=null)out.add(g.viewer);}return out;}
     public RebindTicket rebindTicket(String group){owner();Group g=groups.get(group);if(g==null||!g.blocked)throw new IllegalStateException("No blocked source operation group");return new RebindTicket(g.epoch,g.required,g.overflow?g.required:g.pending);}
     /** Check the source invalidation epoch and atomically publish new admitted
      * pages on the owner thread before replacing the cache. Stale compiler
@@ -110,5 +114,5 @@ public final class NativeLiveRawNeighborEventIngress implements AutoCloseable {
         // Preserve the currently owned raw maps while the compiler requalifies.
         try{g.rebind.request(key,g.overflow?g.required:Set.copyOf(g.pending),unavailable);}catch(RuntimeException callback){plugin.getLogger().warning("Native source raw rebind callback failed for "+key+": "+callback);}
     }
-    @Override public void close(){if(closed)return;owner();closed=true;if(scheduled!=null)scheduled.cancel();scheduled=null;rawRead.shutdownNow();groups.clear();interest.clear();roots.clear();}
+    @Override public void close(){if(closed)return;owner();for(String group:List.copyOf(groups.keySet()))release(group);DisplayCarriers.unbindRawVisibility(this);closed=true;if(scheduled!=null)scheduled.cancel();scheduled=null;rawRead.shutdownNow();groups.clear();interest.clear();roots.clear();}
 }

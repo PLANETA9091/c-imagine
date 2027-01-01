@@ -22,11 +22,15 @@ public final class NativeCompactLiveCallback {
   if(raw.length!=keys.length||mutable.length!=keys.length||rawDigests.length!=keys.length||immutableDigests.length!=keys.length||receiptDigests.length!=keys.length||receipts.length!=keys.length)throw new IllegalArgumentException("Unqualified source initial program extent");
   var scope=new NativeAuthenticatedRawOperationCohort.Scope(sourceLifetime,registry,expectedPack,generation.rankPaletteSHA256(),generation.fixedTailSHA256(),world.getUID(),viewer);
   Set<NativeRawNeighborOperation.Position> actualRoots=new HashSet<>();
-  for(int i=0;i<keys.length;i++){var e=new NativeAuthenticatedRawOperationCohort.Expected(scope,keys[i],revision,rawDigests[i],immutableDigests[i],receiptDigests[i],mutable[i]);var frame=NativeAuthenticatedRawOperationCohort.admit(e,raw[i],receipts[i],generation);var pos=NativeAuthenticatedRawOperationCohort.neighborRoot(frame,generation);if(!actualRoots.add(new NativeRawNeighborOperation.Position(pos[0],pos[1],pos[2])))throw new IllegalArgumentException("Duplicate source physical root");}
+  for(int i=0;i<keys.length;i++){for(int j=0;j+1<mutable[i].length;j+=2)if(mutable[i][j]<=NativeRawOpticalSidebandOperation.START&&mutable[i][j+1]>=NativeRawOpticalSidebandOperation.END)throw new IllegalArgumentException("Lit source cohort requires optical event admission");var e=new NativeAuthenticatedRawOperationCohort.Expected(scope,keys[i],revision,rawDigests[i],immutableDigests[i],receiptDigests[i],mutable[i]);var frame=NativeAuthenticatedRawOperationCohort.admit(e,raw[i],receipts[i],generation);var pos=NativeAuthenticatedRawOperationCohort.neighborRoot(frame,generation);if(!actualRoots.add(new NativeRawNeighborOperation.Position(pos[0],pos[1],pos[2])))throw new IllegalArgumentException("Duplicate source physical root");}
   if(!actualRoots.equals(roots))throw new IllegalArgumentException("Source event roots differ from admitted physical roots");
   @SuppressWarnings("unchecked") Map<String,Integer> maps=(Map<String,Integer>)register.invoke(companion,world,viewer,group,sourceLifetime,registry,revision,expectedPack,generation.rankPaletteSHA256(),generation.fixedTailSHA256(),keys,raw,mutable,rawDigests,immutableDigests,receiptDigests,receipts);
   try{ingress.bindStatic(group,identity,viewer,roots,required,cache,publish,rebind);return Map.copyOf(maps);}
   catch(RuntimeException failure){companion.getClass().getMethod("release",String.class).invoke(companion,group);throw failure;}
+ }
+
+ public static void releaseStatic(Plugin companion,NativeLiveRawNeighborEventIngress ingress,String group)throws Exception{
+  publisher(companion);companion.getClass().getMethod("release",String.class).invoke(companion,group);ingress.release(group);
  }
 
  public static NativeLiveRawNeighborEventIngress.Publish publisher(Plugin expectedCompanion)throws NoSuchMethodException{
