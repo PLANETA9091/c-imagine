@@ -16,8 +16,9 @@ import org.bukkit.plugin.Plugin;
  * This ingress is deliberately separate from legacy per-center visual queries.
  */
 public final class NativeLiveRawNeighborIngress {
-    public record Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount) {
-        public Identity {Objects.requireNonNull(world);Objects.requireNonNull(lifetime);if(!"minecraft:overworld".equals(dimension)||registrySHA256==null||!registrySHA256.matches("[a-f0-9]{64}")||registryCount<1||registryCount>131071)throw new IllegalArgumentException("Unbound source registry/dimension");}
+    public record Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount,String runtimeRegistrySHA256) {
+        public Identity {Objects.requireNonNull(world);Objects.requireNonNull(lifetime);if(!"minecraft:overworld".equals(dimension)||registrySHA256==null||!registrySHA256.matches("[a-f0-9]{64}")||registryCount<1||registryCount>131071||runtimeRegistrySHA256==null||!runtimeRegistrySHA256.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Unbound source registry/dimension");}
+        public Identity(UUID world,String dimension,UUID lifetime,String registrySHA256,int registryCount){this(world,dimension,lifetime,registrySHA256,registryCount,registrySHA256);}
     }
     public record Receipt(NativeRawNeighborFactCache.Delta delta,byte[] exactSourceReceipt) {
         public Receipt {exactSourceReceipt=exactSourceReceipt.clone();}
@@ -63,7 +64,7 @@ public final class NativeLiveRawNeighborIngress {
     static Receipt decodeStaticReply(Identity id,long previousRevision,long revision,long sourceTick,Set<NativeRawNeighborOperation.Position> expected,String reply){
         if(expected.isEmpty()||expected.size()>256||reply==null||reply.length()>2_097_152)throw new IllegalArgumentException("Source raw reply extent");
         JsonObject j=JsonParser.parseString(reply).getAsJsonObject();
-        if(!"cim-native-source-raw-delta-v1".equals(j.get("schema").getAsString())||!id.world().toString().equals(j.get("world").getAsString())||!id.dimension().equals(j.get("dimension").getAsString())||j.get("revision").getAsLong()!=revision||j.get("originalRegistryCount").getAsInt()!=id.registryCount()||!j.get("completeStates").getAsBoolean()||j.get("knownStateCount").getAsInt()!=expected.size()||j.get("sourceCellCount").getAsInt()!=expected.size()||!"unavailable".equals(j.get("lightAuthority").getAsString())||j.get("knownLightPairCount").getAsInt()!=0||j.get("needsNativeContextCount").getAsInt()!=0)throw new IllegalArgumentException("Unqualified original static source receipt");
+        if(!"cim-native-source-raw-delta-v1".equals(j.get("schema").getAsString())||!id.world().toString().equals(j.get("world").getAsString())||!id.dimension().equals(j.get("dimension").getAsString())||j.get("revision").getAsLong()!=revision||j.get("originalRegistryCount").getAsInt()!=id.registryCount()||!j.has("nativeRegistrySHA256")||!id.runtimeRegistrySHA256().equals(j.get("nativeRegistrySHA256").getAsString())||!j.get("completeStates").getAsBoolean()||j.get("knownStateCount").getAsInt()!=expected.size()||j.get("sourceCellCount").getAsInt()!=expected.size()||!"unavailable".equals(j.get("lightAuthority").getAsString())||j.get("knownLightPairCount").getAsInt()!=0||j.get("needsNativeContextCount").getAsInt()!=0)throw new IllegalArgumentException("Unqualified original static source receipt");
         long actualNativeTick=j.get("nativeTick").getAsLong();
         if(actualNativeTick<0||actualNativeTick>0xffffffffL||sourceTick!=-1&&sourceTick!=actualNativeTick)throw new IllegalArgumentException("Foreign or guessed native source tick");
         Map<NativeRawNeighborOperation.Position,NativeRawNeighborOperation.Fact> facts=new HashMap<>();

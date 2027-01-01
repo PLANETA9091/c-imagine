@@ -23,6 +23,13 @@ final class NativeRawSourceBridge {
      * LiveProtocol.call monitor and may run on a bounded worker. */
     static Prepared prepare(String worldId,String dimension,long revision,long certifiedLightRevision,
                             int[][] positions,String[] rawStates,int[] sky,int[] block) {
+        return prepare(false,worldId,dimension,revision,certifiedLightRevision,positions,rawStates,sky,block);
+    }
+    static Prepared prepareOptical(String worldId,String dimension,long revision,int[][] positions,String[] rawStates,int[] sky,int[] block){
+        return prepare(true,worldId,dimension,revision,revision,positions,rawStates,sky,block);
+    }
+    private static Prepared prepare(boolean optical,String worldId,String dimension,long revision,long certifiedLightRevision,
+                            int[][] positions,String[] rawStates,int[] sky,int[] block) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Native raw source snapshot must use main thread");
         UUID worldUuid = UUID.fromString(worldId);
         if (!worldUuid.toString().equals(worldId)) throw new IllegalArgumentException("Invalid world UUID");
@@ -39,7 +46,7 @@ final class NativeRawSourceBridge {
         var entry = LiveBridge.entry();
         if (entry == null) throw new IllegalStateException("Original source raw delta bridge not available");
         String nonce = UUID.randomUUID().toString();
-        StringBuilder out = new StringBuilder("native-render-raw-delta\t")
+        StringBuilder out = new StringBuilder(optical?"native-render-raw-optical-delta\t":"native-render-raw-delta\t")
                 .append(worldId).append('\t').append(nonce).append('\t').append(revision)
                 .append('\t').append(System.currentTimeMillis() + 15_000L).append('\t').append(dimension)
                 .append('\t').append(certifiedLightRevision == -1 ? "-" : Long.toString(certifiedLightRevision))
