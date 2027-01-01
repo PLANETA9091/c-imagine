@@ -39,24 +39,28 @@ def main():
  template=template.replace('__RAW_SHA__',sha(raw)).replace('__PAGE_SHAS__',','.join(json.dumps(sha(b))for b in data)).replace('__SUFFIX_SHAS__',','.join(json.dumps(sha(b[2048:]))for b in data))
  template=re.sub(r'static final int\[\] PACKET=\{[^}]+\};','static final int[] PACKET={'+','.join(map(str,palette))+'};',template)
  template=re.sub(r'static final int\[\] RGB=\{[^}]+\};','static final int[] RGB={'+','.join(map(str,rank['rgb']))+'};',template)
- (d/'NativeVisiblePages.java').write_text(template)
- for n in ('NativeVisibleWireFixture.java','SparseVisibleMapPatch.java'):shutil.copyfile(a.originalFixture/'src'/n,d/n)
+ def unique(s):
+  for old,new in (('NativeVisibleWireFixture','GroundItemWireFixture'),('NativeVisiblePages','GroundItemPages'),('SparseVisibleMapPatch','GroundItemSparseMapPatch'),('CimVisibleRawMapPrivate','CimGroundItemPrivate'),('cimvisible','cimgrounditem'),('cim_native_visible_private','cim_ground_item_private'),('CIM_MULTI_','CIM_GROUND_MULTI_'),('CIM_VISIBLE_','CIM_GROUND_VISIBLE_')):s=s.replace(old,new)
+  return s
+ (d/'GroundItemPages.java').write_text(unique(template))
+ for n in ('NativeVisibleWireFixture.java','SparseVisibleMapPatch.java'):(d/unique(n)).write_text(unique((a.originalFixture/'src'/n).read_text()))
  classes=a.out/'classes';classes.mkdir();cp=':'.join([str(a.serverClasses/'versions/26.3/paper-26.3.jar'),*(str(p)for p in (a.serverClasses/'libraries').rglob('*.jar'))])
  subprocess.run(['/usr/lib/jvm/java-25-openjdk/bin/javac','-cp',cp,'-d',str(classes),*(str(p)for p in d.glob('*.java'))],check=True)
- with zipfile.ZipFile(a.originalFixture/'CimVisibleRawMapPrivate.jar')as z:(classes/'plugin.yml').write_bytes(z.read('plugin.yml'))
+ with zipfile.ZipFile(a.originalFixture/'CimVisibleRawMapPrivate.jar')as z:(classes/'plugin.yml').write_text(unique(z.read('plugin.yml').decode()))
  shutil.copyfile(a.out/'visible-raw-pages.bin',classes/'visible-raw-pages.bin')
- plugin=a.out/'CimVisibleRawMapPrivate.jar';subprocess.run(['/usr/lib/jvm/java-25-openjdk/bin/jar','cf',str(plugin),'.'],cwd=classes,check=True)
+ plugin=a.out/'CimGroundItemPrivate.jar';subprocess.run(['/usr/lib/jvm/java-25-openjdk/bin/jar','cf',str(plugin),'.'],cwd=classes,check=True)
  # Existing original native sampler, first full original group only.
  for n in ('sample-native-visible.py','launch-args.json'):shutil.copyfile(a.originalFixture/n,a.out/n)
- sample=(a.originalFixture/'sample-native-random-item.py').read_text();need(sample.count('for group in range(5):')==1,'original sampler anchor');sample=sample.replace('for group in range(5):','for group in range(1):');need(sample.count('(120 if not compiled and chosenIds else 4)')==1,'original sampler timeout anchor');sample=sample.replace('(120 if not compiled and chosenIds else 4)',f'({a.sample_timeout_seconds})');(a.out/'sample-native-random-item.py').write_text(sample)
+ sample=(a.originalFixture/'sample-native-random-item.py').read_text();need(sample.count('for group in range(5):')==1,'original sampler anchor');sample=sample.replace('for group in range(5):','for group in range(1):');need(sample.count('(120 if not compiled and chosenIds else 4)')==1,'original sampler timeout anchor');sample=sample.replace('(120 if not compiled and chosenIds else 4)',f'({a.sample_timeout_seconds})');sample=unique(sample).replace("assert os.environ.get('DISPLAY')==':78'","display=(out/'private-display').read_text().strip();assert display.startswith(':');os.environ['DISPLAY']=display").replace("(b':78');assert d","(display.encode());assert d");(a.out/'sample-native-random-item.py').write_text(sample)
  verify=(a.originalFixture/'verify-native-random-item-wire.py').read_text().replace('list(range(1,6))','[1]').replace('for seq in range(1,6):','for seq in range(1,2):').replace('len(visual)==5','len(visual)==1').replace('list(range(20))','list(range(4))').replace("'actualFixedRandomItems':20","'actualTestedOriginalRandomItems':4,'fullOriginalRandomSampleItems':20").replace('Four stable native carriers across five independent groups','Four native carriers in first original sample group only')
- (a.out/'verify-native-random-item-wire.py').write_text(verify)
+ (a.out/'verify-native-random-item-wire.py').write_text(unique(verify).replace('actual-random-item-native-wire-proof.json','actual-native-random-item-wire-proof.json'))
  manifest={'scope':__doc__,'exactTargetPackSHA1':a.pack_sha1,'rawPagesSha256':sha(raw),'sourceRandomSample':str(a.sourceCapture),'sourceProjectedMasks':str(a.sourceMasks),'sourceItemPageBank':str(a.rankStage),'rows':rows,'items':items,'testedGroupCount':1,'boundedVisualSampleSeconds':a.sample_timeout_seconds,'testedOriginalIndices':[0,1,2,3],'allOriginalSourceItems':20,'nativeActualGraphics':False}
  (a.out/'raw-transport-manifest.json').write_text(json.dumps(manifest,indent=2))
  runner=(a.originalFixture/'run-private-native-random-item.sh').read_text()
  runner=runner.replace(str(a.originalFixture),str(a.out)).replace(H(a.originalFixture/'CimVisibleRawMapPrivate.jar'),H(plugin)).replace(H(a.originalFixture/'visible-raw-pages.bin'),sha(raw))
  runner=re.sub(r'^SOURCE_PACK=.*$', 'SOURCE_PACK='+str(a.targetPack),runner,flags=re.M).replace('CIM-NATIVE-RANDOM-ITEM-MATERIAL-SOURCE-ERA-QA','CIM-GIK-RANK-GROUND-FIRST4-QA')
  # Exact existing private server guard and prescribed root authorization remain.
+ runner=unique(runner).replace('DISPLAY=:78 xdotool key F1;sleep 1','printf :78 > "$O/private-display";DISPLAY=:78 xdotool key F1;sleep 1')
  (a.out/'run-private-native-rank-first4.sh').write_text(runner);(a.out/'run-private-native-rank-first4.sh').chmod(0o755)
  proof={'schema':'cim.private-native-rank-ground-first4-stage.v1','exactPackSHA1':a.pack_sha1,'privatePluginSHA256':H(plugin),'rawNativePagesSHA256':sha(raw),'fixedOriginalSourceItems':20,'exactPreparedRawPages':20,'shortNativeTargetFirstGroup':[0,1,2,3],'boundedVisualSampleSeconds':a.sample_timeout_seconds,'fullGroundSourceCandidateCount':18,'sourceRefusals':2,'actualNativeTargetLaunched':False,'actualTargetVisualAdmitted':False}
  (a.out/'stage-proof.json').write_text(json.dumps(proof,indent=2));print(proof)
