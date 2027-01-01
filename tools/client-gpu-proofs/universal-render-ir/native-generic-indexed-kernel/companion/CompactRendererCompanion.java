@@ -334,6 +334,37 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         });
     }
 
+    /** Exact state, optical and optional original LightTexture recipe across
+     * independent gallery and packet-only renderer classloaders. The state
+     * and optical rows share a single source context revision; no fallback
+     * guessed source palette or lighting result crosses the boundary. */
+    public void publishOriginalLitSnapshot(String group,UUID lifetime,String registry,long revision,long nativeTick,String receiptSHA256,
+        int[][] rows,int[][] opticalRows,int[] direction,long nativeSerial,int[] recipeWords,String[] recipeHashes,byte[] previousReceipt,byte[] sourceReceipt)throws Exception{
+        mainThread();if(!diagnostic||rows.length==0||rows.length>256*125||opticalRows.length!=rows.length||direction.length!=7)throw new IllegalArgumentException("Unqualified source lit snapshot extent");
+        var c=sourceOperationCohorts.get(group);if(c==null||rankGeneration==null)throw new IllegalArgumentException("Unknown source lit snapshot cohort");
+        Map<NativeRawNeighborOperation.Position,NativeRawNeighborOperation.Fact> facts=new HashMap<>();
+        Map<NativeRawNeighborOperation.Position,NativeRawOpticalSidebandOperation.Fact> optics=new HashMap<>();
+        for(int[] r:rows){
+            if(r.length!=5||r[3]<=0||r[4]<0||facts.putIfAbsent(new NativeRawNeighborOperation.Position(r[0],r[1],r[2]),new NativeRawNeighborOperation.Fact(r[3],r[4]==0?null:r[4]))!=null)
+                throw new IllegalArgumentException("Original source lit state row/duplicate");
+        }
+        for(int[] r:opticalRows){
+            if(r.length!=10||optics.putIfAbsent(new NativeRawNeighborOperation.Position(r[0],r[1],r[2]),new NativeRawOpticalSidebandOperation.Fact(r[3],r[4],r[5],r[6],r[7],r[8],r[9]))!=null)
+                throw new IllegalArgumentException("Original source lit optical row/duplicate");
+        }
+        if(!facts.keySet().equals(optics.keySet()))throw new IllegalArgumentException("Original source lit halo closure differs");
+        var state=new NativeRawNeighborOperation.SourceTick(lifetime,registry,revision,nativeTick,receiptSHA256,facts);
+        var optical=new NativeRawOpticalSidebandOperation.Tick(lifetime,registry,revision,nativeTick,receiptSHA256,optics,Arrays.stream(direction).boxed().toList());
+        NativeRawSourceRecipeOperation.RecipeTick recipe=null;
+        if(recipeWords.length!=0||recipeHashes.length!=0||nativeSerial!=0){
+            if(recipeWords.length!=16||recipeHashes.length!=3)throw new IllegalArgumentException("Source-era recipe extent");
+            recipe=new NativeRawSourceRecipeOperation.RecipeTick(lifetime,registry,revision,nativeTick,receiptSHA256,nativeSerial,Arrays.stream(recipeWords).boxed().toList(),recipeHashes[0],recipeHashes[1],recipeHashes[2]);
+        }
+        List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();
+        for(var p:c.frames().values())next.add(NativeRawSourceRecipeOperation.lower(p,state,optical,recipe,previousReceipt,sourceReceipt,rankGeneration));
+        var plan=c.prepare(next);publishPreparedSourceFrames(Map.of(group,plan));
+    }
+
     /** Fresh exact source-compiled program palette. Keep the existing map
      * and packet-frame identities; only the affected native bytes change. */
     public NativeAuthenticatedRawOperationCohort.Result rebindOriginalOperationPrograms(String id,List<NativeAuthenticatedRawOperationCohort.Frame> source)throws Exception{

@@ -15,7 +15,7 @@ public final class NativeRawOpticalSidebandOperation {
  public record Fact(int nativeStatePlusOne,int sky,int block,int shadeBrightnessBits,int lightBlock,int lightEmission,int flags){
   public Fact{
    float shade=Float.intBitsToFloat(shadeBrightnessBits);
-   if(nativeStatePlusOne<1||nativeStatePlusOne>77600||sky<0||sky>15||block<0||block>15||lightBlock<0||lightBlock>15||lightEmission<0||lightEmission>15||flags<0||flags>255||!Float.isFinite(shade)||shade<0||shade>1)throw new IllegalArgumentException("Unqualified original source optical cell");
+   if(nativeStatePlusOne<1||nativeStatePlusOne>0x1ffff||sky<0||sky>15||block<0||block>15||lightBlock<0||lightBlock>15||lightEmission<0||lightEmission>15||flags<0||flags>255||!Float.isFinite(shade)||shade<0||shade>1)throw new IllegalArgumentException("Unqualified original source optical cell");
   }
   long stateLight(){return nativeStatePlusOne|(sky<<17)|(block<<21);}
   long properties(){return lightBlock|(lightEmission<<4)|(flags<<8);}

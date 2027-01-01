@@ -33,6 +33,33 @@ public final class NativeCompactLiveCallback {
   publisher(companion);companion.getClass().getMethod("release",String.class).invoke(companion,group);ingress.release(group);
  }
 
+ /** Original optical context receipt, admitted against the same source
+  * state+material cache tick. No server brightness estimation or generated
+  * pixel palette. Optional recipe is accepted only with original source
+  * authority and equal method/frame/independent raw recipe hashes. */
+ public static void publishLit(Plugin companion,String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,NativeLiveRawNeighborIngress.Identity identity,
+       byte[] opticalReceipt,byte[] materialReceipt,byte[] directionalReceipt,List<Integer> direction,NativeRawSourceRecipeOperation.RecipeTick recipe)throws Exception{
+  publisher(companion);
+  Method method=companion.getClass().getMethod("publishOriginalLitSnapshot",String.class,UUID.class,String.class,long.class,long.class,String.class,int[][].class,int[][].class,int[].class,long.class,int[].class,String[].class,byte[].class,byte[].class);
+  if(method.getReturnType()!=void.class)throw new IllegalArgumentException("Native compact lit snapshot ABI");
+  byte[] compound=NativeLiveRawOpticalIngress.compoundReceipt(opticalReceipt,materialReceipt,directionalReceipt);
+  byte[] previous=cache.currentReceipt();
+  cache.publish(delta,compound,(state,exact)->{
+   var tick=NativeLiveRawOpticalIngress.admit(identity,state,opticalReceipt,materialReceipt,directionalReceipt,direction);
+   if(recipe!=null&&(!recipe.lifetime().equals(state.lifetime())||!recipe.registrySHA256().equals(state.registrySHA256())||recipe.revision()!=state.revision()||recipe.sourceEpoch()!=state.nativeTick()||!recipe.actualContextSHA256().equals(state.actualContextSHA256())))throw new IllegalArgumentException("Mixed source-era lighting recipe tick");
+   int[][] rows=new int[state.facts().size()][5];int i=0;
+   for(var e:state.facts().entrySet()){var p=e.getKey();var v=e.getValue();rows[i++]=new int[]{p.x(),p.y(),p.z(),v.nativeStatePlusOne(),v.rawMaterialPlusOne()==null?0:v.rawMaterialPlusOne()};}
+   int[][] optical=new int[tick.facts().size()][10];i=0;
+   for(var e:tick.facts().entrySet()){var p=e.getKey();var v=e.getValue();optical[i++]=new int[]{p.x(),p.y(),p.z(),v.nativeStatePlusOne(),v.sky(),v.block(),v.shadeBrightnessBits(),v.lightBlock(),v.lightEmission(),v.flags()};}
+   int[] directions=tick.directionShadeBits().stream().mapToInt(Integer::intValue).toArray();
+   int[] words=recipe==null?new int[0]:recipe.rawRecipeWords().stream().mapToInt(Integer::intValue).toArray();
+   String[] hashes=recipe==null?new String[0]:new String[]{recipe.nativeUpdatePaletteRGBAHash(),recipe.sourceFramePaletteRGBAHash(),recipe.independentRecipePaletteRGBAHash()};
+   try{method.invoke(companion,group,state.lifetime(),state.registrySHA256(),state.revision(),state.nativeTick(),state.actualContextSHA256(),rows,optical,directions,recipe==null?0L:recipe.nativeUpdateSerial(),words,hashes,previous,exact);}
+   catch(InvocationTargetException e){Throwable cause=e.getCause();if(cause instanceof Exception ex)throw ex;if(cause instanceof Error error)throw error;throw new IllegalStateException(cause);}
+   return Boolean.TRUE;
+  });
+ }
+
  public static NativeLiveRawNeighborEventIngress.Publish publisher(Plugin expectedCompanion)throws NoSuchMethodException{
   if(!Bukkit.isPrimaryThread()||expectedCompanion==null||!expectedCompanion.isEnabled()||
       expectedCompanion!=Bukkit.getPluginManager().getPlugin("cim-compact-renderer"))throw new IllegalArgumentException("Exact enabled native compact receiver required");
