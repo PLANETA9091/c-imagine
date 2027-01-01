@@ -71,7 +71,13 @@ PYL
 then
   LIGHT_CHECK="$(dirname "$(realpath "$0")")/verify_native_terrain_lighting.py"; PRIOR="$Q/native-combined-end-to-end-v1/live-20270101-124041/terrain"
   LIGHT_ARGS=();[[ ! -d "$PRIOR" ]]||LIGHT_ARGS=(--previous-raw "$PRIOR")
-  python "$LIGHT_CHECK" "$O/terrain" "$(dirname "$T")" "${LIGHT_ARGS[@]}" >"$O/terrain/source-light-rgb.log"
+  ORACLE=$(python - "$R/stage-receipt.json" <<'PYORACLE'
+import pathlib,json,sys
+r=json.load(open(sys.argv[1]));print(r.get('terrainSourceOracle',str(pathlib.Path(r['terrainRoot']).parent)))
+PYORACLE
+)
+  if [[ "$ORACLE" != "$(dirname "$T")" ]];then LIGHT_ARGS+=(--source-era-recipe);fi
+  python "$LIGHT_CHECK" "$O/terrain" "$ORACLE" "${LIGHT_ARGS[@]}" >"$O/terrain/source-light-rgb.log"
 fi
 phase actor; DISPLAY="$privateDisplay" timeout 80s python "$R/actor/sample-complete-actor-smoke.py" "$O/actor" >"$O/actor/readiness.log"
 python "$R/actor/verify-complete-actor-smoke-wire.py" "$O/actor" >"$O/actor/proof.log"
