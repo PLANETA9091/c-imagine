@@ -5,6 +5,7 @@ set -Eeuo pipefail
 ulimit -c 0
 R=$(realpath "$2"); SOURCE_PACK=$(realpath "$3"); EXPECTED_SHA=$4;Q=/mnt/shared/ntfs-data/CIM-QA-generated
 [[ "$R" == "$Q/"* && -f "$R/stage-receipt.json" && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$(sha1sum "$SOURCE_PACK" |cut -d' ' -f1)" == "$EXPECTED_SHA" ]]
+python "$(dirname "$(realpath "$0")")/lint_native_renderpearl_candidate.py" "$SOURCE_PACK"
 E="$R/private-server"; G="$R/private-game"; A=/mnt/data/cim-native-target-occlusion-audit; PACK="$G/resourcepacks/CIM-COMBINED-QA.zip"
 [[ "$(realpath "$E")" == "$E" && "$(realpath "$G")" == "$G" && -f "$E/.cim-combined-native-fixture" && -f "$E/.cim-private-animation-wire-qa" && ! -e "$PACK" ]]
 [[ "$(sed -n 's/^server-ip=//p' "$E/server.properties")" == 127.0.0.1 && "$(sed -n 's/^server-port=//p' "$E/server.properties")" == 25581 ]]
