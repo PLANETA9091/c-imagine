@@ -27,10 +27,15 @@ def rectangular_stock_face(raw,direction,atlasBoundsF32Bits):
  need(found is not None,'nonrectangular UV')
  return d,low,high,found
 
-def qualify_native_item_vertex_fields(raw,d):
- need(all((raw[i+3]&0xffffffff)==0xffffffff for i in range(0,32,8)),'per-vertex custom baked color')
- # Native model faces cannot encode arbitrary per-vertex light or tangent normals.
- need(all(raw[i+6]==0 for i in range(0,32,8)),'nonzero baked vertex light')
+def native_uniform_item_vertex_fields(raw,d):
+ # Stock native item models can express uniform source RGB and equal block/sky
+ # emission minima. Arbitrary per-vertex values still need the terminal draw lane.
+ colors={raw[i+3]&0xffffffff for i in range(0,32,8)};need(len(colors)==1,'nonuniform baked vertex color')
+ c=next(iter(colors));rgba=tuple((c>>(8*j))&255 for j in range(4));need(rgba[3]==255,'nonopaque baked vertex color')
+ lights={raw[i+6]&0xffffffff for i in range(0,32,8)};need(len(lights)==1,'nonuniform baked vertex light');l=next(iter(lights));lo=l&0xffff;hi=l>>16;need(lo==hi and lo%16==0 and lo<=240,'native light emission cannot represent distinct sky/block minima')
  norm={'down':(0,-127,0),'up':(0,127,0),'north':(0,0,-127),'south':(0,0,127),'west':(-127,0,0),'east':(127,0,0)}[d]
  unpack=lambda x:tuple(((x>>(8*j))+128)%256-128 for j in range(3));need(all(unpack(raw[i+7])==norm for i in range(0,32,8)),'non-native face normal')
- return True
+ return rgba,lo//16
+
+def qualify_native_item_vertex_fields(raw,d):
+ rgba,emission=native_uniform_item_vertex_fields(raw,d);need(rgba==(255,255,255,255),'per-vertex custom baked color');need(emission==0,'nonzero baked vertex light');return True

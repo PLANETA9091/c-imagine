@@ -22,7 +22,7 @@ particleRows={r['item']:r for l in (A.original_particle_census/'items.jsonl').op
 verifiedParticles=json.loads((A.original_particle_census/'verified-item-particle-coverage.json').read_text());needVerified=verifiedParticles['sourceAtlasVerification'].get('originalAtlasPngExact',0)==2059 and not verifiedParticles['sourceAtlasGaps'];assert needVerified
 originalFrames={r['sourceItemId']:r for r in json.loads(A.original_render_frames.read_text())}
 assert len(originalFrames)==20
-from native_stock_rectangular_face import rectangular_stock_face,qualify_native_item_vertex_fields,need
+from native_stock_rectangular_face import rectangular_stock_face,native_uniform_item_vertex_fields,need
 def pose(r):
  b=M(r['actualPoseBeforeSourceHook']);a=M(r['actualPoseAfterSourceHook']);m=np.linalg.solve(b,a);s=np.linalg.norm(m[:3,:3],axis=0);need(min(s)>0,'singular transform');R=m[:3,:3]/s;need(np.max(abs(R@R.T-np.eye(3)))<1e-5 and np.linalg.det(R)>0,'non TRS')
  y=math.asin(float(np.clip(R[0,2],-1,1)))
@@ -42,26 +42,31 @@ for rows in ctx.values():
   need(first['sourceFixtureExactNativeDefaultStack'],'no exact default stack');need(rows[-1]['kind']=='actualOriginalItemRendererReturn','incomplete renderer')
   need(quads,'custom renderer requires terminal submission capture');need(not any(r['kind']=='actualOriginalCustomRendererReturn' for r in rows),'custom renderer needs terminal capture')
   p,err=pose(next(r for r in rows if r['kind']=='actualOriginalCameraTransformReturn'));layers={r['actualNativeSourceSinkID']:r['actualNativeLayerDescription']for r in rows if r['kind']=='actualOriginalItemLayerConsumerReturn'}
-  elements=[];textures={};tints=[];meta=[];local_assets={};partial_alpha=False
+  elements=[];textures={};tints=[];meta=[];local_assets={};partial_alpha=False;historicalControls=collections.Counter();usesNativeUniformFields=False;frame=originalFrames[item]
   for q in quads:
    layer=layers[q['actualSourceNativeSinkID']];need(any(layer.startswith('RenderType['+n+':')for n in ('entity_cutout','entity_translucent_cull','neoforge_item_entity_cutout')),'unknown native render layer');mat=q['sourceActualMaterialAuthority'];h=mat['sourceNativeImageRGBAHash'];wh=mat['sourceOriginalSheetSize'];need(wh==mat['sourceFrameSize'] and not mat['sourceOriginalSpriteTickerAuthority'],'animated texture missing source clock')
    b=(A.source/'item-context'/mat['sourceRawMaterialFile']).read_bytes();need(sha(b)==h and len(b)==4*wh[0]*wh[1],'raw sprite receipt mismatch');a=b[3::4];partial_alpha|=any(x not in (0,255)for x in a);need(not any(x not in (0,255)for x in a),'true translucent alpha needs separate layer semantics')
-   d,l,u,(uv,rot)=rectangular_stock_face(q['sourceRawBakedQuadVertices'],q['sourceQuadDirection'],q['actualOriginalAtlasBoundsF32Bits']);qualify_native_item_vertex_fields(q['sourceRawBakedQuadVertices'],d);color=[F(x)for x in q['actualNativeBulkTintF32Bits']];need(color[3]==1 and all(0<=x<=1 for x in color),'non-opaque tint');rgb=tuple(round(x*255) for x in color[:3]);need(max(abs(x-i/255)for x,i in zip(color[:3],rgb))<1e-7,'non-byte RGB tint')
+   d,l,u,(uv,rot)=rectangular_stock_face(q['sourceRawBakedQuadVertices'],q['sourceQuadDirection'],q['actualOriginalAtlasBoundsF32Bits']);rgba,emission=native_uniform_item_vertex_fields(q['sourceRawBakedQuadVertices'],d);need(q['sourceBakedShade'],'non-native original shade mode');usesNativeUniformFields|=rgba!=(255,255,255,255) or emission!=0;color=[F(x)for x in q['actualNativeBulkTintF32Bits']];need(color[3]==1 and all(0<=x<=1 for x in color),'non-opaque tint');rgb=tuple(round(x*255) for x in color[:3]);need(max(abs(x-i/255)for x,i in zip(color[:3],rgb))<1e-7,'non-byte RGB tint');need(all((a*b)%255==0 for a,b in zip(rgb,rgba[:3])),'nonexact baked RGB × original tint product');rgb=tuple(a*b//255 for a,b in zip(rgb,rgba[:3]));oldLight=frame['actualClientPackedLight'];historicalControls[(rgb+(255,),(max(oldLight&0xffff,emission*16),max(oldLight>>16,emission*16)))]+=4
    key='s'+h[:24];textures[key]='cim-context:item/source/'+h;tex='assets/cim-context/textures/item/source/'+h+'.png';im=Image.frombytes('RGBA',tuple(wh),b);buf=io.BytesIO();im.save(buf,format='PNG');local_assets[tex]=buf.getvalue()
    f={'texture':'#'+key,'uv':uv,'rotation':rot};
    if rgb!=(255,255,255):
     if rgb not in tints:tints.append(rgb)
     f['tintindex']=tints.index(rgb)
-   elements.append({'from':list(l*16),'to':list(u*16),'shade':bool(q['sourceBakedShade']),'faces':{d:f}});meta.append({'sourceQuadID':q['actualNativeQuadID'],'sourceDirection':d,'sourceOriginalRawAtlasUV':q['actualOriginalAtlasBoundsF32Bits'],'sourceMaterialSHA256':h,'sourceLayer':layer,'rawPackedLight':q['actualNativePackedLight'],'rawPackedOverlay':q['actualNativePackedOverlay']})
+   elements.append({'from':list(l*16),'to':list(u*16),'shade':bool(q['sourceBakedShade']),'faces':{d:f},**({'light_emission':emission} if emission else {})});meta.append({'sourceQuadID':q['actualNativeQuadID'],'sourceDirection':d,'sourceOriginalRawAtlasUV':q['actualOriginalAtlasBoundsF32Bits'],'sourceMaterialSHA256':h,'sourceLayer':layer,'rawPackedLight':q['actualNativePackedLight'],'rawPackedOverlay':q['actualNativePackedOverlay'],'uniformBakedRGBA':rgba,'nativeLightEmission':emission})
   # Particle is a separately captured original provider, never first-face fallback.
   particle=particleRows.get(item);need(particle and particle.get('status')=='captured' and not particle.get('contextProbeGap') and not particle.get('observedDifferentSpriteContext') and not particle.get('possibleContextSensitive'),'original source particle provider unresolved')
   ph=particle['sourceImageSha256'];pb=(A.original_particle_census/'sprites'/(ph+'.png')).read_bytes();need(sha(pb)==ph and particle['sheet']==particle['frame'] and not particle.get('animation'),'source particle animation or bytes unqualified')
   textures['particle']='cim-context:item/particle/'+ph;local_assets['assets/cim-context/textures/item/particle/'+ph+'.png']=pb
-  frame=originalFrames[item];need(frame['nativeModelClass']==first['sourceIncomingModelClass'],'historical original block-light mode model identity mismatch')
+  if usesNativeUniformFields:
+   old=collections.Counter();field={'GUI':'actualNativeGuiModelOracle','FIRST_PERSON_RIGHT_HAND':'actualNativeStaticHandModelOracle'}[display]
+   for layer in frame[field]:
+    b=(A.original_render_frames.parent/layer['meshFile']).read_bytes();need(sha(b)==layer['sha256'] and layer['stride']==36,'independent original terminal source mesh bytes changed');old.update((tuple(b[i+12:i+16]),struct.unpack_from('<HH',b,i+28))for i in range(0,len(b),36))
+   need(old==historicalControls,'original terminal static color/light receipts differ from lowering')
+  need(frame['nativeModelClass']==first['sourceIncomingModelClass'],'historical original block-light mode model identity mismatch')
   native_display={'GUI':'gui','FIRST_PERSON_RIGHT_HAND':'firstperson_righthand'}[display];stem=f'item/context/{item.replace(":","/")}/{native_display}';model={'textures':textures,'elements':elements,'display':{native_display:p},'gui_light':'side' if frame['nativeModelUsesBlockLight']else 'front'}
   # Candidate only: source default gui_light is independent original model receipt; target UV shrink and current lighting must be qualified.
   modelpath='assets/cim-context/models/'+stem+'.json';local_assets[modelpath]=J(model);assets.update(local_assets)
-  models[item][display]={'type':'minecraft:model','model':'cim-context:'+stem,**({'tints':[{'type':'minecraft:constant','value':(r<<16)|(g<<8)|b}for r,g,b in tints]} if tints else {})};status.update({'candidate':True,'nativeStockModel':modelpath,'sourceRelativePose':p,'matrixMaxResidual':err,'sourceQuadRecords':meta,'sourceOriginalParticleSprite':particle['sprite'],'sourceOriginalParticlePNGHash':ph,'sourceHistoricalDefaultModelGuiLight':model['gui_light'],'actualTargetRebake':False,'targetUvShrinkAndLightingAuthority':False})
+  models[item][display]={'type':'minecraft:model','model':'cim-context:'+stem,**({'tints':[{'type':'minecraft:constant','value':(r<<16)|(g<<8)|b}for r,g,b in tints]} if tints else {})};status.update({'candidate':True,'nativeStockModel':modelpath,'sourceRelativePose':p,'matrixMaxResidual':err,'sourceQuadRecords':meta,'sourceOriginalParticleSprite':particle['sprite'],'sourceOriginalParticlePNGHash':ph,'sourceHistoricalDefaultModelGuiLight':model['gui_light'],'sourceIndependentTerminalUniformColorLightQualified':usesNativeUniformFields,'actualTargetRebake':False,'targetUvShrinkAndLightingAuthority':False})
  except (ValueError,KeyError,StopIteration,AssertionError) as e:status.update({'candidate':False,'reason':str(e)})
  receipt.append(status)
 for item,contexts in models.items():
