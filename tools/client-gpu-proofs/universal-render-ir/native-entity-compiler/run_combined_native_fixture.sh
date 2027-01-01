@@ -84,6 +84,23 @@ python "$R/actor/verify-complete-actor-smoke-wire.py" "$O/actor" >"$O/actor/proo
 if [[ -d "$R/opaque" ]];then
  grep -Fq 'CIM_VISIBLE_REMOVAL_DONE' "$O/server.log";phase opaque;DISPLAY="$privateDisplay" timeout 90s python "$R/opaque/sample-opaque-depth-smoke.py" "$O/opaque" >"$O/opaque/readiness.log"
 fi
+MOVING=$(python - "$R/stage-receipt.json" <<'PYMOV'
+import json,sys
+print(json.load(open(sys.argv[1])).get('movingFixture') or '')
+PYMOV
+)
+if [[ -n "$MOVING" ]];then
+ phase moving; DISPLAY="$privateDisplay" timeout 65s python "$MOVING/sample-moving.py" "$O/moving" >"$O/moving/readiness.log"
+fi
+GROUND=$(python - "$R/stage-receipt.json" <<'PYGROUND'
+import json,sys
+print(json.load(open(sys.argv[1])).get('groundFixture') or '')
+PYGROUND
+)
+if [[ -n "$GROUND" ]];then
+ phase ground; DISPLAY="$privateDisplay" timeout 80s python "$GROUND/sample-native-random-item.py" "$O/ground" >"$O/ground/readiness.log"
+ python "$GROUND/verify-native-random-item-wire.py" "$O/ground" >"$O/ground/proof.log"
+fi
 VOXY=$(python - "$R/stage-receipt.json" <<'PYVOXY'
 import json,sys
 print(json.load(open(sys.argv[1])).get('voxyFixture') or '')
@@ -96,7 +113,7 @@ python - "$O" "$EXPECTED_SHA" <<'PY'
 import pathlib,sys,json
 p=pathlib.Path(sys.argv[1]);o={'actualStockClientPackSHA1':sys.argv[2],'oneWarmClientSession':True,'terrain':json.load(open(p/'terrain/actual-nine-root-source-projection-proof.json')),'actors':json.load(open(p/'actor/actual-complete-actor-smoke-readiness.json')),'actorWire':json.load(open(p/'actor/actual-complete-actor-native-wire-proof.json'))};f=p/'opaque/actual-opaque-depth-proof.json'
 if f.exists():o['opaqueDepth']=json.load(open(f))
-for key,name in [('terrainLighting','terrain/actual-native-terrain-lit-comparison.json'),('actorShadowFallback','actor/actual-native-shadow-fallback-proof.json'),('voxy','voxy/actual-voxy-frame45-visibility.json')]:
+for key,name in [('terrainLighting','terrain/actual-native-terrain-lit-comparison.json'),('actorShadowFallback','actor/actual-native-shadow-fallback-proof.json'),('voxy','voxy/actual-voxy-frame45-visibility.json'),('moving','moving/actual-gik-smoke-proof.json'),('ground','ground/actual-native-random-item-wire-proof.json')]:
  f=p/name
  if f.is_file():o[key]=json.load(open(f))
 (p/'combined-native-result.json').write_text(json.dumps(o,indent=2));print(p)
