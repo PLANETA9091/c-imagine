@@ -260,6 +260,13 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();for(var p:c.frames().values())next.add(NativeRawNeighborOperation.lower(p,tick,nativeContextReceipt,rankGeneration));return c.prepare(next);
     }
 
+    /** One authenticated changed-cell event updates all affected resident raw
+     * pages together and only advances the cached source facts after native
+     * transport accepts the frame. The raw event source is still upstream. */
+    public void publishOriginalRawNeighborDelta(String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,byte[] sourceReceipt)throws Exception{
+        mainThread();cache.publish(delta,sourceReceipt,(tick,receipt)->{var plan=prepareOriginalRawNeighborFrame(group,tick,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
+    }
+
     /** Original source particle pages are already authenticated rank-native
      * bytes, not CIJ1 geometry. Explicit source admission only; compatible
      * historic captures remain dormant. Never reinterpret them through the
