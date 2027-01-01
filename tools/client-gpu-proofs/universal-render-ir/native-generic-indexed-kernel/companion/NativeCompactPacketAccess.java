@@ -95,6 +95,7 @@ final class NativeCompactPacketAccess {
         Object body=patch.newInstance(p.x(),p.y(),p.width(),p.height(),p.colors());
         return packet.newInstance(mapId.newInstance(id),(byte)0,true,Optional.empty(),Optional.of(body));
     }
+    int nativeBundleLimit(){return bundleLimit;}
     void requireCoherentPacketCount(long count){
         requireCoherentPacketCount(count,bundleLimit);
     }

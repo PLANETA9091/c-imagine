@@ -370,13 +370,15 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
         return Arrays.stream(keys).mapToLong(session::revision).toArray();
     }
     private void send(Group g,List<NativeRenderPageSession.Delta> deltas)throws Exception{
-        long count=deltas.stream().mapToLong(d->d.patches().size()).sum();
-        // Never emit an oversized atomic cohort: the original stock decoder
-        // disconnects at its native hard cap. Splitting would expose partial scene state.
+        // Preserve one native transaction even when the exact sparse patch
+        // set exceeds native packet count. Coalesce only the cheapest raw
+        // rectangles; untouched raw bytes are copied from the exact current page.
+        var wireDeltas=NativeBundlePatchPlanner.fit(deltas,nativePackets.nativeBundleLimit(),session::snapshot);
+        long count=wireDeltas.stream().mapToLong(d->d.patches().size()).sum();
         nativePackets.requireCoherentPacketCount(count);
         if(count==0)return;
         List<Object> packets=new ArrayList<>((int)count);
-        for(var d:deltas)for(var p:d.patches())packets.add(nativePackets.packet(d.mapId(),p));
+        for(var d:wireDeltas)for(var p:d.patches())packets.add(nativePackets.packet(d.mapId(),p));
         Object b=nativePackets.bundle(packets);
         for(UUID id:List.copyOf(g.viewers)){
             Player player=Bukkit.getPlayer(id);
