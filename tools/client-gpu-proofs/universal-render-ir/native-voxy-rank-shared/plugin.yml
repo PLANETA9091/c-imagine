@@ -1,0 +1,8 @@
+name: CimVoxyFrame45Private
+version: 1.0
+main: CimVoxyFrame45Private
+api-version: '26.3'
+commands:
+  cimvoxy:
+    description: Private original native Voxy frame45 source diagnostic only
+    usage: /cimvoxy camera|show|hide
