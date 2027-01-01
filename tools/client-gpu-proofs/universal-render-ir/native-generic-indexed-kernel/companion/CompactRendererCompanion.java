@@ -250,6 +250,26 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             in.add(new Initial(e.key(),f.snapshot(),f.mutableRanges(),NativeCompactIndexedBank.Kind.PRIVATE_RAW_MATERIAL,null));}
         var ids=register(world,viewer,group,in,null,null,null);sourceOperationCohorts.put(group,cohort);return ids;
     }
+    /** Primitive source-compiler admission path for isolated packet-only
+     * terrain cohorts. Source root identity is decoded from authenticated
+     * program, not guessed from a gallery carrier or caller-provided anchor.
+     * Still private diagnostic; do not activate unqualified source programs. */
+    public Map<String,Integer> registerOriginalOperationCohortWire(World world,UUID viewer,String group,UUID sourceLifetime,String registry,long sourceRevision,
+        String[] keys,byte[][] raw,int[][] mutable,String[] rawDigests,String[] immutableDigests,String[] receiptDigests,byte[][] compilerReceipts)throws Exception{
+        mainThread();if(!diagnostic||rankGeneration==null||keys.length==0||keys.length>256||raw.length!=keys.length||mutable.length!=keys.length||rawDigests.length!=keys.length||
+            immutableDigests.length!=keys.length||receiptDigests.length!=keys.length||compilerReceipts.length!=keys.length)throw new IllegalArgumentException("Unqualified source operation cohort wire");
+        var scope=new NativeAuthenticatedRawOperationCohort.Scope(sourceLifetime,registry,packSha1,rankGeneration.rankPaletteSHA256(),rankGeneration.fixedTailSHA256(),world.getUID(),viewer);
+        List<NativeAuthenticatedRawOperationCohort.Frame> source=new ArrayList<>();Map<String,List<CarrierAnchor>> anchors=new LinkedHashMap<>();
+        for(int i=0;i<keys.length;i++){
+            var expected=new NativeAuthenticatedRawOperationCohort.Expected(scope,keys[i],sourceRevision,rawDigests[i],immutableDigests[i],receiptDigests[i],mutable[i]);
+            var frame=NativeAuthenticatedRawOperationCohort.admit(expected,raw[i],compilerReceipts[i],rankGeneration);source.add(frame);
+            int[] p=NativeAuthenticatedRawOperationCohort.neighborRoot(frame,rankGeneration);
+            anchors.put(keys[i],List.of(new CarrierAnchor(Math.addExact(p[0],1),p[1],p[2],"EAST")));
+        }
+        var ids=registerOriginalOperationCohort(world,viewer,group,source);
+        try{attachAdmittedCarrierCohorts(group,anchors);return ids;}catch(Exception invalid){release(group);throw invalid;}
+    }
+
     public NativeSourceFramePlan<NativeAuthenticatedRawOperationCohort.Result> prepareOriginalOperationFrame(String group,List<NativeAuthenticatedRawOperationCohort.Frame> rows){
         mainThread();var c=sourceOperationCohorts.get(group);if(c==null)throw new IllegalArgumentException("Unknown original source operation cohort");return c.prepare(rows);
     }
@@ -270,6 +290,20 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
      * transport accepts the frame. The raw event source is still upstream. */
     public void publishOriginalRawNeighborDelta(String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,byte[] sourceReceipt)throws Exception{
         mainThread();cache.publish(delta,sourceReceipt,(tick,receipt)->{var plan=prepareOriginalRawNeighborFrame(group,tick,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
+    }
+
+    /** Narrow primitive cross-plugin handoff. The gallery owns the original
+     * fact cache; this private packet-only renderer owns map/frame identities.
+     * No duplicated source RPC, classloader casts or legacy retirement. */
+    public void publishOriginalRawNeighborSnapshot(String group,UUID lifetime,String registry,long revision,long nativeTick,String receiptSHA256,int[][] rows,byte[] sourceReceipt)throws Exception{
+        mainThread();if(!diagnostic||rows.length==0||rows.length>256*125)throw new IllegalArgumentException("Unqualified original source snapshot extent");
+        Map<NativeRawNeighborOperation.Position,NativeRawNeighborOperation.Fact> facts=new HashMap<>();
+        for(int[] r:rows){
+            if(r.length!=5||r[3]<=0||r[4]<0||facts.putIfAbsent(new NativeRawNeighborOperation.Position(r[0],r[1],r[2]),new NativeRawNeighborOperation.Fact(r[3],r[4]==0?null:r[4]))!=null)
+                throw new IllegalArgumentException("Original source snapshot row/duplicate");
+        }
+        var state=new NativeRawNeighborOperation.SourceTick(lifetime,registry,revision,nativeTick,receiptSHA256,facts);
+        var plan=prepareOriginalRawNeighborFrame(group,state,sourceReceipt);publishPreparedSourceFrames(Map.of(group,plan));
     }
 
     /** Terrain optical and state/material operands are one source revision;

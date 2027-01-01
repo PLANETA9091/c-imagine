@@ -64,6 +64,14 @@ public final class NativeAuthenticatedRawOperationCohort {
    current.putAll(rows);return new Result(rows.size(),deltas.size(),changed,rectangles,bytes,source);
   }catch(Exception|Error failure){uncertain=true;throw failure;}finally{pending=false;}
  }
+ /** Source-root lease coordinates for the native fixed east carrier.
+  * The program owns local geometry; no host shape or mod-name lookup. */
+ public static int[] neighborRoot(Frame frame,NativeGikRankPaletteTransport.Generation generation){
+  if(!frame.expected.scope.rankSHA256.equals(generation.rankPaletteSHA256())||!frame.expected.scope.tailSHA256.equals(generation.fixedTailSHA256()))throw new IllegalArgumentException("Source root generation mismatch");
+  int[] inverse=new int[256];Arrays.fill(inverse,-1);byte[] palette=generation.rankPalette();for(int i=0;i<192;i++)inverse[palette[i]&255]=i;
+  long[] f=footer(frame.raw,inverse);if(f[1]!=4&&f[1]!=8)throw new IllegalArgumentException("Source neighbor root mode");
+  return new int[]{(int)f[11],(int)f[12],(int)f[13]};
+ }
  private static long[] footer(byte[] raw,int[] inverse){
   long[] f=new long[40];long hash=0x811c9dc5L;
   for(int i=0;i<40;i++){long v=0;for(int j=0;j<5;j++){int d=inverse[raw[15600+i*5+j]&255];if(d<0)throw new IllegalArgumentException("Source footer symbol");v=v*192+d;}if(v>0xffffffffL)throw new IllegalArgumentException("Source footer overflow");f[i]=v;if(i<39)hash=((hash^v)*0x01000193L)&0xffffffffL;}
