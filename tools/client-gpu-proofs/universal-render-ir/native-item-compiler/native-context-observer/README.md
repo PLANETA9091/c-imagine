@@ -30,3 +30,40 @@ component and resource-pack stock items/model/atlas route, independently of
 CIMI filled-map text carriers. Current common item shader direct metadata
 markers operate on native bound item atlas and model tint; they cannot read
 MapTextureManager pages or substitute an unqualified raw ground-render pose.
+
+## Bounded actual broader source context driver
+
+The optional driver is restricted to an explicitly marked private integrated
+source clone: exact private game-directory path and private fixture marker,
+plus a separate sampling marker containing the fixed original random sample
+manifest SHA256. One original InventoryScreen draw exposes actual GUI slot
+item paths; each actual native equipped first-person hand is sampled after
+source equip height is stable. A default stack must match exact original
+components in the actual native source player inventory; the installed item
+registry selects only original manifest identities, reports missing ones with
+no substitutions, and restores the complete private inventory, selected slot
+and source gamemode. The genuine inventory and native hand render scopes are
+separate original method boundaries.
+
+The driver can consume same-launch census outputs or explicitly historical
+reference census paths (the latter avoid repeating enormous original base
+model scans). Historical mode revalidates every current actual native block
+state ID and serialized state against the original registry, and every
+current actual registered item key against the original item registry. Old
+atlas/base receipts are historical reference identities, not new source
+authority. The actual current registered item model location, effective
+model object, native selected item pass/layer, ordered raw quad input and
+actual live sprite-object identity are observed in the new source session.
+Each actual native decoded sprite RGBA sheet is stored once in a private
+content-addressed source sidecar, with current frame/atlas metadata and
+optional exact historical RGBA comparison. Animated ticker phase and
+arbitrary custom renderer output remain unqualified.
+
+Use explicit properties `cim.nativeItemContextDriverManifest`,
+`cim.nativeItemContextDriverOutput`, `cim.nativeItemContextDriverCensus`,
+`cim.nativeItemContextDriverPrivateGame`, and the observer private file
+property above. Historical mode additionally requires
+`cim.nativeItemContextDriverHistoricalReference=true` and
+`cim.nativeItemContextDriverItemRegistryReference`. The output is a private
+source receipt, not a production or target player deployment. No source
+assets, raw traces, captured binary data or private profile are committed.

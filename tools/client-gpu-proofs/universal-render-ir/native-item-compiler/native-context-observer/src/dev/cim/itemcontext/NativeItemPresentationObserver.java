@@ -33,10 +33,10 @@ public final class NativeItemPresentationObserver {
  private static final Map<Class<?>,String> classHashes=new HashMap<>();
  private static final class Context {
   final long id;final ItemStack stack;final ItemDisplayContext display;final boolean left;final PoseStack pose;final boolean observe;
-  final IdentityHashMap<BakedQuad,Integer> quadIDs=new IdentityHashMap<>();final IdentityHashMap<BakedModel,Integer> models=new IdentityHashMap<>();final IdentityHashMap<VertexConsumer,Integer> sinks=new IdentityHashMap<>();int submissions,passOrdinal,layerOrdinal,bucketOrdinal;boolean custom;String bucket="unbound";
+  final IdentityHashMap<BakedQuad,Integer> quadIDs=new IdentityHashMap<>();final IdentityHashMap<BakedModel,Integer> models=new IdentityHashMap<>();final IdentityHashMap<VertexConsumer,Integer> sinks=new IdentityHashMap<>();int submissions,passOrdinal,layerOrdinal,bucketOrdinal,unknownInputs;boolean custom;String bucket="unbound";
   Context(long id,ItemStack stack,ItemDisplayContext display,boolean left,PoseStack pose,boolean observe){this.id=id;this.stack=stack;this.display=display;this.left=left;this.pose=pose;this.observe=observe;}
  }
- public NativeItemPresentationObserver(){if(OUTPUT!=null&&net.neoforged.fml.loading.FMLEnvironment.dist.isClient())net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::postFrame);}
+ public NativeItemPresentationObserver(){if(OUTPUT!=null&&net.neoforged.fml.loading.FMLEnvironment.dist.isClient()){net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::postFrame);if(NativeItemContextFixtureDriver.configured()){var driver=new NativeItemContextFixtureDriver();net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(driver::frame);}}}
  private void postFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e){if(enabled()&&!scopes.get().isEmpty())fail();}
  private static boolean enabled(){return OUTPUT!=null&&!refused&&RenderSystem.isOnRenderThread();}
  private static boolean contextSelected(ItemDisplayContext c){return c==ItemDisplayContext.GUI||c.firstPerson();}
@@ -52,7 +52,7 @@ public final class NativeItemPresentationObserver {
   var m=new LinkedHashMap<String,Object>();m.put("kind",kind);m.put("sourceContextLifetimeLocal",c.id);m.put("sourceDisplayContext",c.display.name());m.put("sourceLeftHand",c.left);
   m.put("sourceItemId",String.valueOf(BuiltInRegistries.ITEM.getKey(c.stack.getItem())));m.put("sourceActualStackCount",c.stack.getCount());m.put("sourceStackBoundByActualObjectIdentityWithinContext",true);m.put("sourceFullComponentsAuthority",false);
   var mc=Minecraft.getInstance();if(mc.level!=null)m.put("sourceClientGameTime",mc.level.getGameTime());if(mc.player!=null)m.put("sourceClientViewerUUID",mc.player.getUUID().toString());
-  m.put("targetPresentationAuthority",false);return m;
+  m.put("targetPresentationAuthority",false);NativeItemContextFixtureDriver.attach(m,c.stack);return m;
  }
  private static void emit(Map<String,Object> r){
   if(!enabled())return;
@@ -71,8 +71,8 @@ public final class NativeItemPresentationObserver {
   if(!enabled())return;
   try{
    var q=scopes.get();if(q.size()>=16)throw new IllegalStateException("unadmitted nested original item render");
-   var c=new Context(++nextContext,stack,context,left,pose,contextSelected(context)&&!stack.isEmpty());q.push(c);if(!c.observe)return;
-   var r=row(c,"actualOriginalItemRendererEntry");modelFields(r,"sourceIncomingModel",incoming);r.put("actualOriginalIncomingPose",matrix(pose.last()));
+   var c=new Context(++nextContext,stack,context,left,pose,contextSelected(context)&&!stack.isEmpty()&&NativeItemContextFixtureDriver.shouldObserve(stack,context));q.push(c);if(!c.observe)return;
+   var r=row(c,"actualOriginalItemRendererEntry");modelFields(r,"sourceIncomingModel",incoming);r.put("actualOriginalIncomingPose",matrix(pose.last()));r.put("sourceModelRegistration",NativeItemContextFixtureDriver.registration(stack,incoming));
    r.put("sourcePackedLight",Integer.toUnsignedLong(light));r.put("sourcePackedOverlay",Integer.toUnsignedLong(overlay));emit(r);
   }catch(Exception e){fail();}
  }
@@ -80,7 +80,7 @@ public final class NativeItemPresentationObserver {
   if(!enabled())return;
   try{
    var q=scopes.get();var c=q.poll();if(c==null||c.stack!=stack||c.display!=context||c.left!=left||c.pose!=pose)throw new IllegalStateException("original item render scope mismatch");
-   if(c.observe){var r=row(c,"actualOriginalItemRendererReturn");r.put("sourceActualOriginalSuccessfulBulkSubmissions",c.submissions);r.put("sourceCustomRendererUnqualified",c.custom||c.submissions==0);r.put("fullOriginalFramebufferVisibilityProven",false);emit(r);}if(q.isEmpty())scopes.remove();
+   if(c.observe){var r=row(c,"actualOriginalItemRendererReturn");r.put("sourceActualOriginalSuccessfulBulkSubmissions",c.submissions);r.put("sourceCustomRendererUnqualified",c.custom||c.submissions==0);r.put("fullOriginalFramebufferVisibilityProven",false);boolean complete=!c.custom&&c.submissions>0&&c.unknownInputs==0;r.put("sourceOriginalObservedBakedInputsComplete",complete);r.put("sourceOriginalUnknownRawInputs",c.unknownInputs);emit(r);if(enabled())NativeItemContextFixtureDriver.observed(c.stack,c.display,c.submissions,c.custom,complete);}if(q.isEmpty())scopes.remove();
   }catch(Exception e){fail();}
  }
  public static BakedModel camera(PoseStack stack,BakedModel input,ItemDisplayContext display,boolean left){
@@ -133,8 +133,8 @@ public final class NativeItemPresentationObserver {
   var c=current();if(c!=null&&c.observe)try{
    if(c.bucketOrdinal==0||!c.sinks.containsKey(sink)||++c.submissions>CAP_QUADS)throw new IllegalStateException("original unbound quad submission");
    int id=c.quadIDs.computeIfAbsent(quad,k->c.quadIDs.size()+1);var m=row(c,"actualOriginalItemSuccessfulQuadInput");m.put("actualNativeQuadID",id);m.put("actualNativeSubmissionOrdinal",c.submissions);m.put("actualOriginalBucket",c.bucket);m.put("actualOriginalBucketOrdinal",c.bucketOrdinal);m.put("actualSourceNativeSinkID",c.sinks.get(sink));
-   m.put("sourceConcreteQuadClass",quad.getClass().getName());m.put("sourceQuadClassResourceSHA256",hash(quad.getClass()));if(quad.getClass()!=BakedQuad.class){m.put("rawQuadRefusal","custom subclass; avoid duplicate custom getters");emit(m);return;}int[] nativeVertices=quad.getVertices();if(nativeVertices.length!=32)throw new IllegalStateException("unknown original native quad format");m.put("sourceRawBakedQuadVertices",Arrays.stream(nativeVertices).mapToLong(Integer::toUnsignedLong).toArray());m.put("sourceTintIndex",quad.getTintIndex());m.put("sourceBakedShade",quad.isShade());m.put("sourceQuadDirection",quad.getDirection().getName());
-   var sprite=quad.getSprite();if(sprite.getClass()!=net.minecraft.client.renderer.texture.TextureAtlasSprite.class){m.put("rawSpriteRefusal","custom sprite subclass; avoid duplicate custom getters");emit(m);return;}m.put("actualOriginalSprite",sprite.contents().name().toString());m.put("actualOriginalAtlas",sprite.atlasLocation().toString());m.put("actualOriginalAtlasBoundsF32Bits",bits(new float[]{sprite.getU0(),sprite.getV0(),sprite.getU1(),sprite.getV1()}));
+   m.put("sourceConcreteQuadClass",quad.getClass().getName());m.put("sourceQuadClassResourceSHA256",hash(quad.getClass()));if(quad.getClass()!=BakedQuad.class){c.unknownInputs++;m.put("rawQuadRefusal","custom subclass; avoid duplicate custom getters");emit(m);return;}int[] nativeVertices=quad.getVertices();if(nativeVertices.length!=32)throw new IllegalStateException("unknown original native quad format");m.put("sourceRawBakedQuadVertices",Arrays.stream(nativeVertices).mapToLong(Integer::toUnsignedLong).toArray());m.put("sourceTintIndex",quad.getTintIndex());m.put("sourceBakedShade",quad.isShade());m.put("sourceQuadDirection",quad.getDirection().getName());
+   var sprite=quad.getSprite();if(sprite.getClass()!=net.minecraft.client.renderer.texture.TextureAtlasSprite.class){c.unknownInputs++;m.put("rawSpriteRefusal","custom sprite subclass; avoid duplicate custom getters");emit(m);return;}m.put("actualOriginalSprite",sprite.contents().name().toString());m.put("actualOriginalAtlas",sprite.atlasLocation().toString());m.put("actualOriginalAtlasBoundsF32Bits",bits(new float[]{sprite.getU0(),sprite.getV0(),sprite.getU1(),sprite.getV1()}));var sourceMaterial=NativeItemContextFixtureDriver.material(sprite);if(NativeItemContextFixtureDriver.configured()&&!Boolean.TRUE.equals(sourceMaterial.get("sameLaunchSourceMaterialAuthority")))c.unknownInputs++;m.put("sourceActualMaterialAuthority",sourceMaterial);
    m.put("actualNativeBulkTintF32Bits",bits(new float[]{r,g,b,a}));m.put("actualNativePackedLight",Integer.toUnsignedLong(light));m.put("actualNativePackedOverlay",Integer.toUnsignedLong(overlay));m.put("sourceOriginalBakedLightFlag",baked);m.put("actualNativeBulkPose",matrix(pose));m.put("sourceNativeSinkClass",sink.getClass().getName());emit(m);
   }catch(Exception e){fail();}
  }
