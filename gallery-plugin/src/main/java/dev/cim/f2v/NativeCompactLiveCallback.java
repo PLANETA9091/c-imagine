@@ -9,6 +9,26 @@ import org.bukkit.plugin.Plugin;
  * its cache only after the companion publishes its original map cohort. */
 public final class NativeCompactLiveCallback {
  private NativeCompactLiveCallback(){}
+ /** Initial source program admission, packet-only map/frame publication,
+  * and registration of dirty-source callbacks are one explicit operation.
+  * Caller has already authenticated original source compiler/halo receipt. */
+ public static Map<String,Integer> bindStatic(Plugin companion,NativeLiveRawNeighborEventIngress ingress,NativeLiveRawNeighborIngress.Identity identity,org.bukkit.World world,UUID viewer,String group,
+     UUID sourceLifetime,String registry,long revision,String expectedPack,NativeGikRankPaletteTransport.Generation generation,Set<NativeRawNeighborOperation.Position> roots,Set<NativeRawNeighborOperation.Position> required,
+     NativeRawNeighborFactCache cache,String[] keys,byte[][] raw,int[][] mutable,String[] rawDigests,String[] immutableDigests,String[] receiptDigests,byte[][] receipts,
+     NativeLiveRawNeighborEventIngress.Rebind rebind)throws Exception{
+  var publish=publisher(companion);
+  Method register=companion.getClass().getMethod("registerOriginalOperationCohortWire",org.bukkit.World.class,UUID.class,String.class,UUID.class,String.class,long.class,String.class,String.class,String.class,String[].class,byte[][].class,int[][].class,String[].class,String[].class,String[].class,byte[][].class);
+  if(!world.getUID().equals(identity.world())||!sourceLifetime.equals(identity.lifetime())||!registry.equals(identity.registrySHA256())||revision!=cache.revision()||!cache.matchesSource(sourceLifetime,registry)||!cache.coversRequired(required)||roots.size()!=keys.length)throw new IllegalArgumentException("Unqualified original source initial callback scope");
+  if(raw.length!=keys.length||mutable.length!=keys.length||rawDigests.length!=keys.length||immutableDigests.length!=keys.length||receiptDigests.length!=keys.length||receipts.length!=keys.length)throw new IllegalArgumentException("Unqualified source initial program extent");
+  var scope=new NativeAuthenticatedRawOperationCohort.Scope(sourceLifetime,registry,expectedPack,generation.rankPaletteSHA256(),generation.fixedTailSHA256(),world.getUID(),viewer);
+  Set<NativeRawNeighborOperation.Position> actualRoots=new HashSet<>();
+  for(int i=0;i<keys.length;i++){var e=new NativeAuthenticatedRawOperationCohort.Expected(scope,keys[i],revision,rawDigests[i],immutableDigests[i],receiptDigests[i],mutable[i]);var frame=NativeAuthenticatedRawOperationCohort.admit(e,raw[i],receipts[i],generation);var pos=NativeAuthenticatedRawOperationCohort.neighborRoot(frame,generation);if(!actualRoots.add(new NativeRawNeighborOperation.Position(pos[0],pos[1],pos[2])))throw new IllegalArgumentException("Duplicate source physical root");}
+  if(!actualRoots.equals(roots))throw new IllegalArgumentException("Source event roots differ from admitted physical roots");
+  @SuppressWarnings("unchecked") Map<String,Integer> maps=(Map<String,Integer>)register.invoke(companion,world,viewer,group,sourceLifetime,registry,revision,expectedPack,generation.rankPaletteSHA256(),generation.fixedTailSHA256(),keys,raw,mutable,rawDigests,immutableDigests,receiptDigests,receipts);
+  try{ingress.bindStatic(group,identity,viewer,roots,required,cache,publish,rebind);return Map.copyOf(maps);}
+  catch(RuntimeException failure){companion.getClass().getMethod("release",String.class).invoke(companion,group);throw failure;}
+ }
+
  public static NativeLiveRawNeighborEventIngress.Publish publisher(Plugin expectedCompanion)throws NoSuchMethodException{
   if(!Bukkit.isPrimaryThread()||expectedCompanion==null||!expectedCompanion.isEnabled()||
       expectedCompanion!=Bukkit.getPluginManager().getPlugin("cim-compact-renderer"))throw new IllegalArgumentException("Exact enabled native compact receiver required");

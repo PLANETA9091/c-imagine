@@ -25,6 +25,7 @@ public final class NativeRawNeighborFactCache {
   publishing=true;try{R result=sink.publish(tick,exactReceipt.clone());facts=tick.facts();revision=delta.revision;nativeTick=delta.nativeTick;exactCurrentReceipt=exactReceipt.clone();return result;}catch(Exception failure){uncertain=true;throw failure;}finally{publishing=false;}
  }
  public byte[] currentReceipt(){if(Thread.currentThread()!=owner||publishing||uncertain)throw new IllegalStateException("Original source raw cache receipt unavailable");return exactCurrentReceipt.clone();}
+ public boolean matchesSource(UUID source,String registrySHA256){if(Thread.currentThread()!=owner||uncertain||publishing)throw new IllegalStateException("Original source raw cache uncertain");return lifetime.equals(source)&&registry.equals(registrySHA256);}
  public boolean coversRequired(Set<NativeRawNeighborOperation.Position> expected){if(Thread.currentThread()!=owner||uncertain||publishing)throw new IllegalStateException("Original source raw cache uncertain");return required.equals(expected);}
  public long revision(){if(uncertain)throw new IllegalStateException("Original source raw cache uncertain");return revision;}
  private static String sha(byte[] b){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}catch(NoSuchAlgorithmException e){throw new AssertionError(e);}}

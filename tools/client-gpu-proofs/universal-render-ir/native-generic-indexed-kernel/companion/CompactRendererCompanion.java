@@ -140,6 +140,11 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
             throw new IllegalArgumentException("Unqualified compact rank palette generation");
         rankGeneration=generation;
     }
+    /** Raw resource compiler generation across the isolated plugin ABI.
+     * Same digest and original native color admission as the typed route. */
+    public void bindRankGenerationWire(String expectedPack,byte[] original,byte[] rank,byte[] displacement,byte[] keys,long[] masks,int[] prefixes,int[] nativeArgb,String expectedRankSha,String expectedTailSha){
+        mainThread();bindRankGeneration(expectedPack,NativeGikRankPaletteTransport.qualify(original,rank,displacement,keys,masks,prefixes,nativeArgb,expectedRankSha,expectedTailSha));
+    }
     /** Explicit opt-in; only the exact independently qualified renderer pack
      * may use endpoint geometry wire ABI. Canonical source receipt and all
      * source mode-specific admission checks remain unchanged. */
@@ -254,9 +259,9 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
      * terrain cohorts. Source root identity is decoded from authenticated
      * program, not guessed from a gallery carrier or caller-provided anchor.
      * Still private diagnostic; do not activate unqualified source programs. */
-    public Map<String,Integer> registerOriginalOperationCohortWire(World world,UUID viewer,String group,UUID sourceLifetime,String registry,long sourceRevision,
+    public Map<String,Integer> registerOriginalOperationCohortWire(World world,UUID viewer,String group,UUID sourceLifetime,String registry,long sourceRevision,String expectedPack,String expectedRank,String expectedTail,
         String[] keys,byte[][] raw,int[][] mutable,String[] rawDigests,String[] immutableDigests,String[] receiptDigests,byte[][] compilerReceipts)throws Exception{
-        mainThread();if(!diagnostic||rankGeneration==null||keys.length==0||keys.length>256||raw.length!=keys.length||mutable.length!=keys.length||rawDigests.length!=keys.length||
+        mainThread();if(!diagnostic||rankGeneration==null||!packSha1.equals(expectedPack)||!rankGeneration.rankPaletteSHA256().equals(expectedRank)||!rankGeneration.fixedTailSHA256().equals(expectedTail)||keys.length==0||keys.length>256||raw.length!=keys.length||mutable.length!=keys.length||rawDigests.length!=keys.length||
             immutableDigests.length!=keys.length||receiptDigests.length!=keys.length||compilerReceipts.length!=keys.length)throw new IllegalArgumentException("Unqualified source operation cohort wire");
         var scope=new NativeAuthenticatedRawOperationCohort.Scope(sourceLifetime,registry,packSha1,rankGeneration.rankPaletteSHA256(),rankGeneration.fixedTailSHA256(),world.getUID(),viewer);
         List<NativeAuthenticatedRawOperationCohort.Frame> source=new ArrayList<>();Map<String,List<CarrierAnchor>> anchors=new LinkedHashMap<>();
