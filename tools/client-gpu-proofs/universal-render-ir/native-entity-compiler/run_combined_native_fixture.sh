@@ -84,11 +84,19 @@ python "$R/actor/verify-complete-actor-smoke-wire.py" "$O/actor" >"$O/actor/proo
 if [[ -d "$R/opaque" ]];then
  grep -Fq 'CIM_VISIBLE_REMOVAL_DONE' "$O/server.log";phase opaque;DISPLAY="$privateDisplay" timeout 90s python "$R/opaque/sample-opaque-depth-smoke.py" "$O/opaque" >"$O/opaque/readiness.log"
 fi
+VOXY=$(python - "$R/stage-receipt.json" <<'PYVOXY'
+import json,sys
+print(json.load(open(sys.argv[1])).get('voxyFixture') or '')
+PYVOXY
+)
+if [[ -n "$VOXY" ]];then
+ phase voxy; DISPLAY="$privateDisplay" timeout 65s python "$VOXY/sample-voxy-frame45.py" "$O/voxy" >"$O/voxy/readiness.log"
+fi
 python - "$O" "$EXPECTED_SHA" <<'PY'
 import pathlib,sys,json
 p=pathlib.Path(sys.argv[1]);o={'actualStockClientPackSHA1':sys.argv[2],'oneWarmClientSession':True,'terrain':json.load(open(p/'terrain/actual-nine-root-source-projection-proof.json')),'actors':json.load(open(p/'actor/actual-complete-actor-smoke-readiness.json')),'actorWire':json.load(open(p/'actor/actual-complete-actor-native-wire-proof.json'))};f=p/'opaque/actual-opaque-depth-proof.json'
 if f.exists():o['opaqueDepth']=json.load(open(f))
-for key,name in [('terrainLighting','terrain/actual-native-terrain-lit-comparison.json'),('actorShadowFallback','actor/actual-native-shadow-fallback-proof.json')]:
+for key,name in [('terrainLighting','terrain/actual-native-terrain-lit-comparison.json'),('actorShadowFallback','actor/actual-native-shadow-fallback-proof.json'),('voxy','voxy/actual-voxy-frame45-visibility.json')]:
  f=p/name
  if f.is_file():o[key]=json.load(open(f))
 (p/'combined-native-result.json').write_text(json.dumps(o,indent=2));print(p)
