@@ -257,7 +257,9 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
      * native source tick authority; diagnostic renderer remains gated. */
     public NativeSourceFramePlan<NativeAuthenticatedRawOperationCohort.Result> prepareOriginalRawNeighborFrame(String group,NativeRawNeighborOperation.SourceTick tick,byte[] nativeContextReceipt){
         mainThread();var c=sourceOperationCohorts.get(group);if(c==null||rankGeneration==null)throw new IllegalArgumentException("Unknown original source operation cohort/rank generation");
-        List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();for(var p:c.frames().values())next.add(NativeRawNeighborOperation.lower(p,tick,nativeContextReceipt,rankGeneration));return c.prepare(next);
+        List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();for(var p:c.frames().values()){
+            int[] ranges=p.mutableRanges();for(int i=0;i<ranges.length;i+=2)if(ranges[i]<=NativeRawOpticalSidebandOperation.START&&ranges[i+1]>=NativeRawOpticalSidebandOperation.END)throw new IllegalArgumentException("Lit original source operation requires same-tick optical facts");
+            next.add(NativeRawNeighborOperation.lower(p,tick,nativeContextReceipt,rankGeneration));}return c.prepare(next);
     }
 
     /** One authenticated changed-cell event updates all affected resident raw
@@ -265,6 +267,16 @@ public final class CompactRendererCompanion extends JavaPlugin implements Listen
      * transport accepts the frame. The raw event source is still upstream. */
     public void publishOriginalRawNeighborDelta(String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,byte[] sourceReceipt)throws Exception{
         mainThread();cache.publish(delta,sourceReceipt,(tick,receipt)->{var plan=prepareOriginalRawNeighborFrame(group,tick,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
+    }
+
+    /** Terrain optical and state/material operands are one source revision;
+     * updating only one is not allowed for an admitted lit page. */
+    public NativeSourceFramePlan<NativeAuthenticatedRawOperationCohort.Result> prepareOriginalRawOpticalFrame(String group,NativeRawNeighborOperation.SourceTick state,NativeRawOpticalSidebandOperation.Tick optics,byte[] nativeContextReceipt){
+        mainThread();var c=sourceOperationCohorts.get(group);if(c==null||rankGeneration==null)throw new IllegalArgumentException("Unknown original source optical operation cohort");
+        List<NativeAuthenticatedRawOperationCohort.Frame> next=new ArrayList<>();for(var p:c.frames().values())next.add(NativeRawOpticalSidebandOperation.lower(p,state,optics,nativeContextReceipt,rankGeneration));return c.prepare(next);
+    }
+    public void publishOriginalRawOpticalNeighborDelta(String group,NativeRawNeighborFactCache cache,NativeRawNeighborFactCache.Delta delta,NativeRawOpticalSidebandOperation.Tick optics,byte[] sourceReceipt)throws Exception{
+        mainThread();cache.publish(delta,sourceReceipt,(state,receipt)->{var plan=prepareOriginalRawOpticalFrame(group,state,optics,receipt);publishPreparedSourceFrames(Map.of(group,plan));return Boolean.TRUE;});
     }
 
     /** Original source particle pages are already authenticated rank-native
