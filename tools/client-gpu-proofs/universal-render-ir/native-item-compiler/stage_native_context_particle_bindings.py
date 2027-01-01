@@ -27,6 +27,21 @@ for n,b in files.items():
  sourceId=':'.join(parts)
  if sourceId not in rows:continue
  for model in collect(json.loads(b).get('model')):aliases[model].add(sourceId)
+def native_model_texture_chain(m):
+ seen=set();merged={};p=m
+ while p:
+  if ':' not in p:p='minecraft:'+p
+  if p in seen:return 'unknown'
+  if p.startswith('minecraft:builtin/'):
+   # Native generated model supplies particle from layer0; don't replace it.
+   return 'inherited' if 'layer0' in merged else 'unknown'
+  seen.add(p);ns,path=p.split(':',1);n=f'assets/{ns}/models/{path}.json'
+  b=files.get(n)
+  if b is None:
+   try:b=stock.read(n)
+   except KeyError:return 'unknown'
+  d=json.loads(b);merged={**d.get('textures',{}),**merged};p=d.get('parent')
+ return 'inherited' if 'particle'in merged else 'missing'
 for m,ids in sorted(aliases.items()):
  ns,path=m.split(':',1);n=f'assets/{ns}/models/{path}.json';row={'model':m,'sourceIds':sorted(ids)}
  reason=None
@@ -35,7 +50,7 @@ for m,ids in sorted(aliases.items()):
   old=files[n];doc=json.loads(old);t=doc.get('textures')
   if not isinstance(t,dict):reason='no native model texture dictionary'
   elif 'particle'in t:reason='existing explicit particle preserved'
-  elif doc.get('parent'):reason='native inherited particle slot not proven missing'
+  elif native_model_texture_chain(m)!='missing':reason='native inherited particle slot exists or ancestry unresolved'
  if reason:receipts.append({**row,'changed':False,'reason':reason});continue
  src=[rows[id]for id in sorted(ids)]
  if any(x.get('status')!='captured'or x.get('possibleContextSensitive')or x.get('observedDifferentSpriteContext')or x.get('contextProbeGap')or x.get('animation') is not None or x['frame']!=x['sheet']for x in src):receipts.append({**row,'changed':False,'reason':'unresolved, animated or context-sensitive original particle'});continue
