@@ -29,11 +29,11 @@ public final class NativeOriginalParticleLifetimeObserver {
  private static final Map<Particle,Life> lives=new IdentityHashMap<>();
  private static final ThreadLocal<Attempt> attempt=new ThreadLocal<>();
  private static final ThreadLocal<Draw> draw=new ThreadLocal<>();
- private static final IdentityHashMap<Channel,Long> channels=new IdentityHashMap<>();
+ private static final IdentityHashMap<Channel,NativeParticleChannelTranscript> channels=new IdentityHashMap<>();
  private static long nextEvent,nextLife,rows;
  private static volatile boolean refused;
  private static Path file;
- private record Event(long id,Channel channel,long channelOrdinal,String wireDigest,byte[] nativeWire,int typeId){}
+ private record Event(long id,Channel channel,long channelOrdinal,String prefixDigest,String wireDigest,byte[] nativeWire,int typeId){}
  private record Attempt(Event event,ClientLevel level,int ordinal,ParticleOptions originalOptions){}
  private record Life(long id,Event event,int attempt,ClientLevel level){}
  private static final class Draw {final Particle particle;int positions;Draw(Particle p){particle=p;}}
@@ -74,8 +74,8 @@ public final class NativeOriginalParticleLifetimeObserver {
    if(length<46||length>MAX_WIRE||packets.size()>=CAP||channels.size()>=16&&!channels.containsKey(channel))throw new IllegalArgumentException("wire/queue bounds");
    byte[] raw=new byte[length];bytes.getBytes(start,raw);
    int type=BuiltInRegistries.PARTICLE_TYPE.getId(packet.getParticle().getType());validateHeader(raw,packet,type);
-   long ordinal=channels.merge(channel,1L,Long::sum);
-   Event e=new Event(++nextEvent,channel,ordinal,hash(raw),raw,type);
+   var prefix=channels.computeIfAbsent(channel,k->new NativeParticleChannelTranscript()).accept(raw);
+   Event e=new Event(++nextEvent,channel,prefix.ordinal(),prefix.prefixSHA256(),hash(raw),raw,type);
    if(e.typeId<0||packets.put(packet,e)!=null)throw new IllegalArgumentException("unregistered or repeated original decoded packet object");
   }catch(Exception x){fail();}
  }
@@ -97,7 +97,7 @@ public final class NativeOriginalParticleLifetimeObserver {
  }
  private static final Map<Long,Integer> ATTEMPTS=new HashMap<>();
  public static synchronized void packetHandled(ClientboundLevelParticlesPacket packet){Event event=packets.remove(packet);if(event!=null)ATTEMPTS.remove(event.id);}
- private static void eventFields(Map<String,Object> m,Event e){m.put("actualOriginalClientEventId",e.id);m.put("sourceClientChannelOrdinal",e.channelOrdinal);m.put("sourceNativeParticleTypeId",e.typeId);m.put("actualOriginalInboundWireSHA256",e.wireDigest);m.put("serverEventJoinAuthenticated",false);}
+ private static void eventFields(Map<String,Object> m,Event e){m.put("actualOriginalClientEventId",e.id);m.put("actualSourceClientConnectionId",e.channel.id().asLongText());m.put("sourceClientChannelOrdinal",e.channelOrdinal);m.put("sourceClientChannelParticlePrefixSHA256",e.prefixDigest);m.put("sourceNativeParticleTypeId",e.typeId);m.put("actualOriginalInboundWireSHA256",e.wireDigest);m.put("serverEventJoinAuthenticated",false);}
  @SuppressWarnings({"rawtypes","unchecked"})
  public static Particle originalProvider(ParticleProvider provider,ParticleOptions options,ClientLevel level,double x,double y,double z,double vx,double vy,double vz){
   Particle p=provider.createParticle(options,level,x,y,z,vx,vy,vz); // exact original invocation, once
